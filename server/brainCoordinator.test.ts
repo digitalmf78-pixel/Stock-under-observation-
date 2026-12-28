@@ -4,34 +4,44 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type {
+  BulkBlockDealItem,
   FundamentalProfile,
   RadarLogbookEntry,
   RadarLogbookResponse,
 } from '../src/types/trading.ts';
 import {
   computeSignedBulkDealValueCr,
+  evaluateHypothesisOutcome,
   runInstitutionalDesk,
   runRadarLogbookDesk,
   runSectorWatchDesk,
   runStrategyDiscoveryDesk,
   runVolatilityBreakoutDesk,
+  loadRadarLogbookDesk,
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
   resetTelegramAlertsDedupForTesting,
   sendBrainDailyDigestTelegramAlert,
 } from './telegramAlerts.ts';
 import { createExpressApp } from '../server.ts';
 import { buildBrainMemoryLine } from '../src/components/BrainMemoryBadge.tsx';
+
 import {
   computeCandleClv,
   computeInstShareholdingDelta,
   computeNetBulkValueCrAsOfDate,
   computeOhlcRangeRatio10to40,
   resolveVerifiedSectorLabel,
+  type MinimalOhlcBar,
 } from './pitAuditHelpers.ts';
+
+function isoDayOffset(startIso: string, days: number): string {
+  return new Date(Date.parse(`${startIso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 function makeLogbookRow(overrides: Partial<RadarLogbookEntry>): RadarLogbookEntry {
   return {
@@ -206,6 +216,7 @@ test('Brain desks enforce lastProcessedSessionDate idempotency without double-co
       fundamentals: inputs.fundamentals,
       bulkDeals: inputs.bulkDeals,
       fiiDiiDaily: inputs.fiiDiiDaily,
+      fiiDiiFetchedAtUtc: '2026-12-18T09:30:00.000Z',
       brainDir: tmpDir,
     });
     const i2 = runInstitutionalDesk({
@@ -219,7 +230,8 @@ test('Brain desks enforce lastProcessedSessionDate idempotency without double-co
     assert.equal(i1.skippedAsDuplicate, false);
     assert.equal(i2.skippedAsDuplicate, true);
     assert.equal(i2.snapshot.sessionsProcessed, 1);
-    assert.match(i1.snapshot.bulkDealProvenance, /T-1 Close/);
+    assert.match(i1.snapshot.bulkDealProvenance, /30D Bulk\/Block: 1 fetched; 1 verified; 0 unverified/);
+    assert.equal(i1.snapshot.fiiDiiFetchedAtUtc, '2026-12-18T09:30:00.000Z');
 
     const v1 = runVolatilityBreakoutDesk({ sessionDate: inputs.sessionDate, logbook: inputs.logbook, brainDir: tmpDir });
     const v2 = runVolatilityBreakoutDesk({ sessionDate: inputs.sessionDate, logbook: inputs.logbook, brainDir: tmpDir });
@@ -388,6 +400,45 @@ test('volatilityBreakoutDesk uses hard-resolved denominator matching setupPatter
   }
 });
 
+test('computeSignedBulkDealValueCr rejects unverified or undated bulk deals', () => {
+  const base = { exchange: 'NSE', dealType: 'BULK', date: '2026-12-18', symbol: 'INFY', clientName: 'FUND', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 10 };
+  assert.equal(computeSignedBulkDealValueCr({ ...base, verificationStatus: 'UNVERIFIED' } as unknown as BulkBlockDealItem), null);
+  assert.equal(computeSignedBulkDealValueCr({ ...base, date: '', verificationStatus: 'VERIFIED' } as unknown as BulkBlockDealItem), null);
+  assert.equal(computeSignedBulkDealValueCr({ ...base, exchange: 'UNKNOWN', verificationStatus: 'VERIFIED' } as unknown as BulkBlockDealItem), null);
+});
+
+test('Institutional Desk rejects invalid or future FII/DII cache timestamps', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-fii-date-'));
+  try {
+    const base = { sessionDate: '2026-12-18', footprint: null, fundamentals: [], bulkDeals: [], fiiDiiDaily: null, brainDir: tmpDir };
+    assert.equal(runInstitutionalDesk({ ...base, fiiDiiFetchedAtUtc: 'not-a-date', force: true }).snapshot.fiiDiiFetchedAtUtc, null);
+    assert.equal(runInstitutionalDesk({ ...base, fiiDiiFetchedAtUtc: '2099-01-01T00:00:00.000Z', force: true }).snapshot.fiiDiiFetchedAtUtc, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('institutionalDesk excludes unverified, missing-date and future deals from signed verified totals', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-verified-'));
+  try {
+    const deals = [
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'GOOD', clientName: 'A', buySell: 'BUY', quantity: 1_000_000, tradePrice: 100, valueCr: 10, verificationStatus: 'VERIFIED' },
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'UNVERIFIED', clientName: 'B', buySell: 'SELL', quantity: 1000, tradePrice: 100, valueCr: 100, verificationStatus: 'UNVERIFIED' },
+      { exchange: 'BSE', dealType: 'BLOCK', date: '', symbol: 'NODATE', clientName: 'C', buySell: 'SELL', quantity: 1000, tradePrice: 100, valueCr: 200, verificationStatus: 'VERIFIED' },
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-19', symbol: 'FUTURE', clientName: 'D', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 50, verificationStatus: 'VERIFIED' },
+    ] as unknown as BrainDeskInputs['bulkDeals'];
+    const result = runInstitutionalDesk({ sessionDate: '2026-12-18', footprint: null, fundamentals: [], bulkDeals: deals, fiiDiiDaily: null, brainDir: tmpDir });
+    assert.equal(result.snapshot.bulkDealCount30d, 4);
+    assert.equal(result.snapshot.bulkDealVerifiedCount30d, 1);
+    assert.equal(result.snapshot.bulkDealUnverifiedCount30d, 3);
+    assert.equal(result.snapshot.bulkBuyValueCr, 10);
+    assert.equal(result.snapshot.bulkSellValueCr, 0);
+    assert.equal(result.snapshot.latestBulkDealDate, '2026-12-17');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('institutionalDesk preserves null when footprint is unavailable and flags truncated bulk deals', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-null-'));
   try {
@@ -410,8 +461,42 @@ test('institutionalDesk preserves null when footprint is unavailable and flags t
     assert.equal(res.snapshot.bulkDealCount30d, 1);
     assert.equal(res.snapshot.bulkDealTotal30d, 3737);
     assert.equal(res.snapshot.bulkDealIsTruncated, true);
-    assert.match(res.snapshot.findings[1], /1\/3737 deal\(s\) \(truncated\)/);
+    assert.match(res.snapshot.findings[1], /1\/3737 deal\(s\) \(truncated; verified 1, unverified 0\)/);
     assert.match(res.snapshot.findings[2], /UNAVAILABLE/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('sectorWatchDesk counts RSS risk as news, not as verified exchange filings', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-rss-risk-'));
+  try {
+    const items = [
+      { id: 'nse-1', symbol: 'INFY', companyName: 'Infosys', headline: 'NSE verified risk notice', category: 'RISK_ALERT', sentiment: 'NEGATIVE', source: 'NSE_FILING', exchange: 'NSE', verified: true, publishedAtUtc: '2026-12-18T10:00:00.000Z' },
+      { id: 'rss-1', symbol: 'TCS', companyName: 'TCS', headline: 'RSS reported risk headline', category: 'RISK_ALERT', sentiment: 'NEGATIVE', source: 'RSS_NEWS', exchange: 'NEWS', verified: false, publishedAtUtc: '2026-12-18T10:00:00.000Z' },
+    ];
+    const result = runSectorWatchDesk({ sessionDate: '2026-12-18', liveSectorSnapshot: null, eodSectorSentiment: [], announcementsSnapshot: { items } as unknown as BrainDeskInputs['announcementsSnapshot'], brainDir: tmpDir });
+    const line = result.snapshot.findings.find((value) => value.includes('Announcement/news risk watch')) ?? '';
+    assert.match(line, /2 item\(s\) tracked/);
+    assert.match(line, /1 verified exchange filings, 1 unverified RSS\/news items/);
+    assert.doesNotMatch(line, /2 negative\/risk alert filing/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('sectorWatchDesk excludes announcements when the PIT as-of date is unavailable', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-no-asof-'));
+  try {
+    const res = runSectorWatchDesk({
+      sessionDate: '',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      announcementsSnapshot: { items: [{ symbol: 'FUTURE', companyName: 'Future Co', headline: 'Future risk item', category: 'RISK_ALERT', sentiment: 'NEGATIVE', exchange: 'NSE', publishedAtUtc: '2026-12-24T10:00:00.000Z' }] } as unknown as BrainDeskInputs['announcementsSnapshot'],
+      brainDir: tmpDir,
+    });
+    assert.equal(res.snapshot.announcementRiskCount, 0);
+    assert.equal(res.snapshot.announcementRedFlags.length, 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -428,6 +513,8 @@ test('sectorWatchDesk computes announcementRiskCount from full filtered matches 
       sentiment: 'NEGATIVE' as const,
       exchange: 'NSE' as const,
       publishedAtUtc: '2026-12-18T12:00:00.000Z',
+      source: 'NSE_FILING' as const,
+      verified: true,
     }));
     const res = runSectorWatchDesk({
       sessionDate: '2026-12-18',
@@ -441,7 +528,7 @@ test('sectorWatchDesk computes announcementRiskCount from full filtered matches 
 
     assert.equal(res.snapshot.announcementRiskCount, 13);
     assert.equal(res.snapshot.announcementRedFlags.length, 6);
-    assert.match(res.snapshot.findings[2], /13 negative\/risk alert filing\(s\)/);
+    assert.match(res.snapshot.findings[2], /13 item\(s\) tracked \(13 verified exchange filings, 0 unverified RSS\/news items\)/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -621,6 +708,7 @@ test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insuffici
           t1Hit: true,
           slHit: false,
           profitLossStatus: 'PROFIT',
+          cumulativeReturnPct: 3,
         })
       ),
       makeLogbookRow({
@@ -633,6 +721,7 @@ test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insuffici
         t1Hit: false,
         slHit: true,
         profitLossStatus: 'LOSS',
+        cumulativeReturnPct: -4,
       }),
       // 3 Tight-base OBSERVING rows (unresolved -> winRatePct must remain null, status SHADOW_TESTING)
       ...['OBS1', 'OBS2', 'OBS3'].map((sym) =>
@@ -727,6 +816,21 @@ test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insuffici
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Strategy Discovery never marks high-win-rate negative-expectancy samples CANDIDATE_READY', () => {
+  const rows = [
+    makeLogbookRow({ symbol: 'WIN1', t1Hit: true, slHit: false, cumulativeReturnPct: 1 }),
+    makeLogbookRow({ symbol: 'WIN2', t1Hit: true, slHit: false, cumulativeReturnPct: 1 }),
+    makeLogbookRow({ symbol: 'WIN3', t1Hit: true, slHit: false, cumulativeReturnPct: 1 }),
+    makeLogbookRow({ symbol: 'LOSS1', t1Hit: false, slHit: true, cumulativeReturnPct: -5 }),
+    makeLogbookRow({ symbol: 'LOSS2', t1Hit: false, slHit: true, cumulativeReturnPct: -5 }),
+  ];
+  const result = evaluateHypothesisOutcome(rows);
+  assert.equal(result.winRatePct, 60);
+  assert.ok((result.avgReturnPct ?? 0) < 0);
+  assert.ok((result.profitFactor ?? 0) < 1);
+  assert.equal(result.status, 'SHADOW_TESTING');
 });
 
 test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt compact', async () => {
@@ -961,6 +1065,9 @@ test('strategyDiscoveryDesk evaluates EMA44_PULLBACK_60D_DELIVERY and VCP_CONTRA
     const radar = runRadarLogbookDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
     const vol = runVolatilityBreakoutDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
 
+    const emaHistory = Array.from({ length: 44 }, (_, i) => ({
+      date: isoDayOffset('2026-11-05', i), high: null, low: null, close: 100,
+    }));
     const res = runStrategyDiscoveryDesk({
       sessionDate: '2026-12-18',
       marketRegime: 'CAUTION_50_PCT',
@@ -971,6 +1078,7 @@ test('strategyDiscoveryDesk evaluates EMA44_PULLBACK_60D_DELIVERY and VCP_CONTRA
       eodSectorSentiment: [],
       radar,
       volatility: vol,
+      historyBySymbol: new Map([['EMA_OK1', emaHistory]]),
       brainDir: tmpDir,
     });
 
@@ -1005,7 +1113,7 @@ test('buildBrainMemoryLine handles active matches, red flags, and null/missing s
     bulkBlock30D: null,
   });
   assert.equal(emptyLine.setupText, '21D Setup: UNAVAILABLE');
-  assert.equal(emptyLine.bulkText, 'T-1 Bulk/Block: UNAVAILABLE');
+  assert.equal(emptyLine.bulkText, '30D Bulk/Block: UNAVAILABLE');
   assert.equal(emptyLine.hasActiveMatch, false);
   assert.equal(emptyLine.hasRedFlag, false);
 
@@ -1060,7 +1168,32 @@ test('buildBrainMemoryLine handles active matches, red flags, and null/missing s
     bulkBlock30D: null,
   });
   assert.equal(redFlagLine.hasRedFlag, true);
-  assert.match(redFlagLine.setupText, /Filing Red Flag/);
+  assert.match(redFlagLine.setupText, /Announcement Risk Alert/);
+});
+
+test('concurrent Brain coordinator requests serialize and avoid duplicate same-session loads/digests', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-concurrent-runs-'));
+  try {
+    let loadCalls = 0;
+    let telegramCalls = 0;
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      getSessionDate: () => '2026-12-18',
+      loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+      telegramSender: async () => { telegramCalls += 1; return true; },
+    };
+    const [first, second] = await Promise.all([
+      runSilentBrainCoordinator({ force: false, sendTelegram: true }, deps),
+      runSilentBrainCoordinator({ force: false, sendTelegram: true }, deps),
+    ]);
+    assert.equal(first.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(second.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(loadCalls, 1);
+    assert.equal(telegramCalls, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips loadInputs on fresh idempotent pre-check', async () => {
@@ -1194,6 +1327,12 @@ test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent nor
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('computeOhlcRangeRatio10to40 rejects 30-session history for a 40-session denominator', () => {
+  const bars = Array.from({ length: 40 }, (_, i) => ({ date: isoDayOffset('2026-11-01', i), high: 102, low: 98, close: 100 }));
+  assert.equal(computeOhlcRangeRatio10to40(bars.slice(0, 30), '2026-12-28'), null);
+  assert.equal(typeof computeOhlcRangeRatio10to40(bars, '2026-12-28'), 'number');
 });
 
 test('PIT helpers enforce zero-fabrication null safety and strict date cutoffs', () => {
@@ -1348,7 +1487,7 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
         entryTriggerPrice: null, // fallback to detectClosePrice (103), NOT latestClosePrice (140)
         detectClosePrice: 103,
         latestClosePrice: 140,
-        ema44: 100,
+        ema44: 120,
         delivPer: 72,
         rvol: 1.9,
         avgTurnover20DCr: 35,
@@ -1421,14 +1560,15 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
       },
     ];
 
-    // Contracted OHLC history only for PIT_BUY (40 bars ending 2026-12-10)
-    const contractedBars = Array.from({ length: 40 }, (_, i) => {
-      const m = i < 30 ? '11' : '12';
-      const d = i < 30 ? String(i + 1).padStart(2, '0') : String(i - 29).padStart(2, '0');
-      const span = i >= 30 ? 1 : 4;
-      return { date: `2026-${m}-${d}`, high: 100 + span, low: 100 - span, close: 100 };
+    // Contracted OHLC and EMA44 history for PIT_BUY (44 bars ending 2026-12-10)
+    const contractedBars = Array.from({ length: 44 }, (_, i) => {
+      const date = isoDayOffset('2026-10-28', i);
+      const span = i >= 34 ? 1 : 4;
+      return { date, high: 100 + span, low: 100 - span, close: 100 };
     });
-    const historyBySymbol = new Map([['PIT_BUY', contractedBars]]);
+    // Trigger-date EMA44 is 100; stale row.ema44 (detection-date value) is deliberately 120.
+    const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: null, low: null, close: 100 }));
+    const historyBySymbol = new Map<string, MinimalOhlcBar[]>([['PIT_BUY', contractedBars], ['FUTURE_BUY', futureBuyBars]]);
 
     const logbook = makeLogbook(rows, '2026-12-18');
     const radar = runRadarLogbookDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
@@ -1461,7 +1601,7 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
 
     const ema = res.snapshot.proposedStrategies.find((s) => s.id === 'EMA44_PULLBACK_60D_DELIVERY');
     assert.ok(ema);
-    // PIT_BUY (entryTriggerPrice 102) & FUTURE_BUY (fallback detectClosePrice 103); VCP_LOSS excluded (130)
+    // Both symbols must have a trigger-date EMA44 from PIT history; no detection-date EMA fallback is allowed.
     assert.deepEqual(ema.matchingSymbols, ['PIT_BUY', 'FUTURE_BUY']);
 
     const vcp = res.snapshot.proposedStrategies.find((s) => s.id === 'VCP_CONTRACTION_RVOL');
@@ -1750,3 +1890,174 @@ test('runSilentBrainCoordinator forwards read-only ipoSummary into Telegram dige
 
 
 
+
+
+test('telegramDigestSent resets for a new session when that session digest is not delivered', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-telegram-session-'));
+  try {
+    const first = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        telegramSender: async () => true,
+      }
+    );
+    assert.equal(first.telegramDigestSent, true);
+    assert.equal(first.lastTelegramDigestSessionDate, '2026-12-18');
+
+    const second = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-21'),
+        telegramSender: async () => false,
+      }
+    );
+    assert.equal(second.telegramDigestSent, false);
+    assert.equal(second.lastTelegramDigestSessionDate, '2026-12-18');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('refreshRiskWatch bypasses same-session cache and refreshes only the risk desk without double-counting sessions', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-'));
+  try {
+    let loadCalls = 0;
+    const first = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => {
+          loadCalls += 1;
+          return makeSampleInputs('2026-12-18');
+        },
+      }
+    );
+    assert.equal(loadCalls, 1);
+    assert.equal(first.departments.sectorWatchDesk?.announcementRiskCount, 0);
+
+    const refreshedInputs = makeSampleInputs('2026-12-18');
+    refreshedInputs.riskWatchAsOfDate = '2026-12-21';
+    refreshedInputs.announcementsSnapshot = {
+      items: [
+        {
+          symbol: 'RISKCO',
+          companyName: 'Risk Company Ltd',
+          headline: 'Material negative filing update',
+          category: 'RISK_ALERT',
+          sentiment: 'NEGATIVE',
+          publishedAtUtc: '2026-12-21T10:00:00Z',
+          publishedIstLabel: '2026-12-21 15:30 IST',
+          exchange: 'NSE',
+          source: 'NSE_FILING',
+        },
+      ],
+    } as unknown as BrainDeskInputs['announcementsSnapshot'];
+
+    const second = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false, refreshRiskWatch: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => {
+          loadCalls += 1;
+          return refreshedInputs;
+        },
+      }
+    );
+
+    assert.equal(loadCalls, 2, 'risk refresh must bypass the same-session fast cache');
+    assert.equal(second.departments.sectorWatchDesk?.announcementRiskCount, 1);
+    assert.equal(second.departments.sectorWatchDesk?.announcementRedFlags[0]?.symbol, 'RISKCO');
+    assert.equal(second.departments.sectorWatchDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.radarLogbookDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.institutionalDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.volatilityBreakoutDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.strategyDiscoveryDesk?.sessionsProcessed, 1);
+    assert.equal(second.telegramDigestSent, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Brain Brief and desk snapshot readers recover valid atomic backups when primary JSON is corrupt', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-backup-recovery-'));
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
+  try {
+    const briefPath = path.join(tmpDir, 'brain_brief.json');
+    fs.writeFileSync(briefPath, '{broken', 'utf-8');
+    fs.writeFileSync(briefPath + '.bak', JSON.stringify({ lastProcessedSessionDate: '2026-12-18', executiveBrief: 'Recovered backup brief' }), 'utf-8');
+    const brief = loadCachedBrainBrief(tmpDir);
+    assert.equal(brief.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(brief.executiveBrief, 'Recovered backup brief');
+
+    const deskPath = path.join(tmpDir, 'radar_logbook_desk.json');
+    fs.writeFileSync(deskPath, '{broken', 'utf-8');
+    fs.writeFileSync(deskPath + '.bak', JSON.stringify({ department: 'radarLogbookDesk', lastProcessedSessionDate: '2026-12-18' }), 'utf-8');
+    const desk = loadRadarLogbookDesk(tmpDir);
+    assert.equal(desk?.lastProcessedSessionDate, '2026-12-18');
+    assert.ok(warnings.some((message) => message.includes('Recovered brain_brief.json from backup')));
+    assert.ok(warnings.some((message) => message.includes('Recovered radar_logbook_desk.json from backup')));
+  } finally {
+    console.warn = originalWarn;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Brain Watch workflow success requires an actual coordinator OK result', () => {
+  assert.equal(isBrainWatchSuccessful({ status: 'OK' }), true);
+  assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_PIPELINE_UNAVAILABLE' }), false);
+  assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_NO_MARKET_DATA' }), false);
+  assert.equal(isBrainWatchSuccessful(null), false);
+});
+
+test('Brain Memory Badge labels only verified exchange sources as filing red flags', () => {
+  const makeBrief = (source: string, verified: boolean) => ({ lastProcessedSessionDate: '2026-12-18', departments: { sectorWatchDesk: { announcementRedFlags: [{ symbol: 'RISKCO', headline: 'Risk headline', source, verified }] } } });
+  assert.match(buildBrainMemoryLine({ symbol: 'RISKCO', brief: makeBrief('NSE_FILING', true) }).setupText, /Verified Filing Red Flag/);
+  assert.match(buildBrainMemoryLine({ symbol: 'RISKCO', brief: makeBrief('RSS_NEWS', false) }).setupText, /News Risk Alert/);
+  assert.match(buildBrainMemoryLine({ symbol: 'RISKCO', brief: makeBrief('UNAVAILABLE', false) }).setupText, /Announcement Risk Alert/);
+});
+
+test('Brain Memory Badge labels unavailable 30D deal provenance as 30D, not T-1', () => {
+  const line = buildBrainMemoryLine({ symbol: 'INFY', brief: { lastProcessedSessionDate: '2026-12-18', departments: { institutionalDesk: { bulkDealProvenance: null } } } });
+  assert.equal(line.bulkText, '30D Bulk/Block: UNAVAILABLE');
+});
+
+test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and embedded desk snapshots', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-nested-cache-'));
+  try {
+    fs.writeFileSync(path.join(tmpDir, 'brain_brief.json'), JSON.stringify({
+      lastProcessedSessionDate: 'not-a-date',
+      lastUpdatedUtc: { bad: true },
+      marketRegime: ['BROKEN'],
+      executiveBrief: 42,
+      anomalies: [{ severity: 'HIGH' }],
+      shortlistDebate: { readOnly: true, items: [null] },
+      slPostMortem: { readOnly: true, items: [null] },
+      sectorRotationSidecar: { version: 'sector-rotation-sidecar-1.0', sectors: [null] },
+      departments: { radarLogbookDesk: { department: 'radarLogbookDesk', newTransitionSymbols: 'not-array', findings: [] } },
+    }), 'utf-8');
+    const brief = loadCachedBrainBrief(tmpDir);
+    assert.equal(brief.lastProcessedSessionDate, null);
+    assert.equal(brief.lastUpdatedUtc, '');
+    assert.equal(brief.marketRegime, 'UNAVAILABLE');
+    assert.equal(brief.executiveBrief.startsWith('No Silent Brain run'), true);
+    assert.deepEqual(brief.anomalies, []);
+    assert.equal(brief.shortlistDebate, null);
+    assert.equal(brief.slPostMortem, null);
+    assert.equal(brief.sectorRotationSidecar, null);
+    assert.equal(brief.departments.radarLogbookDesk, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

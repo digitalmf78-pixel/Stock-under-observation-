@@ -1,8 +1,9 @@
-import { describe, it } from 'node:test';
+import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   computeObservationSnapshot,
+  computeMedianTurnoverCrFromRecent20Bars,
   formatNoTradeFlagsHinglish,
   formatObservationDnaHinglish,
 } from './brainObservationDNA.ts';
@@ -304,4 +305,47 @@ describe('AI Brain Observation & Stock-DNA Shadow Engine (PIT, Context & Cap Loc
     assert.ok(ntLine.includes('AVWAP Neeche Distribution'));
     assert.ok(ntLine.includes('Bina Filing Spike'));
   });
+
+  it('fails closed when Nifty 500 membership, AVWAP, RVOL, or delivery evidence is unavailable', () => {
+    const closes = Array.from({ length: 30 }, (_, i) => 200 + i * 0.25);
+    const bars = makeBarsFromCloses('UNKNOWNCO', closes).map((bar) => ({
+      ...bar,
+      volume: undefined,
+      delivPer: undefined,
+      turnoverLacs: 1_000,
+    }));
+    const snap = computeObservationSnapshot({
+      symbol: 'UNKNOWNCO',
+      asOfDate: bars[bars.length - 1].date,
+      bars,
+    });
+
+    assert.equal(snap.avwapAndProfile.avwapState, 'UNAVAILABLE');
+    assert.equal(snap.funnel.stage1FastPass.isNifty500, false);
+    assert.equal(snap.funnel.stage1FastPass.liquidityPassed, true);
+    assert.equal(snap.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
+    assert.equal(snap.funnel.stage1FastPass.passed, false);
+    assert.match(snap.funnel.stage1FastPass.reason, /non-Nifty 500/);
+
+    const missingRvolBars = makeBarsFromCloses('MISSINGRVOL', closes, { delivPer: 65 }).map((bar) => ({ ...bar, volume: undefined, turnoverLacs: 1_000 }));
+    const missingRvol = computeObservationSnapshot({ symbol: 'MISSINGRVOL', asOfDate: missingRvolBars[missingRvolBars.length - 1].date, bars: missingRvolBars });
+    assert.equal(missingRvol.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
+    assert.equal(missingRvol.funnel.stage1FastPass.passed, false);
+
+    const missingDeliveryBars = makeBarsFromCloses('MISSINGDELIVERY', closes).map((bar) => ({ ...bar, delivPer: undefined, turnoverLacs: 1_000 }));
+    const missingDelivery = computeObservationSnapshot({ symbol: 'MISSINGDELIVERY', asOfDate: missingDeliveryBars[missingDeliveryBars.length - 1].date, bars: missingDeliveryBars });
+    assert.equal(missingDelivery.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
+    assert.equal(missingDelivery.funnel.stage1FastPass.passed, false);
+  });
+
+
+});
+
+
+test('20-session median turnover requires valid evidence for all 20 bars', () => {
+  const bars = Array.from({ length: 20 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, close: 100, turnoverLacs: 1_000 }));
+  assert.equal(computeMedianTurnoverCrFromRecent20Bars(bars), 10);
+  assert.equal(computeMedianTurnoverCrFromRecent20Bars(bars.slice(0, 19)), null);
+  const incomplete = bars.map((bar, i) => i === 19 ? { ...bar, turnoverLacs: undefined, volume: undefined } : bar);
+  assert.equal(computeMedianTurnoverCrFromRecent20Bars(incomplete), null);
 });

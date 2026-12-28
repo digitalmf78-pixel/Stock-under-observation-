@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import test, { describe, it } from 'node:test';
 import {
   isHtmlPayloadText,
   overviewRateLimitDelay,
   parseJsonResponseSafe,
   parseOptionalJsonSafe,
+  isValidBrainBriefResponse,
+  isValidPatternMemorySummaryResponse,
 } from './safeJsonFetch.ts';
 
 describe('safeJsonFetch', () => {
@@ -120,4 +122,19 @@ it('retries a warming scanner read, but returns unrelated 503 errors immediately
   assert.equal((await (await fetchScannerRead('/api/screener')).json()).total, 3);
   assert.equal((await fetchScannerRead('/api/screener')).status, 503);
   assert.equal(read.mock.callCount(), 3);
+});
+
+test('Brain Brief and Pattern Memory response validators reject malformed nested payloads', () => {
+  assert.equal(isValidBrainBriefResponse({}), false);
+  assert.equal(isValidBrainBriefResponse({ departments: [] }), false);
+  assert.equal(isValidBrainBriefResponse({ departments: { radarLogbookDesk: [] } }), false);
+  assert.equal(isValidBrainBriefResponse({ departments: {} }), false);
+  const validBrief = { lastProcessedSessionDate: null, lastUpdatedUtc: '', marketRegime: 'UNAVAILABLE', executiveBrief: 'No brief', synthesisMode: 'DETERMINISTIC_FALLBACK', telegramDigestSent: false, lastTelegramDigestSessionDate: null, anomalies: [], departments: { radarLogbookDesk: null, institutionalDesk: null, volatilityBreakoutDesk: null, sectorWatchDesk: null } };
+  assert.equal(isValidBrainBriefResponse(validBrief), true);
+  assert.equal(isValidPatternMemorySummaryResponse({}), false);
+  assert.equal(isValidPatternMemorySummaryResponse({ clusters: {}, byHorizon: {} }), false);
+  assert.equal(isValidPatternMemorySummaryResponse({ clusters: [{}], byHorizon: { 'T+5': {}, 'T+10': {}, 'T+21': {} } }), false);
+  const validHorizon = { n: 0, winRatePct: null, slHitRatePct: null, avgReturnPct: null, sampleFlag: 'LOW_SAMPLE' };
+  const validPattern = { readOnly: true, shadowOnly: true, autoBoostBlocked: true, neverAutoPromote: true, capPct: 50, horizonFilter: 'ALL', totalEntries: 0, filteredEntries: 0, lastUpdatedUtc: null, recentEntries: [], byHorizon: { 'T+5': validHorizon, 'T+10': validHorizon, 'T+21': validHorizon }, clusters: [] };
+  assert.equal(isValidPatternMemorySummaryResponse(validPattern), true);
 });

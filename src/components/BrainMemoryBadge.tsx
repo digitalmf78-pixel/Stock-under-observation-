@@ -19,6 +19,8 @@ export interface BrainBriefBadgeData {
       announcementRedFlags?: Array<{
         symbol: string;
         headline: string;
+        source?: string;
+        verified?: boolean;
       }>;
     } | null;
     strategyDiscoveryDesk?: {
@@ -55,7 +57,7 @@ export function buildBrainMemoryLine(params: {
   if (!brief || !sym) {
     return {
       setupText: '21D Setup: UNAVAILABLE',
-      bulkText: 'T-1 Bulk/Block: UNAVAILABLE',
+      bulkText: '30D Bulk/Block: UNAVAILABLE',
       hasRedFlag: false,
       hasActiveMatch: false,
       sessionDate: 'UNAVAILABLE',
@@ -82,8 +84,21 @@ export function buildBrainMemoryLine(params: {
   }
 
   const redFlags = brief.departments?.sectorWatchDesk?.announcementRedFlags;
-  if (Array.isArray(redFlags) && redFlags.some((rf) => rf?.symbol?.trim().toUpperCase() === sym)) {
-    setupParts.push('Filing Red Flag');
+  const matchedRedFlag = Array.isArray(redFlags)
+    ? redFlags.find((rf) => rf?.symbol?.trim().toUpperCase() === sym)
+    : null;
+  if (matchedRedFlag) {
+    const verifiedExchangeFiling =
+      matchedRedFlag.verified === true &&
+      (matchedRedFlag.source === 'NSE_FILING' || matchedRedFlag.source === 'BSE_FILING');
+    const unverifiedNews = matchedRedFlag.source === 'RSS_NEWS';
+    setupParts.push(
+      verifiedExchangeFiling
+        ? 'Verified Filing Red Flag'
+        : unverifiedNews
+          ? 'News Risk Alert'
+          : 'Announcement Risk Alert'
+    );
     hasRedFlag = true;
   }
 
@@ -94,7 +109,7 @@ export function buildBrainMemoryLine(params: {
 
   const provenance =
     brief.departments?.institutionalDesk?.bulkDealProvenance?.trim() ||
-    'T-1 Bulk/Block: UNAVAILABLE';
+    '30D Bulk/Block: UNAVAILABLE';
 
   let bulkText = provenance;
   if (params.bulkBlock30D && typeof params.bulkBlock30D.totalDeals === 'number' && Number.isFinite(params.bulkBlock30D.totalDeals)) {

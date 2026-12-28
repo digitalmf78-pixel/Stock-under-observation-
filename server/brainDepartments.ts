@@ -10,7 +10,7 @@ import type {
 } from '../src/types/trading.ts';
 import type { InstitutionalFootprintScanResponse } from '../src/types/institutionalFootprint.ts';
 import type { BulkBlockDealItem } from '../src/types/trading.ts';
-import { atomicWriteJsonSync } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
 import {
   computeNetBulkValueCrAsOfDate,
@@ -19,6 +19,8 @@ import {
 } from './pitAuditHelpers.ts';
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
 import { resolveReadOnlyTickerAlias } from './catalystSidecar.ts';
+import { calculateEmaSeries } from './technicalIndicators.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
 export const DEFAULT_BRAIN_DIR = path.join(process.cwd(), 'data', 'research', 'brain');
 const MAX_ROLLING_HISTORY = 30;
@@ -73,12 +75,15 @@ export interface InstitutionalDeskSnapshot {
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealVerifiedCount30d?: number;
+  bulkDealUnverifiedCount30d?: number;
   bulkDealTotal30d?: number;
   bulkDealIsTruncated?: boolean;
   latestBulkDealDate: string | null;
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
+  fiiDiiFetchedAtUtc?: string | null;
   fiiNetCr: number | null;
   diiNetCr: number | null;
   anomalies: string[];
@@ -155,7 +160,8 @@ export interface SectorWatchDeskSnapshot {
     symbol: string;
     headline: string;
     publishedAtUtc: string | null;
-    source: string;
+    source: MarketAnnouncementsResponse['items'][number]['source'] | 'UNAVAILABLE';
+    verified: boolean;
   }>;
   findings: string[];
   rollingHistory: Array<{
@@ -247,9 +253,11 @@ export interface BrainDeskInputs {
     fiiNetCr?: number | null;
     diiNetCr?: number | null;
   } | null;
+  fiiDiiFetchedAtUtc?: string | null;
   liveSectorSnapshot: LiveSectorRotationResponse | null;
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
+  riskWatchAsOfDate?: string;
   historyBySymbol?: ReadonlyMap<string, ReadonlyArray<MinimalOhlcBar>>;
   ipoSummary?: {
     verifiedCount: number;
@@ -281,6 +289,8 @@ function compareNullableDesc(a: number | null, b: number | null): number {
 }
 
 export function computeSignedBulkDealValueCr(deal: BulkBlockDealItem): number | null {
+  const exchange = String(deal.exchange || '').trim().toUpperCase();
+  if (deal.verificationStatus !== 'VERIFIED' || (exchange !== 'NSE' && exchange !== 'BSE') || !isValidIsoCalendarDateFast(deal.date)) return null;
   const qty = finiteOrNull(deal.quantity);
   const price = finiteOrNull(deal.tradePrice);
   const computedCr = qty !== null && price !== null ? (qty * price) / 1e7 : null;
@@ -311,10 +321,11 @@ export function getBrainDeskFilePath(
 
 function readDeskJson<T>(filePath: string): T | null {
   try {
-    if (!fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(raw) as T;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    return readJsonSafe<T | null>(filePath, null, {
+      validate: (parsed: unknown): parsed is T => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+      throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => console.warn(`[brainDepartments] Recovered ${path.basename(primaryPath)} from backup`),
+    });
   } catch (err) {
     console.warn(`[brainDepartments] Failed to read ${path.basename(filePath)}: ${(err as Error)?.message ?? err}`);
     return null;
@@ -462,6 +473,7 @@ export function runInstitutionalDesk(params: {
   bulkDeals: ReadonlyArray<BulkBlockDealItem>;
   bulkDealsTotal?: number;
   fiiDiiDaily?: BrainDeskInputs['fiiDiiDaily'];
+  fiiDiiFetchedAtUtc?: string | null;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: InstitutionalDeskSnapshot; skippedAsDuplicate: boolean } {
@@ -493,14 +505,18 @@ export function runInstitutionalDesk(params: {
     }
   }
 
+  const verifiedBulkDeals = params.bulkDeals.filter((deal) =>
+    deal.verificationStatus === 'VERIFIED' &&
+    (deal.exchange === 'NSE' || deal.exchange === 'BSE') &&
+    isValidIsoCalendarDateFast(deal.date) && Boolean(sessionDate) && deal.date <= sessionDate
+  );
+  const unverifiedBulkDealCount = Math.max(0, params.bulkDeals.length - verifiedBulkDeals.length);
   let latestBulkDealDate: string | null = null;
   let buySumCr = 0;
   let sellSumCr = 0;
   let sawValue = false;
-  for (const deal of params.bulkDeals) {
-    if (deal.date && (!latestBulkDealDate || deal.date > latestBulkDealDate)) {
-      latestBulkDealDate = deal.date;
-    }
+  for (const deal of verifiedBulkDeals) {
+    if (!latestBulkDealDate || deal.date > latestBulkDealDate) latestBulkDealDate = deal.date;
     const signedCr = computeSignedBulkDealValueCr(deal);
     if (signedCr !== null) {
       sawValue = true;
@@ -511,9 +527,14 @@ export function runInstitutionalDesk(params: {
 
   const bulkBuyValueCr = sawValue ? round2(buySumCr) : null;
   const bulkSellValueCr = sawValue ? round2(sellSumCr) : null;
-  const bulkDealProvenance = latestBulkDealDate
-    ? `Bulk Deals: As of T-1 Close (${latestBulkDealDate} EOD Verified)`
-    : 'Bulk Deals: As of T-1 Close (UNAVAILABLE)';
+  const bulkDealProvenance = params.bulkDeals.length > 0
+    ? `30D Bulk/Block: ${params.bulkDeals.length} fetched; ${verifiedBulkDeals.length} verified; ${unverifiedBulkDealCount} unverified; latest verified date ${latestBulkDealDate ?? 'UNAVAILABLE'}`
+    : '30D Bulk/Block: UNAVAILABLE';
+
+  const fiiDiiFetchedAtMs = typeof params.fiiDiiFetchedAtUtc === 'string' ? Date.parse(params.fiiDiiFetchedAtUtc) : Number.NaN;
+  const fiiDiiFetchedAtUtc = Number.isFinite(fiiDiiFetchedAtMs) && fiiDiiFetchedAtMs <= Date.now()
+    ? new Date(fiiDiiFetchedAtMs).toISOString()
+    : null;
 
   const fiiDiiStatus = params.fiiDiiDaily?.status?.trim() || 'UNAVAILABLE';
   const fiiNetCr = finiteOrNull(params.fiiDiiDaily?.fiiNetCr);
@@ -549,7 +570,7 @@ export function runInstitutionalDesk(params: {
   }
   if (bulkSellValueCr !== null && bulkBuyValueCr !== null && bulkSellValueCr > bulkBuyValueCr * 1.5 && bulkSellValueCr >= 100) {
     anomalies.push(
-      `Heavy T-1 bulk/block selling bias: Sell ₹${bulkSellValueCr} Cr vs Buy ₹${bulkBuyValueCr} Cr.`
+      `Heavy 30D verified bulk/block selling bias: Sell ₹${bulkSellValueCr} Cr vs Buy ₹${bulkBuyValueCr} Cr.`
     );
   }
   if (fiiDiiStatus === 'BOTH_SELLERS_STOP') {
@@ -557,8 +578,8 @@ export function runInstitutionalDesk(params: {
   }
 
   const bulkCountLabel = bulkDealIsTruncated
-    ? `${params.bulkDeals.length}/${bulkDealTotal30d} deal(s) (truncated)`
-    : `${params.bulkDeals.length} deal(s)`;
+    ? `${params.bulkDeals.length}/${bulkDealTotal30d} deal(s) (truncated; verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`
+    : `${params.bulkDeals.length} deal(s) (verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`;
   const findings: string[] = [
     `Fundamental provenance: ${officialFundamentalsCount} official XBRL/BSE, ${secondaryFundamentalsCount} secondary Screener, ${unverifiedFundamentalsCount} unverified/blocked.`,
     `${bulkDealProvenance} · ${bulkCountLabel} (Buy ${bulkBuyValueCr === null ? 'UNAVAILABLE' : `₹${bulkBuyValueCr} Cr`} / Sell ${bulkSellValueCr === null ? 'UNAVAILABLE' : `₹${bulkSellValueCr} Cr`}).`,
@@ -585,12 +606,15 @@ export function runInstitutionalDesk(params: {
     unverifiedFundamentalsCount,
     bulkDealProvenance,
     bulkDealCount30d: params.bulkDeals.length,
+    bulkDealVerifiedCount30d: verifiedBulkDeals.length,
+    bulkDealUnverifiedCount30d: unverifiedBulkDealCount,
     bulkDealTotal30d,
     bulkDealIsTruncated,
     latestBulkDealDate,
     bulkBuyValueCr,
     bulkSellValueCr,
     fiiDiiStatus,
+    fiiDiiFetchedAtUtc,
     fiiNetCr,
     diiNetCr,
     anomalies,
@@ -808,6 +832,7 @@ export function runSectorWatchDesk(params: {
   liveSectorSnapshot: LiveSectorRotationResponse | null;
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
+  announcementAsOfDate?: string;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: SectorWatchDeskSnapshot; skippedAsDuplicate: boolean } {
@@ -868,9 +893,12 @@ export function runSectorWatchDesk(params: {
   const laggingSectors = sorted.slice(-4).reverse();
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
-  const rawAnnouncements = (params.announcementsSnapshot?.items ?? []).filter((item) =>
-    sessionDate ? isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, sessionDate) : true
-  );
+  const announcementAsOfDate = (params.announcementAsOfDate || sessionDate).trim();
+  const rawAnnouncements = announcementAsOfDate
+    ? (params.announcementsSnapshot?.items ?? []).filter((item) =>
+        isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate)
+      )
+    : [];
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
   );
@@ -885,15 +913,21 @@ export function runSectorWatchDesk(params: {
         'MARKET',
       headline: (item.headline || '').slice(0, 140),
       publishedAtUtc: item.publishedAtUtc || null,
-      source: item.exchange || 'FILING',
+      source: item.source || 'UNAVAILABLE',
+      verified: item.verified === true,
     }));
 
+  // Count provenance across the full PIT-filtered risk set, not the six-item UI sample.
+  const verifiedExchangeFilingCount = allRedFlags.filter((item) =>
+    item.verified === true && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING')
+  ).length;
+  const rssNewsRiskCount = allRedFlags.filter((item) => item.source === 'RSS_NEWS' && item.verified !== true).length;
   const findings: string[] = [
     `Sector rotation feed: ${feedSource} (as of ${feedAsOf || 'UNAVAILABLE'}), covering ${entries.length} sector(s).`,
     dampedSectors.length > 0
       ? `Heavyweight distortion damped (heavyweightDivergenceDamped) on: ${dampedSectors.join(', ')}.`
       : 'No heavyweight index divergence damping triggered in the active sector snapshot.',
-    `Announcement red-flag watch: ${announcementRiskCount} negative/risk alert filing(s) tracked from cached announcements.`,
+    `Announcement/news risk watch: ${announcementRiskCount} item(s) tracked (${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`,
   ];
 
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
@@ -936,7 +970,7 @@ function normalizeSectorKey(sector: string | null | undefined): string {
 
 const OHLC_VCP_RANGE_RATIO_MAX = 0.85;
 
-function evaluateHypothesisOutcome(
+export function evaluateHypothesisOutcome(
   matchedRows: ReadonlyArray<RadarLogbookResponse['rows'][number]>,
   extraUnresolvedCount = 0
 ): {
@@ -986,7 +1020,11 @@ function evaluateHypothesisOutcome(
   } else if (
     resolvedSampleSize >= DISCOVERY_READY_MIN_RESOLVED &&
     winRatePct !== null &&
-    winRatePct >= DISCOVERY_READY_MIN_WIN_RATE_PCT
+    winRatePct >= DISCOVERY_READY_MIN_WIN_RATE_PCT &&
+    avgReturnPct !== null &&
+    avgReturnPct > 0 &&
+    returnValues.length === resolvedSampleSize &&
+    (profitFactor === null || profitFactor >= 1)
   ) {
     status = 'CANDIDATE_READY';
   } else {
@@ -1273,13 +1311,20 @@ export function runStrategyDiscoveryDesk(params: {
   // Hypothesis D: EMA44 Pullback + 5D Delivery Discipline (PIT entryTriggerPrice; fallback detectClosePrice only — NEVER latestClosePrice or historical footprint backfill)
   const ema44PullbackRows = rows.filter((row) => {
     const sym = (row.symbol || '').trim().toUpperCase();
-    const ema44 = finiteOrNull(row.ema44);
     const refPrice = finiteOrNull(row.entryTriggerPrice) ?? finiteOrNull(row.detectClosePrice);
-    if (ema44 === null || ema44 <= 0 || refPrice === null || refPrice <= 0) return false;
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim();
+    const history = params.historyBySymbol?.get(sym);
+    if (!cutoffDate || refPrice === null || refPrice <= 0 || !Array.isArray(history)) return false;
+    const pitBars = history
+      .filter((bar) => bar && typeof bar.date === 'string' && bar.date <= cutoffDate)
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const triggerIndex = pitBars.findIndex((bar) => bar.date === cutoffDate);
+    if (triggerIndex < 0) return false;
+    const ema44 = finiteOrNull(calculateEmaSeries(pitBars.map((bar) => bar.close), 44)[triggerIndex]);
+    if (ema44 === null || ema44 <= 0) return false;
     const nearEma44Support = refPrice >= ema44 * 0.98 && refPrice <= ema44 * 1.06;
     if (!nearEma44Support) return false;
-
-    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
     if (isSameDayFootprint(cutoffDate)) {
       const fp = footprintBySymbol.get(sym);
       if (fp?.deliveryEligibility) {

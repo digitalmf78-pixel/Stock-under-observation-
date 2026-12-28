@@ -122,6 +122,33 @@ export interface SlPostMortemReport {
   items: SlPostMortemResult[];
 }
 
+/** Runtime validator for persisted SL Post-Mortem reports before cache/UI consumption. */
+export function isValidSlPostMortemReport(value: unknown): value is SlPostMortemReport {
+  const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  const nullableNumber = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v));
+  const nullableDate = (v: unknown) => v === null || (typeof v === 'string' && isValidIsoCalendarDateFast(v));
+  const validTags = ['GAP_DOWN', 'LIQUIDITY_TRAP', 'SECTOR_DRAG', 'EXPIRY_WHIPSAW', 'UNCLASSIFIED_SL'];
+  if (!isRecord(value) || value.readOnly !== true || !nullableDate(value.asOfDate)) return false;
+  if (value.maxItemsCap !== MAX_SL_POST_MORTEM_ITEMS || !Number.isInteger(value.candidatePoolCount) || (value.candidatePoolCount as number) < 0 || !Number.isInteger(value.evaluatedCount) || (value.evaluatedCount as number) < 0) return false;
+  const countsByTag = value.countsByTag;
+  if (!isRecord(countsByTag) || !validTags.every((tag) => Number.isInteger(countsByTag[tag]) && (countsByTag[tag] as number) >= 0)) return false;
+  if (!isRecord(value.shadowGuard) || value.shadowGuard.observationStatus !== 'SHADOW_UNVERIFIED' || value.shadowGuard.autoBoostBlocked !== true || typeof value.shadowGuard.capPct !== 'number' || !Number.isFinite(value.shadowGuard.capPct) || value.shadowGuard.capPct < 0 || value.shadowGuard.capPct > SL_POST_MORTEM_SHADOW_CAP_PCT) return false;
+  if (!Array.isArray(value.items) || value.items.length !== value.evaluatedCount || value.items.length > MAX_SL_POST_MORTEM_ITEMS) return false;
+  return value.items.every((item) => {
+    if (!isRecord(item) || typeof item.symbol !== 'string' || !item.symbol.trim() || !nullableDate(item.slDate) || !nullableDate(item.asOfDate)) return false;
+    if (item.horizon !== 'T_PLUS_1_TO_T_PLUS_21_SWING' || !validTags.includes(String(item.primaryTag)) || !Array.isArray(item.secondaryTags) || !item.secondaryTags.every((tag) => validTags.includes(String(tag)))) return false;
+    if (!['PIT_VALID', 'PIT_FUTURE_SL_BLOCKED', 'DATE_UNAVAILABLE'].includes(String(item.pitStatus))) return false;
+    if (!Array.isArray(item.evidenceMissing) || !item.evidenceMissing.every((v) => typeof v === 'string') || !Array.isArray(item.flags) || !item.flags.every((v) => typeof v === 'string') || typeof item.hinglishNote !== 'string') return false;
+    if (!isRecord(item.shadowGuard) || item.shadowGuard.observationStatus !== 'SHADOW_UNVERIFIED' || item.shadowGuard.autoBoostBlocked !== true || typeof item.shadowGuard.capPct !== 'number' || item.shadowGuard.capPct < 0 || item.shadowGuard.capPct > SL_POST_MORTEM_SHADOW_CAP_PCT) return false;
+    const metrics = item.metrics;
+    if (!isRecord(metrics) || !['gapPct', 'slippagePct'].every((key) => nullableNumber(metrics[key])) || !(metrics.wickThroughRecovered === null || typeof metrics.wickThroughRecovered === 'boolean') || !(metrics.isExpiryWindow === null || typeof metrics.isExpiryWindow === 'boolean') || !(metrics.mappedSectorIndex === null || typeof metrics.mappedSectorIndex === 'string')) return false;
+    if (item.brokerShadowIsolated !== null && !isRecord(item.brokerShadowIsolated)) return false;
+    if (item.trendTemplate !== undefined && item.trendTemplate !== null && !isRecord(item.trendTemplate)) return false;
+    return true;
+  });
+}
+
+
 function isFiniteNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
@@ -511,7 +538,7 @@ export function buildSlPostMortemInputFromHistory(params: {
     stopLossPrice: params.stopLossPrice ?? null,
     invalidatingPriceFloor: params.invalidatingPriceFloor ?? null,
     entryPrice: params.entryPrice ?? null,
-    exitPrice: params.exitPrice ?? params.stopLossPrice ?? null,
+    exitPrice: null,
     prevClose:
       slBar && isFinitePos(slBar.prevClose)
         ? slBar.prevClose
@@ -642,4 +669,22 @@ export function formatSlPostMortemHinglishBlock(
     lines.push(`  - ${unclassified[0].hinglishNote}`);
   }
   return lines;
+}
+
+
+/** Select newest valid SL-hit events independently of Radar/UI display ordering. */
+export function selectRecentSlPostMortemEvents<T extends { symbol?: string | null; slHit?: boolean; slHitDate?: string | null }>(rows: ReadonlyArray<T>, asOfDate: string | null | undefined, maxItems = 5): T[] {
+  const cutoff = typeof asOfDate === 'string' ? asOfDate.trim() : '';
+  if (!isValidIsoCalendarDateFast(cutoff)) return [];
+  const cap = Math.min(MAX_SL_POST_MORTEM_ITEMS, Math.max(1, Math.floor(maxItems)));
+  const seen = new Set<string>();
+  return rows.map((row, index) => ({ row, index })).filter(({ row }) => {
+    const symbol = typeof row?.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    const date = typeof row?.slHitDate === 'string' ? row.slHitDate.trim() : '';
+    if (!row || row.slHit !== true || !symbol || !isValidIsoCalendarDateFast(date) || date > cutoff) return false;
+    const key = symbol + '|' + date;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => String(b.row.slHitDate).localeCompare(String(a.row.slHitDate)) || String(a.row.symbol).trim().toUpperCase().localeCompare(String(b.row.symbol).trim().toUpperCase()) || a.index - b.index).slice(0, cap).map(({ row }) => row);
 }

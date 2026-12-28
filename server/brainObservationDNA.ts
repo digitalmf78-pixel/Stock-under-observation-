@@ -20,7 +20,7 @@ export interface ObservationBarInput {
 
 export type ObservationMarketRegime = 'UPTREND' | 'PULLBACK' | 'SIDEWAYS' | 'DOWNTREND';
 export type ObservationFootprintLabel = 'STRONG_SMART_MONEY' | 'MIXED' | 'UNVERIFIED_SPIKE';
-export type ObservationAvwapState = 'ABOVE' | 'RETEST_RECLAIM' | 'BROKEN_BELOW';
+export type ObservationAvwapState = 'ABOVE' | 'RETEST_RECLAIM' | 'BROKEN_BELOW' | 'UNAVAILABLE';
 export type ObservationNoTradeFlag =
   | 'EVENT_RISK'
   | 'DISTRIBUTION_BELOW_AVWAP'
@@ -138,6 +138,25 @@ function medianOf(values: ReadonlyArray<number>): number | null {
   return round2((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
+
+/** Compute a 20-session median only when all 20 sessions have valid turnover evidence. */
+export function computeMedianTurnoverCrFromRecent20Bars(bars: ReadonlyArray<ObservationBarInput>): number | null {
+  if (!Array.isArray(bars) || bars.length < 20) return null;
+  const values: number[] = [];
+  for (const bar of bars.slice(-20)) {
+    const turnoverLacs = finitePosOrNull(bar.turnoverLacs);
+    if (turnoverLacs !== null) {
+      values.push(turnoverLacs / 100);
+      continue;
+    }
+    const volume = finitePosOrNull(bar.volume);
+    const close = finitePosOrNull(bar.close);
+    if (volume === null || close === null) return null;
+    values.push((volume * close) / 1e7);
+  }
+  return values.length === 20 ? medianOf(values) : null;
+}
+
 interface ValidPitBar extends ObservationBarInput {
   close: number;
 }
@@ -174,7 +193,9 @@ function resolveAvwapState(
   if (upper === 'ABOVE') return 'ABOVE';
   if (upper === 'RETEST_RECLAIM') return 'RETEST_RECLAIM';
   if (upper === 'BROKEN_BELOW') return 'BROKEN_BELOW';
-  return aboveEma44 === false ? 'BROKEN_BELOW' : 'ABOVE';
+  if (aboveEma44 === false) return 'BROKEN_BELOW';
+  if (aboveEma44 === true) return 'ABOVE';
+  return 'UNAVAILABLE';
 }
 
 /**
@@ -373,23 +394,18 @@ export function computeObservationSnapshot(input: ObservationSnapshotInput): Obs
   }
 
   // 8. 3-Stage Shadow Funnel (strict SHADOW_UNVERIFIED <= 50% lock, never auto-boosts)
-  const recentTurnoversCr: number[] = [];
-  for (const b of pitBars.slice(-20)) {
-    const tLacs = finitePosOrNull(b.turnoverLacs);
-    if (tLacs !== null) {
-      recentTurnoversCr.push(tLacs / 100);
-    } else if (finitePosOrNull(b.volume) !== null && finitePosOrNull(b.close) !== null) {
-      recentTurnoversCr.push(((b.volume as number) * (b.close as number)) / 1e7);
-    }
-  }
-  const medianTurnoverCr = medianOf(recentTurnoversCr);
-  const isNifty500 = input.isNifty500 ?? true;
+  const medianTurnoverCr = computeMedianTurnoverCrFromRecent20Bars(pitBars);
+  // Unknown membership must fail closed; never infer Nifty 500 from a missing flag.
+  const isNifty500 = input.isNifty500 === true;
   const liquidityPassed =
     medianTurnoverCr !== null ? medianTurnoverCr >= 5 : Boolean(input.liquidityPass);
   const rvolDeliveryAvwapOk =
     avwapState !== 'BROKEN_BELOW' &&
-    (rvol === null || rvol >= 1.2) &&
-    (deliveryPct === null || deliveryPct >= 45);
+    avwapState !== 'UNAVAILABLE' &&
+    rvol !== null &&
+    rvol >= 1.2 &&
+    deliveryPct !== null &&
+    deliveryPct >= 45;
   const stage1Passed = isNifty500 && liquidityPassed && rvolDeliveryAvwapOk;
 
   const resolvedSessions = Math.max(

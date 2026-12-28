@@ -188,6 +188,31 @@ function extractIsoDatePrefix(raw: unknown): string | null {
   return isValidIsoCalendarDateFast(m[1]) ? m[1] : null;
 }
 
+/** Use the first independently valid publication-date candidate, not merely the first non-null field. */
+export function firstValidPatternMemoryDate(...candidates: unknown[]): string | null {
+  for (const candidate of candidates) {
+    const date = extractIsoDatePrefix(candidate);
+    if (date) return date;
+  }
+  return null;
+}
+
+const NSE_BHAV_MONTHS: Record<string, string> = {
+  JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06',
+  JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12',
+};
+
+/** Parse the NSE sec_bhavdata_full DATE1 column (DD-MMM-YYYY) strictly. */
+export function parseNseBhavDate1(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const match = raw.trim().replace(/^"|"$/g, '').match(/^(\d{2})-([A-Za-z]{3})-(\d{4})$/);
+  if (!match) return null;
+  const month = NSE_BHAV_MONTHS[match[2].toUpperCase()];
+  if (!month) return null;
+  const iso = `${match[3]}-${month}-${match[1]}`;
+  return isValidIsoCalendarDateFast(iso) ? iso : null;
+}
+
 export function deriveOverextensionFlag(
   rsi14: number | null,
   distFromEma21Pct: number | null
@@ -245,14 +270,57 @@ function makeEmptyStore(): PatternMemoryStore {
   };
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isNullableFiniteNumber(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemoryEntry {
+  if (!isPlainRecord(value) || !isPlainRecord(value.entrySnapshot) || !isPlainRecord(value.shadowGuard)) return false;
+  const snapshot = value.entrySnapshot;
+  const guard = value.shadowGuard;
+  const symbol = typeof value.symbol === 'string' ? value.symbol.trim().toUpperCase() : '';
+  const sessionDate = typeof value.sessionDate === 'string' ? value.sessionDate : '';
+  const horizon = value.horizon;
+  const publishedAt = value.publishedAt;
+  const exitDate = value.exitDate;
+  return Boolean(
+    typeof value.id === 'string' && value.id.trim() && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
+    isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
+    VALID_OUTCOMES.has(String(value.outcome)) && VALID_REGIMES.has(String(value.regime)) &&
+    (exitDate === null || (typeof exitDate === 'string' && isValidIsoCalendarDateFast(exitDate))) &&
+    isNullableFiniteNumber(value.forwardReturnPct) && isNullableFiniteNumber(value.maePct) &&
+    (value.slTag === null || typeof value.slTag === 'string') &&
+    typeof value.quietAccumulation === 'boolean' && typeof value.climaxRvolFlag === 'boolean' &&
+    ['ROLLING_CACHE_BIASED', 'PIT_VERIFIED', 'UNAVAILABLE'].includes(String(value.catalystCacheBiasFlag)) &&
+    (publishedAt === null || (typeof publishedAt === 'string' && isValidIsoCalendarDateFast(publishedAt) && publishedAt <= sessionDate)) &&
+    value.horizonGuard === 'T_PLUS_1_TO_T_PLUS_21_SWING' &&
+    guard.observationStatus === 'SHADOW_UNVERIFIED' && guard.autoBoostBlocked === true && guard.neverAutoPromote === true &&
+    typeof guard.capPct === 'number' && Number.isFinite(guard.capPct) && guard.capPct >= 0 && guard.capPct <= PATTERN_MEMORY_SHADOW_CAP_PCT &&
+    typeof value.recordedAtUtc === 'string' && Number.isFinite(Date.parse(value.recordedAtUtc)) &&
+    ['OVEREXTENDED_NO_CHASE', 'OK', 'UNAVAILABLE'].includes(String(snapshot.overextensionFlag)) &&
+    isNullableFiniteNumber(snapshot.rvol) && isNullableFiniteNumber(snapshot.delivPer) &&
+    isNullableFiniteNumber(snapshot.rsi14) && isNullableFiniteNumber(snapshot.distFromEma21Pct) &&
+    (snapshot.avwapState === null || typeof snapshot.avwapState === 'string') &&
+    (snapshot.weeklyRrgState === null || typeof snapshot.weeklyRrgState === 'string') &&
+    (snapshot.catalystVerified === null || typeof snapshot.catalystVerified === 'boolean')
+  );
+}
+
 function isValidStore(parsed: unknown): parsed is PatternMemoryStore {
-  if (!parsed || typeof parsed !== 'object') return false;
-  const obj = parsed as Partial<PatternMemoryStore>;
+  if (!isPlainRecord(parsed)) return false;
   return (
-    obj.schemaVersion === PATTERN_MEMORY_SCHEMA_VERSION &&
-    obj.shadowOnly === true &&
-    obj.autoBoostBlocked === true &&
-    Array.isArray(obj.entries)
+    parsed.schemaVersion === PATTERN_MEMORY_SCHEMA_VERSION &&
+    parsed.shadowOnly === true &&
+    parsed.autoBoostBlocked === true &&
+    parsed.maxConfidenceCapPct === PATTERN_MEMORY_SHADOW_CAP_PCT &&
+    parsed.horizonIsolatedFrom12mBroker === true &&
+    parsed.appendOnly === true &&
+    (parsed.lastUpdatedUtc === null || (typeof parsed.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(parsed.lastUpdatedUtc)))) &&
+    Array.isArray(parsed.entries) && parsed.entries.every(isValidStoredPatternMemoryEntry)
   );
 }
 
@@ -296,8 +364,9 @@ export function normalizePatternMemoryEntry(
   }
   const outcome = input.outcome;
 
-  const regime: PatternMemoryRegime = VALID_REGIMES.has(String(input.regime ?? 'UNKNOWN'))
-    ? (input.regime as PatternMemoryRegime)
+  const rawRegime = input.regime ?? 'UNKNOWN';
+  const regime: PatternMemoryRegime = VALID_REGIMES.has(String(rawRegime))
+    ? (rawRegime as PatternMemoryRegime)
     : 'UNKNOWN';
 
   // PIT check on publishedAt if supplied
@@ -759,7 +828,7 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
     const sym = symRaw.trim().toUpperCase();
     const dates = rollingDatesBySym.get(sym) ?? [];
     for (const it of val.items ?? []) {
-      const d = extractIsoDatePrefix(it.publishedAtUtc ?? it.publishedAt ?? it.pubDate ?? it.date);
+      const d = firstValidPatternMemoryDate(it.publishedAtUtc, it.publishedAt, it.pubDate, it.date);
       if (d) dates.push(d);
     }
     if (dates.length > 0) rollingDatesBySym.set(sym, dates);
@@ -812,6 +881,8 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
       if (!line) continue;
       const cols = line.split(',');
       if (cols.length < 15) continue;
+      const rowDate = parseNseBhavDate1(cols[2]);
+      if (!rowDate || rowDate !== bf.date) continue;
       const sym = cols[0].trim().toUpperCase();
       if (!trackedSymbols.has(sym)) continue;
       const series = cols[1].trim().toUpperCase();
@@ -1010,17 +1081,14 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
         const exitBar = fullHist[eIdx + days];
         const exitClose = exitBar.close;
         const fwdBars = fullHist.slice(eIdx + 1, eIdx + days + 1);
-        const validLows = fwdBars
-          .map((b) => b.low)
-          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
         if (
           typeof exitClose !== 'number' ||
           !Number.isFinite(exitClose) ||
-          validLows.length === 0
+          !hasCompleteForwardLowCoverage(fwdBars, days)
         ) {
           continue;
         }
-        const minLow = Math.min(...validLows);
+        const minLow = Math.min(...fwdBars.map((b) => b.low as number));
         const forwardReturnPct = round2(((exitClose / entryClose) - 1) * 100);
         const maePct = round2(((minLow / entryClose) - 1) * 100);
         let outcome: PatternMemoryOutcome;
@@ -1063,4 +1131,10 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
   }
 
   return { candidates, quarantinedSkippedCount };
+}
+
+
+/** MAE needs a valid Low for every expected forward trading-session bar. */
+export function hasCompleteForwardLowCoverage(bars: ReadonlyArray<{ low?: number | null }> | null | undefined, expectedSessions: number): boolean {
+  return Number.isInteger(expectedSessions) && expectedSessions > 0 && Array.isArray(bars) && bars.length === expectedSessions && bars.every((bar) => typeof bar?.low === 'number' && Number.isFinite(bar.low) && bar.low > 0);
 }

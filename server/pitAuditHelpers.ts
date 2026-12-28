@@ -88,7 +88,7 @@ export function computeOhlcRangeRatio10to40(
   bars: ReadonlyArray<MinimalOhlcBar> | null | undefined,
   asOfDate?: string | null
 ): number | null {
-  if (!Array.isArray(bars) || bars.length < 30) return null;
+  if (!Array.isArray(bars) || bars.length < 40) return null;
   const hasCutoff = typeof asOfDate === 'string' && ISO_DATE_RE.test(asOfDate.trim());
   const cutoff = hasCutoff ? asOfDate!.trim() : null;
 
@@ -98,7 +98,7 @@ export function computeOhlcRangeRatio10to40(
     if (cutoff && bar.date > cutoff) continue;
     eligible.push(bar);
   }
-  if (eligible.length < 30) return null;
+  if (eligible.length < 40) return null;
 
   // Sort ascending only if out of order
   let needsSort = false;

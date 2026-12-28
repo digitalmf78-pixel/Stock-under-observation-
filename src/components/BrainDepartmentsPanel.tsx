@@ -11,7 +11,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { parseJsonResponseSafe, isValidBrainBriefResponse } from '../utils/safeJsonFetch';
+import { canStartBrainSync } from '../utils/brainUiGuards';
 import { BrainMemoryBadge } from './BrainMemoryBadge';
 import { BrokerReportPasteCard } from './BrokerReportPasteCard';
 import { PatternMemoryClusterCard } from './PatternMemoryClusterCard';
@@ -25,6 +26,7 @@ interface BrainAnomaly {
 
 interface RadarLogbookDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   totalObservations21d: number;
   observingCount: number;
@@ -43,6 +45,7 @@ interface RadarLogbookDeskSnapshot {
 
 interface InstitutionalDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   footprintAsOfDate: string | null;
   footprintTotalAnalyzed: number | null;
@@ -55,11 +58,14 @@ interface InstitutionalDeskSnapshot {
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealVerifiedCount30d?: number;
+  bulkDealUnverifiedCount30d?: number;
   bulkDealTotal30d?: number;
   bulkDealIsTruncated?: boolean;
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
+  fiiDiiFetchedAtUtc?: string | null;
   fiiNetCr: number | null;
   diiNetCr: number | null;
   anomalies: string[];
@@ -83,6 +89,7 @@ interface SetupBreakoutPattern {
 
 interface VolatilityBreakoutDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   overallHoldRatePct: number | null;
   overallFailureRatePct: number | null;
@@ -103,6 +110,7 @@ interface SectorWatchEntry {
 
 interface SectorWatchDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
   feedAsOf: string | null;
@@ -116,6 +124,7 @@ interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: string;
+    verified?: boolean;
   }>;
   findings: string[];
 }
@@ -139,6 +148,7 @@ interface ProposedStrategy {
 
 interface StrategyDiscoveryDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   activated: boolean;
   activationReasons: string[];
@@ -227,8 +237,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
       const res = await fetch('/api/brain/brief', {
         signal: AbortSignal.timeout(15000),
       });
-      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
-      setBrief(data);
+      const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
+      setBrief(data as BrainBriefResponse);
     } catch (err) {
       setError((err as Error).message || 'Failed to load cached AI Brain brief.');
     } finally {
@@ -255,8 +266,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
       if (res.status === 401) {
         throw new Error('Admin unlock required to force-refresh the EOD Brain Sync.');
       }
-      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
-      setBrief(data);
+      const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
+      setBrief(data as BrainBriefResponse);
     } catch (err) {
       setError((err as Error).message || 'Failed to execute EOD Brain Sync.');
     } finally {
@@ -300,7 +312,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleRunSync()}
-          disabled={syncing}
+          disabled={!canStartBrainSync(loading, syncing)}
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -338,8 +350,17 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </span>
               </div>
               <span className="text-[11px] text-slate-500">
-                Telegram Digest: {brief?.lastTelegramDigestSessionDate ?? 'Not Sent'}
+                Telegram Digest (this session): {brief?.telegramDigestSent ? 'SENT' : 'NOT SENT'}
+                {brief?.lastTelegramDigestSessionDate ? ` · ${brief.lastTelegramDigestSessionDate}` : ''}
               </span>
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
+              <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Institutional: {brief?.departments.institutionalDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Volatility: {brief?.departments.volatilityBreakoutDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Sector: {brief?.departments.sectorWatchDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Strategy: {brief?.departments.strategyDiscoveryDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
             </div>
 
             <p className="text-sm leading-relaxed text-slate-800">
@@ -526,13 +547,14 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Secondary Screener: {inst?.secondaryFundamentalsCount ?? 'UNAVAILABLE'}
                 </span>
                 <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                  {inst?.bulkDealProvenance ?? 'Bulk Deals: As of T-1 Close (UNAVAILABLE)'}
+                  {inst?.bulkDealProvenance ?? '30D Bulk/Block: UNAVAILABLE'}
+                  {inst?.bulkDealVerifiedCount30d !== undefined ? ` · ${inst.bulkDealVerifiedCount30d} verified / ${inst.bulkDealUnverifiedCount30d ?? '—'} unverified` : ''}
                   {inst?.bulkDealIsTruncated ? ' (Truncated)' : ''}
                 </span>
               </div>
 
               <div className="text-[11px] text-slate-600">
-                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
+                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Cache: {inst?.fiiDiiFetchedAtUtc ?? 'UNAVAILABLE'} · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
               </div>
 
               <ul className="space-y-1 text-xs text-slate-700">
@@ -758,7 +780,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
       {/* Read-Only Broker Report Paste Card */}
       <BrokerReportPasteCard
         defaultSymbol={previewSymbol || ''}
-        defaultAsOfDate={brief?.lastProcessedSessionDate || '2026-12-21'}
+        defaultAsOfDate={brief?.lastProcessedSessionDate || null}
       />
     </div>
   );

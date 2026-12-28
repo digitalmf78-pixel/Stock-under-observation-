@@ -182,6 +182,7 @@ import {
   buildSlPostMortemInputFromHistory,
   buildSlPostMortemReport,
   formatSlPostMortemHinglishBlock,
+  selectRecentSlPostMortemEvents,
   type SlPostMortemInput,
 } from './server/slPostMortemTagger.ts';
 import {
@@ -2545,7 +2546,7 @@ export async function createExpressApp(
               ? rawAnnItems.filter((a) =>
                   isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, asOfDate)
                 )
-              : rawAnnItems;
+              : [];
             const ctx = nsePipeline.getRadarLogbookContext();
             const candidates: ShortlistDebateCandidateInput[] = top3.map((item) => {
               const sym = (item.symbol || '').trim().toUpperCase();
@@ -2562,7 +2563,7 @@ export async function createExpressApp(
                 .filter((a) => (a.symbol || '').trim().toUpperCase() === sym)
                 .slice(0, 5);
               const pitRecent = (item.catalystsAndAnnouncements?.recentItems ?? [])
-                .filter((ev) => (asOfDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate) : true))
+                .filter((ev) => Boolean(asOfDate) && isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate as string))
                 .slice(0, 5);
               const cachedNews = getCachedStockNewsSync(sym)?.items ?? [];
               const brokerCallShadow = asOfDate
@@ -2909,12 +2910,10 @@ export async function createExpressApp(
         if (Array.isArray(body.events)) {
           inputs = body.events
             .filter((ev: unknown): ev is SlPostMortemInput => Boolean(ev && typeof ev === 'object' && (ev as SlPostMortemInput).symbol))
-            .map((ev: SlPostMortemInput) => ({
-              ...ev,
-              asOfDate: ev.asOfDate ?? effectiveAsOfDate,
-            }));
+            .map((ev: SlPostMortemInput) => ({ ...ev, exitPrice: null, slippagePct: null, asOfDate: ev.asOfDate ?? effectiveAsOfDate }));
         } else if (body.event && typeof body.event === 'object' && body.event.symbol) {
-          inputs = [{ ...(body.event as SlPostMortemInput), asOfDate: body.event.asOfDate ?? effectiveAsOfDate }];
+          const event = body.event as SlPostMortemInput;
+          inputs = [{ ...event, exitPrice: null, slippagePct: null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
         } else if (typeof body.symbol === 'string' && body.symbol.trim()) {
           const sym = body.symbol.trim().toUpperCase();
           const ctx = loaded ? nsePipeline.getRadarLogbookContext() : null;
@@ -2932,7 +2931,7 @@ export async function createExpressApp(
               invalidatingPriceFloor:
                 typeof body.invalidatingPriceFloor === 'number' ? body.invalidatingPriceFloor : null,
               entryPrice: typeof body.entryPrice === 'number' ? body.entryPrice : null,
-              exitPrice: typeof body.exitPrice === 'number' ? body.exitPrice : null,
+              exitPrice: null,
               rvol: typeof body.rvol === 'number' ? body.rvol : null,
               delivPer: typeof body.delivPer === 'number' ? body.delivPer : null,
               providerSector:
@@ -2966,14 +2965,7 @@ export async function createExpressApp(
               niftyBars: loadNiftyBenchmarkCache()?.bars,
             });
             const membershipSnap = loadUniverseMembershipSnapshot();
-            const slRows = logbook.rows
-              .filter(
-                (r) =>
-                  r.slHit &&
-                  r.slHitDate &&
-                  (!effectiveAsOfDate || r.slHitDate <= effectiveAsOfDate)
-              )
-              .slice(0, maxItems);
+            const slRows = selectRecentSlPostMortemEvents(logbook.rows, effectiveAsOfDate, maxItems);
             inputs = slRows.map((row) => {
               const sym = (row.symbol || '').trim().toUpperCase();
               const uInfo = resolveUniverseMembership(
@@ -2988,7 +2980,7 @@ export async function createExpressApp(
                 history: ctx.historyBySymbol.get(sym),
                 stopLossPrice: row.stopLoss,
                 entryPrice: row.entryTriggerPrice,
-                exitPrice: row.stopLoss,
+                exitPrice: null,
                 rvol: row.rvol,
                 delivPer: row.delivPer,
                 providerSector: row.sector || null,

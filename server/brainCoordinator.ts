@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { nsePipeline } from './nsePipeline.ts';
 import { buildRadarLogbook } from './radarLogbook.ts';
@@ -6,9 +7,15 @@ import { syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadMacroDashboardDiskCache, loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
-import { getCachedLiveSectorRotationSnapshot } from './services/liveSectorFeedService.ts';
-import { loadCachedMarketAnnouncementsSnapshot } from './services/marketAnnouncementFeed.ts';
-import { atomicWriteJsonSync } from './filePersistence.ts';
+import {
+  getCachedLiveSectorRotationSnapshot,
+  getLiveSectorRotationDashboard,
+} from './services/liveSectorFeedService.ts';
+import {
+  getMarketAnnouncementsDashboard,
+  loadCachedMarketAnnouncementsSnapshot,
+} from './services/marketAnnouncementFeed.ts';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
 import {
   selectTopBrokerCallShadowNoteForSymbol,
@@ -21,13 +28,17 @@ import {
   type ObservationSnapshot,
 } from './brainObservationDNA.ts';
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import {
   buildShortlistDebatePass,
+  MAX_SHORTLIST_DEBATE_ITEMS,
   type ShortlistDebateCandidateInput,
   type ShortlistDebateResult,
 } from './shortlistDebatePass.ts';
 import {
   buildSlPostMortemReport,
+  isValidSlPostMortemReport,
+  selectRecentSlPostMortemEvents,
   type SlPostMortemInput,
   type SlPostMortemReport,
 } from './slPostMortemTagger.ts';
@@ -48,6 +59,7 @@ import {
 } from './catalystSidecar.ts';
 import {
   buildSectorRotationSidecarFromSources,
+  isValidSectorRotationSidecarReport,
   type SectorRotationSidecarReport,
 } from './sectorRotationSidecar.ts';
 import {
@@ -179,10 +191,11 @@ function getBriefFilePath(brainDir: string = DEFAULT_BRAIN_DIR): string {
 function readRawBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Partial<BrainBriefSnapshot> | null {
   const filePath = getBriefFilePath(brainDir);
   try {
-    if (!fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<BrainBriefSnapshot>;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    return readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
+      validate: (parsed: unknown): parsed is Partial<BrainBriefSnapshot> => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+      throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => console.warn(`[brainCoordinator] Recovered ${path.basename(primaryPath)} from backup`),
+    });
   } catch (err) {
     console.warn(`[brainCoordinator] Failed to read raw brain_brief.json: ${(err as Error)?.message ?? err}`);
     return null;
@@ -234,52 +247,117 @@ function doesRawBriefMatchDesks(
   );
 }
 
+function isBrainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isValidCachedBrainAnomaly(value: unknown): value is BrainAnomaly {
+  if (!isBrainRecord(value)) return false;
+  return ['HIGH', 'MEDIUM', 'INFO'].includes(String(value.severity)) &&
+    ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk', 'coordinator'].includes(String(value.sourceDesk)) &&
+    typeof value.title === 'string' && typeof value.detail === 'string';
+}
+
+function isValidCachedShortlistDebate(value: unknown): value is ShortlistDebateResult {
+  if (!isBrainRecord(value) || value.readOnly !== true || value.maxItemsCap !== MAX_SHORTLIST_DEBATE_ITEMS) return false;
+  const validDate = (v: unknown) => v === null || (typeof v === 'string' && isValidIsoCalendarDateFast(v));
+  if (!validDate(value.asOfDate) || !Number.isInteger(value.candidatePoolCount) || (value.candidatePoolCount as number) < 0 || !Number.isInteger(value.evaluatedCount) || (value.evaluatedCount as number) < 0 || !Array.isArray(value.items) || value.items.length !== value.evaluatedCount || value.items.length > MAX_SHORTLIST_DEBATE_ITEMS) return false;
+  return value.items.every((item) => {
+    if (!isBrainRecord(item) || typeof item.symbol !== 'string' || !item.symbol.trim() || !(item.displayLabel === null || typeof item.displayLabel === 'string') || !validDate(item.asOfDate)) return false;
+    if (item.horizon !== 'T_PLUS_1_TO_T_PLUS_21_SWING' || !['PIT_VALID', 'PIT_FILTERED_PARTIAL', 'DATE_UNAVAILABLE'].includes(String(item.pitStatus)) || !['COMPLETE', 'INSUFFICIENT_EVIDENCE'].includes(String(item.evidenceStatus))) return false;
+    if (!(item.abstentionReason === null || typeof item.abstentionReason === 'string') || !['bullCase', 'bearCase', 'invalidatingTrigger'].every((key) => typeof item[key] === 'string')) return false;
+    if (!(item.invalidatingPriceFloor === null || (typeof item.invalidatingPriceFloor === 'number' && Number.isFinite(item.invalidatingPriceFloor))) || !['PROCEED_CAUTIOUS', 'SHADOW_ONLY', 'NO_TRADE_WAIT'].includes(String(item.verdict))) return false;
+    if (!isBrainRecord(item.shadowGuard) || item.shadowGuard.observationStatus !== 'SHADOW_UNVERIFIED' || item.shadowGuard.autoBoostBlocked !== true || typeof item.shadowGuard.capPct !== 'number' || !Number.isFinite(item.shadowGuard.capPct)) return false;
+    if (item.brokerShadowIsolated !== null && !isBrainRecord(item.brokerShadowIsolated)) return false;
+    if (item.trendTemplate !== undefined && item.trendTemplate !== null && !isBrainRecord(item.trendTemplate)) return false;
+    if (item.catalystSidecar !== undefined && item.catalystSidecar !== null && (!isBrainRecord(item.catalystSidecar) || !Array.isArray(item.catalystSidecar.items))) return false;
+    return true;
+  });
+}
+
+function isValidCachedDeskSnapshot(value: unknown, department: string): boolean {
+  const nullableNumber = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v));
+  const stringArray = (v: unknown) => Array.isArray(v) && v.every((item) => typeof item === 'string');
+  if (!isBrainRecord(value) || value.department !== department || typeof value.lastUpdatedUtc !== 'string' || !Number.isFinite(Date.parse(value.lastUpdatedUtc)) || !stringArray(value.findings)) return false;
+  const validDate = value.lastProcessedSessionDate === null || (typeof value.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(value.lastProcessedSessionDate));
+  if (!validDate || !Number.isInteger(value.sessionsProcessed) || (value.sessionsProcessed as number) < 0) return false;
+  if (department === 'radarLogbookDesk') return stringArray(value.newTransitionSymbols) && ['totalObservations21d', 'observingCount', 'triggeredCount', 'newTransitionsTodayCount', 't1HitCount', 't2HitCount', 'slHitCount'].every((k) => typeof value[k] === 'number' && Number.isFinite(value[k]));
+  if (department === 'institutionalDesk') return typeof value.bulkDealProvenance === 'string' && typeof value.bulkDealCount30d === 'number' && Number.isFinite(value.bulkDealCount30d) && ['footprintTotalAnalyzed', 'earlyAccumulationCount', 'confirmedSwingCount', 'distributionTrapCount', 'selectedFinalCount', 'bulkBuyValueCr', 'bulkSellValueCr', 'fiiNetCr', 'diiNetCr'].every((k) => nullableNumber(value[k])) && typeof value.fiiDiiStatus === 'string' && (value.fiiDiiFetchedAtUtc === undefined || value.fiiDiiFetchedAtUtc === null || (typeof value.fiiDiiFetchedAtUtc === 'string' && Number.isFinite(Date.parse(value.fiiDiiFetchedAtUtc)) && Date.parse(value.fiiDiiFetchedAtUtc) <= Date.now())) && stringArray(value.anomalies);
+  if (department === 'volatilityBreakoutDesk') return isBrainRecord(value.setupPatterns) && Object.values(value.setupPatterns).every((pattern) => isBrainRecord(pattern) && ['totalObserved', 'triggeredCount', 'holdingCount', 't1OrT2HitCount', 'slHitCount', 'invalidatedCount', 'missedExpiredCount'].every((k) => typeof pattern[k] === 'number' && Number.isFinite(pattern[k])) && typeof pattern.failureSpike === 'boolean') && stringArray(value.failureWatch) && nullableNumber(value.overallHoldRatePct) && nullableNumber(value.overallFailureRatePct) && typeof value.breakoutFailureSpike === 'boolean';
+  if (department === 'sectorWatchDesk') return Array.isArray(value.topSectors) && value.topSectors.every((entry) => isBrainRecord(entry) && typeof entry.sector === 'string' && nullableNumber(entry.primaryChangePct) && typeof entry.heavyweightDivergenceDamped === 'boolean') && Array.isArray(value.laggingSectors) && value.laggingSectors.every((entry) => isBrainRecord(entry) && typeof entry.sector === 'string') && Array.isArray(value.announcementRedFlags) && value.announcementRedFlags.every((entry) => isBrainRecord(entry) && typeof entry.symbol === 'string' && typeof entry.headline === 'string' && typeof entry.source === 'string' && (entry.verified === undefined || typeof entry.verified === 'boolean')) && typeof value.announcementRiskCount === 'number' && Number.isFinite(value.announcementRiskCount);
+  if (department === 'strategyDiscoveryDesk') return typeof value.activated === 'boolean' && stringArray(value.activationReasons) && typeof value.marketRegime === 'string' && Array.isArray(value.proposedStrategies) && value.proposedStrategies.every((strategy) => isBrainRecord(strategy) && typeof strategy.id === 'string' && typeof strategy.name === 'string' && ['SHADOW_TESTING', 'INSUFFICIENT_DATA', 'CANDIDATE_READY'].includes(String(strategy.status)) && typeof strategy.sampleSize === 'number' && Number.isFinite(strategy.sampleSize) && nullableNumber(strategy.winRatePct) && Array.isArray(strategy.matchingSymbols) && strategy.matchingSymbols.every((symbol) => typeof symbol === 'string') && typeof strategy.rationale === 'string');
+  return false;
+}
+
 export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): BrainBriefSnapshot {
   const filePath = getBriefFilePath(brainDir);
   try {
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<BrainBriefSnapshot>;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return {
+    const parsed = readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
+      validate: (value: unknown): value is Partial<BrainBriefSnapshot> => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+      throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => console.warn(`[brainCoordinator] Recovered ${path.basename(primaryPath)} from backup`),
+    });
+    if (parsed) {
+      const cachedDepartments = (isBrainRecord(parsed.departments) ? parsed.departments : {}) as Partial<BrainBriefSnapshot['departments']>;
+      return {
           schemaVersion: 1,
-          lastProcessedSessionDate: parsed.lastProcessedSessionDate ?? null,
-          lastUpdatedUtc: parsed.lastUpdatedUtc ?? '',
-          marketRegime: parsed.marketRegime ?? 'UNAVAILABLE',
-          previousMarketRegime: parsed.previousMarketRegime ?? null,
-          regimeShifted: Boolean(parsed.regimeShifted),
+          lastProcessedSessionDate:
+            typeof parsed.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastProcessedSessionDate)
+              ? parsed.lastProcessedSessionDate
+              : null,
+          lastUpdatedUtc:
+            typeof parsed.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(parsed.lastUpdatedUtc))
+              ? parsed.lastUpdatedUtc
+              : '',
+          marketRegime:
+            typeof parsed.marketRegime === 'string' && parsed.marketRegime.trim()
+              ? parsed.marketRegime
+              : 'UNAVAILABLE',
+          previousMarketRegime:
+            parsed.previousMarketRegime === null || typeof parsed.previousMarketRegime === 'string'
+              ? parsed.previousMarketRegime
+              : null,
+          regimeShifted: typeof parsed.regimeShifted === 'boolean' ? parsed.regimeShifted : false,
           synthesisMode:
             parsed.synthesisMode === 'GEMINI_AI' ? 'GEMINI_AI' : 'DETERMINISTIC_FALLBACK',
           executiveBrief:
-            parsed.executiveBrief ||
-            'No Silent Brain run recorded yet. Click "Run EOD Brain Sync" or wait for the next Bhavcopy update.',
+            typeof parsed.executiveBrief === 'string' && parsed.executiveBrief.trim()
+              ? parsed.executiveBrief
+              : 'No Silent Brain run recorded yet. Click "Run EOD Brain Sync" or wait for the next Bhavcopy update.',
           hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
-          telegramDigestSent: Boolean(parsed.telegramDigestSent),
-          lastTelegramDigestSessionDate: parsed.lastTelegramDigestSessionDate ?? null,
-          anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies : [],
-          shortlistDebate: parsed.shortlistDebate ?? null,
-          slPostMortem: parsed.slPostMortem ?? null,
+          telegramDigestSent: typeof parsed.telegramDigestSent === 'boolean' ? parsed.telegramDigestSent : false,
+          lastTelegramDigestSessionDate:
+            typeof parsed.lastTelegramDigestSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastTelegramDigestSessionDate)
+              ? parsed.lastTelegramDigestSessionDate
+              : null,
+          anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies.filter(isValidCachedBrainAnomaly) : [],
+          shortlistDebate: isValidCachedShortlistDebate(parsed.shortlistDebate) ? parsed.shortlistDebate : null,
+          slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
           trendTemplateSummary: parsed.trendTemplateSummary ?? null,
           catalystSidecar: parsed.catalystSidecar ?? null,
-          sectorRotationSidecar: parsed.sectorRotationSidecar ?? null,
+          sectorRotationSidecar: isValidSectorRotationSidecarReport(parsed.sectorRotationSidecar) ? parsed.sectorRotationSidecar : null,
           catalystShadowEvaluations:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           catalystShadowEvaluation:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           departments: {
-            radarLogbookDesk:
-              parsed.departments?.radarLogbookDesk ?? loadRadarLogbookDesk(brainDir),
-            institutionalDesk:
-              parsed.departments?.institutionalDesk ?? loadInstitutionalDesk(brainDir),
-            volatilityBreakoutDesk:
-              parsed.departments?.volatilityBreakoutDesk ?? loadVolatilityBreakoutDesk(brainDir),
-            sectorWatchDesk:
-              parsed.departments?.sectorWatchDesk ?? loadSectorWatchDesk(brainDir),
-            strategyDiscoveryDesk:
-              parsed.departments?.strategyDiscoveryDesk ?? loadStrategyDiscoveryDesk(brainDir),
+            radarLogbookDesk: isValidCachedDeskSnapshot(cachedDepartments.radarLogbookDesk, 'radarLogbookDesk')
+              ? cachedDepartments.radarLogbookDesk as RadarLogbookDeskSnapshot
+              : (() => { const desk = loadRadarLogbookDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'radarLogbookDesk') ? desk : null; })(),
+            institutionalDesk: isValidCachedDeskSnapshot(cachedDepartments.institutionalDesk, 'institutionalDesk')
+              ? cachedDepartments.institutionalDesk as InstitutionalDeskSnapshot
+              : (() => { const desk = loadInstitutionalDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'institutionalDesk') ? desk : null; })(),
+            volatilityBreakoutDesk: isValidCachedDeskSnapshot(cachedDepartments.volatilityBreakoutDesk, 'volatilityBreakoutDesk')
+              ? cachedDepartments.volatilityBreakoutDesk as VolatilityBreakoutDeskSnapshot
+              : (() => { const desk = loadVolatilityBreakoutDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'volatilityBreakoutDesk') ? desk : null; })(),
+            sectorWatchDesk: isValidCachedDeskSnapshot(cachedDepartments.sectorWatchDesk, 'sectorWatchDesk')
+              ? cachedDepartments.sectorWatchDesk as SectorWatchDeskSnapshot
+              : (() => { const desk = loadSectorWatchDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'sectorWatchDesk') ? desk : null; })(),
+            strategyDiscoveryDesk: isValidCachedDeskSnapshot(cachedDepartments.strategyDiscoveryDesk, 'strategyDiscoveryDesk')
+              ? cachedDepartments.strategyDiscoveryDesk as StrategyDiscoveryDeskSnapshot
+              : (() => { const desk = loadStrategyDiscoveryDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'strategyDiscoveryDesk') ? desk : null; })(),
           },
         };
-      }
     }
   } catch (err) {
     console.warn(`[brainCoordinator] Failed to parse cached brain_brief.json: ${(err as Error)?.message ?? err}`);
@@ -456,7 +534,11 @@ function buildDeterministicExecutiveBrief(params: {
   return lines.join('\n');
 }
 
-async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegime: string }> {
+function getCurrentIstDateIso(now = new Date()): string {
+  return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }): Promise<BrainDeskInputs & { marketRegime: string }> {
   const snapshotsStore = syncT1T2DailySnapshots();
   const swingRadar = await nsePipeline.getSwingRadarSummary({
     maxItems: 60,
@@ -487,6 +569,40 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
   const macroCache = loadMacroDashboardDiskCache();
   const overview = nsePipeline.getOverview();
   const ipoOverview = nsePipeline.getIpoOverview();
+  const screenerRows = nsePipeline.getAllScreenerRows();
+  const riskWatchAsOfDate = options?.refreshRiskWatch ? getCurrentIstDateIso() : sessionDate;
+
+  let liveSectorSnapshot = getCachedLiveSectorRotationSnapshot();
+  let announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
+    asOfDate: riskWatchAsOfDate || undefined,
+  });
+  if (options?.refreshRiskWatch) {
+    const [sectorResult, announcementsResult] = await Promise.allSettled([
+      getLiveSectorRotationDashboard({
+        sectorSentiment: overview.sectorSentiment ?? [],
+        screenerRows,
+        forceRefresh: true,
+      }),
+      getMarketAnnouncementsDashboard({
+        screenerRows,
+        swingRadarItems: swingRadar.items,
+        logbookRows: logbook.rows,
+        footprintRecords: footprint?.records ?? [],
+        asOfDate: riskWatchAsOfDate || undefined,
+        forceRefresh: true,
+      }),
+    ]);
+    if (sectorResult.status === 'fulfilled') {
+      liveSectorSnapshot = sectorResult.value;
+    } else {
+      console.warn(`[brainCoordinator] Live sector refresh failed; retaining cached snapshot: ${String(sectorResult.reason)}`);
+    }
+    if (announcementsResult.status === 'fulfilled') {
+      announcementsSnapshot = announcementsResult.value;
+    } else {
+      console.warn(`[brainCoordinator] Announcement refresh failed; retaining cached snapshot: ${String(announcementsResult.reason)}`);
+    }
+  }
 
   return {
     sessionDate,
@@ -497,11 +613,14 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
     bulkDeals: bulkSnapshot.deals,
     bulkDealsTotal: bulkSnapshot.total,
     fiiDiiDaily: macroCache?.data?.regime?.fiiDiiDaily ?? null,
-    liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
+    fiiDiiFetchedAtUtc:
+      macroCache && macroCache.fetchedAt > 0 && macroCache.fetchedAt <= Date.now()
+        ? new Date(macroCache.fetchedAt).toISOString()
+        : null,
+    liveSectorSnapshot,
     eodSectorSentiment: overview.sectorSentiment ?? [],
-    announcementsSnapshot: loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
-      asOfDate: sessionDate || undefined,
-    }),
+    announcementsSnapshot,
+    ...(options?.refreshRiskWatch ? { riskWatchAsOfDate } : {}),
     historyBySymbol: ctx.historyBySymbol,
     ipoSummary: {
       verifiedCount: ipoOverview.stats.under1yCount ?? ipoOverview.stats.totalIpos,
@@ -514,18 +633,19 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
   };
 }
 
-export async function runSilentBrainCoordinator(
-  options?: { force?: boolean; sendTelegram?: boolean },
+async function runSilentBrainCoordinatorUnlocked(
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
   const force = Boolean(options?.force);
+  const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const previousBrief = loadCachedBrainBrief(brainDir);
 
   // Fast pre-load idempotency check: avoid heavy defaultLoadBrainInputs() (~7-8s)
   // when cached raw brain_brief.json and all 5 desk sidecars already match the latest
   // session date and strategy rulesVersion.
-  if (!force && (deps?.getSessionDate || !deps?.loadInputs)) {
+  if (!force && !refreshRiskWatch && (deps?.getSessionDate || !deps?.loadInputs)) {
     const getDate = deps?.getSessionDate ?? (() => nsePipeline.getScreenerSessionMeta()?.latestDate ?? null);
     const lightweightSessionDate = (getDate() || '').trim();
     if (lightweightSessionDate) {
@@ -546,7 +666,7 @@ export async function runSilentBrainCoordinator(
     }
   }
 
-  const loadInputs = deps?.loadInputs ?? defaultLoadBrainInputs;
+  const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
 
@@ -563,6 +683,7 @@ export async function runSilentBrainCoordinator(
     bulkDeals: inputs.bulkDeals,
     bulkDealsTotal: inputs.bulkDealsTotal,
     fiiDiiDaily: inputs.fiiDiiDaily,
+    fiiDiiFetchedAtUtc: inputs.fiiDiiFetchedAtUtc,
     force,
     brainDir,
   });
@@ -577,7 +698,8 @@ export async function runSilentBrainCoordinator(
     liveSectorSnapshot: inputs.liveSectorSnapshot,
     eodSectorSentiment: inputs.eodSectorSentiment,
     announcementsSnapshot: inputs.announcementsSnapshot,
-    force,
+    announcementAsOfDate: inputs.riskWatchAsOfDate,
+    force: force || refreshRiskWatch,
     brainDir,
   });
   const stratRes = runStrategyDiscoveryDesk({
@@ -636,7 +758,7 @@ export async function runSilentBrainCoordinator(
     ? (inputs.announcementsSnapshot?.items ?? []).filter((a) =>
         isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, sessionDate)
       )
-    : (inputs.announcementsSnapshot?.items ?? []);
+    : [];
 
   const brokerCallShadowNotes: BrokerCallShadowNote[] = [];
   if (sessionDate) {
@@ -680,12 +802,14 @@ export async function runSilentBrainCoordinator(
   }
 
   const observationHighlights: ObservationSnapshot[] = [];
+  const membershipSnap = loadUniverseMembershipSnapshot();
   if (sessionDate && inputs.historyBySymbol) {
     const annItems = pitAnnItems;
     for (const row of (inputs.logbook?.rows ?? []).slice(0, 5)) {
       const sym = (row?.symbol || '').trim().toUpperCase();
       if (!sym) continue;
       const hist = inputs.historyBySymbol.get(sym);
+      const membership = resolveUniverseMembership(sym, sessionDate, membershipSnap);
       const hasBulk =
         inputs.bulkDeals?.some(
           (d) => (d.symbol || '').trim().toUpperCase() === sym && (!d.date || d.date <= sessionDate)
@@ -703,6 +827,8 @@ export async function runSilentBrainCoordinator(
           hasBulkOrBlock: hasBulk,
           unverifiedSpike: hasUnverified && !hasBulk,
           marketRegime: inputs.marketRegime,
+          isNifty500: membership.displayLabel === '[N500-CASH]',
+          isFno: membership.isFno,
         })
       );
     }
@@ -774,10 +900,7 @@ export async function runSilentBrainCoordinator(
         })
       : null;
 
-  const membershipSnap = loadUniverseMembershipSnapshot();
-  const slRows = (inputs.logbook?.rows ?? [])
-    .filter((r) => r && r.slHit && r.slHitDate && (!sessionDate || r.slHitDate <= sessionDate))
-    .slice(0, 5);
+  const slRows = selectRecentSlPostMortemEvents(inputs.logbook?.rows ?? [], sessionDate, 5);
   const slPostMortemInputs: SlPostMortemInput[] = slRows.map((row) => {
     const sym = (row.symbol || '').trim().toUpperCase();
     const slDate = row.slHitDate || null;
@@ -798,7 +921,7 @@ export async function runSilentBrainCoordinator(
       asOfDate: sessionDate || null,
       stopLossPrice: typeof row.stopLoss === 'number' ? row.stopLoss : null,
       entryPrice: typeof row.entryTriggerPrice === 'number' ? row.entryTriggerPrice : null,
-      exitPrice: typeof row.stopLoss === 'number' ? row.stopLoss : null,
+      exitPrice: null,
       prevClose: prevBar && typeof prevBar.close === 'number' ? prevBar.close : null,
       highPrice: slBar && typeof slBar.high === 'number' ? slBar.high : null,
       lowPrice: slBar && typeof slBar.low === 'number' ? slBar.low : null,
@@ -889,7 +1012,6 @@ export async function runSilentBrainCoordinator(
               avgReturnPct: stats.avgReturnPct ?? 'UNAVAILABLE',
               winRatePct: stats.winRatePct ?? 'UNAVAILABLE',
               profitFactor: stats.profitFactor ?? 'UNAVAILABLE',
-              avgHoldSessions: stats.avgHoldSessions ?? 'UNAVAILABLE',
               whipsawCount: stats.whipsawCount ?? 'UNAVAILABLE',
             }
           : 'UNAVAILABLE';
@@ -899,7 +1021,6 @@ export async function runSilentBrainCoordinator(
               sampleSize: bucket.sampleSize ?? 'UNAVAILABLE',
               resolvedCount: bucket.resolvedCount ?? 'UNAVAILABLE',
               winRatePct: bucket.winRatePct ?? 'UNAVAILABLE',
-              avgReturnPct: bucket.avgReturnPct ?? 'UNAVAILABLE',
               profitFactor: bucket.profitFactor ?? 'UNAVAILABLE',
               filteredOutCount: bucket.filteredOutCount ?? 'UNAVAILABLE',
             }
@@ -967,59 +1088,39 @@ export async function runSilentBrainCoordinator(
             ...(s.ohlcVcpComparison
               ? {
                   ohlcVcpComparison: {
-                    zoneSpreadRuleCount: s.ohlcVcpComparison.zoneSpreadRuleCount,
-                    zoneSpreadRuleResolved: s.ohlcVcpComparison.zoneSpreadRuleResolved,
-                    zoneSpreadRuleWinRatePct:
-                      s.ohlcVcpComparison.zoneSpreadRuleWinRatePct ?? 'UNAVAILABLE',
-                    rangeRatioRuleCount: s.ohlcVcpComparison.rangeRatioRuleCount,
-                    rangeRatioRuleResolved: s.ohlcVcpComparison.rangeRatioRuleResolved,
-                    rangeRatioRuleWinRatePct:
-                      s.ohlcVcpComparison.rangeRatioRuleWinRatePct ?? 'UNAVAILABLE',
-                    rangeRatioNonNullCount: s.ohlcVcpComparison.rangeRatioNonNullCount,
+                    zone: [s.ohlcVcpComparison.zoneSpreadRuleCount, s.ohlcVcpComparison.zoneSpreadRuleResolved, s.ohlcVcpComparison.zoneSpreadRuleWinRatePct ?? 'UNAVAILABLE'],
+                    range: [s.ohlcVcpComparison.rangeRatioRuleCount, s.ohlcVcpComparison.rangeRatioRuleResolved, s.ohlcVcpComparison.rangeRatioRuleWinRatePct ?? 'UNAVAILABLE'],
                   },
                 }
               : {}),
           })),
         },
-        anomalies,
-        brokerCallShadowNotes: brokerCallShadowNotes.map((b) => ({
+        anomalies: anomalies.slice(0, 3).map((a) => ({ severity: a.severity, sourceDesk: a.sourceDesk, title: a.title.slice(0, 90) })),
+        brokerCallShadowNotes: brokerCallShadowNotes.slice(0, 2).map((b) => ({
           symbol: b.symbol,
-          brokerHouse: b.brokerHouse,
-          brokerRating: b.brokerRating,
-          brokerTarget12m: b.brokerTarget12m ?? 'UNAVAILABLE',
+          rating: b.brokerRating,
           reportDate: b.reportDate,
           verified: b.verified,
-          horizon: b.horizon,
-          observationStatus: b.observationStatus,
-          shadowConfidenceCap: b.shadowConfidenceCap,
+          status: b.observationStatus,
+          cap: b.shadowConfidenceCap,
         })),
-        observationShadowSummary: observationHighlights.map((o) => ({
+        observationShadowSummary: observationHighlights.slice(0, 2).map((o) => ({
           symbol: o.symbol,
-          asOfDate: o.asOfDate,
           regime: o.marketStructure.regime,
-          avwapState: o.avwapAndProfile.avwapState,
-          liquiditySweep: o.liquiditySweep.detected,
-          hiddenBullDivValid: o.hiddenBullDiv.contextValid,
-          footprintLabel: o.institutionalFootprint.label,
-          stockDnaStatus: o.stockDNA.status,
-          noTradeFlags: o.noTradeFlags,
-          funnelStatus: o.funnel.stage2Observation.status,
-          confidenceCap: o.funnel.stage2Observation.confidenceCap,
+          avwap: o.avwapAndProfile.avwapState,
+          dna: o.stockDNA.status,
+          funnel: o.funnel.stage2Observation.status,
+          cap: o.funnel.stage2Observation.confidenceCap,
           promotionReady: o.funnel.stage3PromotionGate.promotionReady,
+          noTrade: o.noTradeFlags.slice(0, 1),
         })),
         ...(shortlistDebate && shortlistDebate.items.length > 0
           ? {
-              shortlistDebate: shortlistDebate.items.map((d) => ({
+              shortlistDebate: shortlistDebate.items.slice(0, 2).map((d) => ({
                 symbol: d.symbol,
                 verdict: d.verdict,
-                evidenceStatus: d.evidenceStatus,
-                invalidatingPriceFloor: d.invalidatingPriceFloor ?? 'UNAVAILABLE',
-                shadowCapPct: d.shadowGuard.capPct,
-                ...(d.trendTemplate
-                  ? {
-                      trendTemplate8RuleStage2: formatTrendTemplateBriefLine(d.trendTemplate),
-                    }
-                  : {}),
+                evidence: d.evidenceStatus,
+                cap: d.shadowGuard.capPct,
               })),
             }
           : {}),
@@ -1053,17 +1154,11 @@ export async function runSilentBrainCoordinator(
           ? {
               slPostMortem: {
                 countsByTag: slPostMortem.countsByTag,
-                items: slPostMortem.items.map((it) => ({
+                items: slPostMortem.items.slice(0, 2).map((it) => ({
                   symbol: it.symbol,
-                  slDate: it.slDate,
-                  primaryTag: it.primaryTag,
-                  secondaryTags: it.secondaryTags,
-                  pitStatus: it.pitStatus,
-                  ...(it.trendTemplate
-                    ? {
-                        ttStage2: `${it.trendTemplate.summary.stage2ShadowTag} ${it.trendTemplate.summary.passedCount}/${it.trendTemplate.summary.evaluatedCount} E21:${it.trendTemplate.emaSlope.ema21.arrow} E44:${it.trendTemplate.emaSlope.ema44.arrow}`,
-                      }
-                    : {}),
+                  date: it.slDate,
+                  tag: it.primaryTag,
+                  pit: it.pitStatus,
                 })),
               },
             }
@@ -1099,8 +1194,13 @@ export async function runSilentBrainCoordinator(
     }
   }
 
-  let telegramDigestSent = previousBrief.telegramDigestSent;
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
+  const effectiveSessionDate = sessionDate || previousBrief.lastProcessedSessionDate;
+  let telegramDigestSent = Boolean(
+    effectiveSessionDate &&
+      lastTelegramDigestSessionDate === effectiveSessionDate &&
+      previousBrief.telegramDigestSent
+  );
   const shouldSendTelegram =
     options?.sendTelegram !== false &&
     Boolean(sessionDate) &&
@@ -1199,4 +1299,14 @@ export async function runSilentBrainCoordinator(
   });
 
   return nextBrief;
+}
+
+
+/** Serialize all coordinator executions for the same Brain Brief store to prevent duplicate sends and snapshot races. */
+export function runSilentBrainCoordinator(
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
+  deps?: BrainCoordinatorDeps
+): Promise<BrainBriefSnapshot> {
+  const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
+  return withFileLock(getBriefFilePath(brainDir), () => runSilentBrainCoordinatorUnlocked(options, deps));
 }
