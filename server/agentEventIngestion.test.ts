@@ -224,8 +224,6 @@ test('macro RSS sentiment is not promoted to verified event-impact direction', a
     assert.equal(event?.payload.sourceVerification, 'UNVERIFIED');
     assert.equal(event?.payload.impactDirection, 'UNKNOWN');
     assert.equal(event?.payload.sentiment, 'NEGATIVE');
-    assert.equal(event?.payload.sourceVerification, 'UNVERIFIED');
-    assert.equal(event?.payload.impactDirection, 'UNKNOWN');
     assert.equal(event?.payload.exposureMappingStatus, 'UNMAPPED');
     assert.equal((event?.payload.classificationProvenance as { ruleId?: string })?.ruleId, 'MIDDLE_EAST_CONFLICT_MATRIX');
     assert.equal(event?.payload.freshnessStatus, 'FRESH');
