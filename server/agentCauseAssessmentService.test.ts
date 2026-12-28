@@ -370,6 +370,7 @@ test('caps NSE sector archive downloads across the entire assessment request', a
           classificationSnapshotVerified: mapping.classificationSnapshotVerified,
           classificationSource: mapping.classificationSource,
           classificationAsOfDate: mapping.classificationAsOfDate,
+          classificationSourceUpdatedAtUtc: mapping.classificationSourceUpdatedAtUtc,
         };
       },
     },
