@@ -65,6 +65,7 @@ interface InstitutionalDeskSnapshot {
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
+  fiiDiiFetchedAtUtc?: string | null;
   fiiNetCr: number | null;
   diiNetCr: number | null;
   anomalies: string[];
@@ -553,7 +554,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
               </div>
 
               <div className="text-[11px] text-slate-600">
-                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
+                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Cache: {inst?.fiiDiiFetchedAtUtc ?? 'UNAVAILABLE'} · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
               </div>
 
               <ul className="space-y-1 text-xs text-slate-700">
