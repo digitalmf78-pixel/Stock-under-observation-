@@ -5859,3 +5859,9 @@ This section supersedes older status statements where they conflict with the cur
 - AI Brain failures identified and corrected in the follow-up commits: EMA44 trigger-date fixture lacked PIT history; a legacy badge assertion still expected the intentionally removed Filing Red Flag label; the VCP comparison fixture gained a second 40-session history after EMA44 PIT data was added; Brain Memory Badge's remaining unavailable provenance fallback still said T-1; Pattern Memory persisted-entry validator overconstrained valid normalized entries.
 - The same full test run also reported two unrelated Pullback Lifecycle Store tests failing. That module is outside the approved AI Brain scope; no changes will be made there without separate authorization. This remains a full-suite blocker until independently triaged.
 - These corrections are not yet verified. A new exact-head CI run is required; no finding is marked FIXED based on the failed run.
+
+
+### Verification checkpoint — second CI Typecheck findings corrected (2026-12-28)
+- CI run 1845 (commit 6bcc32c86145b8511de1dae4adac625583045b36) passed dependency install and security-master validation, then Typecheck failed on two compile issues: nullable OHLC fixture arrays were inferred too narrowly, and coordinator backup-recovery telemetry used path.basename without importing node:path.
+- Added the missing node:path import and explicitly typed the mixed nullable/non-null history fixture as MinimalOhlcBar[]. The preceding AI Brain unit-test failures were also addressed in the latest branch commits.
+- A new exact-head CI run is required; the failed run is not evidence of a completed fix.
