@@ -372,6 +372,7 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
             providerSector: 'Public Sector Bank',
             sectorDayChangePct: -2.2,
             isFno: true,
+            exitPrice: 819,
           },
         ],
       }),
@@ -380,13 +381,14 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
     const body = (await authRes.json()) as {
       ok: boolean;
       readOnly: boolean;
-      items: Array<{ primaryTag: string; metrics: { mappedSectorIndex: string | null } }>;
+      items: Array<{ primaryTag: string; metrics: { mappedSectorIndex: string | null; slippagePct: number | null } }>;
       shadowGuard: { capPct: number; autoBoostBlocked: boolean };
     };
     assert.equal(body.ok, true);
     assert.equal(body.readOnly, true);
     assert.equal(body.items[0].primaryTag, 'SECTOR_DRAG');
     assert.equal(body.items[0].metrics.mappedSectorIndex, 'NIFTY PSU BANK');
+    assert.equal(body.items[0].metrics.slippagePct, null, 'unverified client exit price must not be trusted');
     assert.equal(body.shadowGuard.capPct, 50);
     assert.equal(body.shadowGuard.autoBoostBlocked, true);
   } finally {
