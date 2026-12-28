@@ -5780,3 +5780,9 @@ This section supersedes older status statements where they conflict with the cur
 - AB-023: Brain Memory Badge's unavailable bulk-deal provenance fallback now says 30D Bulk/Block, not T-1. Regression test added.
 - AB-033: Sector Watch now preserves the announcement's source class and verified flag in its red-flag summary. Brain Memory Badge labels only verified NSE/BSE filings as Verified Filing Red Flag; RSS items are News Risk Alert and unknown/unverified sources are Announcement Risk Alert. Regression tests cover all three classes.
 - AB-022/023/033 remain FIX CANDIDATE until full tests, typecheck, and exact-head CI pass. Existing 30D and filing source data are displayed/classified; no scanner scoring or risk thresholds changed.
+
+
+### Consolidated remediation batch 7 — Strategy Discovery expectancy gate (2026-12-28)
+- AB-018 / AB-029: Strategy Discovery CANDIDATE_READY now requires the existing resolved-sample and win-rate minimums **plus** complete return coverage, positive average return, and profit factor >= 1 when PF is measurable. A null PF remains permissible only when average return is positive (e.g. no gross-loss observations). The existing five-item readiness sample floor and win-rate threshold are unchanged.
+- Added a direct regression case with 60% wins but negative average return and PF < 1; it must remain SHADOW_TESTING. Updated the existing candidate-ready fixture to carry genuinely positive expectancy so it tests the intended valid case.
+- FIX CANDIDATE pending exact-head test/typecheck/CI execution. No scanner selection or trading formula changes; this only prevents a shadow hypothesis from being promoted to candidate-ready on win rate alone.
