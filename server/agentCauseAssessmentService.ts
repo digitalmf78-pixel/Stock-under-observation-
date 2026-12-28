@@ -112,13 +112,14 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           const marketContext = benchmarkContexts.find((context) => context.benchmarkKind === 'MARKET_MOVE');
 
           const eventDate = evidence.priceContext.eventSessionDate;
-          const scannerRow = scannerSnapshot?.status === 'READY' &&
+          const matchingScannerRows = scannerSnapshot?.status === 'READY' &&
             scannerSnapshot.latestSessionDate === eventDate
-            ? scannerSnapshot.rows.find((row) =>
+            ? scannerSnapshot.rows.filter((row) =>
                 row.symbol.trim().toUpperCase() === item.scopeKey.trim().toUpperCase() &&
                 row.asOfSessionDate === eventDate
               )
-            : undefined;
+            : [];
+          const scannerRow = matchingScannerRows.length === 1 ? matchingScannerRows[0] : undefined;
           const sectorLabels = [...new Set(item.sectors.map((sector) => sector.trim()).filter(Boolean))];
           const scannerSector = scannerRow && scannerRow.sector.trim() && scannerRow.sector !== 'UNAVAILABLE'
             ? scannerRow.sector.trim()
