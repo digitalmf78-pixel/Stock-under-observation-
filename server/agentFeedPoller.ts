@@ -27,9 +27,7 @@ interface AgentFeedPollState {
   totalCycles: number;
 }
 
-export interface AgentFeedPollerStatus extends AgentFeedPollState {
-  nextCycleIntervalMs: number;
-}
+export interface AgentFeedPollerStatus extends AgentFeedPollState {}
 
 export interface AgentFeedPollCycleResult {
   status: 'SUCCESS' | 'PARTIAL' | 'UNAVAILABLE';
@@ -155,10 +153,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
   }
 
   async function getStatus(): Promise<AgentFeedPollerStatus> {
-    return withFileLock(statePath, () => ({
-      ...readState(),
-      nextCycleIntervalMs: DEFAULT_INTERVAL_MS,
-    }));
+    return withFileLock(statePath, () => readState());
   }
 
   async function runCycle(): Promise<AgentFeedPollCycleResult> {
