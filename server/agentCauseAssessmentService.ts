@@ -1,12 +1,20 @@
 import { assessAgentEventCause, type AgentCauseAttributionAssessment, type AgentCauseEventEvidence } from './agentEventCauseAttribution.ts';
 import { agentEventCasebook, type AgentEventCaseRecord } from './agentEventCasebook.ts';
+import { buildAgentBenchmarkContext, type AgentBenchmarkContext } from './agentBenchmarkContext.ts';
+import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
+import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
 
 export interface AgentCauseAssessmentCasebookPort {
   listCases(limit?: number, offset?: number, order?: 'newest' | 'oldest'): Promise<AgentEventCaseRecord[]>;
 }
 
+export interface AgentCauseAssessmentWithBenchmarks extends AgentCauseAttributionAssessment {
+  benchmarkContexts: AgentBenchmarkContext[];
+}
+
 export interface AgentCauseAssessmentServiceOptions {
   casebook?: AgentCauseAssessmentCasebookPort;
+  loadMarketBenchmarkCache?: () => NiftyBenchmarkSeriesCache | null;
 }
 
 function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseEventEvidence {
@@ -25,11 +33,14 @@ function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseE
 
 export function createAgentCauseAssessmentService(options: AgentCauseAssessmentServiceOptions = {}) {
   const casebook = options.casebook ?? agentEventCasebook;
+  const loadMarketBenchmarkCache = options.loadMarketBenchmarkCache ?? (() => loadNiftyBenchmarkCache());
 
   return {
-    async listAssessments(limit = 100, offset = 0): Promise<AgentCauseAttributionAssessment[]> {
+    async listAssessments(limit = 100, offset = 0): Promise<AgentCauseAssessmentWithBenchmarks[]> {
       const cases = await casebook.listCases(limit, offset, 'newest');
-      const assessments: AgentCauseAttributionAssessment[] = [];
+      const assessments: AgentCauseAssessmentWithBenchmarks[] = [];
+      // Read one immutable cache snapshot per request so every case uses the same source version.
+      const marketCache = loadMarketBenchmarkCache();
 
       for (const item of cases) {
         if (item.scopeType !== 'SYMBOL') continue;
@@ -37,6 +48,19 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           if (!evidence.priceContext) continue;
           const relatedItems = item.evidence.filter((candidate) => candidate.eventId !== evidence.eventId);
           const relatedEvidence = relatedItems.map(toEvidence);
+          const benchmarkContexts: AgentBenchmarkContext[] = [];
+          if (marketCache) {
+            benchmarkContexts.push(buildAgentBenchmarkContext(evidence.priceContext, {
+              benchmarkKind: 'MARKET_MOVE',
+              benchmarkName: 'NIFTY 50',
+              symbol: marketCache.symbol,
+              source: marketCache.source,
+              fetchedAtUtc: marketCache.fetchedAtUtc,
+              asOfDate: marketCache.latestDate,
+              bars: marketCache.bars,
+            }));
+          }
+          const marketContext = benchmarkContexts[0];
           const primaryControls = evidence.stale || evidence.unsafeOrMissingSourceUrl || !evidence.sourceUrl || evidence.priceContext.quarantinedAtDate
             ? [{
                 kind: 'DATA_QUALITY' as const,
@@ -48,41 +72,44 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             : [];
           const controls = [
             ...primaryControls,
-            {
+            ...(marketContext?.status === 'READY' ? [] : [{
               kind: 'MARKET_MOVE' as const,
-              description: 'Time-aligned broad-market benchmark reaction is not yet available; keep this assessment at correlation.',
+              description: marketContext
+                ? `Time-aligned NIFTY 50 benchmark is unavailable (${marketContext.status}); keep this assessment at correlation.`
+                : 'Time-aligned NIFTY 50 benchmark cache is unavailable; keep this assessment at correlation.',
               sourceEventIds: [],
-            },
+            }]),
             {
               kind: 'SECTOR_MOVE' as const,
-              description: 'Time-aligned sector benchmark reaction is not yet available; keep this assessment at correlation.',
+              description: 'Time-aligned historical sector benchmark reaction is not yet available; keep this assessment at correlation.',
               sourceEventIds: [],
             },
             ...relatedItems.flatMap((candidate) => {
-            const sourceEventIds = [candidate.eventId];
-            const category = (candidate.eventCategory ?? '').trim().toUpperCase();
-            const controlKinds: Array<'CORPORATE_ACTION' | 'DATA_QUALITY' | 'COMPETING_NEWS'> = [];
-            if (category === 'CORPORATE_ACTION' || category === 'DIVIDEND_BUYBACK' || category === 'RIGHTS_ISSUE' || category === 'SPLIT' || category === 'BONUS') {
-              controlKinds.push('CORPORATE_ACTION');
-            }
-            if (candidate.stale || candidate.unsafeOrMissingSourceUrl || !candidate.sourceUrl) {
-              controlKinds.push('DATA_QUALITY');
-            }
-            if (controlKinds.length === 0 && evidence.eventCategory && candidate.eventCategory &&
-                evidence.eventCategory.trim().toUpperCase() !== candidate.eventCategory.trim().toUpperCase()) {
-              controlKinds.push('COMPETING_NEWS');
-            }
-            return controlKinds.map((kind) => ({
-              kind,
-              description: kind === 'CORPORATE_ACTION'
-                ? 'Related corporate-action evidence may independently explain the price discontinuity.'
-                : kind === 'DATA_QUALITY'
-                  ? 'Related evidence is stale or lacks a safe source URL; treat its timing/provenance cautiously.'
-                  : 'Another event in the same symbol case may also contribute to the observed price reaction.',
-              sourceEventIds,
-            }));
-          })];
-          assessments.push(assessAgentEventCause({
+              const sourceEventIds = [candidate.eventId];
+              const category = (candidate.eventCategory ?? '').trim().toUpperCase();
+              const controlKinds: Array<'CORPORATE_ACTION' | 'DATA_QUALITY' | 'COMPETING_NEWS'> = [];
+              if (category === 'CORPORATE_ACTION' || category === 'DIVIDEND_BUYBACK' || category === 'RIGHTS_ISSUE' || category === 'SPLIT' || category === 'BONUS') {
+                controlKinds.push('CORPORATE_ACTION');
+              }
+              if (candidate.stale || candidate.unsafeOrMissingSourceUrl || !candidate.sourceUrl) {
+                controlKinds.push('DATA_QUALITY');
+              }
+              if (controlKinds.length === 0 && evidence.eventCategory && candidate.eventCategory &&
+                  evidence.eventCategory.trim().toUpperCase() !== candidate.eventCategory.trim().toUpperCase()) {
+                controlKinds.push('COMPETING_NEWS');
+              }
+              return controlKinds.map((kind) => ({
+                kind,
+                description: kind === 'CORPORATE_ACTION'
+                  ? 'Related corporate-action evidence may independently explain the price discontinuity.'
+                  : kind === 'DATA_QUALITY'
+                    ? 'Related evidence is stale or lacks a safe source URL; treat its timing/provenance cautiously.'
+                    : 'Another event in the same symbol case may also contribute to the observed price reaction.',
+                sourceEventIds,
+              }));
+            }),
+          ];
+          const assessment = assessAgentEventCause({
             caseId: item.caseId,
             scopeType: item.scopeType,
             symbol: item.scopeKey,
@@ -90,7 +117,8 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             relatedEvidence,
             priceContext: evidence.priceContext,
             controls,
-          }));
+          });
+          assessments.push({ ...assessment, benchmarkContexts });
         }
       }
 
