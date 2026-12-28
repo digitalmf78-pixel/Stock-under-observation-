@@ -5792,3 +5792,8 @@ This section supersedes older status statements where they conflict with the cur
 - AB-006: Observation DNA now computes the 20-session median turnover only when all 20 trailing PIT sessions have valid turnover evidence (official turnover or valid volume × close fallback). Any missing bar/value makes the median unavailable rather than silently shrinking the sample. Regression tests cover full, short, and partially missing 20-bar windows.
 - AB-016: OHLC range ratio 10D/40D now requires at least 40 eligible PIT sessions before constructing its 40-session denominator; the existing minimum of 30 valid OHLC observations inside that full 40-session window remains intact. Regression test confirms 30 sessions return null and a full 40-session window computes.
 - FIX CANDIDATE pending test/typecheck/CI on exact current head. No trading thresholds changed.
+
+
+### Consolidated remediation batch 9 — EMA44 pullback PIT alignment (2026-12-28)
+- AB-014: EMA44 pullback qualification now calculates EMA44 from the symbol's historical closes at the exact entry-trigger session (or radar-detection session when using the existing detect-close fallback). It no longer compares the entry price with the row's stale detection/latest EMA44 value. Missing trigger-date history or insufficient EMA44 warm-up fails closed.
+- Regression fixture now supplies 44 PIT bars and deliberately sets the stale row EMA44 to 120 while trigger-date EMA44 is 100; the candidate must be evaluated against the 100 trigger-date value. Test/CI execution pending; FIX CANDIDATE.
