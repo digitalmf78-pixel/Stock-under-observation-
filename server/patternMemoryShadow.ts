@@ -364,8 +364,9 @@ export function normalizePatternMemoryEntry(
   }
   const outcome = input.outcome;
 
-  const regime: PatternMemoryRegime = VALID_REGIMES.has(String(input.regime ?? 'UNKNOWN'))
-    ? (input.regime as PatternMemoryRegime)
+  const rawRegime = input.regime ?? 'UNKNOWN';
+  const regime: PatternMemoryRegime = VALID_REGIMES.has(String(rawRegime))
+    ? (rawRegime as PatternMemoryRegime)
     : 'UNKNOWN';
 
   // PIT check on publishedAt if supplied
