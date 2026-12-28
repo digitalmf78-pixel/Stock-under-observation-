@@ -76,7 +76,10 @@ test('poller ingests macro, market announcements, and a bounded rotating stock-n
     const second = await poller.runCycle();
     assert.equal(second.stockSymbolsAttempted, 2);
     assert.deepEqual(calls.filter((x) => ['AAA', 'BBB', 'CCC'].includes(x)), ['CCC', 'AAA']);
-    assert.equal((await store.getStats()).total, 5);
+    // The second cycle revisits AAA, whose source event is already stored; only CCC is new.
+    assert.equal(second.stockNews.accepted, 1);
+    assert.equal(second.stockNews.duplicates, 1);
+    assert.equal((await store.getStats()).total, 4);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -176,7 +179,8 @@ test('poller continues macro and stock ingestion when announcement persistence f
     const original = store.ingest.bind(store);
     let first = true;
     (store as unknown as { ingest: typeof store.ingest }).ingest = async (input) => {
-      if (first) {
+      // Fail only the exchange-announcement write; macro and stock writes run concurrently.
+      if (input.source === 'NSE_FILING' && input.sourceEventId === 'ann-1') {
         first = false;
         throw new Error('simulated announcement persistence failure');
       }
