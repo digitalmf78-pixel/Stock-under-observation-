@@ -1233,6 +1233,12 @@ test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent nor
   }
 });
 
+test('computeOhlcRangeRatio10to40 rejects 30-session history for a 40-session denominator', () => {
+  const bars = Array.from({ length: 40 }, (_, i) => ({ date: isoDayOffset('2026-11-01', i), high: 102, low: 98, close: 100 }));
+  assert.equal(computeOhlcRangeRatio10to40(bars.slice(0, 30), '2026-12-28'), null);
+  assert.equal(typeof computeOhlcRangeRatio10to40(bars, '2026-12-28'), 'number');
+});
+
 test('PIT helpers enforce zero-fabrication null safety and strict date cutoffs', () => {
   assert.equal(
     resolveVerifiedSectorLabel({ screenerSector: '  ', fundamentalSector: 'UNAVAILABLE', isIpo: false }),
