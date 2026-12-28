@@ -138,3 +138,29 @@ This section supersedes older interim labels such as "FIX CANDIDATE" only where 
 
 - Provider entitlement/licensing, rate limits, service-level availability, real-world feed latency, Telegram delivery receipts, Google AI Studio runtime persistence, and always-on worker hosting cannot be proven from source code alone. These remain operational verification gates, not assumed capabilities.
 - This pass is source inspection only. No production code, tests, scanner rules, trading formulas, or runtime configuration changed.
+
+
+### Pass 5 — provider/data freshness and persistence boundary inventory (2026-12-28)
+
+#### Confirmed architecture evidence
+
+- Stock news fetcher aggregates several independent sources with `Promise.allSettled`, per-source status and a coverage-complete/retry-after cache contract. An all-provider outage is deliberately not cached as a long empty success; partial success receives a shorter cache. This is a useful resilience control and must be preserved during future fixes.
+- Market Announcement Feed records NSE/BSE/RSS source status, uses short degraded-cache TTL, retries selected BSE HTTP statuses, applies PIT publication-date filtering, and preserves previously verified exchange filings when an upstream source is down. Its existing source provenance and preservation behavior are acceptance constraints, not defects to remove.
+- Macro/sector services use bounded upstream timeouts and cached snapshots; quote/history services expose fetched timestamps and stale reasons. These establish partial freshness observability, but do not alone establish end-to-end maximum-age enforcement for every AI-consumed field.
+- Some NSE/BSE API client download/cookie directories are rooted in the OS temporary directory (`os.tmpdir()/nse-bse-api-cache`). These are runtime scratch artifacts, not durable user data. Durable research snapshots are separately written under repository `data/research` using atomic file replacement and backup support.
+- `filePersistence.ts` implements same-directory temporary writes and rename-based atomic replacement; tests cover backup recovery and concurrent same-process writes. This does not provide a multi-host transactional store, distributed lease, or cross-process queue semantics.
+- Provider source URLs are visible in code, but repository source does not establish contractual licensing/redistribution rights, quotas, SLA, or production entitlement. These must remain explicit operational due-diligence gates; do not infer permission from public accessibility.
+
+#### Audit conclusions / no additional defect promoted in this pass
+
+- Existing provider resilience controls are material. Consolidated implementation must retain partial-source coverage, explicit failed-source metadata, retry cooldowns, PIT guards, stale-source labeling, and preserved verified filings. No fix may silence legitimate news or shrink source coverage as a shortcut.
+- No new independently confirmed defect was promoted solely from this inventory. Remaining issues are verification/architecture gaps already tracked (AIMI-F001/F002/F009/F011 and AB-045), not artificially split into extra IDs.
+- Required Phase 0 operational evidence before any 24/7 capability claim: documented provider terms and quotas; measured per-provider latency/error/coverage over representative sessions; maximum-age policy for each consumed field; proof of durable shared state and worker lease/recovery; actual alert receipt evidence; and restart/missed-run recovery tests.
+
+#### Next audit closure checks
+
+1. Inspect complete test coverage and route-level testability for AIMI-F013 (Advisor memory auth) and reconcile its regression test location.
+2. Reconcile every open finding with exact current-main line/call-site and acceptance test before drafting one consolidated implementation plan.
+3. Keep runtime/provider claims marked NOT VERIFIED until external evidence is supplied; repository code inspection cannot certify them.
+
+This pass changed documentation only. No application source, tests, Scanner rules, trading formulas, runtime configuration, or deployment state changed.
