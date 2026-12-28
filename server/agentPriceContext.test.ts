@@ -41,6 +41,8 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
   ];
   const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-07');
   assert.equal(result.status, 'READY');
+  assert.equal(result.priceSource, 'EXISTING_NSE_BHAVCOPY_EOD');
+  assert.equal(result.asOfSessionDate, '2026-12-07');
   assert.equal(result.eventLocalDate, '2026-12-01');
   assert.equal(result.eventLocalTime, '09:00');
   assert.equal(result.alignment, 'SAME_DATE');
@@ -158,6 +160,7 @@ test('distinguishes awaiting session, insufficient baseline, no EQ bars, and una
     '2026-12-09'
   );
   assert.equal(awaiting.status, 'AWAITING_PRICE_SESSION');
+  assert.equal(awaiting.asOfSessionDate, '2026-12-09');
 
   const noBaseline = buildAgentEventPriceContext(
     event('2026-12-09T03:00:00.000Z'),
@@ -182,6 +185,7 @@ test('distinguishes awaiting session, insufficient baseline, no EQ bars, and una
     ''
   );
   assert.equal(unavailable.status, 'PRICE_SOURCE_UNAVAILABLE');
+  assert.equal(unavailable.asOfSessionDate, null);
 });
 
 test('rejects impossible event timestamps and invalid as-of dates', () => {
