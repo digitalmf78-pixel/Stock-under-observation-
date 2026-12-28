@@ -22,7 +22,7 @@ function makeResponses(symbol: string): StockLiveNewsResponse {
 
 function announcementResponse(): MarketAnnouncementsResponse {
   return {
-    available: true, status: 'OK', sessionWindow: 'CLOSED', windowLabel: 'Recent',
+    available: true, status: 'OK', sessionWindow: 'POST_MARKET', windowLabel: 'Recent',
     lookbackStartUtc: '2026-12-20T00:00:00.000Z', fetchedAtUtc: '2026-12-28T10:00:00.000Z',
     totalFetched: 0, weekendCount: 0, materialCount: 0, filteredNoiseCount: 0,
     sources: [], items: [], sectorCatalysts: [], note: '',
