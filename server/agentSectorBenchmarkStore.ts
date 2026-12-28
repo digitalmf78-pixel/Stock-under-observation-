@@ -160,8 +160,8 @@ function defaultFetchArchiveText(): (date: string) => Promise<string> {
   return async (date: string): Promise<string> => {
     if (!validIsoDate(date)) throw new Error('Invalid NSE index archive date');
     const [year, month, day] = date.split('-').map(Number);
-    // Midday UTC avoids timezone-boundary changes when the library formats DDMMYYYY.
-    const dateValue = new Date(Date.UTC(year, month - 1, day, 12));
+    // Local midday keeps the requested calendar date stable when the library formats with local Date getters.
+    const dateValue = new Date(year, month - 1, day, 12, 0, 0);
     const filePath = await getClient().indicesBhavcopy(dateValue, downloadDir);
     try {
       const stat = fs.statSync(filePath);
