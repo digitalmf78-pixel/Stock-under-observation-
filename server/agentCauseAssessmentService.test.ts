@@ -38,7 +38,7 @@ test('projects price-linked symbol evidence without inventing source verificatio
     casebook: { listCases: async () => [caseRecord] },
   });
   const [assessment] = await service.listAssessments();
-  assert.equal(assessment.assessmentStatus, 'UNKNOWN_CAUSE');
+  assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
   assert.equal(assessment.causalStatus, 'NOT_ESTABLISHED');
   assert.equal(assessment.directionStatus, 'NOT_ASSESSABLE');
   assert.ok(assessment.reasons.some((reason) => reason.includes('direction')));
