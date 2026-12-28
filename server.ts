@@ -2910,13 +2910,10 @@ export async function createExpressApp(
         if (Array.isArray(body.events)) {
           inputs = body.events
             .filter((ev: unknown): ev is SlPostMortemInput => Boolean(ev && typeof ev === 'object' && (ev as SlPostMortemInput).symbol))
-            .map((ev: SlPostMortemInput) => {
-              const fill = ev as SlPostMortemInput & { exitFillVerified?: boolean; exitFillDate?: string; exitFillSource?: string };
-              return { ...ev, exitPrice: fill.exitFillVerified === true && fill.exitFillDate === ev.slDate && typeof fill.exitFillSource === 'string' && fill.exitFillSource.trim() ? ev.exitPrice ?? null : null, asOfDate: ev.asOfDate ?? effectiveAsOfDate };
-            });
+            .map((ev: SlPostMortemInput) => ({ ...ev, exitPrice: null, asOfDate: ev.asOfDate ?? effectiveAsOfDate }));
         } else if (body.event && typeof body.event === 'object' && body.event.symbol) {
-          const event = body.event as SlPostMortemInput & { exitFillVerified?: boolean; exitFillDate?: string; exitFillSource?: string };
-          inputs = [{ ...event, exitPrice: event.exitFillVerified === true && event.exitFillDate === event.slDate && typeof event.exitFillSource === 'string' && event.exitFillSource.trim() ? event.exitPrice ?? null : null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
+          const event = body.event as SlPostMortemInput;
+          inputs = [{ ...event, exitPrice: null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
         } else if (typeof body.symbol === 'string' && body.symbol.trim()) {
           const sym = body.symbol.trim().toUpperCase();
           const ctx = loaded ? nsePipeline.getRadarLogbookContext() : null;
