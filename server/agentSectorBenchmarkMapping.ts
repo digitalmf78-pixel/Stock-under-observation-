@@ -1,5 +1,5 @@
 export interface AgentSectorClassificationEvidence {
-  source: 'EXISTING_NSE_SCANNER';
+  source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR';
   asOfSessionDate: string;
   eventSessionDate: string;
 }
@@ -11,8 +11,8 @@ export interface AgentSectorBenchmarkMapping {
   mappingVersion: 'NSE_SECTOR_MAP_V1';
   mappingSourceUrl: 'https://www.niftyindices.com/reports/historical-data';
   mappingVerified: true;
-  classificationVerified: boolean;
-  classificationSource: 'EXISTING_NSE_SCANNER' | 'UNVERIFIED';
+  classificationSnapshotVerified: boolean;
+  classificationSource: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' | 'UNVERIFIED';
   classificationAsOfDate: string | null;
 }
 
@@ -74,9 +74,9 @@ export function resolveAgentSectorBenchmarkMapping(
   const normalized = normalizeSectorLabel(providerSector);
   const match = EXACT_SECTOR_MAPPINGS.find(([label]) => label === normalized);
   if (!match) return null;
-  const classificationVerified = Boolean(
+  const classificationSnapshotVerified = Boolean(
     classification &&
-    classification.source === 'EXISTING_NSE_SCANNER' &&
+    classification.source === 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' &&
     validIsoDate(classification.asOfSessionDate) &&
     validIsoDate(classification.eventSessionDate) &&
     classification.asOfSessionDate === classification.eventSessionDate
@@ -88,9 +88,9 @@ export function resolveAgentSectorBenchmarkMapping(
     mappingVersion: MAPPING_VERSION,
     mappingSourceUrl: MAPPING_SOURCE_URL,
     mappingVerified: true,
-    classificationVerified,
-    classificationSource: classificationVerified ? 'EXISTING_NSE_SCANNER' : 'UNVERIFIED',
-    classificationAsOfDate: classificationVerified ? classification!.asOfSessionDate : null,
+    classificationSnapshotVerified,
+    classificationSource: classificationSnapshotVerified ? 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' : 'UNVERIFIED',
+    classificationAsOfDate: classificationSnapshotVerified ? classification!.asOfSessionDate : null,
   };
 }
 
@@ -102,7 +102,7 @@ export function listAgentSectorBenchmarkMappings(): AgentSectorBenchmarkMapping[
     mappingVersion: MAPPING_VERSION,
     mappingSourceUrl: MAPPING_SOURCE_URL,
     mappingVerified: true,
-    classificationVerified: false,
+    classificationSnapshotVerified: false,
     classificationSource: 'UNVERIFIED',
     classificationAsOfDate: null,
   }));
