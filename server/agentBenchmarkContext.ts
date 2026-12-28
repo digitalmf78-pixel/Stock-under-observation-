@@ -80,6 +80,8 @@ export function buildAgentBenchmarkContext(
   const benchmarkSymbol = typeof series?.symbol === 'string' ? series.symbol : '';
   const source = typeof series?.source === 'string' ? series.source : '';
   const sourceFetchedAtUtc = validUtc(series?.fetchedAtUtc) ? series.fetchedAtUtc : null;
+  const classificationSourceUpdatedAtUtc = series?.classificationSourceUpdatedAtUtc;
+  const sourceEventTimeUtc = price.sourceEventTimeUtc;
   const base: AgentBenchmarkContext = {
     schemaVersion: 1,
     benchmarkKind,
@@ -105,8 +107,8 @@ export function buildAgentBenchmarkContext(
   };
   if (benchmarkKind === 'SECTOR_MOVE' && (series?.mappingVerified !== true || series?.classificationSnapshotVerified !== true ||
       !validDate(price.baselineSessionDate) || series?.classificationAsOfDate !== price.baselineSessionDate ||
-      !validUtc(series?.classificationSourceUpdatedAtUtc) || !validUtc(price.sourceEventTimeUtc) ||
-      Date.parse(series.classificationSourceUpdatedAtUtc) > Date.parse(price.sourceEventTimeUtc))) {
+      !validUtc(classificationSourceUpdatedAtUtc) || !validUtc(sourceEventTimeUtc) ||
+      Date.parse(classificationSourceUpdatedAtUtc) > Date.parse(sourceEventTimeUtc))) {
     return { ...base, status: 'UNVERIFIED_SECTOR_MAPPING' };
   }
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||
