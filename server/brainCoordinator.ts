@@ -682,7 +682,7 @@ export async function runSilentBrainCoordinator(
     ? (inputs.announcementsSnapshot?.items ?? []).filter((a) =>
         isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, sessionDate)
       )
-    : (inputs.announcementsSnapshot?.items ?? []);
+    : [];
 
   const brokerCallShadowNotes: BrokerCallShadowNote[] = [];
   if (sessionDate) {
