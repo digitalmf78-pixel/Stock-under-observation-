@@ -5661,3 +5661,18 @@ This section supersedes older status statements where they conflict with the cur
 - Register contains **165 numbered slots through AB-165**; AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **160 active findings**.
 - AB-025 remains decision-gated. AB-030 remains workflow-verification-pending. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
 - AB-165 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-166 — Brain Watch CLI exits successfully when pipeline warm-up or market-data prerequisites are unavailable
+- **Affected files/call-sites:** `scripts/run-brain-watch.mjs` — `runBrainWatchCli()` early returns for `SKIPPED_PIPELINE_UNAVAILABLE` and `SKIPPED_NO_MARKET_DATA`; `.github/workflows/brain-watch.yml` — Brain Watch step treats process exit code 0 as job success.
+- **Root cause:** Both prerequisite-failure branches print a `SKIPPED_*` summary and return it without setting a non-zero process exit code or causing the workflow step to fail. The direct-execution wrapper only sets `process.exitCode = 1` for thrown/rejected errors. The workflow has no explicit post-step assertion that the summary status is `OK`.
+- **Impact:** GitHub Actions can show a green successful Brain Watch run even though pipeline initialization failed or no Bhavcopy sessions were available and the coordinator never executed. This can falsely reassure operators and make the successful-run evidence required by AB-030 ambiguous; AB-030 tracks missing execution evidence, while AB-166 is the concrete false-success behavior.
+- **Required fix:** Make prerequisite skips explicit non-success outcomes for scheduled/manual workflow execution: either throw/set a non-zero exit code for unavailable prerequisites or have the workflow validate a machine-readable summary status and fail/mark the step appropriately. Preserve a clearly distinguishable intentional no-op only if the workflow contract explicitly treats it as non-success/neutral rather than green execution. Do not label a skipped run as a completed Brain Watch.
+- **Regression tests:** CLI pipeline warm-up rejection must produce a non-zero process/workflow result; zero loaded sessions or missing latest session date must not exit successfully; normal coordinator execution returns `OK` and exits 0; assert the workflow cannot report success for either `SKIPPED_*` status.
+- **Status:** OPEN — confirmed by source/workflow inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-166 continuation
+- Register contains **166 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **161 active findings**.
+- AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-166 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
