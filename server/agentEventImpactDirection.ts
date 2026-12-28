@@ -68,14 +68,14 @@ const FACT_TYPES = new Set(Object.keys(FACT_POLARITY));
 const SOURCE_VERIFICATIONS = new Set<AgentImpactSourceVerification>([
   'OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED',
 ]);
-const ISO_UTC = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
 function validUtc(value: unknown): value is string {
   if (typeof value !== 'string' || !ISO_UTC.test(value)) return false;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return false;
   const canonical = new Date(ms).toISOString();
-  const normalized = value.replace(/\\.(\\d{1,3})Z$/, (_m, f: string) => '.' + f.padEnd(3, '0') + 'Z');
+  const normalized = value.replace(/\.(\d{1,3})Z$/, (_m, f: string) => '.' + f.padEnd(3, '0') + 'Z');
   return canonical === normalized || (!normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
 }
 
