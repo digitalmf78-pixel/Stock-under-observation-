@@ -5746,3 +5746,10 @@ This section supersedes older status statements where they conflict with the cur
   - AB-168: shared date-validated selector orders SL events newest-first, deduplicates symbol/date, stable tie-breaks, and preserves the existing report cap; used by Coordinator and independent API; tests cover display-order mismatch, duplicates, future/impossible dates, missing cutoff and tie-break.
 - Important verification gate: GitHub Actions has not produced a run for the new commits (push and pull_request lookups returned no runs). Therefore these four items are **FIX CANDIDATE, not FIXED**. Exact-head CI and test evidence are still required; do not merge or sync until successful.
 - No changes to stock-selection rules, trading thresholds, Scanner, Catalyst, Fundamentals, or other modules.
+
+
+### Consolidated remediation batch 2 — Brain cache backup recovery and PIT announcement fail-closed (2026-12-28)
+- AB-020: desk snapshot reads now use the shared backup-aware JSON reader, so a corrupt primary can recover a valid .bak snapshot. Recovery regression test added for a corrupt primary plus valid Radar Desk backup. Remaining requirement: add explicit backup-recovery telemetry and stronger per-desk schema validation (AB-118/144–156 remain separate); therefore AB-020 remains FIX CANDIDATE, not FIXED.
+- AB-021: raw and cached Brain Brief readers now use the same backup-aware reader and preserve fallback behavior when both copies are unusable. Regression test added for corrupt brain_brief.json plus valid .bak. Test/CI execution remains pending; FIX CANDIDATE, not FIXED.
+- AB-038: Sector Watch, Coordinator, and GET /api/brain/brief shortlist-debate enrichment now return no announcement candidates when the PIT as-of date is unavailable instead of admitting the unfiltered feed. Sector Watch regression test added for missing as-of date. Test/CI execution remains pending; FIX CANDIDATE, not FIXED.
+- No strategy/stock-selection thresholds or non-AI-Brain modules were changed. No merge, sync, or publish.
