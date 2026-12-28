@@ -1100,6 +1100,31 @@ test('buildBrainMemoryLine handles active matches, red flags, and null/missing s
   assert.match(redFlagLine.setupText, /Announcement Risk Alert/);
 });
 
+test('concurrent Brain coordinator requests serialize and avoid duplicate same-session loads/digests', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-concurrent-runs-'));
+  try {
+    let loadCalls = 0;
+    let telegramCalls = 0;
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      getSessionDate: () => '2026-12-18',
+      loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+      telegramSender: async () => { telegramCalls += 1; return true; },
+    };
+    const [first, second] = await Promise.all([
+      runSilentBrainCoordinator({ force: false, sendTelegram: true }, deps),
+      runSilentBrainCoordinator({ force: false, sendTelegram: true }, deps),
+    ]);
+    assert.equal(first.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(second.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(loadCalls, 1);
+    assert.equal(telegramCalls, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips loadInputs on fresh idempotent pre-check', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-rules-ver-'));
   try {
