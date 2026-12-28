@@ -5186,3 +5186,17 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **137 logged findings through AB-140**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **136 active confirmed findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
 - AB-139 (SL Post-Mortem report/event PIT cutoff mismatch) and AB-140 (Pattern Memory outcome maturity/exit-date validation) are the latest findings from this continuation. No production source or tests were changed or run. PR #198 remains open/unmerged; this register update is on the audit branch. No AI Studio sync or publish is claimed.
+
+
+### AB-141 — Pattern Memory ingest accepts regex-shaped but impossible asOfDate values and silently falls back to a different cutoff
+- **Affected file/call-site:** `server.ts` — `POST /api/brain/pattern-memory/ingest`, `requestedAsOf` / `maxAsOfDate`; `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()` and `normalizePatternMemoryEntry()`.
+- **Root cause:** The route validates `body.asOfDate` using only the `YYYY-MM-DD` regex, not a real calendar-date validator. A value such as `2026-02-31` therefore becomes `requestedAsOf` and can be returned as `maxAsOfDate`. The downstream builder/normalizer independently rejects that impossible date and silently substitutes `PATTERN_MEMORY_DEFAULT_MAX_AS_OF` instead of preserving the requested cutoff or rejecting the request.
+- **Impact:** The endpoint can report one as-of cutoff while actually ingesting against another (the default cutoff). For an impossible date lexically earlier than the latest allowed date, records later than the caller's intended date may be admitted. This breaks cutoff transparency and predictable point-in-time ingest behavior.
+- **Required fix:** Validate `asOfDate` as a real ISO calendar date at the route boundary using the shared date validator. Reject malformed/impossible dates with HTTP 400, or explicitly fall back to `latestAllowed` and report that exact effective cutoff; never pass a regex-only date downstream.
+- **Regression test:** Test impossible dates such as `2026-02-31`, leap-day validity, malformed strings, and a valid earlier cutoff for both FROM_DISK and ENTRIES modes. Assert invalid values fail closed (or return the documented effective cutoff) and no record after the effective cutoff is appended.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-141
+- Register contains **138 logged findings through AB-141**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **137 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- AB-139 (SL Post-Mortem report/event PIT cutoff mismatch), AB-140 (Pattern Memory outcome maturity/exit-date validation), and AB-141 (Pattern Memory invalid calendar cutoff fallback) are the latest findings from this continuation. No production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
