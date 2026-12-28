@@ -142,15 +142,16 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           const candidateSector = sourceSectorMatchesScanner
             ? (scannerSector ?? (sectorLabels.length === 1 ? sectorLabels[0]! : null))
             : null;
-          const classificationEvidence = scannerSector && sourceSectorMatchesScanner &&
+          const scannerSourceUpdatedAtUtc = scannerRow?.sourceUpdatedAtUtc;
+          const classificationEvidence = scannerRow && scannerSector && sourceSectorMatchesScanner &&
             scannerSnapshot?.status === 'READY' &&
-            isIsoUtc(scannerRow?.sourceUpdatedAtUtc) && isIsoUtc(evidence.eventTimeUtc) &&
-            Date.parse(scannerRow.sourceUpdatedAtUtc) <= Date.parse(evidence.eventTimeUtc)
+            isIsoUtc(scannerSourceUpdatedAtUtc) && isIsoUtc(evidence.eventTimeUtc) &&
+            Date.parse(scannerSourceUpdatedAtUtc) <= Date.parse(evidence.eventTimeUtc)
             ? {
                 source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' as const,
                 asOfSessionDate: scannerSnapshot.latestSessionDate,
                 baselineSessionDate: baselineDate,
-                sourceUpdatedAtUtc: scannerRow.sourceUpdatedAtUtc,
+                sourceUpdatedAtUtc: scannerSourceUpdatedAtUtc,
                 eventTimeUtc: evidence.eventTimeUtc,
               }
             : undefined;
