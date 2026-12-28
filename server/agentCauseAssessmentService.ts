@@ -1,11 +1,18 @@
 import { assessAgentEventCause, type AgentCauseAttributionAssessment, type AgentCauseEventEvidence } from './agentEventCauseAttribution.ts';
 import { agentEventCasebook, type AgentEventCaseRecord } from './agentEventCasebook.ts';
-import { buildAgentBenchmarkContext, type AgentBenchmarkContext } from './agentBenchmarkContext.ts';
+import { buildAgentBenchmarkContext, type AgentBenchmarkContext, type AgentBenchmarkSeries } from './agentBenchmarkContext.ts';
+import { resolveAgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
+import { agentSectorBenchmarkStore } from './agentSectorBenchmarkStore.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
+import type { AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
 
 export interface AgentCauseAssessmentCasebookPort {
   listCases(limit?: number, offset?: number, order?: 'newest' | 'oldest'): Promise<AgentEventCaseRecord[]>;
+}
+
+export interface AgentSectorBenchmarkStorePort {
+  getSeries(mapping: AgentSectorBenchmarkMapping, dates: ReadonlyArray<string>): Promise<AgentBenchmarkSeries>;
 }
 
 export interface AgentCauseAssessmentWithBenchmarks extends AgentCauseAttributionAssessment {
@@ -15,6 +22,7 @@ export interface AgentCauseAssessmentWithBenchmarks extends AgentCauseAttributio
 export interface AgentCauseAssessmentServiceOptions {
   casebook?: AgentCauseAssessmentCasebookPort;
   loadMarketBenchmarkCache?: () => NiftyBenchmarkSeriesCache | null;
+  sectorBenchmarkStore?: AgentSectorBenchmarkStorePort;
 }
 
 function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseEventEvidence {
@@ -31,15 +39,29 @@ function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseE
   };
 }
 
+function unverifiedSectorSeries(sectors: ReadonlyArray<string>, eventDate: string): AgentBenchmarkSeries {
+  return {
+    benchmarkKind: 'SECTOR_MOVE',
+    benchmarkName: sectors.join(', ').slice(0, 160) || 'UNAVAILABLE',
+    symbol: 'UNVERIFIED_SECTOR',
+    source: 'NSE_INDICES_BHAVCOPY',
+    fetchedAtUtc: '',
+    asOfDate: eventDate,
+    bars: [],
+    mappingVerified: false,
+  };
+}
+
 export function createAgentCauseAssessmentService(options: AgentCauseAssessmentServiceOptions = {}) {
   const casebook = options.casebook ?? agentEventCasebook;
   const loadMarketBenchmarkCache = options.loadMarketBenchmarkCache ?? (() => loadNiftyBenchmarkCache());
+  const sectorBenchmarkStore = options.sectorBenchmarkStore ?? agentSectorBenchmarkStore;
 
   return {
     async listAssessments(limit = 100, offset = 0): Promise<AgentCauseAssessmentWithBenchmarks[]> {
       const cases = await casebook.listCases(limit, offset, 'newest');
       const assessments: AgentCauseAssessmentWithBenchmarks[] = [];
-      // Read one immutable cache snapshot per request so every case uses the same source version.
+      // Read one immutable market cache snapshot per request so every case uses the same source version.
       const marketCache = loadMarketBenchmarkCache();
 
       for (const item of cases) {
@@ -60,7 +82,39 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
               bars: marketCache.bars,
             }));
           }
-          const marketContext = benchmarkContexts[0];
+          const marketContext = benchmarkContexts.find((context) => context.benchmarkKind === 'MARKET_MOVE');
+
+          let sectorContext: AgentBenchmarkContext | undefined;
+          const sectorLabels = [...new Set(item.sectors.map((sector) => sector.trim()).filter(Boolean))];
+          if (sectorLabels.length === 1) {
+            const mapping = resolveAgentSectorBenchmarkMapping(sectorLabels[0]);
+            if (mapping) {
+              try {
+                const series = await sectorBenchmarkStore.getSeries(mapping, [
+                  evidence.priceContext.baselineSessionDate,
+                  evidence.priceContext.eventSessionDate,
+                ]);
+                sectorContext = buildAgentBenchmarkContext(evidence.priceContext, series);
+              } catch {
+                sectorContext = buildAgentBenchmarkContext(
+                  evidence.priceContext,
+                  unverifiedSectorSeries(sectorLabels, evidence.priceContext.eventSessionDate)
+                );
+              }
+            } else {
+              sectorContext = buildAgentBenchmarkContext(
+                evidence.priceContext,
+                unverifiedSectorSeries(sectorLabels, evidence.priceContext.eventSessionDate)
+              );
+            }
+          } else if (sectorLabels.length > 1) {
+            sectorContext = buildAgentBenchmarkContext(
+              evidence.priceContext,
+              unverifiedSectorSeries(sectorLabels, evidence.priceContext.eventSessionDate)
+            );
+          }
+          if (sectorContext) benchmarkContexts.push(sectorContext);
+
           const primaryControls = evidence.stale || evidence.unsafeOrMissingSourceUrl || !evidence.sourceUrl || evidence.priceContext.quarantinedAtDate
             ? [{
                 kind: 'DATA_QUALITY' as const,
@@ -79,11 +133,15 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
                 : 'Time-aligned NIFTY 50 benchmark cache is unavailable; keep this assessment at correlation.',
               sourceEventIds: [],
             }]),
-            {
+            ...(sectorContext?.status === 'READY' ? [] : [{
               kind: 'SECTOR_MOVE' as const,
-              description: 'Time-aligned historical sector benchmark reaction is not yet available; keep this assessment at correlation.',
+              description: sectorContext
+                ? `Time-aligned sector benchmark is unavailable (${sectorContext.status}); keep this assessment at correlation.`
+                : sectorLabels.length === 0
+                  ? 'Sector classification is not present on the source-linked case; no sector benchmark is selected.'
+                  : 'Sector classification is ambiguous or has no exact verified NSE index mapping; keep this assessment at correlation.',
               sourceEventIds: [],
-            },
+            }]),
             ...relatedItems.flatMap((candidate) => {
               const sourceEventIds = [candidate.eventId];
               const category = (candidate.eventCategory ?? '').trim().toUpperCase();
