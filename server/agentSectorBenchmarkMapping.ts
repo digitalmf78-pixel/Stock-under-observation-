@@ -1,3 +1,9 @@
+export interface AgentSectorClassificationEvidence {
+  source: 'EXISTING_NSE_SCANNER';
+  asOfSessionDate: string;
+  eventSessionDate: string;
+}
+
 export interface AgentSectorBenchmarkMapping {
   providerSector: string;
   indexName: string;
@@ -5,6 +11,9 @@ export interface AgentSectorBenchmarkMapping {
   mappingVersion: 'NSE_SECTOR_MAP_V1';
   mappingSourceUrl: 'https://www.niftyindices.com/reports/historical-data';
   mappingVerified: true;
+  classificationVerified: boolean;
+  classificationSource: 'EXISTING_NSE_SCANNER' | 'UNVERIFIED';
+  classificationAsOfDate: string | null;
 }
 
 const MAPPING_SOURCE_URL = 'https://www.niftyindices.com/reports/historical-data' as const;
@@ -51,13 +60,27 @@ function normalizeSectorLabel(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
 }
 
+function validIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00.000Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 export function resolveAgentSectorBenchmarkMapping(
-  providerSector: string | null | undefined
+  providerSector: string | null | undefined,
+  classification?: AgentSectorClassificationEvidence
 ): AgentSectorBenchmarkMapping | null {
   if (typeof providerSector !== 'string' || !providerSector.trim()) return null;
   const normalized = normalizeSectorLabel(providerSector);
   const match = EXACT_SECTOR_MAPPINGS.find(([label]) => label === normalized);
   if (!match) return null;
+  const classificationVerified = Boolean(
+    classification &&
+    classification.source === 'EXISTING_NSE_SCANNER' &&
+    validIsoDate(classification.asOfSessionDate) &&
+    validIsoDate(classification.eventSessionDate) &&
+    classification.asOfSessionDate === classification.eventSessionDate
+  );
   return {
     providerSector: providerSector.trim(),
     indexName: match[1],
@@ -65,6 +88,9 @@ export function resolveAgentSectorBenchmarkMapping(
     mappingVersion: MAPPING_VERSION,
     mappingSourceUrl: MAPPING_SOURCE_URL,
     mappingVerified: true,
+    classificationVerified,
+    classificationSource: classificationVerified ? 'EXISTING_NSE_SCANNER' : 'UNVERIFIED',
+    classificationAsOfDate: classificationVerified ? classification!.asOfSessionDate : null,
   };
 }
 
@@ -76,5 +102,8 @@ export function listAgentSectorBenchmarkMappings(): AgentSectorBenchmarkMapping[
     mappingVersion: MAPPING_VERSION,
     mappingSourceUrl: MAPPING_SOURCE_URL,
     mappingVerified: true,
+    classificationVerified: false,
+    classificationSource: 'UNVERIFIED',
+    classificationAsOfDate: null,
   }));
 }
