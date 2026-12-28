@@ -5807,3 +5807,8 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 11 — Pattern Memory persisted-entry schema validation (2026-12-28)
 - AB-156: Pattern Memory store validation now checks store-level safety fields and every individual entry, including identity/session/horizon/outcome, numeric/null metrics, nested entrySnapshot, catalyst flags, PIT publication/exit dates, shadowGuard, and recordedAtUtc before any summary route can consume it. A malformed nested entry invalidates the store and uses the existing safe backup/corruption behavior instead of reaching the GET summarizer.
 - Added regression coverage for a valid normalized entry and a malformed null entrySnapshot. FIX CANDIDATE pending full test/typecheck/CI; backup recovery for malformed stores remains governed by the shared filePersistence reader.
+
+
+### Consolidated remediation batch 12 — SL Post-Mortem cached report validation (2026-12-28)
+- AB-152: added a runtime validator for persisted SL Post-Mortem reports, including report counters/cap, countsByTag, item dates/tags/PIT status, evidence arrays, shadow guards, nested metrics and optional broker/trend telemetry. loadCachedBrainBrief now drops a malformed cached report to null rather than passing it into UI/Telegram formatting paths.
+- Regression test builds a valid report and proves a malformed nested metrics object is rejected. FIX CANDIDATE pending exact-head test/typecheck/CI.
