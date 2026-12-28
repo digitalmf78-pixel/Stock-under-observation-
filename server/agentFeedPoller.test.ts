@@ -150,6 +150,17 @@ test('poller rejects invalid configuration and refuses corrupt cursor state', as
 });
 
 
+function announcementResponseWithItem(): MarketAnnouncementsResponse {
+  return {
+    ...announcementResponse(),
+    items: [{
+      id: 'ann-1', source: 'NSE_FILING', publishedAtUtc: '2026-12-28T08:00:00.000Z',
+      symbol: 'AAA', sector: 'Energy', attachmentUrl: 'https://example.com/ann',
+      headline: 'AAA board meeting notice', verified: true,
+    }],
+  } as MarketAnnouncementsResponse;
+}
+
 test('poller continues macro and stock ingestion when announcement persistence fails', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-isolation-'));
   try {
@@ -158,7 +169,7 @@ test('poller continues macro and stock ingestion when announcement persistence f
     const poller = createAgentFeedPoller({
       statePath: path.join(dir, 'poll-state.json'), eventStore: store,
       async loadScannerSymbols() { return [{ symbol: 'AAA', companyName: 'AAA' }]; },
-      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchAnnouncements() { return announcementResponseWithItem(); },
       async fetchMacroNews() { return macroResponse(); },
       async fetchStockNews(symbol) { stockCalled = true; return makeResponses(symbol); },
     });
