@@ -259,3 +259,14 @@ test('hasCompleteForwardLowCoverage rejects missing, invalid, and incomplete for
   assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }, { low: Number.NaN }], 2), false);
   assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }], 2), false);
 });
+
+test('firstValidPatternMemoryDate skips malformed earlier fields and preserves valid fallback dates', async () => {
+  const { firstValidPatternMemoryDate, parseNseBhavDate1 } = await import('./patternMemoryShadow.ts');
+  assert.equal(firstValidPatternMemoryDate('not-a-date', '2026-12-18T09:00:00Z', '2026-12-17'), '2026-12-18');
+  assert.equal(firstValidPatternMemoryDate('   ', '2026-12-19'), '2026-12-19');
+  assert.equal(firstValidPatternMemoryDate('2026-02-30', 'also-invalid'), null);
+  assert.equal(parseNseBhavDate1('18-DEC-2026'), '2026-12-18');
+  assert.equal(parseNseBhavDate1('18-Feb-2026'), '2026-02-18');
+  assert.equal(parseNseBhavDate1('30-Feb-2026'), null);
+  assert.equal(parseNseBhavDate1('2026-12-18'), null);
+});
