@@ -10,6 +10,7 @@ import type {
 } from '../src/types/trading.ts';
 import {
   computeSignedBulkDealValueCr,
+  evaluateHypothesisOutcome,
   runInstitutionalDesk,
   runRadarLogbookDesk,
   runSectorWatchDesk,
@@ -746,6 +747,21 @@ test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insuffici
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Strategy Discovery never marks high-win-rate negative-expectancy samples CANDIDATE_READY', () => {
+  const rows = [
+    makeLogbookRow({ symbol: 'WIN1', t1Hit: true, slHit: false, cumulativeReturnPct: 1 }),
+    makeLogbookRow({ symbol: 'WIN2', t1Hit: true, slHit: false, cumulativeReturnPct: 1 }),
+    makeLogbookRow({ symbol: 'WIN3', t1Hit: true, slHit: false, cumulativeReturnPct: 1 }),
+    makeLogbookRow({ symbol: 'LOSS1', t1Hit: false, slHit: true, cumulativeReturnPct: -5 }),
+    makeLogbookRow({ symbol: 'LOSS2', t1Hit: false, slHit: true, cumulativeReturnPct: -5 }),
+  ];
+  const result = evaluateHypothesisOutcome(rows);
+  assert.equal(result.winRatePct, 60);
+  assert.ok((result.avgReturnPct ?? 0) < 0);
+  assert.ok((result.profitFactor ?? 0) < 1);
+  assert.equal(result.status, 'SHADOW_TESTING');
 });
 
 test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt compact', async () => {
