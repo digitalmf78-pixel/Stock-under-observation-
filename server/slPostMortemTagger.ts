@@ -130,7 +130,8 @@ export function isValidSlPostMortemReport(value: unknown): value is SlPostMortem
   const validTags = ['GAP_DOWN', 'LIQUIDITY_TRAP', 'SECTOR_DRAG', 'EXPIRY_WHIPSAW', 'UNCLASSIFIED_SL'];
   if (!isRecord(value) || value.readOnly !== true || !nullableDate(value.asOfDate)) return false;
   if (value.maxItemsCap !== MAX_SL_POST_MORTEM_ITEMS || !Number.isInteger(value.candidatePoolCount) || (value.candidatePoolCount as number) < 0 || !Number.isInteger(value.evaluatedCount) || (value.evaluatedCount as number) < 0) return false;
-  if (!isRecord(value.countsByTag) || !validTags.every((tag) => Number.isInteger(value.countsByTag[tag]) && (value.countsByTag[tag] as number) >= 0)) return false;
+  const countsByTag = value.countsByTag;
+  if (!isRecord(countsByTag) || !validTags.every((tag) => Number.isInteger(countsByTag[tag]) && (countsByTag[tag] as number) >= 0)) return false;
   if (!isRecord(value.shadowGuard) || value.shadowGuard.observationStatus !== 'SHADOW_UNVERIFIED' || value.shadowGuard.autoBoostBlocked !== true || typeof value.shadowGuard.capPct !== 'number' || !Number.isFinite(value.shadowGuard.capPct) || value.shadowGuard.capPct < 0 || value.shadowGuard.capPct > SL_POST_MORTEM_SHADOW_CAP_PCT) return false;
   if (!Array.isArray(value.items) || value.items.length !== value.evaluatedCount || value.items.length > MAX_SL_POST_MORTEM_ITEMS) return false;
   return value.items.every((item) => {
@@ -139,7 +140,8 @@ export function isValidSlPostMortemReport(value: unknown): value is SlPostMortem
     if (!['PIT_VALID', 'PIT_FUTURE_SL_BLOCKED', 'DATE_UNAVAILABLE'].includes(String(item.pitStatus))) return false;
     if (!Array.isArray(item.evidenceMissing) || !item.evidenceMissing.every((v) => typeof v === 'string') || !Array.isArray(item.flags) || !item.flags.every((v) => typeof v === 'string') || typeof item.hinglishNote !== 'string') return false;
     if (!isRecord(item.shadowGuard) || item.shadowGuard.observationStatus !== 'SHADOW_UNVERIFIED' || item.shadowGuard.autoBoostBlocked !== true || typeof item.shadowGuard.capPct !== 'number' || item.shadowGuard.capPct < 0 || item.shadowGuard.capPct > SL_POST_MORTEM_SHADOW_CAP_PCT) return false;
-    if (!isRecord(item.metrics) || !['gapPct', 'slippagePct'].every((key) => nullableNumber(item.metrics[key])) || !(item.metrics.wickThroughRecovered === null || typeof item.metrics.wickThroughRecovered === 'boolean') || !(item.metrics.isExpiryWindow === null || typeof item.metrics.isExpiryWindow === 'boolean') || !(item.metrics.mappedSectorIndex === null || typeof item.metrics.mappedSectorIndex === 'string')) return false;
+    const metrics = item.metrics;
+    if (!isRecord(metrics) || !['gapPct', 'slippagePct'].every((key) => nullableNumber(metrics[key])) || !(metrics.wickThroughRecovered === null || typeof metrics.wickThroughRecovered === 'boolean') || !(metrics.isExpiryWindow === null || typeof metrics.isExpiryWindow === 'boolean') || !(metrics.mappedSectorIndex === null || typeof metrics.mappedSectorIndex === 'string')) return false;
     if (item.brokerShadowIsolated !== null && !isRecord(item.brokerShadowIsolated)) return false;
     if (item.trendTemplate !== undefined && item.trendTemplate !== null && !isRecord(item.trendTemplate)) return false;
     return true;
