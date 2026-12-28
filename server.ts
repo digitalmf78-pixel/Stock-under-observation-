@@ -97,6 +97,7 @@ import { fetchStockNews, getCachedStockNewsSync } from './server/stockNewsFetche
 import { getDefaultAgentFeedPollerStatus, startAgentFeedScheduler, type AgentFeedScheduler } from './server/agentFeedPoller.ts';
 import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, type AgentEventConsumerScheduler } from './server/agentEventConsumer.ts';
 import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefreshScheduler, type AgentPriceContextRefreshScheduler } from './server/agentPriceContextRefresh.ts';
+import { agentCauseAssessmentService } from './server/agentCauseAssessmentService.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1088,6 +1089,32 @@ export async function createExpressApp(
   app.get('/api/agent/price-context-status', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       return res.json(await getDefaultAgentPriceContextRefreshStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/cause-assessments', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const rawLimit = req.query.limit;
+      const rawOffset = req.query.offset;
+      const limit = rawLimit === undefined ? 100 : Number(rawLimit);
+      const offset = rawOffset === undefined ? 0 : Number(rawOffset);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500 ||
+          !Number.isInteger(offset) || offset < 0 || offset > 20_000) {
+        return res.status(400).json({ error: 'Invalid pagination; limit must be 1-500 and offset 0-20000.' });
+      }
+      const assessments = await agentCauseAssessmentService.listAssessments(limit, offset);
+      return res.json({
+        status: 'AVAILABLE',
+        count: assessments.length,
+        assessments,
+        limitations: [
+          'Source verification and event-impact direction are not inferred from headlines.',
+          'Assessments cannot be elevated beyond CORRELATED_ONLY until verified metadata and confounder evidence are integrated.',
+          'Daily EOD price association does not establish intraday ordering or causation.',
+        ],
+      });
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }
