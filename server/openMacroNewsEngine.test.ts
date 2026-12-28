@@ -46,6 +46,9 @@ test('production cache store returns cached data only for matching inputs within
   assert.equal(cache.getCached(key(29, 71.5), 1_500, 1_000), null);
   assert.equal(cache.getCached(key(62, 54.2), 1_500, 1_000), null);
   assert.equal(cache.getCached(baselineKey, 2_000, 1_000), null);
+  const futureCache = new MacroDashboardCacheStore();
+  futureCache.setCached(baselineKey, dashboard, 2_000);
+  assert.equal(futureCache.getCached(baselineKey, 1_500, 1_000), null);
 });
 
 test('production cache store deduplicates only in-flight requests with matching inputs', () => {
