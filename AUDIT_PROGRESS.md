@@ -5324,3 +5324,18 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **152 logged findings through AB-152**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **148 active logged findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
 - This pass added AB-152 after tracing the cached SL Post-Mortem report through cache loading and the GET Trend Template enrichment call-site. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-153 — Brain Brief prefers an older persisted Catalyst Sidecar summary over the refreshed in-memory snapshot
+
+- **Affected files/call-sites:** `server.ts` GET `/api/brain/brief` — both read-only enrichment branches and final fallback; `server/brainCoordinator.ts` persisted `BrainBriefSnapshot.catalystSidecar`; `server/catalystSidecar.ts` `fetchCatalystSidecar()` / `getCachedCatalystSidecar()`.
+- **Root cause:** Each GET enrichment path computes `cachedSidecar = getCachedCatalystSidecar()` but chooses `brief.catalystSidecar ?? freshlyBuiltSummary`. The final fallback similarly chooses `brief.catalystSidecar ?? currentSummary`. Since the persisted brief summary is written only during a Brain coordinator run, a later successful `GET /api/catalyst-sidecar?refresh=1` can update the process in-memory cache while the Brain Brief GET continues returning the older persisted `freshness`, `itemsCount`, `warningsCount`, and `feedErrors`. The sidecar endpoint's refresh path explicitly calls `fetchCatalystSidecar({ forceRefresh: true })`, which updates `inMemoryCache`.
+- **Impact:** The Brain Brief can report stale catalyst coverage/freshness metadata after the sidecar has been refreshed, making its news count and freshness indicator inconsistent with the current sidecar endpoint. This is a read-only status/provenance mismatch; it does not alter scanner scoring or SL floors. It is distinct from AB-142, which concerns stale per-symbol cached broker-call candidates.
+- **Required fix:** Treat the current sidecar snapshot as the source of truth for current freshness/count/error metadata in GET responses; use persisted brief values only when the current cache has no meaningful snapshot and clearly mark them as historical/stale. Preserve the existing read-only flags and avoid changing any scanner or trading behavior.
+- **Regression tests:** Generate a Brain Brief with sidecar count/freshness A, then force-refresh the sidecar to count/freshness B without rerunning the Brain coordinator. Assert GET `/api/brain/brief` reports B consistently in the enriched and fallback paths; verify the no-cache case still returns a safe unavailable/error summary and that scanner/SL flags remain false.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-153
+- Register contains **153 logged findings through AB-153**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **149 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-153 after tracing forced Catalyst Sidecar refresh through its in-memory cache and the three Brain Brief GET response branches. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
