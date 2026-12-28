@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canStartBrainSync, resolveBrokerReportAsOfDate } from './brainUiGuards.ts';
+import { canStartBrainSync, resolveBrokerReportAsOfDate, patternMemoryFailureState } from './brainUiGuards.ts';
 
 test('Brain sync is blocked while initial brief load or another sync is active', () => {
   assert.equal(canStartBrainSync(true, false), false);
@@ -14,4 +14,9 @@ test('broker report as-of date stays blank unless an explicit date is supplied',
   assert.equal(resolveBrokerReportAsOfDate(undefined), '');
   assert.equal(resolveBrokerReportAsOfDate('   '), '');
   assert.equal(resolveBrokerReportAsOfDate(' 2026-12-22 '), '2026-12-22');
+});
+
+
+test('Pattern Memory failure state clears the previous horizon summary', () => {
+  assert.deepEqual(patternMemoryFailureState('Pattern Memory request failed'), { summary: null, error: 'Pattern Memory request failed' });
 });
