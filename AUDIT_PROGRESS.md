@@ -5608,3 +5608,11 @@ This section supersedes older status statements where they conflict with the cur
 - AB-025 remains decision-gated. AB-030 remains verification-pending until a successful scheduled/manual Brain Watch execution is evidenced. AB-031 exact-head CI evidence remains on code head `256d2fc`; later ledger-only commits are not represented as exact-head CI. AB-032 remains pending user-controlled AI Studio runtime verification after audit/remediation.
 - AB-162 is OPEN. This is a client-side response-contract finding; it does not close or duplicate the persisted-cache validation findings.
 - PR #198 remains open and unmerged. No production fixes/tests, merge, AI Studio sync, or publish were performed in this audit pass.
+
+
+### Register reconciliation — duplicate Pattern Memory horizon-race finding (2026-12-28)
+- Cross-checked AB-143 against the earlier AB-106 entry and current `PatternMemoryClusterCard.tsx` implementation.
+- **AB-143 is a duplicate of AB-106**, not a distinct defect: both identify the same `loadSummary` / `useEffect([horizon])` out-of-order successful-response race, same affected component, same wrong-horizon display impact, and same request-generation/cancellation remedy. The AB-143 entry adds no separate root cause; its extra stale-error/loading wording is test coverage for the same race.
+- Keep AB-106 as the canonical finding. Mark AB-143 duplicate-of AB-106 and exclude it from active-finding counts. Preserve the historical AB-143 entry rather than deleting audit history.
+- Corrected register totals: 162 numbered slots; 159 assigned IDs; AB-049/078/079 unused; AB-040 withdrawn; AB-143 duplicate-of AB-106; **157 active findings**. AB-025 remains decision-gated and AB-030 remains workflow-verification-pending.
+- No production code/tests changed. PR #198 remains open/unmerged; no merge, AI Studio sync, or publish.
