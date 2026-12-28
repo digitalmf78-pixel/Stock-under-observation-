@@ -19,7 +19,7 @@ function dateForCsv(iso: string): string {
 function csvFor(date: string, rows = ['Nifty IT,25000', 'Nifty Bank,51000']): string {
   const dateLabel = dateForCsv(date);
   return [
-    'Index Name,Index Date,Open,High,Low,Closing,Points Change,Change(%),Volume,Turnover,P/E,P/B,Div Yield',
+    'Index Name,Index Date,Open Index Value,High Index Value,Low Index Value,Closing Index Value,Points Change,Change(%),Volume,Turnover (Rs. Cr.),P/E,P/B,Div Yield',
     ...rows.map((row) => {
       const [name, close] = row.split(',');
       return `${name},${dateLabel},1,1,1,${close},0,0,0,0,0,0,0`;
