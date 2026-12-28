@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { AgentEventCaseScopeType } from './agentEventCasebook.ts';
-import type { AgentEventPriceContext } from './agentPriceContext.ts';
-import type { AgentEventType } from './agentEventStore.ts';
+import { isAgentEventPriceContext, type AgentEventPriceContext } from './agentPriceContext.ts';
+import { AGENT_EVENT_TYPES, type AgentEventType } from './agentEventStore.ts';
 
 export type AgentCauseImpactDirection = 'POSITIVE' | 'NEGATIVE' | 'MIXED' | 'UNKNOWN';
 export type AgentCauseSourceVerification = 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
@@ -84,7 +84,7 @@ function isEventEvidence(value: unknown): value is AgentCauseEventEvidence {
   const v = value as Record<string, unknown>;
   return typeof v.eventId === 'string' && EVENT_ID.test(v.eventId) &&
     isIsoUtc(v.eventTimeUtc) &&
-    typeof v.eventType === 'string' &&
+    typeof v.eventType === 'string' && (AGENT_EVENT_TYPES as readonly string[]).includes(v.eventType) &&
     typeof v.source === 'string' && /^[A-Z0-9][A-Z0-9._-]{1,63}$/.test(v.source) &&
     (v.headline === null || typeof v.headline === 'string') &&
     ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(v.sourceVerification)) &&
@@ -100,7 +100,11 @@ function validInput(input: AgentCauseAttributionInput): boolean {
   if (!input.priceContext || input.priceContext.symbol !== input.symbol ||
       input.priceContext.eventId !== input.primaryEvent.eventId ||
       input.priceContext.sourceEventTimeUtc !== input.primaryEvent.eventTimeUtc ||
-      input.priceContext.causalStatus !== 'NOT_ESTABLISHED') return false;
+      input.priceContext.causalStatus !== 'NOT_ESTABLISHED' || !isAgentEventPriceContext(input.priceContext)) return false;
+  const local = new Date(Date.parse(input.primaryEvent.eventTimeUtc) + 330 * 60_000);
+  const expectedDate = local.toISOString().slice(0, 10);
+  const expectedTime = String(local.getUTCHours()).padStart(2, '0') + ':' + String(local.getUTCMinutes()).padStart(2, '0');
+  if (input.priceContext.eventLocalDate !== expectedDate || input.priceContext.eventLocalTime !== expectedTime) return false;
   const controls = input.controls ?? [];
   return Array.isArray(controls) && controls.length <= 100 &&
     controls.every((item) => Boolean(item) && CONTROL_KINDS.includes(item.kind) &&
@@ -155,7 +159,8 @@ export function assessAgentEventCause(input: AgentCauseAttributionInput): AgentC
 
   const { primaryEvent, priceContext } = input;
   const controls = input.controls ?? [];
-  const related = input.relatedEvidence.filter((item) => item.eventId !== primaryEvent.eventId);
+  const related = input.relatedEvidence.filter((item) => item.eventId !== primaryEvent.eventId &&
+    Math.abs(Date.parse(item.eventTimeUtc) - Date.parse(primaryEvent.eventTimeUtc)) <= 7 * 24 * 60 * 60 * 1000);
   const eventMs = Date.parse(primaryEvent.eventTimeUtc);
   const localMs = eventMs + 330 * 60_000;
   const local = new Date(localMs);
@@ -205,11 +210,11 @@ export function assessAgentEventCause(input: AgentCauseAttributionInput): AgentC
     reasons.push('The event and same-session price reaction cannot be ordered reliably using daily bars.');
   } else if (primaryEvent.sourceVerification === 'UNVERIFIED') {
     reasons.push('The primary event source is not verified.');
-  } else if (materialConfounders.length > 0) {
-    reasons.push('Other market, sector, corporate-action, or competing-news explanations remain present.');
   } else if (dataQualityProblems.length > 0) {
     assessmentStatus = 'UNKNOWN_CAUSE';
     reasons.push('Data-quality warnings prevent a reliable attribution assessment.');
+  } else if (materialConfounders.length > 0) {
+    reasons.push('Other market, sector, corporate-action, or competing-news explanations remain present.');
   } else {
     assessmentStatus = 'PLAUSIBLE_CONTRIBUTOR';
     reasons.push('Verified event timing and direction are consistent with the observed EOD reaction; this remains a plausible contribution, not proof of causation.');
