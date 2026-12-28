@@ -5760,3 +5760,9 @@ This section supersedes older status statements where they conflict with the cur
 - AB-166 remains FIX CANDIDATE until tests and exact-head GitHub Actions evidence run successfully. No successful workflow execution is inferred from the source change.
 - Cross-batch state: AB-162, AB-165, AB-167, AB-168, AB-020, AB-021 and AB-038 have code changes and regression tests added, with execution evidence pending. AB-020 still needs explicit recovery telemetry and schema validation follow-through.
 - No production deployment, merge, AI Studio sync, or publish.
+
+
+### Consolidated remediation batch 4 — Pattern Memory source-date integrity (2026-12-28)
+- AB-163: rolling-news publication-date selection now validates each candidate field independently and falls through to the next valid field when an earlier non-null value is malformed. Regression tests cover malformed/blank leading fields, valid fallback, and all-invalid inputs.
+- AB-164: Pattern Memory's NSE Bhavcopy parser now parses the source DATE1 column (DD-MMM-YYYY) and admits a row only when that valid date matches the canonical filename date. Mismatched, malformed, impossible, and unsupported date formats are rejected before they can enter symbol history or sector aggregates. Regression tests cover accepted month abbreviations and invalid/impossible formats; row/file mismatch is enforced at parser call-site.
+- AB-163 and AB-164 remain FIX CANDIDATE until the full Pattern Memory tests, typecheck, and exact-head CI pass. No trading formula or horizon thresholds changed.
