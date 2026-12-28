@@ -466,6 +466,23 @@ test('institutionalDesk preserves null when footprint is unavailable and flags t
   }
 });
 
+test('sectorWatchDesk counts RSS risk as news, not as verified exchange filings', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-rss-risk-'));
+  try {
+    const items = [
+      { id: 'nse-1', symbol: 'INFY', companyName: 'Infosys', headline: 'NSE verified risk notice', category: 'RISK_ALERT', sentiment: 'NEGATIVE', source: 'NSE_FILING', exchange: 'NSE', verified: true, publishedAtUtc: '2026-12-18T10:00:00.000Z' },
+      { id: 'rss-1', symbol: 'TCS', companyName: 'TCS', headline: 'RSS reported risk headline', category: 'RISK_ALERT', sentiment: 'NEGATIVE', source: 'RSS_NEWS', exchange: 'NEWS', verified: false, publishedAtUtc: '2026-12-18T10:00:00.000Z' },
+    ];
+    const result = runSectorWatchDesk({ sessionDate: '2026-12-18', liveSectorSnapshot: null, eodSectorSentiment: [], announcementsSnapshot: { items } as unknown as BrainDeskInputs['announcementsSnapshot'], brainDir: tmpDir });
+    const line = result.snapshot.findings.find((value) => value.includes('Announcement/news risk watch')) ?? '';
+    assert.match(line, /2 item\(s\) tracked/);
+    assert.match(line, /1 verified exchange filings, 1 unverified RSS\/news items/);
+    assert.doesNotMatch(line, /2 negative\/risk alert filing/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('sectorWatchDesk excludes announcements when the PIT as-of date is unavailable', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-no-asof-'));
   try {
