@@ -80,7 +80,7 @@ export function isAgentEventPriceContext(value: unknown): value is AgentEventPri
     v.priceSource === 'EXISTING_NSE_BHAVCOPY_EOD' &&
     nullableDate(v.asOfSessionDate) &&
     nullableDate(v.eventLocalDate) &&
-    (v.eventLocalTime === null || (typeof v.eventLocalTime === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(v.eventLocalTime))) &&
+    (v.eventLocalTime === null || (typeof v.eventLocalTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.eventLocalTime))) &&
     (v.alignment === null || ['SAME_DATE', 'NEXT_AVAILABLE_SESSION', 'AFTER_CLOSE_NEXT_SESSION'].includes(String(v.alignment))) &&
     nullableDate(v.eventSessionDate) &&
     nullableDate(v.baselineSessionDate) &&
