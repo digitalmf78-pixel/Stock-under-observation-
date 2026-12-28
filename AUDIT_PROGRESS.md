@@ -5283,7 +5283,7 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Impact:** An authenticated batch caller can request a report as of D1 while supplying an event with asOfDate D2 and D2-era diagnostic fields. That item is classified as PIT_VALID and appears inside a report labelled D1, weakening report-level point-in-time provenance. This is distinct from existing SL date validity/future-SL checks because the inconsistency is between each event cutoff and the enclosing report cutoff.
 - **Required fix:** When a valid report-level cutoff exists, require every event-level asOfDate to be valid and <= that cutoff, or override it with the report cutoff according to the endpoint contract. Preserve strict `slDate <= eventAsOfDate <= reportAsOfDate`; reject/mark unavailable rather than silently accepting later event data.
 - **Regression test:** POST a report with report asOfDate D1 and an event asOfDate D2>D1; assert it is rejected or PIT-blocked and cannot return PIT_VALID. Verify event cutoff D1 and an earlier valid cutoff remain accepted; invalid event cutoff fails closed.
-- **Status:** OPEN — audit finding only; no production source or tests changed.
+- **Status:** FIX CANDIDATE — response validators added to both Brain UI consumers; regression tests added for malformed/missing nested contracts. Tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
 
 ### Audit register status — after AB-139
 - Register contains **136 logged findings through AB-139**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **135 active confirmed findings**.
@@ -5639,7 +5639,7 @@ This section supersedes older status statements where they conflict with the cur
 - **Impact:** Pattern Memory can assign OHLC/volume/delivery observations to the wrong trading session. This can shift entry/exit bars and corrupt T+5/T+10/T+21 outcomes, MAE, weekly sector data, and point-in-time attribution.
 - **Required fix:** Parse each row's DATE1 using the source's documented date format, validate the calendar date, and require it to equal the canonical filename date before admitting the row. Reject/quarantine mismatched rows/files without changing scanner or trading rules.
 - **Regression tests:** Valid filename + matching DATE1 is accepted; valid filename + different DATE1 is rejected; malformed/impossible DATE1 is rejected; mixed DATE1 values within one file cannot enter history; verify no candidate receives a bar stamped with a date not present in that row.
-- **Status:** OPEN — confirmed by source inspection; audit-only. No production code or tests changed.
+- **Status:** FIX CANDIDATE — forward MAE now requires a valid Low on every expected horizon bar; unit regression coverage added for missing, null, zero, negative, non-finite and incomplete coverage. Tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
 
 
 ### Audit register status — after AB-164 continuation
@@ -5684,7 +5684,7 @@ This section supersedes older status statements where they conflict with the cur
 - **Impact:** SL Post-Mortem can understate or erase execution slippage, misclassify LIQUIDITY_TRAP evidence, and mislead post-mortem explanations. It is read-only research, but its execution-quality conclusions are not grounded in a verified fill.
 - **Required fix:** Never infer an executed exit fill from the planned stop threshold. Pass an exit price only when a verified execution/fill record exists with source and date provenance; otherwise leave it unavailable and do not calculate execution slippage from a synthetic value. Keep stop-loss threshold and observed OHLC separate; do not change stop-loss or trading rules.
 - **Regression tests:** SL hit with stop ₹100 and no execution record must keep exit/slippage unavailable; verified fill ₹97 with stop ₹100 computes the documented slippage; verified fill ₹100 remains distinct from missing fill; helper with omitted exit must not silently manufacture a fill from stopLossPrice; ensure the tagger never labels inferred stop as observed execution.
-- **Status:** OPEN — confirmed by Coordinator-to-tagger data-flow inspection; audit-only. No production code or tests changed.
+- **Status:** FIX CANDIDATE — Coordinator, logbook-backed API and helper no longer infer an executed fill from the planned stop; client-supplied event exit prices are ignored without trusted server-side fill provenance. Regression assertions added; tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
 
 
 ### Audit register status — after AB-167 continuation
@@ -5699,7 +5699,7 @@ This section supersedes older status statements where they conflict with the cur
 - **Impact:** Recent stop-loss events can be omitted from the bounded Post-Mortem report while older SL events occupy the sample. The displayed tag counts and explanations can therefore describe a stale/non-representative event sample. This is separate from AB-167's fabricated exit fill and AB-117's historical-bar selection/provenance issue.
 - **Required fix:** Build the SL-hit candidate pool independently of the Radar display ordering; validate the SL event dates against the report as-of cutoff, deduplicate by symbol/date, sort deterministically by descending `slHitDate` (with a stable tie-break), then apply the existing five-item cap. Do not change SL rules, thresholds, or the report cap.
 - **Regression tests:** Supply more than five SL-hit rows whose Radar display order differs from `slHitDate`; assert the five newest valid SL events are selected. Include equal-date deterministic tie-breaks, duplicate symbol/date rows, future/invalid SL dates, and fewer-than-five candidates. Verify report counts and candidatePoolCount remain consistent with the documented selection contract.
-- **Status:** OPEN — confirmed by source-to-report data-flow inspection; audit-only. No production code or tests changed.
+- **Status:** FIX CANDIDATE — shared selector validates event/cutoff dates, deduplicates symbol/date, sorts newest-first with deterministic symbol tie-break, and applies the existing cap in Coordinator and independent API. Regression coverage added for ordering, duplicates, invalid/future dates and tie-break; tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
 
 
 ### Audit register status — after AB-168 continuation
@@ -5735,3 +5735,14 @@ This section supersedes older status statements where they conflict with the cur
 - No speculative findings were added for invalid optional query parameters or caller-supplied shadow-only event fields where the current code/tests did not establish a distinct user-impacting defect beyond the existing register.
 - **Audit phase status:** source-level consolidated pass complete for the above AI Brain section. All active findings remain OPEN / decision-gated / evidence-pending unless their individual ledger entries explicitly record qualifying code + regression-test evidence. The next authorized phase is one reconciled remediation batch; do not start it without explicit user approval.
 - **Verification status:** no production source or test files changed; tests and CI were not run during this read-only audit pass. PR #198 remains open and unmerged. No AI Studio sync or publish. AB-030 scheduled/manual Brain Watch successful execution evidence and AB-032 user-controlled AI Studio runtime verification remain pending; AB-025 remains decision-gated; exact-head CI evidence remains tied to the code head recorded in its finding, not this ledger-only checkpoint.
+
+
+### Consolidated remediation batch 1 — AI Brain PIT, SL Post-Mortem and response contracts (2026-12-28)
+- Authorized by the user. Changes are on the existing AI Brain remediation branch; no merge, AI Studio sync, or publish.
+- Code/test changes staged for AB-162, AB-165, AB-167 and AB-168:
+  - AB-162: runtime response-shape validation before Brain Departments and Pattern Memory UI state updates; tests for empty/malformed/missing nested payloads and valid nullable desk values.
+  - AB-165: complete forward-session Low coverage is mandatory before MAE/outcome calculation; tests reject missing/null/zero/negative/NaN and incomplete series.
+  - AB-167: planned stop-loss threshold is no longer substituted as an executed fill; Coordinator and logbook-backed API pass no exit fill; client event exit prices are not trusted; helper regression assertion added.
+  - AB-168: shared date-validated selector orders SL events newest-first, deduplicates symbol/date, stable tie-breaks, and preserves the existing report cap; used by Coordinator and independent API; tests cover display-order mismatch, duplicates, future/impossible dates, missing cutoff and tie-break.
+- Important verification gate: GitHub Actions has not produced a run for the new commits (push and pull_request lookups returned no runs). Therefore these four items are **FIX CANDIDATE, not FIXED**. Exact-head CI and test evidence are still required; do not merge or sync until successful.
+- No changes to stock-selection rules, trading thresholds, Scanner, Catalyst, Fundamentals, or other modules.
