@@ -5091,3 +5091,28 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **129 logged findings through AB-132**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **128 active confirmed findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
 - This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains subject to separate current-state verification; no merge, AI Studio sync, or publish is claimed.
+
+
+### AB-133 — Pattern Memory historical builder admits impossible dates from Bhavcopy filenames
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, `sec_bhavdata_full_DDMMYYYY.csv` filename parsing into `iso` and `bhavFiles`.
+- **Root cause:** The builder rearranges the filename's day/month/year components into an ISO-shaped string and only compares it lexicographically with `maxAsOfDate`; it does not call `isValidIsoCalendarDateFast()` on the constructed date. A filename such as `sec_bhavdata_full_31022026.csv` can therefore enter the chronological Bhavcopy index as `2026-02-31`.
+- **Impact:** Impossible dates can enter `bhavDates`, symbol histories, horizon indexing and forward outcome windows. This can distort session offsets and Pattern Memory's historical outcome attribution. Distinct from AB-051/052/053/059/060, which concern other history/date validators and consumers.
+- **Required fix:** Validate the constructed ISO date with the shared calendar validator before adding a Bhavcopy file; skip and count invalid filenames without allowing them into any session index.
+- **Regression test:** A directory containing valid files plus `31022026`, `32122026`, and valid leap-day `29022024` filenames must include only real dates; verify invalid files cannot shift T+5/T+10/T+21 horizon indices.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### AB-134 — Pattern Memory historical builder mixes EQ and BE rows when constructing per-symbol session history
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, Bhavcopy row parser (`series === 'EQ' || series === 'BE'`) and `histBySym` population.
+- **Root cause:** Both EQ and BE rows are appended into the same per-symbol history array without selecting one canonical expected series or deduplicating by symbol/date. The later `findIndex(date)` and `eIdx + horizonDays` logic counts array rows, not unique trading sessions.
+- **Impact:** Where a symbol has both series rows, a same-date duplicate can shift T+5/T+10/T+21 offsets and contaminate entry/exit prices or outcome metrics. This is a Pattern Memory builder call path, distinct from AB-046/054/072/082 where other modules omit expected-series selection.
+- **Required fix:** Define and enforce a deterministic eligible series policy for Pattern Memory (prefer the canonical EQ row when present; use BE only under an explicit safe fallback policy), and guarantee one row per symbol per market date before calculating horizons.
+- **Regression test:** Supply EQ and BE rows for the same symbol/date with deliberately different prices plus subsequent sessions; assert exactly one canonical row per date and horizon exits occur on the intended unique trading-session date. Cover BE-only fallback if supported.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### AB-135 — Pattern Memory historical builder includes zero-volume and no-trade rows in horizon windows
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, Bhavcopy parser and `histBySym` / `fwdBars` horizon construction.
+- **Root cause:** The parser reads quantity and trades but admits a row after checking only that close is finite and positive. It does not require positive traded quantity/trades or otherwise exclude no-trade carry-over rows before appending to `histBySym`; horizon offsets and MAE windows then count those rows as sessions.
+- **Impact:** T+5/T+10/T+21 outcome windows may mature early or use stale carry-over closes/lows; forward return and MAE can be misattributed to the wrong number of actual trading sessions. Distinct consumer path from AB-063/064/065/066/073/083/092, which record no-trade window defects in other modules.
+- **Required fix:** Apply a documented valid-trading-session predicate before adding rows to Pattern Memory history (positive quantity/trades and valid session/series evidence); keep insufficient horizon history unavailable rather than counting carry-over rows.
+- **Regression test:** Insert zero-quantity/zero-trade rows between valid sessions; assert they do not advance T+5/T+10/T+21 maturity or affect exit close/MAE, while valid positive-volume sessions retain existing outcomes.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
