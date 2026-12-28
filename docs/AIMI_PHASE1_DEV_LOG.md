@@ -54,3 +54,5 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 - The filesystem queue and poll cursor are durable only when the deployment host provides persistent storage. Existing `withFileLock` is process-local, not a distributed lease.
 - This slice ingests events into the queue; it does not yet perform full event correlation, causal investigation, forecast generation, alert delivery, or queue-consumer AI reasoning. Those remain separate implementation work.
 - Post-merge CI for PR #203: Full `verify` PASS; Module 12 Frozen Replay was still running at the time of this log update.
+
+- AIMI-DEV-006 (poller review): the existing stock-news fetcher treats a complete same-day cache as current, so scheduled calls without `forceRefresh` would repeatedly ingest the same snapshot and miss intraday updates. The scheduler now explicitly requests a refresh for its bounded rotating batch; provider concurrency remains capped at 2 and batch size at 10 per cycle. Regression test asserts the force-refresh flag.
