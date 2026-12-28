@@ -39,3 +39,18 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 
 ## Targeted code-review finding
 - AIMI-DEV-005: macro event identity originally hashed only provider, URL, and publication timestamp. When a feed item had no usable URL, two distinct headlines from the same provider at the same timestamp collided and one event was suppressed by store deduplication. Identity now falls back to a normalized headline when URL is unavailable; a regression test verifies two distinct same-time, URL-less stories are both retained.
+
+## Phase 1 — feed polling scheduler (development in progress)
+- Added `server/agentFeedPoller.ts` with bounded stock-news polling, round-robin Scanner symbol coverage, persistent cursor/heartbeat state, and independent market-announcement, macro/geopolitical, and stock-news ingestion.
+- Default poll cycle interval: 10 minutes; stock-news batch: 10 symbols; per-cycle stock-news concurrency: 2. Bounds are configurable and validated. This does not change Scanner eligibility or ranking.
+- Uses existing feed fetchers and their existing caches; no new provider or paid API was introduced.
+- Added an admin-protected `GET /api/agent/feed-status` operational status endpoint.
+- Server lifecycle starts the scheduler after startup catch-up and stops its timer on SIGTERM/SIGINT. Set `AIMI_FEED_SCHEDULER_ENABLED=false` to disable; `AIMI_FEED_POLL_INTERVAL_MS` can override the interval within 1 minute–1 hour.
+- Cursor/heartbeat persisted in `data/research/agent_feed_poll_state.json`; event records continue in `data/research/agent_event_store.json`.
+- Regression coverage added for round-robin coverage, restart cursor persistence, partial feed failures, corrupt cursor refusal, and continuing other feeds after one ingestion failure.
+
+### Operational boundaries — do not overstate
+- This scheduler runs inside the Node server process. It only polls while that process is alive and the host keeps it running; it is not proof of 24/7 uptime or an always-on cloud worker.
+- The filesystem queue and poll cursor are durable only when the deployment host provides persistent storage. Existing `withFileLock` is process-local, not a distributed lease.
+- This slice ingests events into the queue; it does not yet perform full event correlation, causal investigation, forecast generation, alert delivery, or queue-consumer AI reasoning. Those remain separate implementation work.
+- Post-merge CI for PR #203: Full `verify` PASS; Module 12 Frozen Replay was still running at the time of this log update.
