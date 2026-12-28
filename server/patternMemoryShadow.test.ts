@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
+  PATTERN_MEMORY_SCHEMA_VERSION,
+  PATTERN_MEMORY_SHADOW_CAP_PCT,
   appendPatternMemoryEntries,
   buildResolvedPatternMemoryFromDiskReadOnly,
   classifySampleFlag,
@@ -269,4 +271,33 @@ test('firstValidPatternMemoryDate skips malformed earlier fields and preserves v
   assert.equal(parseNseBhavDate1('18-Feb-2026'), '2026-02-18');
   assert.equal(parseNseBhavDate1('30-Feb-2026'), null);
   assert.equal(parseNseBhavDate1('2026-12-18'), null);
+});
+
+test('Pattern Memory store rejects malformed individual entries and nested entry snapshots', () => {
+  const { file } = makeTmpStorePath();
+  try {
+    const normalized = normalizePatternMemoryEntry({
+      symbol: 'INFY', sessionDate: '2026-12-18', horizon: 'T+5', outcome: 'WIN',
+      forwardReturnPct: 2, maePct: -1, entrySnapshot: {},
+    }, { maxAsOfDate: '2026-12-31', nowUtc: '2026-12-28T00:00:00.000Z' });
+    assert.equal(normalized.ok, true);
+    if (!normalized.ok) return;
+    const store = {
+      schemaVersion: PATTERN_MEMORY_SCHEMA_VERSION,
+      shadowOnly: true,
+      autoBoostBlocked: true,
+      maxConfidenceCapPct: PATTERN_MEMORY_SHADOW_CAP_PCT,
+      horizonIsolatedFrom12mBroker: true,
+      appendOnly: true,
+      lastUpdatedUtc: '2026-12-28T00:00:00.000Z',
+      entries: [normalized.entry],
+    };
+    fs.writeFileSync(file, JSON.stringify(store), 'utf-8');
+    assert.equal(loadPatternMemoryStore(file).entries.length, 1);
+    const malformed = { ...store, entries: [{ ...normalized.entry, entrySnapshot: null }] };
+    fs.writeFileSync(file, JSON.stringify(malformed), 'utf-8');
+    assert.throws(() => loadPatternMemoryStore(file), /Refusing to overwrite corrupted JSON store/);
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  }
 });
