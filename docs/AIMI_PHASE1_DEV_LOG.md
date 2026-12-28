@@ -167,3 +167,29 @@ Branch: `feat/aimi-phase1-evidence-provenance-controls`
 - Added regression coverage for official exchange-domain matching, spoofed lookalike URLs, secondary-media fail-closed behavior, macro sentiment not becoming impact direction, casebook provenance persistence, and related corporate-action confounders.
 - Explicit remaining gap: benchmark/market and sector-index reaction controls are not yet available from this service and are not claimed integrated. The current slice also does not infer a positive/negative direction. The service now injects explicit MARKET_MOVE and SECTOR_MOVE unavailable controls, which hold every assessment at CORRELATED_ONLY until time-aligned benchmark evidence is integrated. Next work must add time-aligned Nifty/sector benchmark evidence and an explicit, auditable direction-classification contract before any event can be considered for `PLAUSIBLE_CONTRIBUTOR`.
 - No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+
+
+## Phase 1 — point-in-time event benchmark alignment foundation (in progress)
+
+Branch: `feat/aimi-phase1-event-benchmark-context`
+
+- Added `server/agentBenchmarkContext.ts`, a pure read-only alignment layer that compares an event-linked stock EOD return with a benchmark return over the exact same baseline and event sessions.
+- Supports broad-market and sector benchmark series through one typed contract. Sector evidence requires an explicit verified mapping flag; an unmapped/uncertain sector returns `UNVERIFIED_SECTOR_MAPPING`.
+- Fails closed for missing baseline/event bars, duplicate session rows (even identical duplicates), invalid closes/dates, non-ready stock price context, and future bars beyond the stock price-context as-of cutoff. It never substitutes a nearest session, live quote, or zero return.
+- Reports benchmark return and stock excess return as descriptive control context only; interpretation is fixed to `BENCHMARK_CONTROL_ONLY_NOT_CAUSAL`.
+- Added `server/agentBenchmarkContext.test.ts` covering exact-session alignment, missing sessions, duplicate bars, future-data exclusion, unverified sector mapping, verified sector mapping, invalid dates/status, and invalid closes.
+- **Not yet integrated into `agentCauseAssessmentService` or a production historical-sector feed.** Existing NIFTY cache has persisted daily bars, but the existing sector feed currently fetches only live index snapshots (5-minute/1-day quote endpoint), not historical daily bars. Do not remove the unavailable benchmark controls or claim market/sector controls are production-wired until durable historical sector series ingestion and service integration are implemented and tested.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+- Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — NIFTY 50 event benchmark wired into Cause Assessment (development in progress)
+
+Branch: `feat/aimi-phase1-nifty-cause-context`
+
+- Cause Assessment now reads one validated snapshot of the existing persisted NIFTY 50 daily benchmark cache per API request and aligns its bars to each stock event's exact baseline/event sessions using `buildAgentBenchmarkContext`.
+- The read-only benchmark context is included with each assessment, including source, fetch timestamp, exact session closes, market return, stock excess return, and explicit status. It is descriptive context only; it does not infer event direction or causal impact.
+- Missing cache or missing/ambiguous exact-session data remains an explicit MARKET_MOVE control and keeps the assessment at `CORRELATED_ONLY`. A READY NIFTY context removes only the unavailable-market control; the historical sector benchmark control remains unavailable and continues to block elevation.
+- Added service tests for exact-session NIFTY integration, excess-return calculation, missing event bars, and continued sector-control gating.
+- No historical sector feed is claimed complete. Existing sector live snapshots are not substituted for historical daily bars.
+- No Scanner/trading rules, formulas, portfolio state, or Deep View behavior changed. No AI Studio sync or publish.

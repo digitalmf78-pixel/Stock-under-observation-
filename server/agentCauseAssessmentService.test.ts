@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createAgentCauseAssessmentService } from './agentCauseAssessmentService.ts';
 import type { AgentEventCaseRecord } from './agentEventCasebook.ts';
 import type { AgentEventPriceContext } from './agentPriceContext.ts';
+import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
 
 const id = (c: string) => c.repeat(64);
 const price: AgentEventPriceContext = {
@@ -32,15 +33,26 @@ const caseRecord: AgentEventCaseRecord = {
   lastObservedAtUtc: '2026-12-01T03:01:00.000Z', updatedAtUtc: '2026-12-08T12:00:00.000Z',
   assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
 };
+const marketCache: NiftyBenchmarkSeriesCache = {
+  symbol: '^NSEI', source: 'Yahoo Finance (^NSEI)',
+  fetchedAtUtc: '2026-12-08T12:00:00.000Z', latestDate: '2026-12-08',
+  bars: [
+    { date: '2026-11-30', close: 25000 },
+    { date: '2026-12-01', close: 25250 },
+    { date: '2026-12-02', close: 25300 },
+  ],
+};
 
 test('projects price-linked symbol evidence without inventing source verification or impact direction', async () => {
   const service = createAgentCauseAssessmentService({
     casebook: { listCases: async () => [caseRecord] },
+    loadMarketBenchmarkCache: () => null,
   });
   const [assessment] = await service.listAssessments();
   assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
   assert.equal(assessment.causalStatus, 'NOT_ESTABLISHED');
   assert.equal(assessment.directionStatus, 'NOT_ASSESSABLE');
+  assert.equal(assessment.benchmarkContexts[0]?.status, undefined);
   assert.ok(assessment.reasons.some((reason) => reason.includes('direction')));
 });
 
@@ -95,7 +107,6 @@ test('does not create a single-stock attribution for sector/global cases', async
   assert.deepEqual(await service.listAssessments(), []);
 });
 
-
 test('stale or source-less primary evidence receives a data-quality control', async () => {
   const stalePrimary: AgentEventCaseRecord = {
     ...caseRecord,
@@ -115,8 +126,7 @@ test('stale or source-less primary evidence receives a data-quality control', as
   assert.ok(assessment.confounders.some((item) => item.includes('Primary event evidence')));
 });
 
-
-test('does not elevate a verified direction before market and sector benchmark controls are available', async () => {
+test('does not elevate a verified direction before sector benchmark controls are available', async () => {
   const directionKnown: AgentEventCaseRecord = {
     ...caseRecord,
     evidence: [{
@@ -128,9 +138,26 @@ test('does not elevate a verified direction before market and sector benchmark c
   };
   const service = createAgentCauseAssessmentService({
     casebook: { listCases: async () => [directionKnown] },
+    loadMarketBenchmarkCache: () => marketCache,
   });
   const [assessment] = await service.listAssessments();
   assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
-  assert.ok(assessment.confounders.some((item) => item.includes('broad-market benchmark')));
+  assert.equal(assessment.benchmarkContexts[0]?.status, 'READY');
+  assert.equal(assessment.benchmarkContexts[0]?.returnPct, 1);
+  assert.equal(assessment.benchmarkContexts[0]?.excessReturnPct, 2);
+  assert.ok(!assessment.confounders.some((item) => item.includes('broad-market benchmark')));
   assert.ok(assessment.confounders.some((item) => item.includes('sector benchmark')));
+});
+
+test('market benchmark with missing exact event session is retained as unavailable, never nearest-bar substituted', async () => {
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [caseRecord] },
+    loadMarketBenchmarkCache: () => ({
+      ...marketCache,
+      bars: marketCache.bars.filter((bar) => bar.date !== '2026-12-01'),
+    }),
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.benchmarkContexts[0]?.status, 'MISSING_EVENT_BAR');
+  assert.ok(assessment.confounders.some((item) => item.includes('MISSING_EVENT_BAR')));
 });
