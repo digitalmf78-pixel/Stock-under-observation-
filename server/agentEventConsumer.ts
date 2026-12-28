@@ -1,0 +1,181 @@
+import type { AgentEventRecord } from './agentEventStore.ts';
+import { agentEventStore } from './agentEventStore.ts';
+import { agentEventCasebook } from './agentEventCasebook.ts';
+
+export interface AgentEventConsumerStorePort {
+  claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number }): Promise<AgentEventRecord[]>;
+  acknowledge(eventId: string, workerId: string): Promise<boolean>;
+  fail(eventId: string, workerId: string, error: string, options?: { retryDelayMs?: number; maxAttempts?: number }): Promise<boolean>;
+  getStats(): ReturnType<typeof agentEventStore.getStats>;
+}
+
+export interface AgentEventCasebookPort {
+  upsertEvent(event: AgentEventRecord): ReturnType<typeof agentEventCasebook.upsertEvent>;
+  getStats(): ReturnType<typeof agentEventCasebook.getStats>;
+}
+
+export interface AgentEventConsumerDependencies {
+  eventStore?: AgentEventConsumerStorePort;
+  casebook?: AgentEventCasebookPort;
+  workerId?: string;
+  batchSize?: number;
+  leaseMs?: number;
+  maxAttempts?: number;
+  retryBaseMs?: number;
+  now?: () => Date;
+}
+
+export interface AgentEventConsumerCycleResult {
+  claimed: number;
+  processed: number;
+  retried: number;
+  terminalFailed: number;
+  lostLease: number;
+  errors: string[];
+  completedAtUtc: string;
+}
+
+const DEFAULT_BATCH_SIZE = 20;
+const DEFAULT_LEASE_MS = 60_000;
+const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_RETRY_BASE_MS = 30_000;
+
+function retryDelayFor(attemptCount: number, baseMs: number): number {
+  const exponent = Math.max(0, Math.min(10, attemptCount - 1));
+  return Math.min(15 * 60_000, baseMs * (2 ** exponent));
+}
+
+export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = {}) {
+  const eventStore = deps.eventStore ?? agentEventStore;
+  const casebook = deps.casebook ?? agentEventCasebook;
+  const workerId = deps.workerId ?? `aimi-consumer-${process.pid}`;
+  const batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE;
+  const leaseMs = deps.leaseMs ?? DEFAULT_LEASE_MS;
+  const maxAttempts = deps.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  const retryBaseMs = deps.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
+  const now = deps.now ?? (() => new Date());
+
+  if (!/^[A-Za-z0-9._-]{2,80}$/.test(workerId)) throw new Error('Invalid event consumer worker id');
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100) throw new Error('Consumer batch size must be between 1 and 100');
+  if (!Number.isInteger(leaseMs) || leaseMs < 1_000 || leaseMs > 3_600_000) throw new Error('Consumer lease must be between 1 second and 1 hour');
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('Consumer max attempts must be between 1 and 20');
+  if (!Number.isInteger(retryBaseMs) || retryBaseMs < 1_000 || retryBaseMs > 60 * 60_000) throw new Error('Consumer retry base must be between 1 second and 1 hour');
+
+  let inFlight: Promise<AgentEventConsumerCycleResult> | null = null;
+
+  async function runCycle(): Promise<AgentEventConsumerCycleResult> {
+    if (inFlight) return inFlight;
+    inFlight = (async () => {
+      const errors: string[] = [];
+      let processed = 0;
+      let retried = 0;
+      let terminalFailed = 0;
+      let lostLease = 0;
+      const claimed = await eventStore.claimPending(workerId, {
+        limit: batchSize,
+        leaseMs,
+        maxAttempts,
+      });
+
+      for (const event of claimed) {
+        try {
+          // Durable, idempotent evidence linking happens before acknowledgement.
+          // If the lease expires after persistence, replay safely upserts the same event IDs.
+          await casebook.upsertEvent(event);
+          const acknowledged = await eventStore.acknowledge(event.eventId, workerId);
+          if (acknowledged) processed += 1;
+          else lostLease += 1;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          const retryDelayMs = retryDelayFor(event.attemptCount, retryBaseMs);
+          const failed = await eventStore.fail(event.eventId, workerId, message, {
+            retryDelayMs,
+            maxAttempts,
+          });
+          if (failed) {
+            if (event.attemptCount >= maxAttempts) terminalFailed += 1;
+            else retried += 1;
+          } else {
+            lostLease += 1;
+          }
+          if (errors.length < 20) errors.push(`${event.eventId}: ${message.slice(0, 300)}`);
+        }
+      }
+
+      return {
+        claimed: claimed.length,
+        processed,
+        retried,
+        terminalFailed,
+        lostLease,
+        errors,
+        completedAtUtc: now().toISOString(),
+      };
+    })().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  }
+
+  async function getStatus() {
+    const [queue, cases] = await Promise.all([eventStore.getStats(), casebook.getStats()]);
+    return { workerId, queue, cases };
+  }
+
+  return { runCycle, getStatus };
+}
+
+export interface AgentEventConsumerScheduler {
+  stop(): void;
+  runNow(): Promise<AgentEventConsumerCycleResult | null>;
+}
+
+export function startAgentEventConsumerScheduler(options: {
+  consumer?: ReturnType<typeof createAgentEventConsumer>;
+  intervalMs?: number;
+  onCycle?: (result: AgentEventConsumerCycleResult) => void;
+  onError?: (error: unknown) => void;
+} = {}): AgentEventConsumerScheduler {
+  const consumer = options.consumer ?? createAgentEventConsumer();
+  const intervalMs = options.intervalMs ?? 15_000;
+  if (!Number.isInteger(intervalMs) || intervalMs < 1_000 || intervalMs > 5 * 60_000) {
+    throw new Error('Agent event consumer interval must be between 1 second and 5 minutes');
+  }
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let tickInFlight: Promise<AgentEventConsumerCycleResult> | null = null;
+
+  const tick = async (): Promise<AgentEventConsumerCycleResult | null> => {
+    if (stopped || tickInFlight) return tickInFlight ?? null;
+    tickInFlight = consumer.runCycle();
+    try {
+      const result = await tickInFlight;
+      options.onCycle?.(result);
+      return result;
+    } catch (error) {
+      options.onError?.(error);
+      return null;
+    } finally {
+      tickInFlight = null;
+    }
+  };
+
+  void tick();
+  timer = setInterval(() => { void tick(); }, intervalMs);
+  timer.unref?.();
+
+  return {
+    stop() {
+      stopped = true;
+      if (timer) clearInterval(timer);
+      timer = null;
+    },
+    runNow: tick,
+  };
+}
+
+const defaultConsumer = createAgentEventConsumer();
+
+export async function getDefaultAgentEventConsumerStatus() {
+  return defaultConsumer.getStatus();
+}
