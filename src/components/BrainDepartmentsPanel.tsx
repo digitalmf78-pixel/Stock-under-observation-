@@ -11,7 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { parseJsonResponseSafe, isValidBrainBriefResponse } from '../utils/safeJsonFetch';
 import { BrainMemoryBadge } from './BrainMemoryBadge';
 import { BrokerReportPasteCard } from './BrokerReportPasteCard';
 import { PatternMemoryClusterCard } from './PatternMemoryClusterCard';
@@ -227,8 +227,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
       const res = await fetch('/api/brain/brief', {
         signal: AbortSignal.timeout(15000),
       });
-      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
-      setBrief(data);
+      const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
+      setBrief(data as BrainBriefResponse);
     } catch (err) {
       setError((err as Error).message || 'Failed to load cached AI Brain brief.');
     } finally {
