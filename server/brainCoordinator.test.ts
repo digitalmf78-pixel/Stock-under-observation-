@@ -28,6 +28,10 @@ import {
 } from './telegramAlerts.ts';
 import { createExpressApp } from '../server.ts';
 import { buildBrainMemoryLine } from '../src/components/BrainMemoryBadge.tsx';
+
+function isoDayOffset(startIso: string, days: number): string {
+  return new Date(Date.parse(`${startIso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
 import {
   computeCandleClv,
   computeInstShareholdingDelta,
