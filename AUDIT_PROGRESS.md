@@ -5085,3 +5085,9 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Require exact date-only input or a fully validated supported timestamp suffix; reject arbitrary trailing text and malformed timezone/time components. Preserve valid ISO date-only and supported ISO timestamp forms.
 - **Regression test:** Reject `2026-11-10junk`, `2026-11-10T25:00:00Z`, and malformed timezone suffixes for sessionDate/publishedAt/exitDate; accept `2026-11-10` and valid ISO timestamps, while retaining existing future-PIT rejection.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### Audit register status — after AB-132
+- Register contains **129 logged findings through AB-132**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **128 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains subject to separate current-state verification; no merge, AI Studio sync, or publish is claimed.
