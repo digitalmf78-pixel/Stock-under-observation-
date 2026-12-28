@@ -82,6 +82,7 @@ Branch: `feat/aimi-phase1-event-consumer`
 ### Targeted implementation review corrections
 - Case correlation initially risked transitive links through an already-linked case. Corrected it to compare each case's anchor event directly with the incoming event and retain a case-local seven-day evidence window. Added a three-event bridge regression test.
 - Casebook persisted-evidence validation now checks event types against the existing event-type enum.
+- AIMI-DEV-010: targeted source review caught double-escaped digit/dot/whitespace regexes in the new casebook validator and headline normalizer. Corrected them before merge; exact-head CI must confirm the regression tests.
 - Consumer writes the durable casebook before acknowledging the queue item. If acknowledgement loses an expired lease, the event remains recoverable and replay is idempotent.
 
 ### Operational boundaries
