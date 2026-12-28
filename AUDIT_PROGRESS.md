@@ -5825,3 +5825,8 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 14 — Sector Rotation Sidecar cache validation (2026-12-28)
 - AB-155: added a strict runtime validator for cached Sector Rotation Sidecar version/safety flags, summary counts, sector rows, range metrics, warning counts and nested catalyst drivers. loadCachedBrainBrief now drops malformed sidecar snapshots to null before shadow-evaluation fallback can inspect them.
 - Regression test extends malformed cached Brain Brief coverage with a sidecar containing an invalid sector entry. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 15 — Brain coordinator run serialization (2026-12-28)
+- AB-026: all runSilentBrainCoordinator executions for the same Brain Brief store are now serialized through the shared filePersistence lock. The second same-session request rechecks the completed brief/desks after acquiring the lock and takes the idempotent fast path instead of racing snapshot writes or sending a duplicate Telegram digest.
+- Regression test issues two concurrent same-session coordinator requests and asserts one input load and one Telegram send. This is an in-process lock; cross-process GitHub workflow versus app-process coordination remains an external boundary and is not claimed solved by this change. FIX CANDIDATE pending tests/CI.
