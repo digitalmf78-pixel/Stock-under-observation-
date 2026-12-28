@@ -5076,3 +5076,12 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Validate both requested and latest-allowed dates as real ISO calendar dates before comparison; reject an explicitly supplied invalid date with HTTP 400 (or fail closed without widening). Ensure downstream invalid maxAsOfDate is not silently replaced with a later default when used as an explicit security/PIT boundary.
 - **Regression test:** With latestAllowed `2026-12-28`, reject `2026-02-31`, `2026-13-01`, and malformed values; accept `2024-02-29`; for valid cutoff `2026-02-27`, reject entries dated `2026-02-28` and later in ENTRIES mode and exclude them in FROM_DISK mode. Verify invalid cutoff never falls back to the broader default.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-132 — Pattern Memory entry date-prefix parser accepts trailing garbage as a valid PIT date
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` local `extractIsoDatePrefix()`, used for `sessionDate`, `publishedAt`, and `exitDate` in `normalizePatternMemoryEntry()`.
+- **Root cause:** The parser matches only the leading `YYYY-MM-DD` substring and validates that prefix, but never validates the remaining input. Strings such as `2026-11-10NOT-A-DATE` or malformed timestamp suffixes are accepted as if they were valid dates.
+- **Impact:** Malformed session/publication/exit date values can enter append-only Pattern Memory and pass PIT checks using only their prefix. This weakens source-date provenance and can make an invalid publication timestamp appear PIT-verified relative to the session date. Distinct from AB-131, which concerns request-level maxAsOfDate validation and cutoff widening.
+- **Required fix:** Require exact date-only input or a fully validated supported timestamp suffix; reject arbitrary trailing text and malformed timezone/time components. Preserve valid ISO date-only and supported ISO timestamp forms.
+- **Regression test:** Reject `2026-11-10junk`, `2026-11-10T25:00:00Z`, and malformed timezone suffixes for sessionDate/publishedAt/exitDate; accept `2026-11-10` and valid ISO timestamps, while retaining existing future-PIT rejection.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
