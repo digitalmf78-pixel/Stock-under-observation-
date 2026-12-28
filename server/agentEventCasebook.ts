@@ -21,6 +21,12 @@ export interface AgentCaseEvidenceRef {
   observedAtUtc: string;
   sourceUrl: string | null;
   headline: string | null;
+  sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
+  impactDirection?: 'POSITIVE' | 'NEGATIVE' | 'MIXED' | 'UNKNOWN';
+  verificationReason?: string;
+  eventCategory?: string | null;
+  stale?: boolean;
+  unsafeOrMissingSourceUrl?: boolean;
   priceContext?: AgentEventPriceContext;
 }
 
@@ -75,6 +81,12 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     isIsoUtc(value.eventTimeUtc) && isIsoUtc(value.observedAtUtc) &&
     (value.sourceUrl === null || typeof value.sourceUrl === 'string') &&
     (value.headline === null || typeof value.headline === 'string') &&
+    (value.sourceVerification === undefined || ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(value.sourceVerification))) &&
+    (value.impactDirection === undefined || ['POSITIVE', 'NEGATIVE', 'MIXED', 'UNKNOWN'].includes(String(value.impactDirection))) &&
+    (value.verificationReason === undefined || (typeof value.verificationReason === 'string' && value.verificationReason.length <= 500)) &&
+    (value.eventCategory === undefined || value.eventCategory === null || (typeof value.eventCategory === 'string' && value.eventCategory.length <= 100)) &&
+    (value.stale === undefined || typeof value.stale === 'boolean') &&
+    (value.unsafeOrMissingSourceUrl === undefined || typeof value.unsafeOrMissingSourceUrl === 'boolean') &&
     (value.priceContext === undefined || isAgentEventPriceContext(value.priceContext));
 }
 
@@ -132,6 +144,16 @@ function toEvidence(event: AgentEventRecord): AgentCaseEvidenceRef {
     observedAtUtc: event.observedAtUtc,
     sourceUrl: event.sourceUrl,
     headline: headlineOf(event),
+    sourceVerification: ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(event.payload.sourceVerification))
+      ? event.payload.sourceVerification as AgentCaseEvidenceRef['sourceVerification'] : 'UNVERIFIED',
+    impactDirection: ['POSITIVE', 'NEGATIVE', 'MIXED', 'UNKNOWN'].includes(String(event.payload.impactDirection))
+      ? event.payload.impactDirection as AgentCaseEvidenceRef['impactDirection'] : 'UNKNOWN',
+    verificationReason: typeof event.payload.verificationReason === 'string' ? event.payload.verificationReason.slice(0, 500) : 'Legacy event has no source-verification rationale.',
+    eventCategory: typeof event.payload.category === 'string' ? event.payload.category
+      : typeof event.payload.announcementTag === 'string' ? event.payload.announcementTag
+        : typeof event.payload.kind === 'string' ? event.payload.kind : null,
+    stale: event.payload.stale === true,
+    unsafeOrMissingSourceUrl: event.payload.unsafeOrMissingSourceUrl === true,
   };
 }
 
