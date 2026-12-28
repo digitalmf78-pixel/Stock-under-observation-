@@ -194,12 +194,20 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
           deps.fetchMacroNews(),
         ]);
         if (announcementsResult.status === 'fulfilled') {
-          marketAnnouncements = await ingestMarketAnnouncementsResponse(announcementsResult.value, store);
+          try {
+            marketAnnouncements = await ingestMarketAnnouncementsResponse(announcementsResult.value, store);
+          } catch (error) {
+            errors.push('Market announcements ingestion: ' + (error instanceof Error ? error.message : String(error)));
+          }
         } else {
           errors.push('Market announcements: ' + (announcementsResult.reason instanceof Error ? announcementsResult.reason.message : String(announcementsResult.reason)));
         }
         if (macroResult.status === 'fulfilled') {
-          macroNews = await ingestMacroNewsResponse(macroResult.value, now().toISOString(), store);
+          try {
+            macroNews = await ingestMacroNewsResponse(macroResult.value, now().toISOString(), store);
+          } catch (error) {
+            errors.push('Macro news ingestion: ' + (error instanceof Error ? error.message : String(error)));
+          }
         } else {
           errors.push('Macro news: ' + (macroResult.reason instanceof Error ? macroResult.reason.message : String(macroResult.reason)));
         }
