@@ -5,6 +5,7 @@ import type {
   StockLiveNewsResponse,
 } from '../src/types/trading.ts';
 import { agentEventStore, type AgentEventIngestResult, type AgentEventInput } from './agentEventStore.ts';
+import { resolveAgentEventImpactDirection } from './agentEventImpactDirection.ts';
 
 export interface AgentEventBatchResult {
   received: number;
@@ -119,6 +120,10 @@ export async function ingestStockNewsResponse(
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);
     const verification = stockNewsVerification(item, url);
+    const impact = resolveAgentEventImpactDirection({
+      classification: item.classification,
+      negatedRiskCleared: item.negatedRiskCleared,
+    });
     return {
       eventType: item.kind === 'ANNOUNCEMENT' ? 'CORPORATE_ANNOUNCEMENT' : 'NEWS_ITEM',
       source: 'STOCK_NEWS',
@@ -140,7 +145,9 @@ export async function ingestStockNewsResponse(
         verificationStatus: item.verificationStatus ?? 'UNVERIFIED',
         sourceVerification: verification.sourceVerification,
         verificationReason: verification.verificationReason,
-        impactDirection: 'UNKNOWN',
+        impactDirection: impact.impactDirection,
+        impactDirectionBasis: impact.basis,
+        impactDirectionReason: impact.reason,
         negatedRiskCleared: item.negatedRiskCleared ?? false,
         deduplicatedSources: item.deduplicatedSources ?? [],
         unsafeOrMissingSourceUrl: url === null,
