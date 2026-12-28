@@ -1035,6 +1035,8 @@ export interface MarketAnnouncementItem {
   detail: string;
   category: AnnouncementMaterialCategory;
   sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  /** Provenance for the local rule-based classifier; absent/UNAVAILABLE stays non-directional. */
+  impactClassificationBasis?: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES' | 'UNAVAILABLE';
   isRoutineCompliance: boolean;
   isWeekendOrOffMarket: boolean;
   publishedAtUtc: string;
