@@ -26,6 +26,7 @@ export interface AgentBenchmarkSeries {
   classificationSnapshotVerified?: boolean;
   classificationSource?: string;
   classificationAsOfDate?: string | null;
+  classificationSourceUpdatedAtUtc?: string | null;
 }
 
 export interface AgentBenchmarkContext {
@@ -40,6 +41,7 @@ export interface AgentBenchmarkContext {
   classificationSnapshotVerified?: boolean;
   classificationSource?: string | null;
   classificationAsOfDate?: string | null;
+  classificationSourceUpdatedAtUtc?: string | null;
   baselineSessionDate: string;
   eventSessionDate: string;
   baselineClose: number | null;
@@ -66,7 +68,7 @@ function validUtc(value: unknown): value is string {
 export function buildAgentBenchmarkContext(
   price: Pick<AgentEventPriceContext,
     'baselineSessionDate' | 'eventSessionDate' | 'eventSessionReturnPct' |
-    'asOfSessionDate' | 'status'>,
+    'asOfSessionDate' | 'status' | 'sourceEventTimeUtc'>,
   series: AgentBenchmarkSeries
 ): AgentBenchmarkContext {
   const stockReturn = typeof price?.eventSessionReturnPct === 'number' &&
@@ -90,6 +92,7 @@ export function buildAgentBenchmarkContext(
     classificationSnapshotVerified: series?.classificationSnapshotVerified === true,
     classificationSource: typeof series?.classificationSource === 'string' ? series.classificationSource : null,
     classificationAsOfDate: typeof series?.classificationAsOfDate === 'string' ? series.classificationAsOfDate : null,
+    classificationSourceUpdatedAtUtc: typeof series?.classificationSourceUpdatedAtUtc === 'string' ? series.classificationSourceUpdatedAtUtc : null,
     baselineSessionDate: price.baselineSessionDate || '',
     eventSessionDate: price.eventSessionDate || '',
     baselineClose: null,
@@ -101,7 +104,9 @@ export function buildAgentBenchmarkContext(
     interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL',
   };
   if (benchmarkKind === 'SECTOR_MOVE' && (series?.mappingVerified !== true || series?.classificationSnapshotVerified !== true ||
-      !validDate(price.baselineSessionDate) || series?.classificationAsOfDate !== price.baselineSessionDate)) {
+      !validDate(price.baselineSessionDate) || series?.classificationAsOfDate !== price.baselineSessionDate ||
+      !validUtc(series?.classificationSourceUpdatedAtUtc) || !validUtc(price.sourceEventTimeUtc) ||
+      Date.parse(series.classificationSourceUpdatedAtUtc) > Date.parse(price.sourceEventTimeUtc))) {
     return { ...base, status: 'UNVERIFIED_SECTOR_MAPPING' };
   }
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||
