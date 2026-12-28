@@ -139,3 +139,47 @@ test('casebook keeps unrelated symbols separate and global events get a global s
     fs.rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+
+test('attaches validated PIT price context only to matching symbol evidence and is idempotent', async () => {
+  const ctx = setup();
+  try {
+    const sourceEvent = event('a', { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
+    await ctx.casebook.upsertEvent(sourceEvent);
+    const symbolCase = (await ctx.casebook.listCases()).find((item) => item.scopeType === 'SYMBOL');
+    assert.ok(symbolCase);
+    const { buildAgentEventPriceContext } = await import('./agentPriceContext.ts');
+    const history = [
+      { date: '2026-12-25', symbol: 'ABC', series: 'EQ', prevClose: 99, open: 99, high: 101, low: 98, close: 100, avgPrice: 100, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null },
+      { date: '2026-12-28', symbol: 'ABC', series: 'EQ', prevClose: 100, open: 100, high: 102, low: 99, close: 101, avgPrice: 101, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null },
+    ] as const;
+    const priceContext = buildAgentEventPriceContext(
+      { eventId: sourceEvent.eventId, eventTimeUtc: sourceEvent.eventTimeUtc },
+      'ABC',
+      history as never,
+      '2026-12-28'
+    );
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, priceContext), true);
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, priceContext), false);
+    const refreshed = (await ctx.casebook.listCases()).find((item) => item.caseId === symbolCase.caseId);
+    assert.equal(refreshed?.evidence[0]?.priceContext?.eventId, sourceEvent.eventId);
+    assert.equal(refreshed?.causalStatus, 'NOT_ESTABLISHED');
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('casebook paginates case records without dropping older pages', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('one', { eventTimeUtc: '2026-12-01T09:00:00.000Z' }));
+    await ctx.casebook.upsertEvent(event('two', { eventTimeUtc: '2026-12-20T09:00:00.000Z' }));
+    const first = await ctx.casebook.listCases(2, 0);
+    const second = await ctx.casebook.listCases(2, 2);
+    assert.equal(first.length, 2);
+    assert.equal(second.length, 2);
+    assert.equal(new Set([...first, ...second].map((item) => item.caseId)).size, 4);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

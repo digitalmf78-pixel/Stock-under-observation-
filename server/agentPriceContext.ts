@@ -68,6 +68,39 @@ function validIsoUtc(value: unknown): value is string {
   return canonical === normalized || (!normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
 }
 
+export function isAgentEventPriceContext(value: unknown): value is AgentEventPriceContext {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const nullableDate = (item: unknown) => item === null || validIsoDate(item);
+  const nullableNumber = (item: unknown) => item === null || (typeof item === 'number' && Number.isFinite(item));
+  return v.schemaVersion === 1 &&
+    typeof v.eventId === 'string' && /^[a-f0-9]{64}$/.test(v.eventId) &&
+    typeof v.symbol === 'string' && /^[A-Z0-9&.-]{1,30}$/.test(v.symbol) &&
+    validIsoUtc(v.sourceEventTimeUtc) &&
+    v.priceSource === 'EXISTING_NSE_BHAVCOPY_EOD' &&
+    nullableDate(v.asOfSessionDate) &&
+    nullableDate(v.eventLocalDate) &&
+    (v.eventLocalTime === null || (typeof v.eventLocalTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.eventLocalTime))) &&
+    (v.alignment === null || ['SAME_DATE', 'NEXT_AVAILABLE_SESSION', 'AFTER_CLOSE_NEXT_SESSION'].includes(String(v.alignment))) &&
+    nullableDate(v.eventSessionDate) &&
+    nullableDate(v.baselineSessionDate) &&
+    nullableNumber(v.baselineClose) &&
+    nullableNumber(v.eventSessionClose) &&
+    nullableNumber(v.eventSessionReturnPct) &&
+    nullableNumber(v.returnAfter1SessionPct) &&
+    nullableNumber(v.returnAfter3SessionsPct) &&
+    nullableNumber(v.returnAfter5SessionsPct) &&
+    nullableNumber(v.maxFavorableExcursion5SessionsPct) &&
+    nullableNumber(v.maxAdverseExcursion5SessionsPct) &&
+    Number.isInteger(v.observedSessionCount) && Number(v.observedSessionCount) >= 0 && Number(v.observedSessionCount) <= 5 &&
+    nullableDate(v.lastObservedSessionDate) &&
+    nullableDate(v.quarantinedAtDate) &&
+    ['READY', 'PARTIAL', 'AWAITING_PRICE_SESSION', 'INSUFFICIENT_BASELINE', 'NO_VALID_EQ_BARS', 'AMBIGUOUS_EQ_BARS', 'INVALID_EVENT_TIME', 'PRICE_SOURCE_UNAVAILABLE', 'UNVERIFIED_PRICE_DISCONTINUITY'].includes(String(v.status)) &&
+    v.timingPrecision === 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED' &&
+    v.windowBasis === 'AVAILABLE_VALID_EQ_BHAVCOPY_BARS' &&
+    v.causalStatus === 'NOT_ESTABLISHED';
+}
+
 function finitePositive(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }

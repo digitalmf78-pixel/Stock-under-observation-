@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { AGENT_EVENT_TYPES, type AgentEventRecord, type AgentEventType } from './agentEventStore.ts';
+import { isAgentEventPriceContext, type AgentEventPriceContext } from './agentPriceContext.ts';
 
 export const AGENT_EVENT_CASEBOOK_PATH = path.join(
   process.cwd(), 'data', 'research', 'agent_event_casebook.json'
@@ -20,6 +21,7 @@ export interface AgentCaseEvidenceRef {
   observedAtUtc: string;
   sourceUrl: string | null;
   headline: string | null;
+  priceContext?: AgentEventPriceContext;
 }
 
 export interface AgentEventCaseRecord {
@@ -72,7 +74,8 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     typeof value.source === 'string' &&
     isIsoUtc(value.eventTimeUtc) && isIsoUtc(value.observedAtUtc) &&
     (value.sourceUrl === null || typeof value.sourceUrl === 'string') &&
-    (value.headline === null || typeof value.headline === 'string');
+    (value.headline === null || typeof value.headline === 'string') &&
+    (value.priceContext === undefined || isAgentEventPriceContext(value.priceContext));
 }
 
 function isCaseRecord(value: unknown): value is AgentEventCaseRecord {
@@ -262,12 +265,51 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       });
     },
 
-    async listCases(limit = 100): Promise<AgentEventCaseRecord[]> {
+    async attachPriceContext(
+      caseId: string,
+      eventId: string,
+      context: AgentEventPriceContext
+    ): Promise<boolean> {
+      if (!caseId || !eventId || !isAgentEventPriceContext(context) || context.eventId !== eventId) {
+        throw new Error('Invalid price context attachment');
+      }
+      return withFileLock(casebookPath, () => {
+        const document = readDocument();
+        const target = document.cases.find((item) => item.caseId === caseId);
+        if (!target || target.scopeType !== 'SYMBOL' || target.scopeKey !== context.symbol) return false;
+        const evidence = target.evidence.find((item) => item.eventId === eventId);
+        if (!evidence) return false;
+        const previous = evidence.priceContext;
+        if (previous?.asOfSessionDate &&
+            (!context.asOfSessionDate || context.asOfSessionDate < previous.asOfSessionDate)) return false;
+        if (context.sourceEventTimeUtc !== evidence.eventTimeUtc) return false;
+        if (previous && JSON.stringify(previous) === JSON.stringify(context)) return false;
+        evidence.priceContext = structuredClone(context);
+        target.updatedAtUtc = now().toISOString();
+        document.revision += 1;
+        document.updatedAtUtc = target.updatedAtUtc;
+        atomicWriteJsonSync(casebookPath, document, {
+          pretty: true,
+          preserveBackup: true,
+          validate: isCasebookDocument,
+        });
+        return true;
+      });
+    },
+
+    async listCases(
+      limit = 100,
+      offset = 0,
+      order: 'newest' | 'oldest' = 'newest'
+    ): Promise<AgentEventCaseRecord[]> {
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Case list limit must be between 1 and 1000');
-      return withFileLock(casebookPath, () => readDocument().cases
-        .slice(-limit)
-        .reverse()
-        .map((item) => structuredClone(item)));
+      if (!Number.isInteger(offset) || offset < 0 || offset > AGENT_EVENT_CASEBOOK_MAX_CASES) throw new Error('Case list offset is invalid');
+      if (order !== 'newest' && order !== 'oldest') throw new Error('Case list order is invalid');
+      return withFileLock(casebookPath, () => {
+        const cases = readDocument().cases;
+        const ordered = order === 'oldest' ? cases : [...cases].reverse();
+        return ordered.slice(offset, offset + limit).map((item) => structuredClone(item));
+      });
     },
   };
 }
