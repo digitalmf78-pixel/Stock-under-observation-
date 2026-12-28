@@ -5,8 +5,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
+import { CatalystTrendingDesk } from './CatalystTrendingDesk';
 import { UpcomingAnnouncementsPanel } from './UpcomingAnnouncementsPanel';
 
 type CatalystDeskType =
@@ -24,6 +26,29 @@ interface CatalystDeskGroupSummary {
   byCompany: Array<{ symbol: string; companyName: string | null; count: number; latestPublishedAt: string }>;
   byDate: Array<{ date: string; count: number }>;
   byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
+}
+
+interface CatalystTrendingSummary {
+  asOfDate: string;
+  previousSixStartDate: string;
+  sourceItemCount: number;
+  companies: Array<{
+    symbol: string;
+    companyName: string | null;
+    today: number;
+    previousSix: number;
+    newsToday: number;
+    previousSixNews: number;
+    bullish: number;
+    bearish: number;
+    bulk: number;
+    block: number;
+    headlines: string[];
+    bullishHeadlines: string[];
+    bearishHeadlines: string[];
+    bulkHeadlines: string[];
+    blockHeadlines: string[];
+  }>;
 }
 
 type CatalystDeskFilterType =
@@ -127,11 +152,18 @@ interface CatalystDeskResponse {
     notInScanner: number;
   };
   groupSummary: CatalystDeskGroupSummary;
+  trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
+    newsCacheSymbols: number;
     marketAnnouncementItems: number;
+    marketCacheSymbols: number;
+    marketAnnouncementShortlistCount: number | null;
+    marketAnnouncementScope: string;
+    marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
+    bulkBlockDealSymbols: number;
     bridgeItems: number;
     bridgeStatus: string;
     cacheLatestUtc: string | null;
@@ -242,7 +274,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   const requestIdRef = useRef(0);
 
   const loadFeed = useCallback(
-    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false) => {
+    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false, refreshSources = false) => {
       const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
@@ -252,7 +284,16 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           type: targetType,
           offset: String(targetOffset),
         });
-        const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
+        if (refreshSources) params.set('refresh', '1');
+        const request = buildAdminRefreshRequest(
+          `/api/catalysts/feed?${params.toString()}`,
+          refreshSources
+        );
+        if (refreshSources && !request.useAdminAuth) {
+          setError('Admin unlock is required to refresh source feeds; showing the latest cached snapshot.');
+        }
+        const fetcher = request.useAdminAuth ? authFetch : fetch;
+        const res = await fetcher(request.url);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
         if (requestId !== requestIdRef.current) return;
         if (append) {
@@ -316,7 +357,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => void loadFeed(7, selectedType)}
+              onClick={() => void loadFeed(7, selectedType, 0, false, true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
@@ -380,6 +421,14 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           />
         }
       />
+
+      {!selectedCompanySymbol && selectedType === 'ALL' && data && (
+        <CatalystTrendingDesk
+          summary={data.trendingSummary}
+          coverage={data.sources}
+          onSelectSymbol={onSelectSymbol}
+        />
+      )}
 
       {!selectedCompanySymbol && (
         <section

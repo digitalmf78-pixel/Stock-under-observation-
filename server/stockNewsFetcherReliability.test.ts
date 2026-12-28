@@ -9,6 +9,7 @@ import type {
 import {
   fetchStockNews,
   getSharedIndianFinancialRss,
+  STOCK_NEWS_COVERAGE_VERSION,
   isStockNewsCacheCoolingDown,
   isStockNewsCacheCurrent,
   resetStockNewsFetcherCachesForTests,
@@ -18,6 +19,7 @@ import {
   type SharedRssParseUrl,
 } from './stockNewsFetcher.ts';
 import type { StockLiveNewsItem, StockNewsProviderStatus } from '../src/types/trading.ts';
+import { areHeadlinesDuplicate } from './newsIntelligence.ts';
 
 const fixedNow = new Date('2026-12-26T12:00:00.000Z');
 const fetchedAtUtc = fixedNow.toISOString();
@@ -216,6 +218,45 @@ test('five stale RSS headlines do not suppress the targeted Google News fallback
   }
 });
 
+test('syndicated copies of one recent RSS headline do not suppress Google News fallback', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const duplicateItems = Array.from({ length: 5 }, (_, index) => ({
+    title: 'Reliance Industries announces a new manufacturing expansion',
+    link: `https://example.com/syndicated-${index}`,
+    source: `Financial Outlet ${index}`,
+    provider: `Provider ${index}`,
+    publishedAt: fetchedAtUtc,
+    dateIso: '2026-12-26',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 0,
+    isFresh: true,
+    fetchedAtUtc,
+  }));
+  let googleCalls = 0;
+  try {
+    const response = await fetchStockNews('RELIANCE', 'Reliance Industries Ltd', false, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss(duplicateItems),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => {
+        googleCalls += 1;
+        return {
+          items: [makeNewsItem('fresh-google-unique', 'Reliance Industries fresh analyst update')],
+          status: 'SUCCESS_WITH_ITEMS',
+        };
+      },
+    });
+    assert.equal(googleCalls, 1, 'five copies of one event count as one unique recent headline');
+    assert.ok(response.items.some((item) => item.id === 'fresh-google-unique'));
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('concurrent requests for the same symbol share one provider fetch', async () => {
   resetStockNewsFetcherCachesForTests();
   const root = makeWorkspace();
@@ -308,6 +349,137 @@ test('same-day refresh merges previously fetched items instead of dropping them'
     assert.ok(refreshed.items.some((item) => item.url === 'https://example.com/tcs-one'));
     assert.ok(refreshed.items.some((item) => item.url === 'https://example.com/tcs-two'));
   } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('Divi\'s Laboratories apostrophe spelling is matched from company news feeds', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const rssItem = {
+    title: "Divi's Laboratories announces a new manufacturing update",
+    link: 'https://example.com/divislab-2026-12-24',
+    source: 'Economic Times',
+    provider: 'Economic Times RSS',
+    publishedAt: '2026-12-24T09:00:00.000Z',
+    dateIso: '2026-12-24',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 2,
+    isFresh: true,
+    fetchedAtUtc,
+  };
+  try {
+    const response = await fetchStockNews('DIVISLAB', "Divi's Laboratories Limited", true, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss([rssItem]),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.equal(response.items.length, 1);
+    assert.equal(response.items[0].dateIso, '2026-12-24');
+    assert.equal(response.items[0].headline, rssItem.title);
+    const economicTimes = response.providerStatuses?.find((item) => item.provider === 'Economic Times RSS');
+    assert.equal(economicTimes?.status, 'SUCCESS_WITH_ITEMS');
+    assert.equal(economicTimes?.itemCount, 1);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Divis Laboratories spelling without apostrophe is matched to DIVISLAB', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const rssItem = {
+    title: 'Divis Laboratories shares see institutional activity',
+    link: 'https://example.com/divislab-no-apostrophe',
+    source: 'Moneycontrol',
+    provider: 'Moneycontrol Latest RSS',
+    publishedAt: '2026-12-24T09:00:00.000Z',
+    dateIso: '2026-12-24',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 2,
+    isFresh: true,
+    fetchedAtUtc,
+  };
+  try {
+    const response = await fetchStockNews('DIVISLAB', "Divi's Laboratories Limited", true, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss([rssItem]),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.equal(response.items.length, 1);
+    assert.equal(response.items[0].headline, rssItem.title);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stock news coverage version invalidates same-day caches built before entity matcher fixes', () => {
+  assert.equal(STOCK_NEWS_COVERAGE_VERSION, 4);
+  assert.equal(
+    isStockNewsCacheCurrent({
+      cacheDateIst: '2026-12-26',
+      coverageVersion: 3,
+      coverageComplete: true,
+    }, '2026-12-26'),
+    false
+  );
+});
+
+test('headline matcher does not treat a shared long lead-in as proof of the same event', () => {
+  const acquisition = 'Reliance Industries announces board approval for a major acquisition of ABC Limited with a cash consideration of 12000 crore';
+  const dividend = 'Reliance Industries announces board approval for a major dividend payout to shareholders after record profits';
+  assert.equal(areHeadlinesDuplicate(acquisition, dividend, '2026-12-26', '2026-12-26'), false);
+});
+
+test('forced stock-news refresh bypasses a normal in-flight request and wins the cache write', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  let releaseNormal!: () => void;
+  let markNormalStarted!: () => void;
+  const normalGate = new Promise<void>((resolve) => { releaseNormal = resolve; });
+  const normalStarted = new Promise<void>((resolve) => { markNormalStarted = resolve; });
+  try {
+    const normalPromise = fetchStockNews('FORCECO', 'Force Company', false, {
+      cacheRootDir: root, now: () => fixedNow,
+      fetchBse: async () => { markNormalStarted(); await normalGate; return makeBse('SUCCESS_EMPTY'); },
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    await normalStarted;
+    const forced = await fetchStockNews('FORCECO', 'Force Company', true, {
+      cacheRootDir: root, now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => ({
+        items: [makeNewsItem('forced-fresh', 'Force Company announces a new strategic contract')],
+        status: 'SUCCESS_WITH_ITEMS',
+      }),
+    });
+    assert.ok(forced.items.some((item) => item.id === 'forced-fresh'));
+    releaseNormal();
+    await normalPromise;
+    const cached = await fetchStockNews('FORCECO', 'Force Company', false, {
+      cacheRootDir: root, now: () => fixedNow,
+      fetchBse: async () => { throw new Error('fresh cache should skip providers'); },
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.ok(cached.items.some((item) => item.id === 'forced-fresh'));
+  } finally {
+    releaseNormal();
     resetStockNewsFetcherCachesForTests();
     rmSync(root, { recursive: true, force: true });
   }

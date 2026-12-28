@@ -1962,7 +1962,7 @@ export async function createExpressApp(
   });
 
   // Strictly Read-Only Catalysts & News Desk Feed (ZERO technical filters; informational scanner tag only)
-  app.get('/api/catalysts/feed', async (req, res) => {
+  app.get('/api/catalysts/feed', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const screenerRows = nsePipeline.getAllScreenerRows();
       const scannerPassSymbols = new Set<string>();
@@ -1971,6 +1971,18 @@ export async function createExpressApp(
           const sym = String(row.symbol || '').trim().toUpperCase();
           if (sym) scannerPassSymbols.add(sym);
         }
+      }
+      const refreshSources = req.query.refresh === '1' || req.query.refresh === 'true';
+      if (refreshSources) {
+        // Refresh the two market-wide snapshots used by this desk. Per-stock media
+        // news remains explicitly cache-on-search and is reported separately below.
+        const refIso = resolveActiveRefIso(nsePipeline.getLatestSessionRefIso());
+        await syncNseBulkBlockDeals(refIso, { force: true });
+        const shortlistContext = await gatherActiveShortlistForAnnouncements();
+        await getMarketAnnouncementsDashboard({
+          ...shortlistContext,
+          forceRefresh: true,
+        });
       }
       const daysParam = typeof req.query.days === 'string' ? Number(req.query.days) : undefined;
       const typeParam = typeof req.query.type === 'string' ? req.query.type : 'ALL';
@@ -1982,6 +1994,12 @@ export async function createExpressApp(
         date: typeof req.query.date === 'string' ? req.query.date : undefined,
         newsType: typeof req.query.newsType === 'string' ? req.query.newsType : undefined,
         scannerPassSymbols,
+        companyNameBySymbol: new Map(
+          screenerRows.map((row) => [
+            String(row.symbol || '').trim().toUpperCase(),
+            String(row.companyName || row.symbol || '').trim(),
+          ] as const)
+        ),
       });
       res.json(result);
     } catch (err) {
