@@ -148,3 +148,36 @@ test('poller rejects invalid configuration and refuses corrupt cursor state', as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('poller continues macro and stock ingestion when announcement persistence fails', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-isolation-'));
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    let stockCalled = false;
+    const poller = createAgentFeedPoller({
+      statePath: path.join(dir, 'poll-state.json'), eventStore: store,
+      async loadScannerSymbols() { return [{ symbol: 'AAA', companyName: 'AAA' }]; },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews(symbol) { stockCalled = true; return makeResponses(symbol); },
+    });
+    const original = store.ingest.bind(store);
+    let first = true;
+    (store as unknown as { ingest: typeof store.ingest }).ingest = async (input) => {
+      if (first) {
+        first = false;
+        throw new Error('simulated announcement persistence failure');
+      }
+      return original(input);
+    };
+    const result = await poller.runCycle();
+    assert.equal(result.status, 'PARTIAL');
+    assert.equal(stockCalled, true);
+    assert.equal(result.errors.some((item) => item.includes('Market announcements ingestion')), true);
+    assert.equal(result.macroNews?.accepted, 1);
+    assert.equal(result.stockNews.accepted, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
