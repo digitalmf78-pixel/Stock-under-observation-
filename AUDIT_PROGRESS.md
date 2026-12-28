@@ -5946,3 +5946,14 @@ This section supersedes older status statements where they conflict with the cur
 - Provider licensing/quotas/SLA/latency, actual Telegram receipt, AI Studio storage durability and always-on worker hosting remain operational proof gates; source inspection cannot certify them.
 - No production code/tests changed; no PR opened/merged; no AI Studio sync and no publish. Scanner and trading rules remain untouched.
 - Phase 0 audit remains IN PROGRESS; continue complete provider, deployment/storage and related test/call-site inventory before consolidated implementation.
+
+
+## AIMI provider/freshness/persistence inventory pass 5 — 2026-12-28
+- Inspected current-main provider implementations: `server/stockNewsFetcher.ts`, `server/services/marketAnnouncementFeed.ts`, `server/openMacroNewsEngine.ts`, `server/services/liveSectorFeedService.ts`, `server/services/catalystNewsService.ts`, `server/services/indianStockDataService.ts`, `server/filePersistence.ts`; and related test inventory including stock news reliability/URL safety, announcement feed, macro engine, live sector, Catalyst service, Telegram alerts, Advisor agent, and Brain coordinator.
+- Confirmed resilient news aggregation uses per-provider `Promise.allSettled`, source statuses, coverage-complete/retry-after metadata, short partial-success cache and avoids long caching all-provider outages. Preserve this behavior and legitimate news coverage.
+- Confirmed Announcement Feed includes NSE/BSE/RSS source metadata, degraded short TTL, selected BSE retry handling, PIT filtering and preservation of verified exchange filings on outage.
+- Confirmed macro/sector and stock quote/history paths use bounded request timeouts and cached timestamps/stale reasons in portions of the contracts; complete maximum-age enforcement for all AI-consumed fields is not certified.
+- Confirmed OS temp NSE/BSE client directories are scratch/cache, while durable research snapshots use repo data/research with atomic rename writes and backup. Existing persistence tests establish file replacement and same-process concurrency, not distributed multi-host transactions/leases.
+- Provider URLs alone do not prove licensing, redistribution rights, quotas, SLA or entitlement. Keep these as explicit operational verification gates.
+- No additional independently confirmed defect promoted in this pass; avoid inventing duplicate findings for architecture/operational gaps already tracked under AIMI-F001/F002/F009/F011 and AB-045. Preserve source coverage, PIT safety, failure metadata and stale labels.
+- No application source/tests/config changed; documentation only. No PR, merge, AI Studio sync or publish. Phase 0 audit remains in progress.
