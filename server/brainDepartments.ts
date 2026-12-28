@@ -570,8 +570,8 @@ export function runInstitutionalDesk(params: {
   }
 
   const bulkCountLabel = bulkDealIsTruncated
-    ? `${params.bulkDeals.length}/${bulkDealTotal30d} fetched deal(s) (truncated; verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`
-    : `${params.bulkDeals.length} fetched deal(s) (verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`;
+    ? `${params.bulkDeals.length}/${bulkDealTotal30d} deal(s) (truncated; verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`
+    : `${params.bulkDeals.length} deal(s) (verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`;
   const findings: string[] = [
     `Fundamental provenance: ${officialFundamentalsCount} official XBRL/BSE, ${secondaryFundamentalsCount} secondary Screener, ${unverifiedFundamentalsCount} unverified/blocked.`,
     `${bulkDealProvenance} · ${bulkCountLabel} (Buy ${bulkBuyValueCr === null ? 'UNAVAILABLE' : `₹${bulkBuyValueCr} Cr`} / Sell ${bulkSellValueCr === null ? 'UNAVAILABLE' : `₹${bulkSellValueCr} Cr`}).`,
