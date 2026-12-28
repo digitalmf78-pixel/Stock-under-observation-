@@ -5172,3 +5172,17 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **136 logged findings through AB-139**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **135 active confirmed findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
 - This pass added AB-139 from the SL Post-Mortem API/PIT boundary review. No production source or tests were changed or run. PR #198 remains open/unmerged; latest inspected head: `277f6c700656a2a8e5da2c032c0f44d16c6fe809`. CI status is pending/no status checks reported for this SHA. No AI Studio sync or publish is claimed.
+
+
+### AB-140 — Pattern Memory accepts outcome records without a valid maturity/exit date
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `normalizePatternMemoryEntry()`, consumed by authenticated `POST /api/brain/pattern-memory/ingest` in `server.ts` when `mode=ENTRIES`.
+- **Root cause:** `exitDateRaw` is assigned `null` both when `exitDate` is omitted and when a non-empty supplied value cannot be parsed by `extractIsoDatePrefix()`. The validator rejects only a successfully parsed date that is before `sessionDate` or after `maxAsOfDate`; it does not require a valid exit date for a resolved WIN/SL_HIT/FLAT outcome or verify that the exit date is consistent with the declared T+5/T+10/T+21 horizon.
+- **Impact:** The authenticated ENTRIES ingest path can append a resolved outcome with no valid maturity date, including a malformed supplied exitDate silently downgraded to null. The stored record therefore lacks auditable evidence that the requested horizon had matured by the cutoff. This is distinct from the existing future session/publishedAt cutoff checks and from the FROM_DISK builder's maturity-window checks.
+- **Required fix:** Define and enforce the ENTRIES contract for resolved outcomes: require a valid calendar exitDate when outcome/forward metrics represent a resolved horizon; require `sessionDate < exitDate <= maxAsOfDate`; and validate the exit date against the declared trading-session horizon or explicitly document a trusted upstream guarantee. A supplied but malformed exitDate must be rejected, never silently converted to null.
+- **Regression test:** For each supported horizon, assert missing exitDate and malformed non-empty exitDate are rejected; assert exitDate before/equal sessionDate and after maxAsOfDate are rejected; assert a valid matured exitDate is accepted. Verify the route reports the record as rejected and does not append it.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-140
+- Register contains **137 logged findings through AB-140**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **136 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- AB-139 (SL Post-Mortem report/event PIT cutoff mismatch) and AB-140 (Pattern Memory outcome maturity/exit-date validation) are the latest findings from this continuation. No production source or tests were changed or run. PR #198 remains open/unmerged; this register update is on the audit branch. No AI Studio sync or publish is claimed.
