@@ -58,6 +58,7 @@ import {
 } from './catalystSidecar.ts';
 import {
   buildSectorRotationSidecarFromSources,
+  isValidSectorRotationSidecarReport,
   type SectorRotationSidecarReport,
 } from './sectorRotationSidecar.ts';
 import {
@@ -330,7 +331,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
           trendTemplateSummary: parsed.trendTemplateSummary ?? null,
           catalystSidecar: parsed.catalystSidecar ?? null,
-          sectorRotationSidecar: parsed.sectorRotationSidecar ?? null,
+          sectorRotationSidecar: isValidSectorRotationSidecarReport(parsed.sectorRotationSidecar) ? parsed.sectorRotationSidecar : null,
           catalystShadowEvaluations:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           catalystShadowEvaluation:
