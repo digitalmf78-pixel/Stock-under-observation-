@@ -5568,3 +5568,21 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **161 numbered slots through AB-161**; AB-049, AB-078 and AB-079 are intentionally unused, leaving **158 assigned finding IDs**. AB-040 is withdrawn, leaving **157 active findings**.
 - AB-025 remains decision-gated. AB-030 remains verification-pending for a successful scheduled/manual Brain Watch run. AB-157/158/161 are fix candidates in PR #198 with the regression-test limitations recorded above; AB-159/160 still require dedicated regression tests. All other active findings remain OPEN unless separately evidenced in this register.
 - Current PR head: `72e971cf72ba1fb778f0d51218397e5ff9a5a0c1`. The preceding source head `1ea8f250eb04700b427c1cb6dc7ccd27786806a8` passed exact-head PR CI; the latest commits only restore/update the audit ledger and no workflow run is currently returned for the latest head.
+
+### Current status reconciliation — 2026-12-28 (AB-145..AB-161 and exact-head CI)
+
+This section supersedes older status statements where they conflict with the current branch-head evidence. Historical audit descriptions are preserved.
+
+- Current remediation branch head at this reconciliation: `256d2fc78a44d7d69018bb36ac01271b44a24970`.
+- Exact-head CI and the EMA21 RSI14 focused workflow were both verified SUCCESS on `256d2fc7`. The CI run includes Module12 Frozen Replay, Typecheck, Lint, Unit/Regression Tests, Build, and Production Runner Verification. A green CI run is evidence that the submitted code builds/tests; it does not by itself close every audit finding.
+- Register count: 161 numbered slots through AB-161; AB-049, AB-078 and AB-079 intentionally unused; AB-040 withdrawn; 157 active findings. AB-025 remains decision-gated. AB-030 remains verification-pending until a successful scheduled/manual Brain Watch execution is evidenced. AB-031 exact-head CI is now evidenced on the current head; post-merge verification remains pending. AB-032 remains pending user-controlled AI Studio sync/runtime smoke verification after the audit and fixes.
+- **AB-145 — OPEN.** Cached anomaly array members remain unvalidated; no corresponding production fix or malformed-cache regression test is present in PR #198.
+- **AB-146 — OPEN.** Cached shortlist-debate nested items remain unvalidated; no corresponding production fix or malformed-cache regression test is present in PR #198.
+- **AB-147 — OPEN.** Persisted episodic setup/sector map entries remain insufficiently validated; no corresponding production fix or malformed-persistence regression test is present in PR #198.
+- **AB-148 — OPEN.** Persisted episodic news-red-flag entries/examples remain insufficiently validated; no corresponding production fix or malformed-persistence regression test is present in PR #198.
+- **AB-157 — FIX CANDIDATE IN PR #198.** Risk-only refresh implementation and focused regression test are present; exact-head CI is green. Post-merge and real scheduled/manual workflow execution remain pending.
+- **AB-158 — FIX CANDIDATE IN PR #198.** Session-scoped Telegram success flag and sequential regression test are present; exact-head CI is green. Coordinator concurrency remains AB-026 and is not closed by this test.
+- **AB-159 — CODE CHANGE IN PR #198; VERIFICATION OPEN.** Sync is disabled during initial loading, but the dedicated delayed-GET/manual-sync race regression test is absent.
+- **AB-160 — CODE CHANGE IN PR #198; VERIFICATION OPEN.** Hardcoded historical date fallback was removed, but dedicated blank-date/server-resolution and explicit-date-preservation regression tests are absent.
+- **AB-161 — FIX CANDIDATE IN PR #198.** Missing RVOL/delivery now fail closed and combined missing-evidence coverage exists; one-sided missing-RVOL and missing-delivery regression cases remain required. Exact-head CI is green.
+- No finding is marked FIXED in the main branch by this reconciliation. PR #198 remains open/unmerged. No AI Studio sync or publish has been performed.
