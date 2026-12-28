@@ -22,6 +22,8 @@ export interface AgentEventPriceContext {
   eventId: string;
   symbol: string;
   sourceEventTimeUtc: string;
+  priceSource: 'EXISTING_NSE_BHAVCOPY_EOD';
+  asOfSessionDate: string | null;
   eventLocalDate: string | null;
   eventLocalTime: string | null;
   alignment: AgentEventSessionAlignment | null;
@@ -111,6 +113,8 @@ export function buildAgentEventPriceContext(
     eventId: event.eventId,
     symbol,
     sourceEventTimeUtc: event.eventTimeUtc,
+    priceSource: 'EXISTING_NSE_BHAVCOPY_EOD',
+    asOfSessionDate: null,
     eventLocalDate: null,
     eventLocalTime: null,
     alignment: null,
@@ -132,8 +136,11 @@ export function buildAgentEventPriceContext(
     causalStatus: 'NOT_ESTABLISHED',
   };
 
-  if (!symbol || !validIsoUtc(event.eventTimeUtc)) return base;
+  if (!symbol || !validIsoUtc(event.eventTimeUtc)) {
+    return { ...base, asOfSessionDate: validIsoDate(asOfSessionDate) ? asOfSessionDate : null };
+  }
   if (!validIsoDate(asOfSessionDate)) return { ...base, status: 'PRICE_SOURCE_UNAVAILABLE' };
+  const pointInTimeBase = { ...base, asOfSessionDate };
 
   const eventMs = Date.parse(event.eventTimeUtc);
   const local = new Date(eventMs + 330 * 60_000);
@@ -150,7 +157,7 @@ export function buildAgentEventPriceContext(
   const seenDates = new Set<string>();
   for (const bar of candidateBars) {
     if (seenDates.has(bar.date)) {
-      return { ...base, eventLocalDate, eventLocalTime, status: 'AMBIGUOUS_EQ_BARS' };
+      return { ...pointInTimeBase, eventLocalDate, eventLocalTime, status: 'AMBIGUOUS_EQ_BARS' };
     }
     seenDates.add(bar.date);
   }
@@ -159,7 +166,7 @@ export function buildAgentEventPriceContext(
   for (const bar of validBars) {
     if (byDate.has(bar.date)) {
       return {
-        ...base,
+        ...pointInTimeBase,
         eventLocalDate,
         eventLocalTime,
         status: 'AMBIGUOUS_EQ_BARS',
@@ -187,7 +194,7 @@ export function buildAgentEventPriceContext(
 
   if (!baseline || !finitePositive(baseline.close)) {
     return {
-      ...base,
+      ...pointInTimeBase,
       eventLocalDate,
       eventLocalTime,
       alignment,
@@ -211,7 +218,7 @@ export function buildAgentEventPriceContext(
   const lows = completeFive ? window.map((bar) => bar.low!).filter(finitePositive) : [];
 
   return {
-    ...base,
+    ...pointInTimeBase,
     eventLocalDate,
     eventLocalTime,
     alignment,
