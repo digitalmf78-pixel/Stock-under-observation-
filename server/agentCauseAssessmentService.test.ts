@@ -37,7 +37,7 @@ const caseRecord: AgentEventCaseRecord = {
   assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
 };
 
-function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): AgentScannerSnapshot {
+function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): Extract<AgentScannerSnapshot, { status: 'READY' }> {
   const row = {
     symbol: 'ABC',
     companyName: 'ABC Limited',
