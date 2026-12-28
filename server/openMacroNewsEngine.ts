@@ -1035,7 +1035,7 @@ export function buildFreshMacroSectorImpacts(
     })
     .sort((a, b) => Math.abs(b.netScore) - Math.abs(a.netScore));
 
-  return { sectorImpacts, geopoliticalAlerts: Array.from(geoAlerts).slice(0, 5) };
+  return { sectorImpacts, geopoliticalAlerts };
 }
 
 export function getMacroFreshnessStatus(publishedAtUtc: string, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): MacroNewsItem['freshnessStatus'] {
