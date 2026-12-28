@@ -212,3 +212,16 @@ Branch: `feat/aimi-phase1-historical-sector-benchmarks`
 - Operational limitation: historical index cache persistence depends on the deployment host retaining its filesystem. The bounded on-demand archive fetch is not a 24/7 background worker and does not prove always-on uptime.
 - No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
 - Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — auditable event impact-direction contract (foundation in progress)
+
+Branch: `feat/aimi-phase1-impact-direction-contract`
+
+- Added `server/agentEventImpactDirection.ts`, a deterministic contract that derives POSITIVE / NEGATIVE / MIXED / UNKNOWN only from a small allowlist of typed event facts (confirmed order win/cancellation, raised/cut profit guidance, regulatory approval/restriction, confirmed default/misconduct, dividend increase/cut, and production halt/resumption).
+- Direction is not inferred from headlines, free-text keywords, provider sentiment, macro sector sentiment, stock returns, or LLM confidence. Facts must match the exact event ID and event timestamp, be observed no earlier than the event and no later than the assessment as-of time, carry a valid HTTPS source URL, and pass source-verification constraints.
+- OFFICIAL_PRIMARY facts must use the exact same URL as the verified primary filing. INDEPENDENT_CORROBORATED facts require at least two distinct HTTPS source domains. Unverified source, conflicting provenance, malformed timestamps, duplicate fact IDs, oversized batches, and unsupported fact types fail closed.
+- Opposing admissible fact polarities produce MIXED; the resolver does not net or rank them. No probability, net valuation impact, causality, or trade signal is emitted.
+- Added `server/agentEventImpactDirection.test.ts` for positive/negative/mixed, headline-only unknown, unverified source, exact primary URL, independent-domain corroboration, event-time/as-of checks, unsafe URLs, duplicate IDs, and no-causality contract.
+- Important integration boundary: this PR is the typed resolver and test foundation only. Existing ingestion still writes `impactDirection: UNKNOWN`; the new resolver is not yet wired to provider payloads or persisted into Casebook. Do not claim direction classifications are live in the app. Next slice must add a validated provider fact contract, persist its evidence/provenance through Event Store and Casebook, and feed the resolver into Cause Assessment without using sentiment as a substitute.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
