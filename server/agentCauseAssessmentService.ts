@@ -46,7 +46,19 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
                 sourceEventIds: [evidence.eventId],
               }]
             : [];
-          const controls = [...primaryControls, ...relatedItems.flatMap((candidate) => {
+          const controls = [
+            ...primaryControls,
+            {
+              kind: 'MARKET_MOVE' as const,
+              description: 'Time-aligned broad-market benchmark reaction is not yet available; keep this assessment at correlation.',
+              sourceEventIds: [],
+            },
+            {
+              kind: 'SECTOR_MOVE' as const,
+              description: 'Time-aligned sector benchmark reaction is not yet available; keep this assessment at correlation.',
+              sourceEventIds: [],
+            },
+            ...relatedItems.flatMap((candidate) => {
             const sourceEventIds = [candidate.eventId];
             const category = (candidate.eventCategory ?? '').trim().toUpperCase();
             const controlKinds: Array<'CORPORATE_ACTION' | 'DATA_QUALITY' | 'COMPETING_NEWS'> = [];
