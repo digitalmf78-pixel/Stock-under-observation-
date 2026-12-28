@@ -943,7 +943,7 @@ function normalizeSectorKey(sector: string | null | undefined): string {
 
 const OHLC_VCP_RANGE_RATIO_MAX = 0.85;
 
-function evaluateHypothesisOutcome(
+export function evaluateHypothesisOutcome(
   matchedRows: ReadonlyArray<RadarLogbookResponse['rows'][number]>,
   extraUnresolvedCount = 0
 ): {
@@ -993,7 +993,11 @@ function evaluateHypothesisOutcome(
   } else if (
     resolvedSampleSize >= DISCOVERY_READY_MIN_RESOLVED &&
     winRatePct !== null &&
-    winRatePct >= DISCOVERY_READY_MIN_WIN_RATE_PCT
+    winRatePct >= DISCOVERY_READY_MIN_WIN_RATE_PCT &&
+    avgReturnPct !== null &&
+    avgReturnPct > 0 &&
+    returnValues.length === resolvedSampleSize &&
+    (profitFactor === null || profitFactor >= 1)
   ) {
     status = 'CANDIDATE_READY';
   } else {
