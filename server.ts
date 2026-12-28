@@ -94,6 +94,7 @@ import {
 import { buildRadarLogbook, dispatchRadarLogbookEntryAlerts } from './server/radarLogbook.ts';
 import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
 import { fetchStockNews, getCachedStockNewsSync } from './server/stockNewsFetcher.ts';
+import { getDefaultAgentFeedPollerStatus, startAgentFeedScheduler, type AgentFeedScheduler } from './server/agentFeedPoller.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1066,6 +1067,14 @@ export async function createExpressApp(
   };
 
   // Health endpoint responds immediately even while initial Bhavcopy warmup runs after bind
+  app.get('/api/agent/feed-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentFeedPollerStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
   app.get('/api/health', async (_req, res) => {
     const initialized = nsePipeline.isLoaded();
     const health = initialized
@@ -4390,6 +4399,7 @@ export async function startServer() {
   }
   const app = await createExpressApp();
 
+  let agentFeedScheduler: AgentFeedScheduler | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4577,6 +4587,34 @@ export async function startServer() {
         } catch (err) {
           console.error('Startup background sync warning:', (err as Error).message);
         }
+
+        const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (schedulerEnabled && !agentFeedScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_FEED_POLL_INTERVAL_MS);
+            agentFeedScheduler = startAgentFeedScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                console.log('[AIMI feed poll]', JSON.stringify({
+                  status: result.status,
+                  scannerSymbols: result.scannerSymbols,
+                  stockSymbolsAttempted: result.stockSymbolsAttempted,
+                  marketAnnouncementsAccepted: result.marketAnnouncements?.accepted ?? 0,
+                  macroNewsAccepted: result.macroNews?.accepted ?? 0,
+                  stockNewsAccepted: result.stockNews.accepted,
+                  errors: result.errors.length,
+                  completedAtUtc: result.completedAtUtc,
+                }));
+              },
+              onError: (error) => {
+                console.error('[AIMI feed poll] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI feed poll] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI feed poll] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
       })();
     }, 150);
   });
@@ -4586,6 +4624,8 @@ export async function startServer() {
   });
 
   const shutdown = () => {
+    agentFeedScheduler?.stop();
+    agentFeedScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
     void Promise.resolve(vite ? vite.close() : undefined)
       .catch(() => undefined)
