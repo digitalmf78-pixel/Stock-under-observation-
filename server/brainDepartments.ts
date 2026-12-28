@@ -531,6 +531,11 @@ export function runInstitutionalDesk(params: {
     ? `30D Bulk/Block: ${params.bulkDeals.length} fetched; ${verifiedBulkDeals.length} verified; ${unverifiedBulkDealCount} unverified; latest verified date ${latestBulkDealDate ?? 'UNAVAILABLE'}`
     : '30D Bulk/Block: UNAVAILABLE';
 
+  const fiiDiiFetchedAtMs = typeof params.fiiDiiFetchedAtUtc === 'string' ? Date.parse(params.fiiDiiFetchedAtUtc) : Number.NaN;
+  const fiiDiiFetchedAtUtc = Number.isFinite(fiiDiiFetchedAtMs) && fiiDiiFetchedAtMs <= Date.now()
+    ? new Date(fiiDiiFetchedAtMs).toISOString()
+    : null;
+
   const fiiDiiStatus = params.fiiDiiDaily?.status?.trim() || 'UNAVAILABLE';
   const fiiNetCr = finiteOrNull(params.fiiDiiDaily?.fiiNetCr);
   const diiNetCr = finiteOrNull(params.fiiDiiDaily?.diiNetCr);
@@ -609,10 +614,7 @@ export function runInstitutionalDesk(params: {
     bulkBuyValueCr,
     bulkSellValueCr,
     fiiDiiStatus,
-    fiiDiiFetchedAtUtc:
-      typeof params.fiiDiiFetchedAtUtc === 'string' && Number.isFinite(Date.parse(params.fiiDiiFetchedAtUtc))
-        ? params.fiiDiiFetchedAtUtc
-        : null,
+    fiiDiiFetchedAtUtc,
     fiiNetCr,
     diiNetCr,
     anomalies,
