@@ -294,19 +294,35 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
     if (parsed) {
         return {
           schemaVersion: 1,
-          lastProcessedSessionDate: parsed.lastProcessedSessionDate ?? null,
-          lastUpdatedUtc: parsed.lastUpdatedUtc ?? '',
-          marketRegime: parsed.marketRegime ?? 'UNAVAILABLE',
-          previousMarketRegime: parsed.previousMarketRegime ?? null,
-          regimeShifted: Boolean(parsed.regimeShifted),
+          lastProcessedSessionDate:
+            typeof parsed.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastProcessedSessionDate)
+              ? parsed.lastProcessedSessionDate
+              : null,
+          lastUpdatedUtc:
+            typeof parsed.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(parsed.lastUpdatedUtc))
+              ? parsed.lastUpdatedUtc
+              : '',
+          marketRegime:
+            typeof parsed.marketRegime === 'string' && parsed.marketRegime.trim()
+              ? parsed.marketRegime
+              : 'UNAVAILABLE',
+          previousMarketRegime:
+            parsed.previousMarketRegime === null || typeof parsed.previousMarketRegime === 'string'
+              ? parsed.previousMarketRegime
+              : null,
+          regimeShifted: typeof parsed.regimeShifted === 'boolean' ? parsed.regimeShifted : false,
           synthesisMode:
             parsed.synthesisMode === 'GEMINI_AI' ? 'GEMINI_AI' : 'DETERMINISTIC_FALLBACK',
           executiveBrief:
-            parsed.executiveBrief ||
-            'No Silent Brain run recorded yet. Click "Run EOD Brain Sync" or wait for the next Bhavcopy update.',
+            typeof parsed.executiveBrief === 'string' && parsed.executiveBrief.trim()
+              ? parsed.executiveBrief
+              : 'No Silent Brain run recorded yet. Click "Run EOD Brain Sync" or wait for the next Bhavcopy update.',
           hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
-          telegramDigestSent: Boolean(parsed.telegramDigestSent),
-          lastTelegramDigestSessionDate: parsed.lastTelegramDigestSessionDate ?? null,
+          telegramDigestSent: typeof parsed.telegramDigestSent === 'boolean' ? parsed.telegramDigestSent : false,
+          lastTelegramDigestSessionDate:
+            typeof parsed.lastTelegramDigestSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastTelegramDigestSessionDate)
+              ? parsed.lastTelegramDigestSessionDate
+              : null,
           anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies.filter(isValidCachedBrainAnomaly) : [],
           shortlistDebate: isValidCachedShortlistDebate(parsed.shortlistDebate) ? parsed.shortlistDebate : null,
           slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
