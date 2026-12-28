@@ -61,7 +61,7 @@ function scannerSnapshot(sector: string, sessionDate = '2026-11-30'): Extract<Ag
     liquidityPass: true,
     latestSignalSetup: null,
     latestV8Score: 70,
-    sourceUpdatedAtUtc: '2026-12-01T12:00:00.000Z',
+    sourceUpdatedAtUtc: '2026-11-30T12:00:00.000Z',
   };
   return {
     schemaVersion: 1,
@@ -300,6 +300,7 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
           classificationSnapshotVerified: mapping.classificationSnapshotVerified,
           classificationSource: mapping.classificationSource,
           classificationAsOfDate: mapping.classificationAsOfDate,
+          classificationSourceUpdatedAtUtc: mapping.classificationSourceUpdatedAtUtc,
         };
       },
     },
