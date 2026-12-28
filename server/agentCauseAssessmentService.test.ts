@@ -260,3 +260,66 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
   assert.equal(sectorContext?.status, 'MISSING_EVENT_BAR');
   assert.ok(assessment.confounders.some((item) => item.includes('MISSING_EVENT_BAR')));
 });
+
+
+test('caps NSE sector archive downloads across the entire assessment request', async () => {
+  const dates = [
+    ['2026-11-30', '2026-12-01'],
+    ['2026-12-02', '2026-12-03'],
+    ['2026-12-04', '2026-12-05'],
+  ] as const;
+  const cases = dates.map(([baselineDate, eventDate], index): AgentEventCaseRecord => {
+    const eventId = id(['b', 'd', 'e'][index]!);
+    const eventTimeUtc = `${eventDate}T03:00:00.000Z`;
+    const eventPrice: AgentEventPriceContext = {
+      ...price,
+      eventId,
+      sourceEventTimeUtc: eventTimeUtc,
+      eventLocalDate: eventDate,
+      eventSessionDate: eventDate,
+      baselineSessionDate: baselineDate,
+      asOfSessionDate: eventDate,
+    };
+    return {
+      ...caseRecord,
+      caseId: id(['f', 'g', 'h'][index]!),
+      sectors: ['IT Services'],
+      anchorEventId: eventId,
+      evidence: [{
+        ...caseRecord.evidence[0]!,
+        eventId,
+        eventTimeUtc,
+        priceContext: eventPrice,
+      }],
+      firstEventTimeUtc: eventTimeUtc,
+      lastEventTimeUtc: eventTimeUtc,
+      lastObservedAtUtc: eventTimeUtc,
+      updatedAtUtc: eventTimeUtc,
+    };
+  });
+  const requestedBudgets: number[] = [];
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => cases },
+    loadMarketBenchmarkCache: () => null,
+    sectorBenchmarkStore: {
+      async getSeries(mapping: AgentSectorBenchmarkMapping, requested: ReadonlyArray<string>, options?: { maxFetchDates?: number }): Promise<AgentBenchmarkSeries> {
+        requestedBudgets.push(options?.maxFetchDates ?? -1);
+        return {
+          benchmarkKind: 'SECTOR_MOVE',
+          benchmarkName: mapping.indexName,
+          symbol: mapping.indexSymbol,
+          source: 'NSE_INDICES_BHAVCOPY',
+          fetchedAtUtc: '2026-12-08T12:00:00.000Z',
+          asOfDate: requested[requested.length - 1] ?? '',
+          bars: requested.map((date) => ({ date, close: 25000 })),
+          mappingVerified: true,
+          mappingVersion: mapping.mappingVersion,
+          mappingSourceUrl: mapping.mappingSourceUrl,
+        };
+      },
+    },
+  });
+  await service.listAssessments();
+  assert.deepEqual(requestedBudgets, [2, 2, 0]);
+  assert.ok(requestedBudgets.reduce((sum, value) => sum + value, 0) <= 4);
+});
