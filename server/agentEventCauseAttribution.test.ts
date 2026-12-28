@@ -145,3 +145,25 @@ test('data-quality controls force unknown cause rather than a plausible label', 
   }));
   assert.equal(result.assessmentStatus, 'UNKNOWN_CAUSE');
 });
+
+
+test('next-available-session alignment does not assume the missing date was a market holiday', () => {
+  const result = assessAgentEventCause(input({
+    primaryEvent: evidence({ eventTimeUtc: '2026-12-01T08:00:00.000Z' }),
+    priceContext: price({
+      sourceEventTimeUtc: '2026-12-01T08:00:00.000Z',
+      eventLocalDate: '2026-12-01', eventLocalTime: '13:30',
+      alignment: 'NEXT_AVAILABLE_SESSION', eventSessionDate: '2026-12-02',
+    }),
+  }));
+  assert.equal(result.assessmentStatus, 'CORRELATED_ONLY');
+  assert.equal(result.timingStatus, 'UNKNOWN');
+});
+
+test('conflicting related evidence prevents plausible-contributor classification', () => {
+  const result = assessAgentEventCause(input({
+    relatedEvidence: [evidence({ eventId: id('b'), source: 'BSE', impactDirection: 'NEGATIVE' })],
+  }));
+  assert.equal(result.assessmentStatus, 'CORRELATED_ONLY');
+  assert.deepEqual(result.counterEvidence, [id('b')]);
+});
