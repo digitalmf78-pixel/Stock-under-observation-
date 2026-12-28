@@ -169,10 +169,14 @@ export function isValidSectorRotationSidecarReport(value: unknown): value is Sec
   const validDriver = (driver: unknown) => record(driver) && typeof driver.symbol === 'string' && typeof driver.category === 'string' && finite(driver.weight) && typeof driver.publishedAt === 'string' && typeof driver.headline === 'string';
   if (!record(value) || value.version !== 'sector-rotation-sidecar-1.0' || value.readOnly !== true || value.affectsScannerScore !== false || value.affectsSlFloor !== false) return false;
   if (!(value.asOfDate === null || (typeof value.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.asOfDate)))) return false;
-  if (!record(value.sentimentSummary) || !['rawCount', 'dedupedCount', 'excludedPitCount', 'noiseCount', 'materialCount', 'warningsCount'].every((key) => Number.isInteger(value.sentimentSummary[key]) && (value.sentimentSummary[key] as number) >= 0)) return false;
-  if (!record(value.summaryCounts) || !['leading', 'improving', 'weakening', 'lagging'].every((key) => Number.isInteger(value.summaryCounts[key]) && (value.summaryCounts[key] as number) >= 0)) return false;
-  if (!Array.isArray(value.sectors) || !value.sectors.every((sector) => record(sector) && typeof sector.sector === 'string' && typeof sector.quadrant === 'string' && typeof sector.earlyWarning === 'string' && ['COMPLETE', 'PARTIAL', 'LIMITED'].includes(String(sector.dataCompleteness)) && ['compositeScore', 'momentumDelta', 'rsScorePct', 'primaryChangePct', 'breadthPct', 'avgDeliveryPct', 'deliveryHitsCount', 'sentiment5dMean', 'sentiment20dMean', 'sentimentDelta5dVs20d'].every((key) => nullableFinite(sector[key])) && ['materialCount5d', 'materialCount20d', 'bearishWarningCount20d', 'prNoiseFilteredCount'].every((key) => Number.isInteger(sector[key]) && (sector[key] as number) >= 0) && Array.isArray(sector.topCatalystDrivers) && sector.topCatalystDrivers.every(validDriver))) return false;
-  return Array.isArray(value.topCatalystDrivers) && value.topCatalystDrivers.every(validDriver);
+  const sentimentSummary = value.sentimentSummary;
+  if (!record(sentimentSummary) || !['rawCount', 'dedupedCount', 'excludedPitCount', 'noiseCount', 'materialCount', 'warningsCount'].every((key) => Number.isInteger(sentimentSummary[key]) && (sentimentSummary[key] as number) >= 0)) return false;
+  const summaryCounts = value.summaryCounts;
+  if (!record(summaryCounts) || !['leading', 'improving', 'weakening', 'lagging'].every((key) => Number.isInteger(summaryCounts[key]) && (summaryCounts[key] as number) >= 0)) return false;
+  const sectors = value.sectors;
+  if (!Array.isArray(sectors) || !sectors.every((sector) => record(sector) && typeof sector.sector === 'string' && typeof sector.quadrant === 'string' && typeof sector.earlyWarning === 'string' && ['COMPLETE', 'PARTIAL', 'LIMITED'].includes(String(sector.dataCompleteness)) && ['compositeScore', 'momentumDelta', 'rsScorePct', 'primaryChangePct', 'breadthPct', 'avgDeliveryPct', 'deliveryHitsCount', 'sentiment5dMean', 'sentiment20dMean', 'sentimentDelta5dVs20d'].every((key) => nullableFinite(sector[key])) && ['materialCount5d', 'materialCount20d', 'bearishWarningCount20d', 'prNoiseFilteredCount'].every((key) => Number.isInteger(sector[key]) && (sector[key] as number) >= 0) && Array.isArray(sector.topCatalystDrivers) && sector.topCatalystDrivers.every(validDriver))) return false;
+  const topCatalystDrivers = value.topCatalystDrivers;
+  return Array.isArray(topCatalystDrivers) && topCatalystDrivers.every(validDriver);
 }
 
 
