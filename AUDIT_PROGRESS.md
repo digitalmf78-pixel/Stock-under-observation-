@@ -5773,3 +5773,10 @@ This section supersedes older status statements where they conflict with the cur
 - AB-160: broker report as-of state now uses a shared explicit-date normalizer; absent/blank values remain blank and are never replaced by a hardcoded historical date. Regression tests cover absent, blank, and explicit dates.
 - AB-161: added separate regression cases where RVOL is missing but delivery exists, and where delivery is missing but RVOL exists; both must fail the Stage-1 evidence gate. Existing production gate changes remain in PR code.
 - These items remain FIX CANDIDATE until tests/typecheck/CI run on the exact current head. No change to Observation DNA thresholds or strategy rules.
+
+
+### Consolidated remediation batch 6 — Brain freshness and provenance labels (2026-12-28)
+- AB-022: Brain Departments now displays top-level Brain updated time, each department's lastUpdatedUtc, and the current-session telegramDigestSent boolean separately from the last digest session date. This prevents a prior-session timestamp from being mistaken for a current successful send.
+- AB-023: Brain Memory Badge's unavailable bulk-deal provenance fallback now says 30D Bulk/Block, not T-1. Regression test added.
+- AB-033: Sector Watch now preserves the announcement's source class and verified flag in its red-flag summary. Brain Memory Badge labels only verified NSE/BSE filings as Verified Filing Red Flag; RSS items are News Risk Alert and unknown/unverified sources are Announcement Risk Alert. Regression tests cover all three classes.
+- AB-022/023/033 remain FIX CANDIDATE until full tests, typecheck, and exact-head CI pass. Existing 30D and filing source data are displayed/classified; no scanner scoring or risk thresholds changed.
