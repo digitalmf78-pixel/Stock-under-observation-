@@ -47,7 +47,10 @@ function validIsoUtc(value: unknown): value is string {
 }
 
 function normalizeIndexName(value: string): string {
-  return value.trim().replace(/\s+/g, ' ').toLocaleUpperCase('en-IN');
+  const normalized = value.trim().replace(/\s+/g, ' ').replace(/&/g, 'AND').toLocaleUpperCase('en-IN');
+  if (normalized === 'NIFTY OIL AND GAS') return 'NIFTY OIL AND GAS INDEX';
+  if (normalized === 'NIFTY FIN SERVICE') return 'NIFTY FINANCIAL SERVICES';
+  return normalized;
 }
 
 function parseIndexDate(value: string): string {
