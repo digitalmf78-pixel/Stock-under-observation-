@@ -5279,3 +5279,18 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **149 logged findings through AB-149**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **145 active logged findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
 - This pass added AB-149 after tracing persisted `keyLessons` from disk loader through the Advisor Memory API into the React child renderer. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-150 — Top-level episodic memory counters and labels are trusted without runtime type validation
+- **Affected files/call-sites:** `server/agentMemoryStore.ts` — `loadAgentMemory()`; `server.ts` GET `/api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` memory summary cards.
+- **Root cause:** The loader spreads all parsed top-level fields over defaults and validates only selected collection containers. It does not validate required scalar fields such as `totalLogbookEntriesAnalyzed`, `evaluatedCount`, `triggeredCount`, `marketRegime`, `windowStartDate`, or `windowEndDate`. The API returns those values unchanged; the UI renders several directly as React children (including the entry/evaluated counters and regime/date labels).
+- **Impact:** A parseable persisted memory object with a non-primitive value in a displayed scalar field (for example `totalLogbookEntriesAnalyzed: {}` or `marketRegime: []`) can cause the Advisor Memory summary to throw during React rendering. Incorrectly typed numeric/date values can also produce misleading summary output instead of a safe unavailable/default value. This is separate from AB-147 nested setup/sector records, AB-148 red-flag records, and AB-149 key-lesson array members.
+- **Required fix:** Validate and normalize the complete top-level episodic memory schema before returning it: finite non-negative integer counters, finite-or-null percentages, nullable strings/calendar dates for date/label fields, supported schema version, and a valid timestamp policy for `lastUpdatedUtc`. Preserve legitimate zero/null values and fall back safely for invalid fields.
+- **Regression tests:** Persist object/array/string values in numeric counters, object values in regime/date labels, negative/fractional/non-finite counters, invalid percentages, and malformed timestamps. Assert the loader/API returns only schema-valid primitives or documented unavailable defaults and the summary UI renders safely; retain valid zero and null values.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-150
+- Register contains **150 logged findings through AB-150**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **146 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-150 after tracing top-level persisted episodic memory fields through the loader, API response, and Advisor summary-card render paths. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
