@@ -5153,3 +5153,8 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Require strictly positive finite benchmark closes; validate one canonical NIFTY observation per real market date (deterministic conflict handling or reject conflicting duplicates); calculate the 20-session regime only over 20 distinct valid dates.
 - **Regression test:** Include zero/negative closes, duplicate same-date bars with conflicting closes, and 19/20 unique valid dates. Invalid rows must be excluded; duplicate dates must count once; regime remains UNKNOWN until 20 unique valid sessions exist and matches the canonical 20-session calculation.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### Audit register status — after AB-138
+- Register contains **135 logged findings through AB-138**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **134 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
