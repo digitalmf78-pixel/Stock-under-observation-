@@ -39,6 +39,43 @@ function safeHttpUrl(value: unknown): string | null {
   }
 }
 
+type AgentSourceVerification = 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
+
+function officialExchangeUrl(value: string | null, exchange?: 'NSE' | 'BSE'): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:') return false;
+    const host = url.hostname.toLowerCase();
+    const isNse = host === 'nseindia.com' || host.endsWith('.nseindia.com');
+    const isBse = host === 'bseindia.com' || host.endsWith('.bseindia.com');
+    return exchange === 'NSE' ? isNse : exchange === 'BSE' ? isBse : isNse || isBse;
+  } catch {
+    return false;
+  }
+}
+
+function stockNewsVerification(item: StockLiveNewsResponse['items'][number], url: string | null): {
+  sourceVerification: AgentSourceVerification;
+  verificationReason: string;
+} {
+  if (item.verificationStatus === 'OFFICIAL_FILING' && officialExchangeUrl(url)) {
+    return { sourceVerification: 'OFFICIAL_PRIMARY', verificationReason: 'Explicit OFFICIAL_FILING metadata and HTTPS NSE/BSE source URL matched.' };
+  }
+  return { sourceVerification: 'UNVERIFIED', verificationReason: 'No explicit official-filing status with a matching HTTPS NSE/BSE source URL.' };
+}
+
+function announcementVerification(item: MarketAnnouncementsResponse['items'][number], url: string | null): {
+  sourceVerification: AgentSourceVerification;
+  verificationReason: string;
+} {
+  const exchange = item.source === 'NSE_FILING' ? 'NSE' : item.source === 'BSE_FILING' ? 'BSE' : undefined;
+  if (exchange && item.verified === true && officialExchangeUrl(url, exchange)) {
+    return { sourceVerification: 'OFFICIAL_PRIMARY', verificationReason: `Explicit verified ${exchange} filing with matching HTTPS exchange-domain URL.` };
+  }
+  return { sourceVerification: 'UNVERIFIED', verificationReason: 'Source is not an explicitly verified NSE/BSE filing with a matching HTTPS exchange-domain URL.' };
+}
+
 function stableHash(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -99,7 +136,7 @@ export async function ingestStockNewsResponse(
         announcementTag: item.announcementTag ?? null,
         isRiskAlert: item.isRiskAlert,
         classification: item.classification ?? null,
-        verificationStatus: item.verificationStatus ?? 'UNVERIFIED',
+        verificationStatus: item.verificationStatus ?? 'UNVERIFIED',\n        sourceVerification: verification.sourceVerification,\n        verificationReason: verification.verificationReason,\n        impactDirection: 'UNKNOWN',
         negatedRiskCleared: item.negatedRiskCleared ?? false,
         deduplicatedSources: item.deduplicatedSources ?? [],
         unsafeOrMissingSourceUrl: url === null,
@@ -137,7 +174,7 @@ export async function ingestMarketAnnouncementsResponse(
         exchange: item.exchange,
         category: item.category,
         sentiment: item.sentiment,
-        verified: item.verified ?? false,
+        verified: item.verified ?? false,\n        sourceVerification: verification.sourceVerification,\n        verificationReason: verification.verificationReason,\n        impactDirection: 'UNKNOWN',
         isRoutineCompliance: item.isRoutineCompliance,
         isWeekendOrOffMarket: item.isWeekendOrOffMarket,
         materialScore: item.materialScore,
