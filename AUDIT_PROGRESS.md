@@ -5802,3 +5802,8 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 10 — Pattern Memory UI stale-state protection (2026-12-28)
 - AB-108: a failed Pattern Memory horizon refresh now clears the previous summary before rendering the error, so a T+5/T+10/T+21 selection cannot continue showing data from the prior horizon as if it were current. The state transition is centralized in a small helper and regression-tested.
 - FIX CANDIDATE pending exact-head test/typecheck/CI evidence.
+
+
+### Consolidated remediation batch 11 — Pattern Memory persisted-entry schema validation (2026-12-28)
+- AB-156: Pattern Memory store validation now checks store-level safety fields and every individual entry, including identity/session/horizon/outcome, numeric/null metrics, nested entrySnapshot, catalyst flags, PIT publication/exit dates, shadowGuard, and recordedAtUtc before any summary route can consume it. A malformed nested entry invalidates the store and uses the existing safe backup/corruption behavior instead of reaching the GET summarizer.
+- Added regression coverage for a valid normalized entry and a malformed null entrySnapshot. FIX CANDIDATE pending full test/typecheck/CI; backup recovery for malformed stores remains governed by the shared filePersistence reader.
