@@ -169,6 +169,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
           const nearby = document.cases.filter((item) =>
             item.scopeType === scope.type && item.scopeKey === scope.key &&
             item.evidence.some((ref) =>
+              ref.eventId === item.anchorEventId &&
               Math.abs(Date.parse(ref.eventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS
             )
           );
