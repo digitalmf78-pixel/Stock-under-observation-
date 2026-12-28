@@ -5836,3 +5836,9 @@ This section supersedes older status statements where they conflict with the cur
 - Full CI run 1818 (commit e3278cef6e5a8053126703d435c87ced3c446ce8) reached Typecheck and failed on test-only isoDayOffset helper references and optional cached-department typing. The Pattern Memory exit-date type narrowing error from the earlier attempt was also corrected.
 - Added the missing deterministic ISO date helper and typed the cached department map as Partial<BrainBriefSnapshot['departments']>. These are compile corrections only; no finding is marked FIXED from the failed run.
 - Latest code commit at this checkpoint: aedc774e96a8714d5782b2e7574f984aab7d3ec6. A new exact-head CI run is still required; the previous failure belongs to the prior commit.
+
+
+### Consolidated remediation batch 16 — Bulk/Block deal verification and 30D provenance (2026-12-28)
+- AB-002 / AB-011 / AB-012 / AB-013: signed bulk/block values now require VERIFIED status, an NSE/BSE exchange, a valid ISO deal date, and a date no later than the desk session. Missing-date, future-dated, unverified, and unknown-exchange records remain in the fetched count but cannot affect verified buy/sell totals or latest verified date.
+- Institutional Desk now reports 30D window provenance (not T-1/EOD verified), with fetched, verified and unverified counts separately; the UI surfaces the split. Truncation count remains explicit and the existing total-fetched field is preserved.
+- Regression tests cover verified/undated/unverified/future records, signed totals and 30D provenance. FIX CANDIDATE pending exact-head test/typecheck/CI.
