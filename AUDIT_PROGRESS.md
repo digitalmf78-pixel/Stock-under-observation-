@@ -5021,3 +5021,12 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 #### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 23)
 - AB-125: Sector Rotation Sidecar consumes `available` live-sector data without matching its `lastMarketDateIst` to the coordinator's `asOfDate`; stale live sector values can be relabeled as current in the sidecar/brief. Separate consumer path from AB-122/123.
 - Register now contains 122 logged IDs through AB-125 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 121 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-126 — Typed Catalyst News normalization drops valid fallback publication timestamps when the preferred field is malformed
+- **Affected file/call-site:** `server/sectorRotationSidecar.ts` `normalizeTypedNewsSentiment()`, publication-date selection passed to `extractStrictIsoDate()`.
+- **Root cause:** The expression `raw.publishedAt ?? raw.publishedAtUtc ?? raw.date ?? raw.publishedIstLabel` selects the first non-null field before validating it. If `publishedAt` is present but blank, malformed, or an impossible date, the valid `publishedAtUtc`, `date`, or `publishedIstLabel` fallback is never examined; `extractStrictIsoDate()` returns null and the otherwise dateable news item is excluded.
+- **Impact:** Legitimate Catalyst items can disappear from Sector Rotation sentiment, top catalyst drivers, and sector warning counts even though a valid alternate timestamp is present. This is a field-fallback/coverage defect, distinct from AB-109's missing/invalid report cutoff behavior and AB-099's cutoff validation.
+- **Required fix:** Validate each supported publication-date candidate independently in the documented precedence order and select the first valid calendar timestamp; only exclude the item when every candidate is invalid or absent. Preserve the selected source timestamp semantics and do not invent a date.
+- **Regression test:** Supply an invalid non-null `publishedAt` with a valid `publishedAtUtc`; assert the item is retained with the UTC-derived IST date. Repeat with blank `publishedAt` plus valid `date`, and all-invalid candidates; assert only the all-invalid item is excluded. Confirm a valid preferred `publishedAt` still wins.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
