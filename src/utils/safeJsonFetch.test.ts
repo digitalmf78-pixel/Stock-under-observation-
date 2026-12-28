@@ -128,7 +128,8 @@ test('Brain Brief and Pattern Memory response validators reject malformed nested
   assert.equal(isValidBrainBriefResponse({}), false);
   assert.equal(isValidBrainBriefResponse({ departments: [] }), false);
   assert.equal(isValidBrainBriefResponse({ departments: { radarLogbookDesk: [] } }), false);
-  assert.equal(isValidBrainBriefResponse({ departments: {} }), true);
+  assert.equal(isValidBrainBriefResponse({ departments: {} }), false);
+  assert.equal(isValidBrainBriefResponse({ departments: { radarLogbookDesk: null, institutionalDesk: null, volatilityBreakoutDesk: null, sectorWatchDesk: null } }), true);
   assert.equal(isValidPatternMemorySummaryResponse({}), false);
   assert.equal(isValidPatternMemorySummaryResponse({ clusters: {}, byHorizon: {} }), false);
   assert.equal(isValidPatternMemorySummaryResponse({ clusters: [{}], byHorizon: { 'T+5': {}, 'T+10': {}, 'T+21': {} } }), false);
