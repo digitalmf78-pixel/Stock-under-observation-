@@ -58,6 +58,8 @@ interface InstitutionalDeskSnapshot {
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealVerifiedCount30d?: number;
+  bulkDealUnverifiedCount30d?: number;
   bulkDealTotal30d?: number;
   bulkDealIsTruncated?: boolean;
   bulkBuyValueCr: number | null;
@@ -544,7 +546,8 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Secondary Screener: {inst?.secondaryFundamentalsCount ?? 'UNAVAILABLE'}
                 </span>
                 <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                  {inst?.bulkDealProvenance ?? 'Bulk Deals: As of T-1 Close (UNAVAILABLE)'}
+                  {inst?.bulkDealProvenance ?? '30D Bulk/Block: UNAVAILABLE'}
+                  {inst?.bulkDealVerifiedCount30d !== undefined ? ` · ${inst.bulkDealVerifiedCount30d} verified / ${inst.bulkDealUnverifiedCount30d ?? '—'} unverified` : ''}
                   {inst?.bulkDealIsTruncated ? ' (Truncated)' : ''}
                 </span>
               </div>
