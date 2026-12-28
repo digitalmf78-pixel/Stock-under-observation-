@@ -57,3 +57,52 @@
 - [ ] Compare closed-unmerged PR #30 with current main.
 - [ ] Verify hosting/runtime, provider entitlements, alert delivery, secrets and operational ownership.
 - [ ] Produce final requirement-to-file/test matrix and consolidated defect register; no implementation begins until Phase 0 gate is reviewed.
+
+
+## 5. Legacy AI Brain finding reconciliation — current-main pass 2 (2026-12-28)
+
+This section supersedes older interim labels such as "FIX CANDIDATE" only where current-main code and test evidence below were inspected. Historical entries in `AUDIT_PROGRESS.md` are retained as history; they are not all current statuses.
+
+| Legacy ID | Current-main observation | Reconciled status |
+|---|---|---|
+| AB-002 | `server/brainCoordinator.ts` still uses `(!d.date || d.date <= sessionDate)` in the `hasBulk` predicate at the Observation DNA input boundary. Missing-date rows can still suppress the unverified-spike veto. | OPEN — confirmed current-main defect |
+| AB-003 | Same call-site passes `isNifty500: membership.displayLabel === '[N500-CASH]'`; canonical `universeTag` and PIT-valid membership are not passed to Observation DNA. | OPEN — confirmed current-main defect |
+| AB-005 | `server/brainObservationDNA.ts` `resolveAvwapState()` still maps missing raw AVWAP state from `aboveEma44` to ABOVE/BROKEN_BELOW. | OPEN — confirmed current-main defect |
+| AB-006 | `computeMedianTurnoverCrFromRecent20Bars()` requires 20 bars and rejects missing turnover/volume/close; source implementation is now fail-closed. | IMPLEMENTED IN MAIN; retain as closed only with exact-head test evidence from the merged remediation baseline |
+| AB-008 | Sector Watch separates verified NSE/BSE filing count from unverified RSS/news risk count; provenance count is computed over full PIT-filtered set before UI cap. | IMPLEMENTED IN MAIN; post-merge Full CI passed |
+| AB-010 | Coordinator forwards validated macro cache timestamp as `fiiDiiFetchedAtUtc`; Institutional Desk validates and persists it. | IMPLEMENTED IN MAIN; post-merge Full CI passed |
+| AB-011/012/013 | Institutional Desk signed deal value requires VERIFIED status, NSE/BSE exchange and valid date; current tests cover undated/unverified/unknown exchange. | IMPLEMENTED IN MAIN; post-merge Full CI passed |
+| AB-014 | Ledger records a trigger-date EMA44 calculation fix and dedicated PIT fixture. Exact current-main helper/call-site and regression test still require a focused re-read before final closure. | VERIFICATION OPEN |
+| AB-016 | Ledger records full 40-session denominator enforcement. Exact current-main helper and regression fixture still require a focused re-read before final closure. | VERIFICATION OPEN |
+| AB-022 | PR #198 changed Brain UI and data presentation; the exact current-main render path for lastUpdatedUtc and Telegram sent/not-sent state has not yet been fully re-audited. | VERIFICATION OPEN |
+| AB-026 | Current `runSilentBrainCoordinator()` wraps the unlocked coordinator in `withFileLock()`; `brainCoordinator.test.ts` has a concurrent same-session request test asserting one load and one Telegram send. This is an in-process same-store lock only. | FIXED for same-process/same-store concurrency; cross-process coordination remains a separate architecture requirement |
+| AB-028 | Related Observation DNA evidence tests were not fully re-audited for AVWAP-vs-EMA44 separation and PIT-unverified membership. | VERIFICATION OPEN; AB-003/005 still OPEN |
+| AB-030 | Workflow source has a direct CLI and a false-success guard (`isBrainWatchSuccessful`); source alone does not prove a successful real scheduled/manual execution or continuous uptime. | RUNTIME VERIFICATION OPEN; not a continuous-agent proof |
+| AB-033 | Brain Memory Badge now labels verified exchange filing, RSS news risk, and unknown/unverified announcement risk distinctly; current tests cover the three cases. | IMPLEMENTED IN MAIN; post-merge Full CI passed |
+| AB-045 | On refresh rejection, Coordinator retains cached sector/announcement snapshots and only writes console warnings; the downstream Sector Watch snapshot has feedSource/feedAsOf but no explicit refresh-failed/stale flag. | OPEN — stale-cache state is not explicit |
+| AB-120 | `defaultLoadBrainInputs()` still derives `sessionDate = ctx.latestDate || swingRadar.refDateIso || ''`; fallback can conceal missing validated pipeline latestDate. | OPEN — confirmed current-main fallback |
+| AB-130 | Sector Watch stores `announcementAsOfDate` only for PIT filtering; `rollingHistory` entries are keyed/stamped with EOD `sessionDate`, without separately persisting the announcement observation date. | OPEN — confirmed current-main history provenance gap |
+| AB-144/145/146/151/152/154/155 | PR #198 changed Brain Brief cache and nested desk/report validators. Post-merge Full CI passed on merge commit; still retain runtime malformed-cache tests as the regression baseline. | IMPLEMENTED IN MAIN; post-merge Full CI passed, subject to real runtime data verification |
+| AB-147/148/149/150 | `server/agentMemoryStore.ts` still spreads parsed JSON over defaults and only validates collection containers. Nested setup/sector/regime/news items and top-level scalar fields are not fully schema-validated. | OPEN — confirmed current-main persisted episodic-memory defect family |
+| AB-157/158 | PR #198 introduced risk-only refresh and session-scoped Telegram sent state; tests exist. Cross-process schedule-vs-app locking is not solved by AB-026's file lock guarantee. | IMPLEMENTED IN MAIN for intended scope; runtime/provider verification remains open |
+| AB-159/160/161 | PR #198 includes loading/manual-sync guards, explicit date normalization and one-sided RVOL/delivery missing-evidence coverage. | IMPLEMENTED IN MAIN; post-merge Full CI passed |
+| AB-162/165/166/167/168 | PR #198 includes response validation, complete forward-session MAE requirements, CLI false-success prevention, no assumed stop-loss execution fill, and date-validated recent SL-event selection. | IMPLEMENTED IN MAIN; post-merge Full CI passed |
+
+### Additional confirmed finding from this reconciliation
+
+| Finding ID | Severity | Affected files/call-sites | Root cause and impact | Required fix / regression proof |
+|---|---|---|---|---|
+| AIMI-F012 | HIGH | `server/agentMemoryStore.ts` `loadAgentMemory()`, consumed by `server/aiAdvisorAgent.ts` Advisor context builder | Parsed persisted episodic memory is spread over defaults and only top-level container shapes are partially checked. Malformed nested records or non-primitive scalar values can enter Advisor context, distort lessons/statistics, or break downstream rendering/formatting. | Validate schemaVersion, timestamps, date fields, finite counters/percentages, setupStats, sectorPerformance, regimeHistory, newsRedFlags, keyLessons and recentFailurePatterns member-by-member; fail safely to validated defaults/quarantine malformed sections. Regression tests must cover object/array in scalar fields, malformed nested records, invalid dates/numbers, valid zero/null values and safe Advisor response. |
+
+### Historical Event Study PR #30 reconciliation
+
+- PR #30 ("Add historical event study calculation foundation") is closed and unmerged.
+- Its changed files were `server/effectiveEventSession.ts`, `server/effectiveEventSession.test.ts`, `server/historicalEventStudy.ts`, and `server/historicalEventStudy.test.ts`.
+- All four files return NOT_FOUND on current `main`; the implementation must not be assumed present or reused without review.
+- Porting the event-study foundation is a future implementation candidate only after a complete PR diff review, PIT/session-mapping audit, benchmark/sector excess-return validation, pending-window rules, source provenance and duplicate-event tests.
+
+### Reconciled verification boundary
+
+- PR #198 is merged to `main` at `c92f694f72dba186616b4c68ea8e045e182eca62`; post-merge Full CI run 1857 passed: Typecheck, Lint, Unit/Regression (1,052 passed, 0 failed, 1 skipped), Production Build, Server Runner and Module 12 Frozen Replay.
+- This CI result does not close current-main defects AB-002, AB-003, AB-005, AB-045, AB-120, AB-130 or AIMI-F012.
+- It also does not certify scheduled Brain Watch runtime, cross-process coordination, 24/7 hosting, data-provider entitlements, Telegram delivery, Google AI Studio sync or mobile runtime.
