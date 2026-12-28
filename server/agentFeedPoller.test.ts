@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAgentFeedPoller } from './agentFeedPoller.ts';
+import type { MarketAnnouncementsResponse, MacroNewsDashboardResponse, StockLiveNewsResponse } from '../src/types/trading.ts';
+import { createAgentEventStore } from './agentEventStore.ts';
+
+function makeResponses(symbol: string): StockLiveNewsResponse {
+  return {
+    symbol, companyName: symbol, cacheDateIst: '2026-12-28',
+    fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'test',
+    hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
+    items: [{
+      id: 'story-' + symbol, headline: symbol + ' announces expansion', source: 'Test Wire',
+      publishedAt: '2026-12-28T09:00:00.000Z', dateIso: '2026-12-28',
+      url: 'https://example.com/' + symbol, kind: 'NEWS', isRiskAlert: false,
+    }],
+  } as StockLiveNewsResponse;
+}
+
+function announcementResponse(): MarketAnnouncementsResponse {
+  return {
+    available: true, status: 'OK', sessionWindow: 'CLOSED', windowLabel: 'Recent',
+    lookbackStartUtc: '2026-12-20T00:00:00.000Z', fetchedAtUtc: '2026-12-28T10:00:00.000Z',
+    totalFetched: 0, weekendCount: 0, materialCount: 0, filteredNoiseCount: 0,
+    sources: [], items: [], sectorCatalysts: [], note: '',
+  } as MarketAnnouncementsResponse;
+}
+
+function macroResponse(): MacroNewsDashboardResponse {
+  return {
+    regime: {} as MacroNewsDashboardResponse['regime'],
+    feeds: [], geopoliticalAlerts: [], dxyAvoidSectors: [], dxyDefensiveSectors: [],
+    newsItems: [{
+      title: 'Regional shipping disruption', url: 'https://example.com/geo',
+      source: 'Test Wire', publishedAtUtc: '2026-12-28T09:00:00.000Z',
+      category: 'GEOPOLITICAL', horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes',
+      negativeSectors: ['Logistics'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
+    }],
+    sectorImpacts: [],
+  } as MacroNewsDashboardResponse;
+}
+
+test('poller ingests macro, market announcements, and a bounded rotating stock-news batch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-'));
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const calls: string[] = [];
+    const poller = createAgentFeedPoller({
+      statePath: path.join(dir, 'poll-state.json'),
+      eventStore: store,
+      now: () => new Date('2026-12-28T10:05:00.000Z'),
+      batchSize: 2,
+      concurrency: 1,
+      async loadScannerSymbols() {
+        return ['AAA', 'BBB', 'CCC'].map((symbol) => ({ symbol, companyName: symbol + ' Ltd' }));
+      },
+      async fetchAnnouncements() { calls.push('announcements'); return announcementResponse(); },
+      async fetchMacroNews() { calls.push('macro'); return macroResponse(); },
+      async fetchStockNews(symbol) { calls.push(symbol); return makeResponses(symbol); },
+    });
+
+    const first = await poller.runCycle();
+    assert.equal(first.status, 'SUCCESS');
+    assert.equal(first.scannerSymbols, 3);
+    assert.equal(first.stockSymbolsAttempted, 2);
+    assert.deepEqual(calls.filter((x) => ['AAA', 'BBB', 'CCC'].includes(x)), ['AAA', 'BBB']);
+    assert.equal((await store.getStats()).total, 3);
+    const state = await poller.getStatus();
+    assert.equal(state.nextSymbolIndex, 2);
+    assert.equal(state.totalCycles, 1);
+
+    calls.length = 0;
+    const second = await poller.runCycle();
+    assert.equal(second.stockSymbolsAttempted, 2);
+    assert.deepEqual(calls.filter((x) => ['AAA', 'BBB', 'CCC'].includes(x)), ['CCC', 'AAA']);
+    assert.equal((await store.getStats()).total, 5);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('poller persists its round-robin cursor across poller recreation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-restart-'));
+  try {
+    const statePath = path.join(dir, 'poll-state.json');
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const seen: string[] = [];
+    const makePoller = () => createAgentFeedPoller({
+      statePath, eventStore: store, batchSize: 1, concurrency: 1,
+      now: () => new Date('2026-12-28T10:05:00.000Z'),
+      async loadScannerSymbols() { return ['AAA', 'BBB'].map((symbol) => ({ symbol, companyName: symbol })); },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews(symbol) { seen.push(symbol); return makeResponses(symbol); },
+    });
+    await makePoller().runCycle();
+    await makePoller().runCycle();
+    assert.deepEqual(seen, ['AAA', 'BBB']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('poller isolates feed failures and reports partial coverage', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-partial-'));
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const poller = createAgentFeedPoller({
+      statePath: path.join(dir, 'poll-state.json'), eventStore: store,
+      async loadScannerSymbols() { return [{ symbol: 'AAA', companyName: 'AAA' }]; },
+      async fetchAnnouncements() { throw new Error('announcements offline'); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews() { throw new Error('news offline'); },
+    });
+    const result = await poller.runCycle();
+    assert.equal(result.status, 'PARTIAL');
+    assert.equal(result.errors.length, 2);
+    assert.equal((await poller.getStatus()).lastCycleStatus, 'PARTIAL');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('poller rejects invalid configuration and refuses corrupt cursor state', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-validation-'));
+  try {
+    assert.throws(() => createAgentFeedPoller({
+      statePath: path.join(dir, 'state.json'), batchSize: 0,
+      async loadScannerSymbols() { return []; },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews() { return makeResponses('AAA'); },
+    }), /batch size/);
+    const statePath = path.join(dir, 'state.json');
+    fs.writeFileSync(statePath, '{bad json', 'utf8');
+    const poller = createAgentFeedPoller({
+      statePath,
+      async loadScannerSymbols() { return []; },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews() { return makeResponses('AAA'); },
+    });
+    await assert.rejects(poller.getStatus(), /corrupted JSON store/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
