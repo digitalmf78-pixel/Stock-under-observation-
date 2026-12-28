@@ -14,7 +14,7 @@ import {
   getMarketAnnouncementsDashboard,
   loadCachedMarketAnnouncementsSnapshot,
 } from './services/marketAnnouncementFeed.ts';
-import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
 import {
   selectTopBrokerCallShadowNoteForSymbol,
@@ -625,7 +625,7 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   };
 }
 
-export async function runSilentBrainCoordinator(
+async function runSilentBrainCoordinatorUnlocked(
   options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
@@ -1318,4 +1318,14 @@ export async function runSilentBrainCoordinator(
   });
 
   return nextBrief;
+}
+
+
+/** Serialize all coordinator executions for the same Brain Brief store to prevent duplicate sends and snapshot races. */
+export function runSilentBrainCoordinator(
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
+  deps?: BrainCoordinatorDeps
+): Promise<BrainBriefSnapshot> {
+  const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
+  return withFileLock(getBriefFilePath(brainDir), () => runSilentBrainCoordinatorUnlocked(options, deps));
 }
