@@ -5339,3 +5339,18 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **153 logged findings through AB-153**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **149 active logged findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
 - This pass added AB-153 after tracing forced Catalyst Sidecar refresh through its in-memory cache and the three Brain Brief GET response branches. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-154 — Brain Brief reuses persisted Catalyst Shadow Evaluation after its sidecar evidence has refreshed
+
+- **Affected files/call-sites:** `server.ts` GET `/api/brain/brief` — both loaded-pipeline enrichment branches and final fallback; `server/brainCoordinator.ts` persisted `catalystShadowEvaluations`; `server/catalystShadowEvaluator.ts` `buildPitCatalystIndex()`; `server.ts` `getMemoizedCatalystShadowEvalReadOnly()`.
+- **Root cause:** All three GET response branches prefer `brief.catalystShadowEvaluations ?? brief.catalystShadowEvaluation` before invoking the read-only evaluator against the current `getCachedCatalystSidecar()` snapshot. The sidecar can be force-refreshed independently through `GET /api/catalyst-sidecar?refresh=1`, while the persisted Brain Brief and its shadow-evaluation report remain unchanged until the next coordinator run. The fallback memoization key also uses only sidecar item/warning counts rather than a content/fetched-at fingerprint, so equal-count evidence replacement can reuse an old report when recomputation is requested.
+- **Impact:** Catalyst cohort statuses and gate diagnostics in the Brain Brief can describe the previous sidecar evidence rather than the current cached sidecar. This is a stale read-only research result, separate from AB-153's stale freshness/count metadata and AB-142's stale broker-call selection.
+- **Required fix:** Recompute the read-only shadow evaluation from the current PIT-filtered evidence when the sidecar snapshot changes, or bind the persisted report to an explicit sidecar content/version fingerprint and expose it as historical when fingerprints differ. Strengthen the memoization key with a stable content hash or fetched-at/version identity, not only counts. Preserve all read-only/auto-promotion-blocked guards.
+- **Regression tests:** Create a Brain Brief report from sidecar evidence A, then refresh to evidence B with changed symbols/headlines but identical item and warning counts. Assert GET does not return the old cohort result; cover changed counts, fallback/no-pipeline mode, memoized same-content reuse, and unchanged read-only guard fields.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-154
+- Register contains **154 logged findings through AB-154**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **150 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-154 after tracing persisted Catalyst Shadow Evaluation, independent sidecar refresh, the three GET reuse branches, and the fallback evaluator memoization key. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
