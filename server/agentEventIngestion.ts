@@ -5,7 +5,7 @@ import type {
   StockLiveNewsResponse,
 } from '../src/types/trading.ts';
 import { agentEventStore, type AgentEventIngestResult, type AgentEventInput } from './agentEventStore.ts';
-import { resolveAgentEventImpactDirection } from './agentEventImpactDirection.ts';
+import { resolveAgentAnnouncementImpactDirection, resolveAgentEventImpactDirection } from './agentEventImpactDirection.ts';
 
 export interface AgentEventBatchResult {
   received: number;
@@ -170,6 +170,12 @@ export async function ingestMarketAnnouncementsResponse(
       : source === 'RSS_NEWS' ? 'NEWS_ITEM' : 'CORPORATE_ANNOUNCEMENT';
     const url = safeHttpUrl(item.attachmentUrl);
     const verification = announcementVerification(item, url);
+    const impact = resolveAgentAnnouncementImpactDirection({
+      sourceVerification: verification.sourceVerification,
+      classificationBasis: item.impactClassificationBasis,
+      category: item.category,
+      sentiment: item.sentiment,
+    });
     return {
       eventType,
       source,
@@ -189,7 +195,10 @@ export async function ingestMarketAnnouncementsResponse(
         verified: item.verified ?? false,
         sourceVerification: verification.sourceVerification,
         verificationReason: verification.verificationReason,
-        impactDirection: 'UNKNOWN',
+        impactDirection: impact.impactDirection,
+        impactDirectionBasis: impact.basis,
+        impactDirectionReason: impact.reason,
+        impactClassificationBasis: item.impactClassificationBasis ?? 'UNAVAILABLE',
         isRoutineCompliance: item.isRoutineCompliance,
         isWeekendOrOffMarket: item.isWeekendOrOffMarket,
         materialScore: item.materialScore,

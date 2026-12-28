@@ -212,3 +212,25 @@ test('casebook persists verified source provenance and fail-closed impact metada
     fs.rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+
+test('casebook persists official exchange rule-classification provenance', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('official-announcement', {
+      payload: {
+        headline: 'Official order win filing',
+        sourceVerification: 'OFFICIAL_PRIMARY',
+        impactDirection: 'POSITIVE',
+        impactDirectionBasis: 'OFFICIAL_EXCHANGE_RULE_CLASSIFICATION',
+        impactDirectionReason: 'Verified official exchange filing classified as ORDER_WIN.',
+      },
+    }));
+    const symbolCase = (await ctx.casebook.listCases(20)).find((item) => item.scopeType === 'SYMBOL');
+    assert.equal(symbolCase?.evidence[0]?.impactDirection, 'POSITIVE');
+    assert.equal(symbolCase?.evidence[0]?.impactDirectionBasis, 'OFFICIAL_EXCHANGE_RULE_CLASSIFICATION');
+    assert.match(symbolCase?.evidence[0]?.impactDirectionReason ?? '', /ORDER_WIN/);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

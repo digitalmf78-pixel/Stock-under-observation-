@@ -243,3 +243,41 @@ test('stock news ingestion records explicit impact classification and its ration
     assert.equal(neutral?.payload.impactDirection, 'UNKNOWN');
   });
 });
+
+
+test('official announcement direction is source-verified, category-specific, and retains its basis', async () => {
+  await withStore(async (store) => {
+    const common = {
+      companyName: 'ABC Ltd', exchange: 'NSE', symbol: 'ABC', detail: 'Official filing details',
+      isRoutineCompliance: false, isWeekendOrOffMarket: false,
+      publishedIstLabel: '28 Dec', event_age_hours: 1, eventDecayWeight: 1, materialScore: 90,
+      pricedInStatus: 'FRESH_CATALYST', pricedInNote: '', fridayClosePrice: null,
+      fridayChangePct: null, distFromEma21Pct: null, fridayRvol: null, fridayDelivPer: null,
+      swingTier: null, liquidityPass: true, verified: true,
+      impactClassificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES',
+    };
+    const response = {
+      available: true, status: 'OK', sessionWindow: 'CLOSED', windowLabel: 'Recent',
+      lookbackStartUtc: '2026-12-20T00:00:00.000Z', fetchedAtUtc: '2026-12-28T10:00:00.000Z',
+      totalFetched: 3, weekendCount: 0, materialCount: 3, filteredNoiseCount: 0,
+      sources: [{ name: 'NSE', status: 'OK', count: 3 }], sectorCatalysts: [], note: 'test',
+      items: [
+        { ...common, id: 'official-order', source: 'NSE_FILING', headline: 'ABC wins order', category: 'ORDER_WIN', sentiment: 'POSITIVE', publishedAtUtc: '2026-12-28T08:00:00.000Z', attachmentUrl: 'https://www.nseindia.com/filings/order.pdf' },
+        { ...common, id: 'official-risk', source: 'BSE_FILING', exchange: 'BSE', headline: 'ABC faces regulatory penalty', category: 'RISK_ALERT', sentiment: 'NEGATIVE', publishedAtUtc: '2026-12-28T08:10:00.000Z', attachmentUrl: 'https://www.bseindia.com/filings/risk.pdf' },
+        { ...common, id: 'no-basis', source: 'NSE_FILING', headline: 'ABC order win metadata without classifier basis', category: 'ORDER_WIN', sentiment: 'POSITIVE', impactClassificationBasis: 'UNAVAILABLE', publishedAtUtc: '2026-12-28T08:20:00.000Z', attachmentUrl: 'https://www.nseindia.com/filings/no-basis.pdf' },
+      ],
+    } as unknown as MarketAnnouncementsResponse;
+    const result = await ingestMarketAnnouncementsResponse(response, store);
+    assert.equal(result.accepted, 3);
+    const saved = await store.listPending();
+    const order = saved.find((item) => item.sourceEventId === 'official-order');
+    const risk = saved.find((item) => item.sourceEventId === 'official-risk');
+    const noBasis = saved.find((item) => item.sourceEventId === 'no-basis');
+    assert.equal(order?.payload.impactDirection, 'POSITIVE');
+    assert.equal(order?.payload.impactDirectionBasis, 'OFFICIAL_EXCHANGE_RULE_CLASSIFICATION');
+    assert.equal(risk?.payload.impactDirection, 'NEGATIVE');
+    assert.equal(risk?.payload.impactDirectionBasis, 'OFFICIAL_EXCHANGE_RULE_CLASSIFICATION');
+    assert.equal(noBasis?.payload.impactDirection, 'UNKNOWN');
+    assert.equal(noBasis?.payload.impactDirectionBasis, 'UNAVAILABLE');
+  });
+});
