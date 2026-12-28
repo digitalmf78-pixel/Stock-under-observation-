@@ -266,6 +266,7 @@ test('buildSlPostMortemInputFromHistory enforces zero lookahead against future b
   assert.equal(input.openPrice, 970);
   assert.equal(input.closePrice, 965);
   assert.equal(input.delivPer, 42);
+  assert.equal(input.exitPrice, null, 'planned stop threshold is not an executed fill');
   const res = classifySlPostMortem(input);
   assert.equal(res.primaryTag, 'GAP_DOWN');
 });
