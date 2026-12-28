@@ -5030,3 +5030,12 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Validate each supported publication-date candidate independently in the documented precedence order and select the first valid calendar timestamp; only exclude the item when every candidate is invalid or absent. Preserve the selected source timestamp semantics and do not invent a date.
 - **Regression test:** Supply an invalid non-null `publishedAt` with a valid `publishedAtUtc`; assert the item is retained with the UTC-derived IST date. Repeat with blank `publishedAt` plus valid `date`, and all-invalid candidates; assert only the all-invalid item is excluded. Confirm a valid preferred `publishedAt` still wins.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-127 — UTC timestamp strings are truncated to their UTC calendar date instead of converted to IST
+- **Affected file/call-site:** `server/sectorRotationSidecar.ts` `extractStrictIsoDate()`, used by `normalizeTypedNewsSentiment()` for Catalyst and announcement publication timestamps.
+- **Root cause:** The initial regex accepts any ISO date followed by `T` or whitespace and immediately returns the date prefix. Thus a timestamp such as `2026-12-27T20:00:00Z` is treated as `2026-12-27`, although its Indian Standard Time calendar date is `2026-12-28`. The timezone-aware `Date.parse()`/ `toIstDateIso()` conversion is bypassed for normal ISO datetime strings.
+- **Impact:** Late-evening UTC announcements can be assigned to the wrong Indian trading/news date, causing incorrect as-of exclusion, 5D/20D sentiment windows, and displayed catalyst chronology. This is distinct from AB-126's invalid-preferred-field fallback.
+- **Required fix:** Treat date-only values as calendar dates, but parse timestamp values with their timezone and convert them through `toIstDateIso()` before PIT comparison. Define explicit handling for timestamps without timezone rather than silently assuming UTC.
+- **Regression test:** `2026-12-27T20:00:00Z` resolves to IST date `2026-12-28`; a timestamp before the IST date boundary resolves to the prior IST date; date-only `2026-12-27` remains unchanged; malformed timestamps are rejected.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
