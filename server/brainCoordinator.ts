@@ -193,6 +193,7 @@ function readRawBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Partial<BrainB
     return readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
       validate: (parsed: unknown): parsed is Partial<BrainBriefSnapshot> => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
       throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => console.warn(`[brainCoordinator] Recovered ${path.basename(primaryPath)} from backup`),
     });
   } catch (err) {
     console.warn(`[brainCoordinator] Failed to read raw brain_brief.json: ${(err as Error)?.message ?? err}`);
