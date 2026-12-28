@@ -4,7 +4,7 @@ export type AgentEventImpactDirection = 'POSITIVE' | 'NEGATIVE' | 'MIXED' | 'UNK
 
 export interface AgentEventImpactDirectionResult {
   impactDirection: AgentEventImpactDirection;
-  basis: 'EXPLICIT_STOCK_NEWS_CLASSIFICATION' | 'UNAVAILABLE';
+  basis: 'EXPLICIT_STOCK_NEWS_CLASSIFICATION' | 'OFFICIAL_EXCHANGE_RULE_CLASSIFICATION' | 'UNAVAILABLE';
   reason: string;
 }
 
