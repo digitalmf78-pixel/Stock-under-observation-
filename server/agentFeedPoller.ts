@@ -180,12 +180,13 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
 
       try {
         const symbols = await deps.loadScannerSymbols();
-        const uniqueSymbols = Array.from(new Map(
-          symbols
-            .map((item) => ({ symbol: item.symbol.trim().toUpperCase(), companyName: item.companyName.trim() }))
-            .filter((item) => /^[A-Z0-9&.-]{1,30}$/.test(item.symbol))
-            .map((item) => [item.symbol, item])
-        ).values());
+        const uniqueBySymbol = new Map<string, PollerSymbol>();
+        for (const item of symbols) {
+          const symbol = item.symbol.trim().toUpperCase();
+          if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol)) continue;
+          uniqueBySymbol.set(symbol, { symbol, companyName: item.companyName.trim() });
+        }
+        const uniqueSymbols = Array.from(uniqueBySymbol.values());
         scannerSymbols = uniqueSymbols.length;
 
         const [announcementsResult, macroResult] = await Promise.allSettled([
@@ -205,15 +206,18 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
 
         if (uniqueSymbols.length > 0) {
           const startIndex = state.nextSymbolIndex % uniqueSymbols.length;
-          const selected = Array.from({ length: Math.min(batchSize, uniqueSymbols.length) }, (_, i) =>
-            uniqueSymbols[(startIndex + i) % uniqueSymbols.length]
-          );
+          const selected: PollerSymbol[] = [];
+          for (let i = 0; i < Math.min(batchSize, uniqueSymbols.length); i += 1) {
+            const candidate = uniqueSymbols[(startIndex + i) % uniqueSymbols.length];
+            if (candidate) selected.push(candidate);
+          }
           stockSymbolsAttempted = selected.length;
           const stockResults = await mapLimit(selected, concurrency, async (item) => {
             const response = await deps.fetchStockNews(item.symbol, item.companyName);
             return ingestStockNewsResponse(response, store);
           });
           for (const result of stockResults) {
+            if (!result) continue;
             if (result.status === 'fulfilled') addBatch(stockNews, result.value);
             else errors.push('Stock news: ' + (result.reason instanceof Error ? result.reason.message : String(result.reason)));
           }
@@ -226,7 +230,10 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
       }
 
       const completedAtUtc = now().toISOString();
-      const hasAnyFailure = errors.length > 0 || Boolean(marketAnnouncements?.rejected) || Boolean(macroNews?.rejected) || stockNews.rejected > 0;
+      const hasAnyFailure = errors.length > 0 ||
+        Boolean(marketAnnouncements?.rejected || marketAnnouncements?.skippedMissingTimestamp) ||
+        Boolean(macroNews?.rejected || macroNews?.skippedMissingTimestamp) ||
+        stockNews.rejected > 0 || stockNews.skippedMissingTimestamp > 0;
       const status: AgentFeedPollCycleResult['status'] = scannerSymbols === 0
         ? 'UNAVAILABLE'
         : hasAnyFailure ? 'PARTIAL' : 'SUCCESS';
@@ -287,6 +294,12 @@ export function createDefaultAgentFeedPoller() {
   });
 }
 
+const defaultAgentFeedPoller = createDefaultAgentFeedPoller();
+
+export async function getDefaultAgentFeedPollerStatus(): Promise<AgentFeedPollerStatus> {
+  return defaultAgentFeedPoller.getStatus();
+}
+
 export interface AgentFeedScheduler {
   stop(): void;
   runNow(): Promise<AgentFeedPollCycleResult | null>;
@@ -298,7 +311,7 @@ export function startAgentFeedScheduler(options: {
   onCycle?: (result: AgentFeedPollCycleResult) => void;
   onError?: (error: unknown) => void;
 } = {}): AgentFeedScheduler {
-  const poller = options.poller ?? createDefaultAgentFeedPoller();
+  const poller = options.poller ?? defaultAgentFeedPoller;
   const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
   if (!Number.isInteger(intervalMs) || intervalMs < 60_000 || intervalMs > 60 * 60 * 1000) {
     throw new Error('Agent feed scheduler interval must be between 1 minute and 1 hour');
