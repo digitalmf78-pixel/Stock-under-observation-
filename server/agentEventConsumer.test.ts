@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAgentEventStore } from './agentEventStore.ts';
+import { createAgentEventCasebook } from './agentEventCasebook.ts';
 import type { AgentEventRecord } from './agentEventStore.ts';
 import { createAgentEventConsumer } from './agentEventConsumer.ts';
 
@@ -125,4 +130,38 @@ test('consumer records lost lease when acknowledgement is rejected after durable
   const result = await consumer.runCycle();
   assert.equal(result.processed, 0);
   assert.equal(result.lostLease, 1);
+});
+
+
+test('consumer integrates real event store and persistent casebook before queue completion', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-consumer-integration-'));
+  try {
+    const eventStore = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const casebook = createAgentEventCasebook({ casebookPath: path.join(dir, 'cases.json') });
+    await eventStore.ingest({
+      eventType: 'NEWS_ITEM',
+      source: 'GNEWS',
+      sourceEventId: 'integration-001',
+      eventTimeUtc: '2026-12-28T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      symbols: ['ABC'],
+      sectors: ['Industrials'],
+      sourceUrl: 'https://example.com/integration',
+      payload: { headline: 'ABC wins a new order' },
+    });
+    const consumer = createAgentEventConsumer({
+      eventStore,
+      casebook,
+      workerId: 'integration-worker',
+    });
+    const result = await consumer.runCycle();
+    assert.equal(result.claimed, 1);
+    assert.equal(result.processed, 1);
+    assert.equal((await eventStore.getStats()).processed, 1);
+    const caseStats = await casebook.getStats();
+    assert.equal(caseStats.totalCases, 2);
+    assert.equal(caseStats.evidenceLinks, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
