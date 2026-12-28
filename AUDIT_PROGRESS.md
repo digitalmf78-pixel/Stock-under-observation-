@@ -5797,3 +5797,8 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 9 — EMA44 pullback PIT alignment (2026-12-28)
 - AB-014: EMA44 pullback qualification now calculates EMA44 from the symbol's historical closes at the exact entry-trigger session (or radar-detection session when using the existing detect-close fallback). It no longer compares the entry price with the row's stale detection/latest EMA44 value. Missing trigger-date history or insufficient EMA44 warm-up fails closed.
 - Regression fixture now supplies 44 PIT bars and deliberately sets the stale row EMA44 to 120 while trigger-date EMA44 is 100; the candidate must be evaluated against the 100 trigger-date value. Test/CI execution pending; FIX CANDIDATE.
+
+
+### Consolidated remediation batch 10 — Pattern Memory UI stale-state protection (2026-12-28)
+- AB-108: a failed Pattern Memory horizon refresh now clears the previous summary before rendering the error, so a T+5/T+10/T+21 selection cannot continue showing data from the prior horizon as if it were current. The state transition is centralized in a small helper and regression-tested.
+- FIX CANDIDATE pending exact-head test/typecheck/CI evidence.
