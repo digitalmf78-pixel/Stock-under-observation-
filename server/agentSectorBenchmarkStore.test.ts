@@ -59,6 +59,14 @@ test('sector benchmark mapping uses exact labels and corrected NSE index names',
     eventTimeUtc: '2026-12-01T03:00:00.000Z',
   });
   assert.equal(laterSnapshot?.classificationSnapshotVerified, false);
+  const postEventSourceUpdate = resolveAgentSectorBenchmarkMapping('IT Services', {
+    source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
+    asOfSessionDate: '2026-11-30',
+    baselineSessionDate: '2026-11-30',
+    sourceUpdatedAtUtc: '2026-12-01T04:00:00.000Z',
+    eventTimeUtc: '2026-12-01T03:00:00.000Z',
+  });
+  assert.equal(postEventSourceUpdate?.classificationSnapshotVerified, false);
 });
 
 test('NSE index archive parser accepts exact requested session and preserves duplicate rows for ambiguity detection', () => {
