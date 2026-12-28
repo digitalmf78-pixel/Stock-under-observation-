@@ -36,3 +36,6 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 - Filesystem queue/lease primitives are not a distributed shared queue; host filesystem persistence and cross-process/host guarantees are not yet proven.
 - Worker orchestration, heartbeat, restart/missed-run recovery proof, and always-on hosting remain open.
 - No 24/7 monitoring claim, AI Studio sync, or publish.
+
+## Targeted code-review finding
+- AIMI-DEV-005: macro event identity originally hashed only provider, URL, and publication timestamp. When a feed item had no usable URL, two distinct headlines from the same provider at the same timestamp collided and one event was suppressed by store deduplication. Identity now falls back to a normalized headline when URL is unavailable; a regression test verifies two distinct same-time, URL-less stories are both retained.
