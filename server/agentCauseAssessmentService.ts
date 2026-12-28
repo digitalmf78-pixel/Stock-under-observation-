@@ -12,7 +12,11 @@ export interface AgentCauseAssessmentCasebookPort {
 }
 
 export interface AgentSectorBenchmarkStorePort {
-  getSeries(mapping: AgentSectorBenchmarkMapping, dates: ReadonlyArray<string>): Promise<AgentBenchmarkSeries>;
+  getSeries(
+    mapping: AgentSectorBenchmarkMapping,
+    dates: ReadonlyArray<string>,
+    requestOptions?: { maxFetchDates?: number }
+  ): Promise<AgentBenchmarkSeries>;
 }
 
 export interface AgentCauseAssessmentWithBenchmarks extends AgentCauseAttributionAssessment {
@@ -63,6 +67,8 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
       const assessments: AgentCauseAssessmentWithBenchmarks[] = [];
       // Read one immutable market cache snapshot per request so every case uses the same source version.
       const marketCache = loadMarketBenchmarkCache();
+      const sectorArchiveDatesRequested = new Set<string>();
+      let sectorArchiveFetchBudget = 4;
 
       for (const item of cases) {
         if (item.scopeType !== 'SYMBOL') continue;
@@ -90,10 +96,17 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             const mapping = resolveAgentSectorBenchmarkMapping(sectorLabels[0]);
             if (mapping) {
               try {
-                const series = await sectorBenchmarkStore.getSeries(mapping, [
+                const sectorDates = [
                   evidence.priceContext.baselineSessionDate,
                   evidence.priceContext.eventSessionDate,
-                ]);
+                ];
+                const newDates = [...new Set(sectorDates)].filter((date) => !sectorArchiveDatesRequested.has(date));
+                for (const date of newDates) sectorArchiveDatesRequested.add(date);
+                const fetchLimit = Math.min(sectorArchiveFetchBudget, newDates.length);
+                sectorArchiveFetchBudget -= fetchLimit;
+                const series = await sectorBenchmarkStore.getSeries(mapping, sectorDates, {
+                  maxFetchDates: fetchLimit,
+                });
                 sectorContext = buildAgentBenchmarkContext(evidence.priceContext, series);
               } catch {
                 sectorContext = buildAgentBenchmarkContext(
