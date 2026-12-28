@@ -192,7 +192,7 @@ function toEvidence(event: AgentEventRecord): AgentCaseEvidenceRef {
       ? { macroClassificationProvenance: event.payload.classificationProvenance } : {}),
     ...(typeof event.payload.freshnessStatus === 'string' && ['FRESH', 'STALE', 'UNDATED', 'FUTURE', 'UNAVAILABLE'].includes(event.payload.freshnessStatus)
       ? { macroFreshnessStatus: event.payload.freshnessStatus as AgentCaseEvidenceRef['macroFreshnessStatus'] } : {}),
-    companyExposureMappingStatus: 'UNMAPPED',
+    ...(event.source === 'MACRO_NEWS' ? { companyExposureMappingStatus: 'UNMAPPED' as const } : {}),
   };
 }
 
