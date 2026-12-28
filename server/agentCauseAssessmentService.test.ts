@@ -38,12 +38,31 @@ const caseRecord: AgentEventCaseRecord = {
 };
 
 function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): Extract<AgentScannerSnapshot, { status: 'READY' }> {
-  const row = {
+  const row: AgentScannerRow = {
     symbol: 'ABC',
     companyName: 'ABC Limited',
     sector,
+    series: 'EQ',
     asOfSessionDate: sessionDate,
-  } as AgentScannerRow;
+    closePrice: 100,
+    changePct: 0,
+    volume: 1000,
+    turnoverCr: 1,
+    avgTurnover20DCr: 1,
+    deliveryPct: 60,
+    avgDelivery5D: 60,
+    rvol: 1,
+    ema21: 100,
+    ema44: 99,
+    rsi14: 50,
+    atrPct: 2,
+    swingTier: 'TIER_1_READY',
+    deliveryCategory: 'A_ONLY',
+    liquidityPass: true,
+    latestSignalSetup: null,
+    latestV8Score: 70,
+    sourceUpdatedAtUtc: '2026-12-01T12:00:00.000Z',
+  };
   return {
     schemaVersion: 1,
     status: 'READY',
