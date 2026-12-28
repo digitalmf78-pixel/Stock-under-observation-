@@ -5865,3 +5865,12 @@ This section supersedes older status statements where they conflict with the cur
 - CI run 1845 (commit 6bcc32c86145b8511de1dae4adac625583045b36) passed dependency install and security-master validation, then Typecheck failed on two compile issues: nullable OHLC fixture arrays were inferred too narrowly, and coordinator backup-recovery telemetry used path.basename without importing node:path.
 - Added the missing node:path import and explicitly typed the mixed nullable/non-null history fixture as MinimalOhlcBar[]. The preceding AI Brain unit-test failures were also addressed in the latest branch commits.
 - A new exact-head CI run is required; the failed run is not evidence of a completed fix.
+
+
+### Consolidated remediation batch 19 — AI Brain CI failure corrections (2026-12-28)
+- AB-156: Pattern Memory normalization now assigns the default `UNKNOWN` regime value rather than checking a nullish fallback and then persisting the original undefined input. The normalized entry therefore satisfies the strict persisted-store validator; existing normalized-entry regression test covers it.
+- AB-008: Sector Watch verified-filing and RSS-risk provenance totals are calculated from the full PIT-filtered risk set before the six-row display cap. The six-item UI cap remains unchanged; regression test asserts all 13 verified items are counted while only six are retained for display.
+- Brain Brief backup recovery telemetry now logs recovery from the atomic backup in `loadCachedBrainBrief`, matching the raw brief reader and desk readers; existing corruption/backup test covers both.
+- Gemini synthesis payload caps illustrative anomaly, broker-note, Observation DNA, shortlist, and SL post-mortem arrays while retaining full department snapshots and summary counters. Observation no-trade flags are capped to two examples. This limits model input only; it does not truncate stored/UI data.
+- Corrected stale/mismatched regression fixtures: verified bulk-deal quantity now matches ₹10 Cr at ₹100/share; truncation assertion checks the explicit verified/unverified split; Sector Watch test supplies explicit NSE filing provenance; unavailable Brain Memory Badge expectation reflects 30D provenance.
+- Exact-head Typecheck, Lint, unit/regression tests, Build, Frozen Replay and post-merge checks remain pending. No finding is marked FIX VERIFIED until new CI is green.
