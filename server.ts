@@ -95,6 +95,7 @@ import { buildRadarLogbook, dispatchRadarLogbookEntryAlerts } from './server/rad
 import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
 import { fetchStockNews, getCachedStockNewsSync } from './server/stockNewsFetcher.ts';
 import { getDefaultAgentFeedPollerStatus, startAgentFeedScheduler, type AgentFeedScheduler } from './server/agentFeedPoller.ts';
+import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, type AgentEventConsumerScheduler } from './server/agentEventConsumer.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1070,6 +1071,14 @@ export async function createExpressApp(
   app.get('/api/agent/feed-status', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       return res.json(await getDefaultAgentFeedPollerStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/consumer-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentEventConsumerStatus());
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }
@@ -4400,6 +4409,7 @@ export async function startServer() {
   const app = await createExpressApp();
 
   let agentFeedScheduler: AgentFeedScheduler | null = null;
+  let agentEventConsumerScheduler: AgentEventConsumerScheduler | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4615,6 +4625,35 @@ export async function startServer() {
             console.error('[AIMI feed poll] scheduler could not start:', error instanceof Error ? error.message : String(error));
           }
         }
+
+        const consumerEnabled = (process.env.AIMI_EVENT_CONSUMER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (consumerEnabled && !agentEventConsumerScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_EVENT_CONSUMER_INTERVAL_MS);
+            agentEventConsumerScheduler = startAgentEventConsumerScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.claimed > 0 || result.errors.length > 0) {
+                  console.log('[AIMI event consumer]', JSON.stringify({
+                    claimed: result.claimed,
+                    processed: result.processed,
+                    retried: result.retried,
+                    terminalFailed: result.terminalFailed,
+                    lostLease: result.lostLease,
+                    errors: result.errors.length,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI event consumer] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI event consumer] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI event consumer] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
       })();
     }, 150);
   });
@@ -4626,6 +4665,8 @@ export async function startServer() {
   const shutdown = () => {
     agentFeedScheduler?.stop();
     agentFeedScheduler = null;
+    agentEventConsumerScheduler?.stop();
+    agentEventConsumerScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
     void Promise.resolve(vite ? vite.close() : undefined)
       .catch(() => undefined)
