@@ -58,3 +58,5 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 - AIMI-DEV-006 (poller review): the existing stock-news fetcher treats a complete same-day cache as current, so scheduled calls without `forceRefresh` would repeatedly ingest the same snapshot and miss intraday updates. The scheduler now explicitly requests a refresh for its bounded rotating batch; provider concurrency remains capped at 2 and batch size at 10 per cycle. Regression test asserts the force-refresh flag.
 
 - AIMI-DEV-007 (poller status review): an empty/unavailable validated Scanner snapshot was being persisted as PARTIAL. The state schema now preserves UNAVAILABLE distinctly, with regression coverage.
+
+- AIMI-DEV-008 (CI fixture correction): first CI typecheck caught a test fixture using unsupported `CLOSED` for `MarketSessionWindow`; corrected it to the existing `POST_MARKET` enum. No production behavior change.
