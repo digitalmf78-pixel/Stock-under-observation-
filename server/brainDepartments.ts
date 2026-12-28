@@ -19,6 +19,7 @@ import {
 } from './pitAuditHelpers.ts';
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
 import { resolveReadOnlyTickerAlias } from './catalystSidecar.ts';
+import { calculateEmaSeries } from './technicalIndicators.ts';
 
 export const DEFAULT_BRAIN_DIR = path.join(process.cwd(), 'data', 'research', 'brain');
 const MAX_ROLLING_HISTORY = 30;
@@ -1284,13 +1285,20 @@ export function runStrategyDiscoveryDesk(params: {
   // Hypothesis D: EMA44 Pullback + 5D Delivery Discipline (PIT entryTriggerPrice; fallback detectClosePrice only — NEVER latestClosePrice or historical footprint backfill)
   const ema44PullbackRows = rows.filter((row) => {
     const sym = (row.symbol || '').trim().toUpperCase();
-    const ema44 = finiteOrNull(row.ema44);
     const refPrice = finiteOrNull(row.entryTriggerPrice) ?? finiteOrNull(row.detectClosePrice);
-    if (ema44 === null || ema44 <= 0 || refPrice === null || refPrice <= 0) return false;
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim();
+    const history = params.historyBySymbol?.get(sym);
+    if (!cutoffDate || refPrice === null || refPrice <= 0 || !Array.isArray(history)) return false;
+    const pitBars = history
+      .filter((bar) => bar && typeof bar.date === 'string' && bar.date <= cutoffDate)
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const triggerIndex = pitBars.findIndex((bar) => bar.date === cutoffDate);
+    if (triggerIndex < 0) return false;
+    const ema44 = finiteOrNull(calculateEmaSeries(pitBars.map((bar) => bar.close), 44)[triggerIndex]);
+    if (ema44 === null || ema44 <= 0) return false;
     const nearEma44Support = refPrice >= ema44 * 0.98 && refPrice <= ema44 * 1.06;
     if (!nearEma44Support) return false;
-
-    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
     if (isSameDayFootprint(cutoffDate)) {
       const fp = footprintBySymbol.get(sym);
       if (fp?.deliveryEligibility) {
