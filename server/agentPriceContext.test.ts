@@ -55,6 +55,21 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
   assert.equal(result.timingPrecision, 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED');
 });
 
+
+test('keeps an in-session event on the same available date but labels intraday ordering unresolved', () => {
+  const history = [
+    bar('2026-11-30', 100),
+    bar('2026-12-01', 101),
+    bar('2026-12-02', 102),
+  ];
+  const result = buildAgentEventPriceContext(event('2026-12-01T04:15:00.000Z'), 'ABC', history, '2026-12-02');
+  assert.equal(result.eventLocalTime, '09:45');
+  assert.equal(result.alignment, 'SAME_DATE');
+  assert.equal(result.eventSessionDate, '2026-12-01');
+  assert.equal(result.timingPrecision, 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED');
+  assert.equal(result.causalStatus, 'NOT_ESTABLISHED');
+});
+
 test('maps after-close event to the next available EQ bar and never attributes the event to the prior close', () => {
   const history = [
     bar('2026-12-01', 100),
