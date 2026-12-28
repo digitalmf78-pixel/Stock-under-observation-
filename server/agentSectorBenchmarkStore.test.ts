@@ -43,6 +43,18 @@ test('sector benchmark mapping uses exact labels and corrected NSE index names',
   assert.equal(resolveAgentSectorBenchmarkMapping('Basic Materials'), null);
   assert.equal(resolveAgentSectorBenchmarkMapping('Consumer Cyclical'), null);
   assert.equal(resolveAgentSectorBenchmarkMapping('Telecom & Infrastructure'), null);
+  const sameSession = resolveAgentSectorBenchmarkMapping('IT Services', {
+    source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
+    asOfSessionDate: '2026-12-28',
+    eventSessionDate: '2026-12-28',
+  });
+  assert.equal(sameSession?.classificationSnapshotVerified, true);
+  const laterSnapshot = resolveAgentSectorBenchmarkMapping('IT Services', {
+    source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
+    asOfSessionDate: '2026-12-28',
+    eventSessionDate: '2026-12-27',
+  });
+  assert.equal(laterSnapshot?.classificationSnapshotVerified, false);
 });
 
 test('NSE index archive parser accepts exact requested session and preserves duplicate rows for ambiguity detection', () => {
