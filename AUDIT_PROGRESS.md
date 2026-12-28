@@ -5935,3 +5935,14 @@ This section supersedes older status statements where they conflict with the cur
 - AB-144/145/146/151/152/154/155 validators and malformed-cache regression coverage are present in current main; PR #198 post-merge Full CI passed.
 - AB-147/148/149/150 remain OPEN in current main episodic memory loader; Pattern Memory's stricter store validator does not close the separate agentMemoryStore schema gap.
 - No production source/test files changed; documentation-only audit updates.
+
+
+## AIMI frontend/API security audit pass 4 — 2026-12-28
+- Inspected current-main `server.ts`, `src/App.tsx`, `src/components/AiAdvisorPanel.tsx`, `server/telegramAlerts.ts`, persistence regression tests, `.env.example`, `.github/workflows/brain-watch.yml`, `scripts/run-brain-watch.mjs`, and `server/brainWatchStatus.ts`.
+- Confirmed AIMI-F013 HIGH: `GET /api/advisor/memory` exposes persisted episodic strategy/performance memory and Gemini-key availability without `adminAuth.requireAdminAuth`; adjacent `POST /api/advisor/chat` is protected. UI uses plain `fetch` for memory but `authFetch` for chat. Required remediation and auth-boundary regression tests are recorded in `docs/AIMI_REQUIREMENT_TRACEABILITY_AUDIT.md`.
+- Confirmed Advisor UI remains request/response, sending one prompt and at most eight history turns; memory loads on mount and after chat. No push/event subscription or continuous monitor is evidenced in this UI path.
+- Confirmed Brain Brief has cached GET plus admin-authenticated manual POST run; scheduled workflow writes snapshots by Git commit. This is not proof of a persistent queue/worker or continuous 24/7 execution.
+- Confirmed Telegram dedupe state uses local JSON persistence plus process-local in-flight maps/sets. Atomic writes do not provide cross-process exactly-once coordination between app runtime and GitHub Actions.
+- Provider licensing/quotas/SLA/latency, actual Telegram receipt, AI Studio storage durability and always-on worker hosting remain operational proof gates; source inspection cannot certify them.
+- No production code/tests changed; no PR opened/merged; no AI Studio sync and no publish. Scanner and trading rules remain untouched.
+- Phase 0 audit remains IN PROGRESS; continue complete provider, deployment/storage and related test/call-site inventory before consolidated implementation.
