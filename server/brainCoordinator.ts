@@ -287,7 +287,6 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
               parsed.departments?.strategyDiscoveryDesk ?? loadStrategyDiscoveryDesk(brainDir),
           },
         };
-      }
     }
   } catch (err) {
     console.warn(`[brainCoordinator] Failed to parse cached brain_brief.json: ${(err as Error)?.message ?? err}`);
