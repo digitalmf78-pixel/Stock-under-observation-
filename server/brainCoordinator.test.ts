@@ -1893,3 +1893,8 @@ test('Brain Watch workflow success requires an actual coordinator OK result', ()
   assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_NO_MARKET_DATA' }), false);
   assert.equal(isBrainWatchSuccessful(null), false);
 });
+
+test('Brain Memory Badge labels unavailable 30D deal provenance as 30D, not T-1', () => {
+  const line = buildBrainMemoryLine({ symbol: 'INFY', brief: { lastProcessedSessionDate: '2026-12-18', departments: { institutionalDesk: { bulkDealProvenance: null } } } });
+  assert.equal(line.bulkText, '30D Bulk/Block: UNAVAILABLE');
+});
