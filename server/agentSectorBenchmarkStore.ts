@@ -104,7 +104,7 @@ function isValidCache(value: unknown): value is AgentSectorIndexCache {
 
 /** Parses the NSE all-indices daily CSV. Wrong-date/HTML/invalid files fail closed. */
 export function parseNseIndicesBhavcopyCsv(csv: string, requestedDate: string): AgentSectorIndexBar[] {
-  if (!validIsoDate(requestedDate) || typeof csv !== 'string' || !csv.trim() || /^\s*</.test(csv)) {
+  if (!validIsoDate(requestedDate) || typeof csv !== 'string' || !csv.trim() || csv.length > MAX_INDEX_ARCHIVE_BYTES || /^\s*</.test(csv)) {
     throw new Error('Invalid NSE index archive payload');
   }
   const records = parseCsvRecords(csv);
