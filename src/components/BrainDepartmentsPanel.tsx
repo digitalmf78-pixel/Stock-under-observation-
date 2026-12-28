@@ -26,6 +26,7 @@ interface BrainAnomaly {
 
 interface RadarLogbookDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   totalObservations21d: number;
   observingCount: number;
@@ -44,6 +45,7 @@ interface RadarLogbookDeskSnapshot {
 
 interface InstitutionalDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   footprintAsOfDate: string | null;
   footprintTotalAnalyzed: number | null;
@@ -84,6 +86,7 @@ interface SetupBreakoutPattern {
 
 interface VolatilityBreakoutDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   overallHoldRatePct: number | null;
   overallFailureRatePct: number | null;
@@ -104,6 +107,7 @@ interface SectorWatchEntry {
 
 interface SectorWatchDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
   feedAsOf: string | null;
@@ -117,6 +121,7 @@ interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: string;
+    verified?: boolean;
   }>;
   findings: string[];
 }
@@ -140,6 +145,7 @@ interface ProposedStrategy {
 
 interface StrategyDiscoveryDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   activated: boolean;
   activationReasons: string[];
