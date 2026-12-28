@@ -37,7 +37,7 @@ const caseRecord: AgentEventCaseRecord = {
   assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
 };
 
-function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): Extract<AgentScannerSnapshot, { status: 'READY' }> {
+function scannerSnapshot(sector: string, sessionDate = '2026-11-30'): Extract<AgentScannerSnapshot, { status: 'READY' }> {
   const row: AgentScannerRow = {
     symbol: 'ABC',
     companyName: 'ABC Limited',
@@ -247,7 +247,7 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
     casebook: { listCases: async () => [sectorCase] },
     loadMarketBenchmarkCache: () => marketCache,
     sectorBenchmarkStore,
-    loadScannerSnapshot: async () => scannerSnapshot('IT Services'),
+    loadScannerSnapshot: async () => scannerSnapshot('IT Services', '2026-11-30'),
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
@@ -271,7 +271,7 @@ test('unknown or broad sector labels remain unverified and retain the sector con
         throw new Error('unmapped sector must not trigger archive fetch');
       },
     },
-    loadScannerSnapshot: async () => scannerSnapshot('Industrials'),
+    loadScannerSnapshot: async () => scannerSnapshot('Industrials', '2026-11-30'),
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
@@ -303,7 +303,7 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
         };
       },
     },
-    loadScannerSnapshot: async () => scannerSnapshot('IT Services'),
+    loadScannerSnapshot: async () => scannerSnapshot('IT Services', '2026-11-30'),
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
@@ -315,8 +315,8 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
 test('caps NSE sector archive downloads across the entire assessment request', async () => {
   const dates = [
     ['2026-11-30', '2026-12-01'],
-    ['2026-11-27', '2026-12-01'],
-    ['2026-11-26', '2026-12-01'],
+    ['2026-11-30', '2026-12-02'],
+    ['2026-11-30', '2026-12-03'],
   ] as const;
   const cases = dates.map(([baselineDate, eventDate], index): AgentEventCaseRecord => {
     const eventId = id(['b', 'd', 'e'][index]!);
@@ -399,7 +399,7 @@ test('later Scanner classification is not backdated to an earlier event session'
 
 
 test('duplicate same-session Scanner rows cannot select an arbitrary sector mapping', async () => {
-  const base = scannerSnapshot('IT Services');
+  const base = scannerSnapshot('IT Services', '2026-11-30');
   const duplicateRow = { ...base.rows[0]!, sector: 'Industrials' };
   const duplicateSnapshot: AgentScannerSnapshot = {
     ...base,
