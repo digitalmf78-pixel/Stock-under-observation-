@@ -43,9 +43,7 @@ type CasebookPort = {
 
 type PriceProviderPort = {
   evaluateEventSymbol(
-    event: Pick<AgentEventPriceContext, 'eventId' | 'sourceEventTimeUtc'> extends never
-      ? never
-      : { eventId: string; eventTimeUtc: string },
+    event: { eventId: string; eventTimeUtc: string },
     symbol: string
   ): AgentEventPriceContext;
 };
