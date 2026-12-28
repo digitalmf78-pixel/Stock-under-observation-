@@ -5852,3 +5852,10 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 18 — RSS/news versus exchange-filing provenance (2026-12-28)
 - AB-008: Sector Watch no longer describes every negative announcement/news item as an exchange filing. Its findings now separate verified NSE/BSE filings from unverified RSS/news risk items, using the source/verified fields retained in AB-033 remediation. Missing exchange metadata cannot create a filing label.
 - Regression test supplies one verified NSE filing and one unverified RSS item and asserts the count/provenance split. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Verification checkpoint — Unit/Regression test failures triaged (2026-12-28)
+- Full CI on commit a8ce4ca7f9ffa5dedc1c44ec8a8ee916365f65ca: Typecheck PASS and Lint PASS; Unit/Regression Tests FAILED.
+- AI Brain failures identified and corrected in the follow-up commits: EMA44 trigger-date fixture lacked PIT history; a legacy badge assertion still expected the intentionally removed Filing Red Flag label; the VCP comparison fixture gained a second 40-session history after EMA44 PIT data was added; Brain Memory Badge's remaining unavailable provenance fallback still said T-1; Pattern Memory persisted-entry validator overconstrained valid normalized entries.
+- The same full test run also reported two unrelated Pullback Lifecycle Store tests failing. That module is outside the approved AI Brain scope; no changes will be made there without separate authorization. This remains a full-suite blocker until independently triaged.
+- These corrections are not yet verified. A new exact-head CI run is required; no finding is marked FIXED based on the failed run.
