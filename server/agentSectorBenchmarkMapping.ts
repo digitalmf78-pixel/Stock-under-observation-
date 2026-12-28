@@ -1,0 +1,80 @@
+export interface AgentSectorBenchmarkMapping {
+  providerSector: string;
+  indexName: string;
+  indexSymbol: string;
+  mappingVersion: 'NSE_SECTOR_MAP_V1';
+  mappingSourceUrl: 'https://www.niftyindices.com/reports/historical-data';
+  mappingVerified: true;
+}
+
+const MAPPING_SOURCE_URL = 'https://www.niftyindices.com/reports/historical-data' as const;
+const MAPPING_VERSION = 'NSE_SECTOR_MAP_V1' as const;
+
+// Exact, reviewed labels only. Deliberately no substring/regex matching:
+// broad labels such as "Industrials" or "Basic Materials" are not silently
+// assigned to a narrower index proxy.
+const EXACT_SECTOR_MAPPINGS: ReadonlyArray<readonly [string, string]> = [
+  ['auto', 'NIFTY AUTO'],
+  ['banks', 'NIFTY BANK'],
+  ['capital goods', 'NIFTY CAPITAL GOODS'],
+  ['chemicals', 'NIFTY CHEMICALS'],
+  ['commercial & transport services', 'NIFTY COMMERCIAL & TRANSPORT SERVICES'],
+  ['construction', 'NIFTY CONSTRUCTION'],
+  ['consumer durables', 'NIFTY CONSUMER DURABLES'],
+  ['financial services', 'NIFTY FINANCIAL SERVICES'],
+  ['fast moving consumer goods', 'NIFTY FMCG'],
+  ['fmcg', 'NIFTY FMCG'],
+  ['hospitals', 'NIFTY HOSPITALS'],
+  ['insurance', 'NIFTY INSURANCE'],
+  ['information technology', 'NIFTY IT'],
+  ['it services', 'NIFTY IT'],
+  ['media & entertainment', 'NIFTY MEDIA'],
+  ['media', 'NIFTY MEDIA'],
+  ['metals & mining', 'NIFTY METAL'],
+  ['nbfc', 'NIFTY NBFC'],
+  ['financial services (nbfc)', 'NIFTY NBFC'],
+  ['oil & gas', 'NIFTY OIL AND GAS INDEX'],
+  ['pharmaceuticals', 'NIFTY PHARMA'],
+  ['pharma', 'NIFTY PHARMA'],
+  ['power', 'NIFTY POWER'],
+  ['private sector bank', 'NIFTY PRIVATE BANK'],
+  ['private banks', 'NIFTY PRIVATE BANK'],
+  ['public sector bank', 'NIFTY PSU BANK'],
+  ['psu banks', 'NIFTY PSU BANK'],
+  ['real estate', 'NIFTY REALTY'],
+  ['retail', 'NIFTY RETAIL'],
+  ['telecommunications', 'NIFTY TELECOMMUNICATIONS'],
+  ['energy', 'NIFTY ENERGY'],
+];
+
+function normalizeSectorLabel(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
+}
+
+export function resolveAgentSectorBenchmarkMapping(
+  providerSector: string | null | undefined
+): AgentSectorBenchmarkMapping | null {
+  if (typeof providerSector !== 'string' || !providerSector.trim()) return null;
+  const normalized = normalizeSectorLabel(providerSector);
+  const match = EXACT_SECTOR_MAPPINGS.find(([label]) => label === normalized);
+  if (!match) return null;
+  return {
+    providerSector: providerSector.trim(),
+    indexName: match[1],
+    indexSymbol: match[1],
+    mappingVersion: MAPPING_VERSION,
+    mappingSourceUrl: MAPPING_SOURCE_URL,
+    mappingVerified: true,
+  };
+}
+
+export function listAgentSectorBenchmarkMappings(): AgentSectorBenchmarkMapping[] {
+  return EXACT_SECTOR_MAPPINGS.map(([providerSector, indexName]) => ({
+    providerSector,
+    indexName,
+    indexSymbol: indexName,
+    mappingVersion: MAPPING_VERSION,
+    mappingSourceUrl: MAPPING_SOURCE_URL,
+    mappingVerified: true,
+  }));
+}
