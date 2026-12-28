@@ -161,6 +161,21 @@ export interface SectorRotationSidecarReport {
   }>;
 }
 
+/** Reject malformed persisted sidecar snapshots before shadow-evaluation consumers inspect nested fields. */
+export function isValidSectorRotationSidecarReport(value: unknown): value is SectorRotationSidecarReport {
+  const record = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const nullableFinite = (v: unknown) => v === null || finite(v);
+  const validDriver = (driver: unknown) => record(driver) && typeof driver.symbol === 'string' && typeof driver.category === 'string' && finite(driver.weight) && typeof driver.publishedAt === 'string' && typeof driver.headline === 'string';
+  if (!record(value) || value.version !== 'sector-rotation-sidecar-1.0' || value.readOnly !== true || value.affectsScannerScore !== false || value.affectsSlFloor !== false) return false;
+  if (!(value.asOfDate === null || (typeof value.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.asOfDate)))) return false;
+  if (!record(value.sentimentSummary) || !['rawCount', 'dedupedCount', 'excludedPitCount', 'noiseCount', 'materialCount', 'warningsCount'].every((key) => Number.isInteger(value.sentimentSummary[key]) && (value.sentimentSummary[key] as number) >= 0)) return false;
+  if (!record(value.summaryCounts) || !['leading', 'improving', 'weakening', 'lagging'].every((key) => Number.isInteger(value.summaryCounts[key]) && (value.summaryCounts[key] as number) >= 0)) return false;
+  if (!Array.isArray(value.sectors) || !value.sectors.every((sector) => record(sector) && typeof sector.sector === 'string' && typeof sector.quadrant === 'string' && typeof sector.earlyWarning === 'string' && ['COMPLETE', 'PARTIAL', 'LIMITED'].includes(String(sector.dataCompleteness)) && ['compositeScore', 'momentumDelta', 'rsScorePct', 'primaryChangePct', 'breadthPct', 'avgDeliveryPct', 'deliveryHitsCount', 'sentiment5dMean', 'sentiment20dMean', 'sentimentDelta5dVs20d'].every((key) => nullableFinite(sector[key])) && ['materialCount5d', 'materialCount20d', 'bearishWarningCount20d', 'prNoiseFilteredCount'].every((key) => Number.isInteger(sector[key]) && (sector[key] as number) >= 0) && Array.isArray(sector.topCatalystDrivers) && sector.topCatalystDrivers.every(validDriver))) return false;
+  return Array.isArray(value.topCatalystDrivers) && value.topCatalystDrivers.every(validDriver);
+}
+
+
 const PR_NOISE_PATTERNS = [
   /\b(wins?\s+(?:an?\s+)?award|best\s+employer|great\s+place\s+to\s+work|csr\s+(?:initiative|activity)|sustainability\s+award)\b/i,
   /\b(press\s+release|media\s+release|newspaper\s+publication|newspaper\s+advertisement|corrigendum)\b/i,
