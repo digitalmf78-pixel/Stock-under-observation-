@@ -5691,3 +5691,18 @@ This section supersedes older status statements where they conflict with the cur
 - Register contains **167 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **162 active findings**.
 - AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
 - AB-166 and AB-167 are OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-168 — SL Post-Mortem selects its five-item sample using Radar display ranking instead of SL-event recency
+- **Affected file/call-sites:** `server/brainCoordinator.ts` — `slRows` selection from `inputs.logbook.rows`; `server/radarLogbook.ts` — `buildRadarLogbook()` final `filtered.sort()`; `server/slPostMortemTagger.ts` — `buildSlPostMortemReport()` bounded deduplication.
+- **Root cause:** Radar Logbook rows are sorted for display by `inSwingRadar`, observation-state rank, `latestSeenDate`, T1 tier, and delivery percentage. Coordinator filters SL-hit rows from this already-ranked display array and immediately applies `.slice(0, 5)` without sorting by `slHitDate`. The report builder preserves input order and stops after its five-item cap; it does not restore SL-event chronology. Consequently, the SL Post-Mortem sample is whichever five SL rows happen to rank highest in the Radar UI ordering, not necessarily the five most recent SL events.
+- **Impact:** Recent stop-loss events can be omitted from the bounded Post-Mortem report while older SL events occupy the sample. The displayed tag counts and explanations can therefore describe a stale/non-representative event sample. This is separate from AB-167's fabricated exit fill and AB-117's historical-bar selection/provenance issue.
+- **Required fix:** Build the SL-hit candidate pool independently of the Radar display ordering; validate the SL event dates against the report as-of cutoff, deduplicate by symbol/date, sort deterministically by descending `slHitDate` (with a stable tie-break), then apply the existing five-item cap. Do not change SL rules, thresholds, or the report cap.
+- **Regression tests:** Supply more than five SL-hit rows whose Radar display order differs from `slHitDate`; assert the five newest valid SL events are selected. Include equal-date deterministic tie-breaks, duplicate symbol/date rows, future/invalid SL dates, and fewer-than-five candidates. Verify report counts and candidatePoolCount remain consistent with the documented selection contract.
+- **Status:** OPEN — confirmed by source-to-report data-flow inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-168 continuation
+- Register contains **168 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **163 active findings**.
+- AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-168 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
