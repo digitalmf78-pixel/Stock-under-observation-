@@ -214,6 +214,7 @@ test('Brain desks enforce lastProcessedSessionDate idempotency without double-co
       fundamentals: inputs.fundamentals,
       bulkDeals: inputs.bulkDeals,
       fiiDiiDaily: inputs.fiiDiiDaily,
+      fiiDiiFetchedAtUtc: '2026-12-18T09:30:00.000Z',
       brainDir: tmpDir,
     });
     const i2 = runInstitutionalDesk({
@@ -228,6 +229,7 @@ test('Brain desks enforce lastProcessedSessionDate idempotency without double-co
     assert.equal(i2.skippedAsDuplicate, true);
     assert.equal(i2.snapshot.sessionsProcessed, 1);
     assert.match(i1.snapshot.bulkDealProvenance, /30D Bulk\/Block: 1 fetched; 1 verified; 0 unverified/);
+    assert.equal(i1.snapshot.fiiDiiFetchedAtUtc, '2026-12-18T09:30:00.000Z');
 
     const v1 = runVolatilityBreakoutDesk({ sessionDate: inputs.sessionDate, logbook: inputs.logbook, brainDir: tmpDir });
     const v2 = runVolatilityBreakoutDesk({ sessionDate: inputs.sessionDate, logbook: inputs.logbook, brainDir: tmpDir });
