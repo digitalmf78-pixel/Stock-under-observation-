@@ -227,3 +227,22 @@ Branch: `feat/aimi-phase1-impact-direction-contract-v2`
 - Existing market-announcement and macro ingestion remain UNKNOWN until a separate event-specific, auditable classification contract exists for those sources.
 - Source verification remains an independent gate. This direction contract does not promote an unverified story to official-primary evidence and does not itself permit causal attribution.
 - No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+
+
+## Phase 1 — official exchange announcement impact direction (PR preparation)
+
+Branch: `feat/aimi-phase1-official-announcement-impact-direction`
+
+### Targeted module audit findings
+- AIMI-ANN-001: official NSE/BSE market-announcement ingestion hard-coded every event's impact direction to UNKNOWN even though the existing announcement producer already emits a local category/polarity classification. This left official order-win, adverse-risk, and regulatory outcome evidence unusable for the cause-assessment direction field.
+- AIMI-ANN-002: `MarketAnnouncementItem` did not retain whether its category/polarity came from the local corporate-announcement rules or an unverified fallback/provider classification. Without that provenance, the ingestion layer could not safely distinguish official local classification from fallback sentiment.
+- AIMI-ANN-003: Event Casebook accepted only the stock-news direction basis and would discard a separate official-exchange classification basis. Legacy records must remain readable while new basis values are schema-validated.
+- AIMI-ANN-004: broad announcement categories (earnings, M&A/capex, dividends/buybacks, policy, bulk/block, general) can be mixed or context-dependent; assigning their sentiment directly as company impact would overstate certainty. They must remain UNKNOWN until category-specific evidence rules are added.
+
+### Remediation in this slice
+- Added an explicit classification-basis marker to MarketAnnouncementItem. It is set only for verified NSE/BSE announcement items classified by the local corporate-announcement rules; RSS, stock-news fallback, bulk/block, and unverified items remain UNAVAILABLE.
+- Added a fail-closed resolver that requires OFFICIAL_PRIMARY source verification plus the local classifier basis. It currently maps only ORDER_WIN + POSITIVE, RISK_ALERT + NEGATIVE, and REGULATORY_FDA with POSITIVE/NEGATIVE polarity. Unsupported categories, neutral outcomes, cleared-risk polarity, missing basis, and unverified sources remain UNKNOWN.
+- Market-announcement ingestion now persists direction, basis, and rationale. Event Casebook validates and persists the new basis while retaining compatibility with old records.
+- Added resolver, ingestion, and casebook regression tests.
+- This is evidence classification only: it does not establish causality, infer a trading signal, change Scanner rules, or alter trading/portfolio/Deep View behavior.
+- No AI Studio sync or publish.
