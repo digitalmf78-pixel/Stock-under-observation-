@@ -5892,3 +5892,25 @@ This section supersedes older status statements where they conflict with the cur
 - The seven failures from run 1848 are now all resolved: bulk-deal fixture normalization, truncated-deal assertion, Sector Watch full-set provenance counts, Gemini prompt byte budget, 30D badge label, backup recovery telemetry, and Pattern Memory default regime persistence.
 - Prompt byte-budget regression test and the compact-summary telemetry contract both pass in the same Full CI run.
 - Status: AI Brain consolidated fix batch merged. PR #198 merged to `main` as `c92f694f72dba186616b4c68ea8e045e182eca62`. Post-merge Full CI run 1857 (`52230108549`) PASS on the merge commit: Typecheck, Lint, Unit/Regression Tests (1,052 passed, 0 failed, 1 skipped), Build, server-runner verification, and Frozen Replay all PASS. Google AI Studio sync and Android runtime confirmation remain pending; do not claim app publish/runtime verification.
+
+
+### AIMI Phase 1 development log — Scanner adapter and event ingestion (2026-12-28)
+- Active implementation PR: #203, branch `feat/aimi-phase1-scanner-adapter`. This is development work, not a repeat of the completed broad audit.
+- Added `server/agentScannerAdapter.ts`: a schema-versioned, immutable, read-only projection of current validated NSE Scanner rows. It does not calculate eligibility, rank stocks, or write to Scanner state. Missing session/rows/load failure returns an explicit UNAVAILABLE state; freshness is explicitly NOT_EVALUATED rather than guessed.
+- Added `server/agentEventStore.ts`: schema-validated filesystem persistence with source/source-event deduplication, source timestamps, URL/symbol/payload validation, bounded payloads and store capacity. Pending work is never evicted to make room; only terminal events can be evicted.
+- Added event queue lifecycle primitives: worker-owned leases, bounded claims, owner-only acknowledgement/failure, retry delay, max-attempt terminal failure, and expired-lease recovery.
+- Development code-review finding AIMI-DEV-001: an expired worker could initially acknowledge/fail an event until another worker reclaimed it. Corrected by rejecting acknowledgement/failure at or after lease expiry; regression test added.
+- Regression tests cover Scanner session filtering, immutable projection, invalid numeric evidence, unavailable states, event persistence/recreation, duplicate ingestion, malformed timestamps, unsafe URLs, invalid symbols, payload size and immutability, corrupt-store refusal, capacity protection, concurrent duplicate ingestion, worker ownership, retries, and lease recovery.
+- Storage boundary: current event store relies on atomic JSON file writes and an in-process lock. It is not a cross-host transactional queue or distributed lease. Restart persistence depends on the deployment host retaining its filesystem. Shared queue/lease infrastructure and always-on worker hosting remain subsequent Phase 1 work; no 24/7 claim is made.
+- Guardrails maintained: no Scanner rule/formula/portfolio changes; no AI write path into Scanner; no auto-trading; no AI Studio sync or publish.
+- Verification state: exact-head CI is running on the active PR. Do not mark this development slice complete or merge until Typecheck, Lint, regression suite, production build, server-runner check and frozen replay pass on the latest head.
+
+
+- Added `server/agentEventIngestion.ts`: typed normalizers for the existing Stock News, NSE/BSE Market Announcements, and Macro/Geopolitical News responses. They preserve source IDs, source timestamps, verification/stale flags, sentiment/classification, symbols and sector exposure. Undated items are counted and skipped rather than assigned fabricated timestamps; macro observation time is an explicit caller input because that response contract has no fetch timestamp.
+- Added feed-ingestion regression tests, including offset-to-UTC normalization, stable deduplication, undated/impossible date rejection, unsafe-link handling, exchange verification/stale provenance, and explicit macro observed-at time.
+- Additional development review findings fixed in the same implementation:
+  - AIMI-DEV-002: the first macro mapping draft would have reused publication time as observation time. Changed the API to require explicit observed-at time and added a regression test; no synthetic fetch timestamp is emitted.
+  - AIMI-DEV-003: JavaScript date parsing can normalize impossible calendar dates. Added strict calendar-date validation before timestamp normalization and a regression test.
+  - AIMI-DEV-004: credential-bearing or oversized source URLs could be retained. URL validation now rejects non-HTTP(S), user-info credentials, and URLs over 2,048 characters; tests cover credential rejection.
+- These are development-stage findings corrected before merge; no repeat broad audit was opened.
+- Feed adapters are normalization entry points only at this stage. They are not yet scheduled/polled or wired into a persistent always-on worker; that orchestration/hosting work remains open.

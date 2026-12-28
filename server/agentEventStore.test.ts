@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAgentEventStore, type AgentEventInput } from './agentEventStore.ts';
+
+function event(overrides: Partial<AgentEventInput> = {}): AgentEventInput {
+  return {
+    eventType: 'NEWS_ITEM',
+    source: 'GNEWS',
+    sourceEventId: 'article-001',
+    eventTimeUtc: '2026-12-28T09:00:00.000Z',
+    observedAtUtc: '2026-12-28T09:01:00.000Z',
+    symbols: ['ABC'],
+    sectors: ['Industrials'],
+    sourceUrl: 'https://example.com/article',
+    payload: { headline: 'Company announces expansion' },
+    ...overrides,
+  };
+}
+
+function setup(maxEvents = 100) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-store-'));
+  const storePath = path.join(dir, 'events.json');
+  const store = createAgentEventStore({ storePath, maxEvents, now: () => new Date('2026-12-28T10:00:00.000Z') });
+  return { dir, store, storePath };
+}
+
+test('event store persists validated source events and returns them after recreation', async () => {
+  const ctx = setup();
+  try {
+    const result = await ctx.store.ingest(event());
+    assert.equal(result.duplicate, false);
+    assert.equal(result.event.status, 'PENDING');
+    assert.equal(result.event.source, 'GNEWS');
+    const recreated = createAgentEventStore({ storePath: ctx.storePath });
+    const pending = await recreated.listPending();
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0]?.eventId, result.event.eventId);
+    assert.equal(pending[0]?.payload.headline, 'Company announces expansion');
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store deduplicates source event IDs without incrementing revision', async () => {
+  const ctx = setup();
+  try {
+    const first = await ctx.store.ingest(event());
+    const duplicate = await ctx.store.ingest(event({ payload: { headline: 'Changed syndicated headline' } }));
+    assert.equal(duplicate.duplicate, true);
+    assert.equal(duplicate.event.eventId, first.event.eventId);
+    assert.equal(duplicate.revision, first.revision);
+    assert.equal((await ctx.store.getStats()).total, 1);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store rejects invalid timestamps, unsafe URLs, symbols and oversized payloads', async () => {
+  const ctx = setup();
+  try {
+    await assert.rejects(ctx.store.ingest(event({ eventTimeUtc: 'not-a-date' })), /timestamps/);
+    await assert.rejects(ctx.store.ingest(event({ eventTimeUtc: '2026-02-31T09:00:00.000Z' })), /timestamps/);
+    await assert.rejects(ctx.store.ingest(event({ sourceUrl: 'javascript:alert(1)' })), /HTTP or HTTPS/);
+    await assert.rejects(ctx.store.ingest(event({ sourceUrl: 'https://user:pass@example.com/story' })), /HTTP or HTTPS/);
+    await assert.rejects(ctx.store.ingest(event({ symbols: ['abc lower'] })), /symbols/);
+    await assert.rejects(ctx.store.ingest(event({ payload: { blob: 'x'.repeat(70_000) } })), /64 KiB/);
+    assert.equal((await ctx.store.getStats()).total, 0);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store never evicts pending work when at capacity', async () => {
+  const ctx = setup(1);
+  try {
+    await ctx.store.ingest(event());
+    await assert.rejects(ctx.store.ingest(event({ sourceEventId: 'article-002' })), /pending events will not be discarded/);
+    assert.equal((await ctx.store.getStats()).pending, 1);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store evicts terminal events before accepting new events at capacity', async () => {
+  const ctx = setup(1);
+  try {
+    await ctx.store.ingest(event());
+    const raw = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    raw.events[0].status = 'PROCESSED';
+    raw.events[0].processedAtUtc = '2026-12-28T10:00:00.000Z';
+    fs.writeFileSync(ctx.storePath, JSON.stringify(raw));
+    const next = await ctx.store.ingest(event({ sourceEventId: 'article-002' }));
+    assert.equal(next.duplicate, false);
+    assert.equal((await ctx.store.getStats()).total, 1);
+    assert.equal((await ctx.store.getStats()).pending, 1);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store refuses corrupt persisted data rather than replacing it with an empty store', async () => {
+  const ctx = setup();
+  try {
+    fs.writeFileSync(ctx.storePath, '{corrupt', 'utf8');
+    await assert.rejects(ctx.store.ingest(event()), /Refusing to overwrite corrupted JSON store/);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store serializes concurrent duplicate ingestion', async () => {
+  const ctx = setup();
+  try {
+    const results = await Promise.all(Array.from({ length: 10 }, () => ctx.store.ingest(event())));
+    assert.equal(results.filter((result) => !result.duplicate).length, 1);
+    assert.equal((await ctx.store.getStats()).total, 1);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event payload is detached from caller mutation and deeply immutable', async () => {
+  const ctx = setup();
+  try {
+    const input = event({ payload: { headline: 'Original', meta: { category: 'results' } } });
+    const result = await ctx.store.ingest(input);
+    (input.payload.meta as { category: string }).category = 'changed';
+    assert.equal((result.event.payload.meta as { category: string }).category, 'results');
+    assert.equal(Object.isFrozen(result.event.payload), true);
+    assert.equal(Object.isFrozen(result.event.payload.meta), true);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store rejects invalid capacity configuration', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-store-config-'));
+  try {
+    assert.throws(() => createAgentEventStore({ storePath: path.join(dir, 'events.json'), maxEvents: 0 }), /maxEvents/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('event store leases pending work to one worker and acknowledges only lease owner', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-lease-'));
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const ingested = await store.ingest(event());
+    const [first, second] = await Promise.all([
+      store.claimPending('worker-one', { leaseMs: 5_000 }),
+      store.claimPending('worker-two', { leaseMs: 5_000 }),
+    ]);
+    assert.equal(first.length + second.length, 1);
+    const claim = first[0] ?? second[0];
+    assert.ok(claim);
+    const owner = claim.leaseOwner as string;
+    const other = owner === 'worker-one' ? 'worker-two' : 'worker-one';
+    assert.equal(await store.acknowledge(ingested.event.eventId, other), false);
+    assert.equal(await store.acknowledge(ingested.event.eventId, owner), true);
+    assert.equal((await store.getStats()).processed, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('event store retries failed work after backoff and stops at max attempts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-retry-'));
+  let currentTime = new Date('2026-12-28T10:00:00.000Z');
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json'), now: () => currentTime });
+    const ingested = await store.ingest(event());
+    const first = await store.claimPending('worker-one', { maxAttempts: 2 });
+    assert.equal(first[0]?.attemptCount, 1);
+    assert.equal(await store.fail(ingested.event.eventId, 'worker-one', 'temporary failure', { retryDelayMs: 5_000, maxAttempts: 2 }), true);
+    assert.equal((await store.claimPending('worker-two', { maxAttempts: 2 })).length, 0);
+    currentTime = new Date('2026-12-28T10:00:05.001Z');
+    const second = await store.claimPending('worker-two', { maxAttempts: 2 });
+    assert.equal(second[0]?.attemptCount, 2);
+    assert.equal(await store.fail(ingested.event.eventId, 'worker-two', 'terminal failure', { maxAttempts: 2 }), true);
+    assert.equal((await store.getStats()).failed, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('event store recovers expired worker leases after restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-recovery-'));
+  let currentTime = new Date('2026-12-28T10:00:00.000Z');
+  try {
+    const storePath = path.join(dir, 'events.json');
+    const firstStore = createAgentEventStore({ storePath, now: () => currentTime });
+    const ingested = await firstStore.ingest(event());
+    const firstClaim = await firstStore.claimPending('worker-one', { leaseMs: 1_000 });
+    assert.equal(firstClaim[0]?.attemptCount, 1);
+    currentTime = new Date('2026-12-28T10:00:01.001Z');
+    assert.equal(await firstStore.acknowledge(ingested.event.eventId, 'worker-one'), false);
+    const restartedStore = createAgentEventStore({ storePath, now: () => currentTime });
+    const recovered = await restartedStore.claimPending('worker-two', { leaseMs: 1_000 });
+    assert.equal(recovered.length, 1);
+    assert.equal(recovered[0]?.eventId, ingested.event.eventId);
+    assert.equal(recovered[0]?.attemptCount, 2);
+    assert.equal(await restartedStore.acknowledge(ingested.event.eventId, 'worker-one'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
