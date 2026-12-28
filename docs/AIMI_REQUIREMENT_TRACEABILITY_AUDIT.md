@@ -116,3 +116,25 @@ This section supersedes older interim labels such as "FIX CANDIDATE" only where 
 - **AB-028:** Existing Observation DNA tests cover explicitly unavailable AVWAP and unavailable NIFTY 500 flag, but do not prove that EMA44 cannot be used as AVWAP or that PIT-unverified NIFTY 500 membership is rejected at the coordinator boundary. Status: VERIFICATION OPEN; linked AB-003/AB-005 remain OPEN.
 - **AB-144/145/146/151/152/154/155:** Strict validators are present in current `server/brainCoordinator.ts` for cached anomaly/shortlist/desk/report/sector sidecar shapes; PR #198 included malformed-cache regression coverage and post-merge Full CI passed. Status: IMPLEMENTED IN MAIN; keep runtime corruption/backup tests in the permanent suite.
 - **AB-147/148/149/150:** Still OPEN: current `server/agentMemoryStore.ts` does not apply equivalent complete schema validation to nested persisted episodic-memory objects or scalar fields. This is separate from Pattern Memory's stricter validator.
+
+
+### Pass 4 — frontend/API security and operating-boundary audit (2026-12-28)
+
+#### Confirmed finding
+
+| Finding ID | Severity | Affected files/call-sites | Root cause and impact | Required fix / regression proof |
+|---|---|---|---|---|
+| AIMI-F013 | HIGH | `server.ts` `GET /api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` `fetchMemory()` | The episodic-memory endpoint returns the full persisted Advisor memory (setup/sector performance, news red flags, key lessons and failure patterns) plus Gemini-key availability without applying `adminAuth.requireAdminAuth`. The neighboring `POST /api/advisor/chat` is protected, and the client already uses `authFetch` for chat but plain `fetch` for memory. No global API authentication middleware protects this GET route. This exposes private strategy/performance context to unauthenticated callers and creates an inconsistent auth boundary. | Apply the same admin-auth guard to `GET /api/advisor/memory`; switch client memory fetch to `authFetch`; add unauthenticated 401/403 and authenticated success tests, plus UI memory-load test for expired/login-required auth. Do not expose secret values; keep only the intended configured/not-configured indicator behind auth. |
+
+#### Confirmed frontend/API contract observations
+
+- Advisor chat is a request/response endpoint, not an autonomous monitor: the UI submits one prompt, at most the latest eight chat turns, optional web grounding and selected symbol; it then renders one answer. This supports interactive research but does not implement continuous event discovery or background case lifecycle.
+- The Advisor memory panel fetches episodic memory once on mount and refreshes after a chat response. There is no live subscription/push channel or independent memory-refresh cadence evidenced in this panel.
+- Brain Brief has cached-read and explicit admin-authenticated `POST /api/brain/run` paths. This confirms user-triggered execution plus scheduled workflow; it does not establish a persistent worker.
+- The scheduled workflow persists JSON state by committing files to the repository's default branch. This is durable versioned snapshot persistence, but not a transactional queue/lease/acknowledgement store or cross-process job coordinator.
+- The existing Telegram alert state uses a local JSON file and in-process maps/sets. Atomic file writes protect file replacement, but the in-flight dedupe sets are process-local; they do not by themselves guarantee distributed exactly-once delivery across separate app and Actions processes.
+
+#### Audit boundary / not yet certified
+
+- Provider entitlement/licensing, rate limits, service-level availability, real-world feed latency, Telegram delivery receipts, Google AI Studio runtime persistence, and always-on worker hosting cannot be proven from source code alone. These remain operational verification gates, not assumed capabilities.
+- This pass is source inspection only. No production code, tests, scanner rules, trading formulas, or runtime configuration changed.
