@@ -5158,3 +5158,17 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **135 logged findings through AB-138**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **134 active confirmed findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
 - This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-139 — SL Post-Mortem batch inputs can override the report-level PIT cutoff
+- **Affected file/call-site:** `server.ts` POST `/api/brain/sl-post-mortem`, `body.events` / `body.event` mapping; `server/slPostMortemTagger.ts` `buildSlPostMortemReport()` and `classifySlPostMortem()`.
+- **Root cause:** The route derives a report-level `effectiveAsOfDate` from the request or latest market session, but batch/single-event payloads retain any non-null caller-supplied `ev.asOfDate`. The report builder uses the report cutoff only as a fallback; it does not clamp or reject an event-level cutoff later than the report cutoff. `classifySlPostMortem()` checks only `slDate <= item.asOfDate`, not `item.asOfDate <= report.asOfDate`.
+- **Impact:** An authenticated batch caller can request a report as of D1 while supplying an event with asOfDate D2 and D2-era diagnostic fields. That item is classified as PIT_VALID and appears inside a report labelled D1, weakening report-level point-in-time provenance. This is distinct from existing SL date validity/future-SL checks because the inconsistency is between each event cutoff and the enclosing report cutoff.
+- **Required fix:** When a valid report-level cutoff exists, require every event-level asOfDate to be valid and <= that cutoff, or override it with the report cutoff according to the endpoint contract. Preserve strict `slDate <= eventAsOfDate <= reportAsOfDate`; reject/mark unavailable rather than silently accepting later event data.
+- **Regression test:** POST a report with report asOfDate D1 and an event asOfDate D2>D1; assert it is rejected or PIT-blocked and cannot return PIT_VALID. Verify event cutoff D1 and an earlier valid cutoff remain accepted; invalid event cutoff fails closed.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-139
+- Register contains **136 logged findings through AB-139**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **135 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-139 from the SL Post-Mortem API/PIT boundary review. No production source or tests were changed or run. PR #198 remains open/unmerged; latest inspected head: `277f6c700656a2a8e5da2c032c0f44d16c6fe809`. CI status is pending/no status checks reported for this SHA. No AI Studio sync or publish is claimed.
