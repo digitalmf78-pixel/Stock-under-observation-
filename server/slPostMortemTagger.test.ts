@@ -8,6 +8,7 @@ import {
   formatSlPostMortemHinglishBlock,
   isFnoExpiryWeekWindow,
   SL_POST_MORTEM_SHADOW_CAP_PCT,
+  selectRecentSlPostMortemEvents,
 } from './slPostMortemTagger.ts';
 import {
   partitionAndFormatDailyEodDigest,
@@ -394,4 +395,18 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
     if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
     else process.env.ADMIN_SESSION_SECRET = prevSecret;
   }
+});
+
+test('selectRecentSlPostMortemEvents selects newest valid unique events independent of display order', () => {
+  const rows = [
+    { symbol: 'OLD', slHit: true, slHitDate: '2026-12-01' },
+    { symbol: 'NEWER', slHit: true, slHitDate: '2026-12-20' },
+    { symbol: 'LATEST', slHit: true, slHitDate: '2026-12-22' },
+    { symbol: 'LATEST', slHit: true, slHitDate: '2026-12-22' },
+    { symbol: 'FUTURE', slHit: true, slHitDate: '2026-12-24' },
+    { symbol: 'BAD', slHit: true, slHitDate: '2026-02-30' },
+    { symbol: 'NOTSL', slHit: false, slHitDate: '2026-12-23' },
+  ];
+  assert.deepEqual(selectRecentSlPostMortemEvents(rows, '2026-12-23', 2).map((r) => r.symbol), ['LATEST', 'NEWER']);
+  assert.deepEqual(selectRecentSlPostMortemEvents(rows, null, 5), []);
 });
