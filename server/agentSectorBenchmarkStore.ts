@@ -270,7 +270,7 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
         mappingVerified: mapping.mappingVerified,
         mappingVersion: mapping.mappingVersion,
         mappingSourceUrl: mapping.mappingSourceUrl,
-        classificationVerified: mapping.classificationVerified,
+        classificationSnapshotVerified: mapping.classificationSnapshotVerified,
         classificationSource: mapping.classificationSource,
         classificationAsOfDate: mapping.classificationAsOfDate,
       };
