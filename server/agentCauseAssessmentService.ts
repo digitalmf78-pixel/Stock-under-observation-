@@ -55,7 +55,7 @@ function unverifiedSectorSeries(
 ): AgentBenchmarkSeries {
   return {
     benchmarkKind: 'SECTOR_MOVE',
-    benchmarkName: mapping?.indexName ?? sectors.join(', ').slice(0, 160) || 'UNAVAILABLE',
+    benchmarkName: (mapping?.indexName ?? sectors.join(', ').slice(0, 160)) || 'UNAVAILABLE',
     symbol: mapping?.indexSymbol ?? 'UNVERIFIED_SECTOR',
     source: 'NSE_INDICES_BHAVCOPY',
     fetchedAtUtc: '',
@@ -74,8 +74,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
   const casebook = options.casebook ?? agentEventCasebook;
   const loadMarketBenchmarkCache = options.loadMarketBenchmarkCache ?? (() => loadNiftyBenchmarkCache());
   const sectorBenchmarkStore = options.sectorBenchmarkStore ?? agentSectorBenchmarkStore;
-  const scannerAdapter = createAgentScannerAdapter();
-  const loadScannerSnapshot = options.loadScannerSnapshot ?? (() => scannerAdapter.readSnapshot());
+  const loadScannerSnapshot = options.loadScannerSnapshot ?? (async () => null);
 
   return {
     async listAssessments(limit = 100, offset = 0): Promise<AgentCauseAssessmentWithBenchmarks[]> {
@@ -239,4 +238,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
   };
 }
 
-export const agentCauseAssessmentService = createAgentCauseAssessmentService();
+const defaultAgentScannerAdapter = createAgentScannerAdapter();
+export const agentCauseAssessmentService = createAgentCauseAssessmentService({
+  loadScannerSnapshot: () => defaultAgentScannerAdapter.readSnapshot(),
+});
