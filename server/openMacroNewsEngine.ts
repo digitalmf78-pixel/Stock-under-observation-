@@ -66,8 +66,11 @@ export class MacroDashboardCacheStore {
     return this.cached.data;
   }
 
-  getLatest(): MacroNewsDashboardResponse | null {
-    return this.cached?.data ?? null;
+  getLatest(cacheKey?: string, now: number = Date.now(), ttlMs: number = MACRO_CACHE_TTL_MS): MacroNewsDashboardResponse | null {
+    if (!this.cached) return null;
+    if (cacheKey !== undefined && this.cached.cacheKey !== cacheKey) return null;
+    if (now - this.cached.fetchedAt < 0 || now - this.cached.fetchedAt >= ttlMs) return null;
+    return this.cached.data;
   }
 
   getInFlight(cacheKey: string): Promise<MacroNewsDashboardResponse> | null {
@@ -835,7 +838,7 @@ const NEWS_IMPACT_RULES: NewsRule[] = [
     sentiment: 'NEGATIVE',
   },
   {
-    pattern: /\b(middle east|iran|israel|red sea|hormuz|gaza|houthi|oil war)\b/i,
+    pattern: /(?=.*\b(?:middle east|iran|israel|red sea|hormuz|gaza|houthi)\b)(?=.*\b(?:attack|strike|missile|drone|blockade|seized|seizure|intercept(?:ed|ion)?|escalat(?:e|es|ed|ion)|clash(?:es)?|bomb(?:ing|ed)?|warfare)\b)/i,
     category: 'GEOPOLITICAL',
     horizon: 'STRUCTURAL',
     matchedRule: 'Middle East Conflict Matrix',
@@ -971,6 +974,13 @@ export function classifyMacroHeadline(
     positiveSectors: [],
     sentiment,
   };
+}
+
+export function isMacroItemFreshForSectorImpact(item: Pick<MacroNewsItem, 'publishedAtUtc'>, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): boolean {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return false;
+  if (typeof item.publishedAtUtc !== 'string' || !item.publishedAtUtc.trim()) return false;
+  const publishedMs = Date.parse(item.publishedAtUtc);
+  return Number.isFinite(publishedMs) && publishedMs <= nowMs && nowMs - publishedMs <= maxAgeMs;
 }
 
 const RSS_FEEDS = [
@@ -1451,6 +1461,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
   const geoAlerts = new Set<string>();
 
   for (const n of allNews) {
+    if (!isMacroItemFreshForSectorImpact(n, Date.now())) continue;
     if (n.category === 'GEOPOLITICAL' && n.matchedRule !== 'Keyword Sentiment Scan') {
       geoAlerts.add(`${n.matchedRule}: ${n.title}`);
     }
@@ -1520,11 +1531,8 @@ export async function getOpenMacroAndNewsDashboard(params: {
     }
   };
 
-  const latestInMemory = macroDashboardCache.getLatest();
-  if (latestInMemory) {
-    startBackgroundRefresh();
-    return latestInMemory;
-  }
+  const latestInMemory = macroDashboardCache.getLatest(cacheKey, now, MACRO_CACHE_TTL_MS);
+  if (latestInMemory) return latestInMemory;
 
   const diskCached = loadMacroDashboardDiskCache();
   if (diskCached?.data) {
@@ -1532,8 +1540,6 @@ export async function getOpenMacroAndNewsDashboard(params: {
       macroDashboardCache.setCached(cacheKey, diskCached.data, diskCached.fetchedAt);
       return diskCached.data;
     }
-    startBackgroundRefresh();
-    return diskCached.data;
   }
 
   startBackgroundRefresh();
