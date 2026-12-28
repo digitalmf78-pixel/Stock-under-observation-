@@ -538,7 +538,7 @@ export function buildSlPostMortemInputFromHistory(params: {
     stopLossPrice: params.stopLossPrice ?? null,
     invalidatingPriceFloor: params.invalidatingPriceFloor ?? null,
     entryPrice: params.entryPrice ?? null,
-    exitPrice: params.exitPrice ?? null,
+    exitPrice: null,
     prevClose:
       slBar && isFinitePos(slBar.prevClose)
         ? slBar.prevClose
