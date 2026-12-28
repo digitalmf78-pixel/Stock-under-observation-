@@ -120,6 +120,7 @@ export function resolveAgentImpactDirection(
       typeof input.eventId !== 'string' || !/^[a-f0-9]{64}$/.test(input.eventId) ||
       !validUtc(input.eventTimeUtc) || !validUtc(input.observedAtUtc) ||
       !validUtc(input.asOfUtc) || Date.parse(input.eventTimeUtc) > Date.parse(input.asOfUtc) ||
+      Date.parse(input.observedAtUtc) < Date.parse(input.eventTimeUtc) ||
       Date.parse(input.observedAtUtc) > Date.parse(input.asOfUtc) ||
       !SOURCE_VERIFICATIONS.has(input.sourceVerification) ||
       !Array.isArray(input.facts) || input.facts.length > 20) {
@@ -147,7 +148,8 @@ export function resolveAgentImpactDirection(
         fact.eventId !== input.eventId ||
         !FACT_TYPES.has(fact.factType) ||
         !validUtc(fact.eventTimeUtc) || fact.eventTimeUtc !== input.eventTimeUtc ||
-        !validUtc(fact.observedAtUtc) || Date.parse(fact.observedAtUtc) > Date.parse(input.asOfUtc) ||
+        !validUtc(fact.observedAtUtc) || Date.parse(fact.observedAtUtc) < Date.parse(fact.eventTimeUtc) ||
+        Date.parse(fact.observedAtUtc) > Date.parse(input.asOfUtc) ||
         typeof fact.statement !== 'string' || fact.statement.trim().length < 8 || fact.statement.length > 500 ||
         !SOURCE_VERIFICATIONS.has(fact.sourceVerification)) {
       rejected += 1;
