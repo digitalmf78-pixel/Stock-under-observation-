@@ -5880,3 +5880,6 @@ This section supersedes older status statements where they conflict with the cur
 - The first exact-head verification after batch 19 passed Typecheck, Lint, Frozen Replay, and six of the seven previously failing tests. Only the Gemini compact-prompt byte-budget test remained failing.
 - Further reduced only the synthesis projection: retained core department counts and performance metrics; summarized VCP comparison as compact count/resolution/rate tuples; limited example arrays to 2–3 records and removed verbose redundant fields from broker, Observation DNA, shortlist, and SL post-mortem examples. Full department snapshots and UI/persisted records remain unchanged.
 - Re-verification is running on the new exact head. Do not mark the prompt-size finding fixed until the byte-budget regression test and Full CI pass.
+
+
+- Prompt follow-up refinement: retained the existing shadow-exit `whipsawCount` and shadow-filter `filteredOutCount` fields required by the compact-summary contract; only verbose example arrays and redundant labels remain capped/shortened. Regression coverage continues to assert these values.
