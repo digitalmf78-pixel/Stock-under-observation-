@@ -418,3 +418,11 @@ test('selectRecentSlPostMortemEvents selects newest valid unique events independ
   assert.deepEqual(tied.map((r) => r.symbol), ['AAA', 'ZZZ']);
   assert.deepEqual(selectRecentSlPostMortemEvents(rows, null, 5), []);
 });
+
+test('isValidSlPostMortemReport rejects malformed nested cached report items', () => {
+  const report = buildSlPostMortemReport([{ symbol: 'INFY', slDate: '2026-12-18', asOfDate: '2026-12-18', stopLossPrice: 100, lowPrice: 99, closePrice: 101 }], { asOfDate: '2026-12-18' });
+  assert.equal(isValidSlPostMortemReport(report), true);
+  const malformed = structuredClone(report) as unknown as { items: Array<Record<string, unknown>> };
+  malformed.items[0].metrics = null;
+  assert.equal(isValidSlPostMortemReport(malformed), false);
+});
