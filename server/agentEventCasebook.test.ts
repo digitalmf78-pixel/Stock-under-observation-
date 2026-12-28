@@ -79,6 +79,7 @@ test('casebook links same-scope evidence within seven days and is idempotent on 
       payload: { headline: 'Company receives major order' },
     }));
     assert.equal(replay.createdCases, 0);
+    assert.equal(replay.linkedCases, 0);
     assert.equal((await ctx.casebook.getStats()).evidenceLinks, 8);
   } finally {
     fs.rmSync(ctx.dir, { recursive: true, force: true });
