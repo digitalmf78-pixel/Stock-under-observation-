@@ -214,6 +214,8 @@ test('macro RSS sentiment is not promoted to verified event-impact direction', a
         publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GEOPOLITICAL',
         horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes', negativeSectors: ['Logistics'],
         positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
+        classificationProvenance: { schemaVersion: 1, ruleId: 'MIDDLE_EAST_CONFLICT_MATRIX', ruleVersion: '1.0.0', basis: 'EXPLICIT_EVENT_STATE_RULE', rationale: 'Explicit escalation trigger matched.', impactDirection: 'UNKNOWN', exposureMappingStatus: 'UNMAPPED' },
+        freshnessStatus: 'FRESH',
       }],
       sectorImpacts: [],
     } as MacroNewsDashboardResponse;
@@ -222,6 +224,11 @@ test('macro RSS sentiment is not promoted to verified event-impact direction', a
     assert.equal(event?.payload.sourceVerification, 'UNVERIFIED');
     assert.equal(event?.payload.impactDirection, 'UNKNOWN');
     assert.equal(event?.payload.sentiment, 'NEGATIVE');
+    assert.equal(event?.payload.sourceVerification, 'UNVERIFIED');
+    assert.equal(event?.payload.impactDirection, 'UNKNOWN');
+    assert.equal(event?.payload.exposureMappingStatus, 'UNMAPPED');
+    assert.equal((event?.payload.classificationProvenance as { ruleId?: string })?.ruleId, 'MIDDLE_EAST_CONFLICT_MATRIX');
+    assert.equal(event?.payload.freshnessStatus, 'FRESH');
   });
 });
 
