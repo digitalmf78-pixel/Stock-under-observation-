@@ -6,6 +6,7 @@ import type { AgentEventPriceContext } from './agentPriceContext.ts';
 import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
 import type { AgentBenchmarkSeries } from './agentBenchmarkContext.ts';
 import type { AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
+import type { AgentScannerRow, AgentScannerSnapshot } from './agentScannerAdapter.ts';
 
 const id = (c: string) => c.repeat(64);
 const price: AgentEventPriceContext = {
@@ -35,6 +36,27 @@ const caseRecord: AgentEventCaseRecord = {
   lastObservedAtUtc: '2026-12-01T03:01:00.000Z', updatedAtUtc: '2026-12-08T12:00:00.000Z',
   assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
 };
+
+function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): AgentScannerSnapshot {
+  const row = {
+    symbol: 'ABC',
+    companyName: 'ABC Limited',
+    sector,
+    asOfSessionDate: sessionDate,
+  } as AgentScannerRow;
+  return {
+    schemaVersion: 1,
+    status: 'READY',
+    source: 'EXISTING_NSE_SCANNER',
+    readOnly: true,
+    latestSessionDate: sessionDate,
+    capturedAtUtc: '2026-12-01T12:00:00.000Z',
+    freshnessStatus: 'NOT_EVALUATED',
+    rowCount: 1,
+    rows: [row],
+  };
+}
+
 const marketCache: NiftyBenchmarkSeriesCache = {
   symbol: '^NSEI', source: 'Yahoo Finance (^NSEI)',
   fetchedAtUtc: '2026-12-08T12:00:00.000Z', latestDate: '2026-12-08',
@@ -203,6 +225,7 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
     casebook: { listCases: async () => [sectorCase] },
     loadMarketBenchmarkCache: () => marketCache,
     sectorBenchmarkStore,
+    loadScannerSnapshot: async () => scannerSnapshot('IT Services'),
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
@@ -226,6 +249,7 @@ test('unknown or broad sector labels remain unverified and retain the sector con
         throw new Error('unmapped sector must not trigger archive fetch');
       },
     },
+    loadScannerSnapshot: async () => scannerSnapshot('Industrials'),
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
@@ -251,9 +275,13 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
           mappingVerified: true,
           mappingVersion: mapping.mappingVersion,
           mappingSourceUrl: mapping.mappingSourceUrl,
+          classificationVerified: mapping.classificationVerified,
+          classificationSource: mapping.classificationSource,
+          classificationAsOfDate: mapping.classificationAsOfDate,
         };
       },
     },
+    loadScannerSnapshot: async () => scannerSnapshot('IT Services'),
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
@@ -265,8 +293,8 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
 test('caps NSE sector archive downloads across the entire assessment request', async () => {
   const dates = [
     ['2026-11-30', '2026-12-01'],
-    ['2026-12-02', '2026-12-03'],
-    ['2026-12-04', '2026-12-05'],
+    ['2026-11-27', '2026-12-01'],
+    ['2026-11-26', '2026-12-01'],
   ] as const;
   const cases = dates.map(([baselineDate, eventDate], index): AgentEventCaseRecord => {
     const eventId = id(['b', 'd', 'e'][index]!);
@@ -315,11 +343,34 @@ test('caps NSE sector archive downloads across the entire assessment request', a
           mappingVerified: true,
           mappingVersion: mapping.mappingVersion,
           mappingSourceUrl: mapping.mappingSourceUrl,
+          classificationVerified: mapping.classificationVerified,
+          classificationSource: mapping.classificationSource,
+          classificationAsOfDate: mapping.classificationAsOfDate,
         };
       },
     },
+    loadScannerSnapshot: async () => scannerSnapshot('IT Services'),
   });
   await service.listAssessments();
-  assert.deepEqual(requestedBudgets, [2, 2, 0]);
+  assert.deepEqual(requestedBudgets, [2, 1, 1]);
   assert.ok(requestedBudgets.reduce((sum, value) => sum + value, 0) <= 4);
+});
+
+
+test('later Scanner classification is not backdated to an earlier event session', async () => {
+  const historicalSectorCase: AgentEventCaseRecord = { ...caseRecord, sectors: ['IT Services'] };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [historicalSectorCase] },
+    loadMarketBenchmarkCache: () => marketCache,
+    sectorBenchmarkStore: {
+      async getSeries(): Promise<AgentBenchmarkSeries> {
+        throw new Error('later Scanner classification must not trigger a historical sector fetch');
+      },
+    },
+    loadScannerSnapshot: async () => scannerSnapshot('IT Services', '2026-12-08'),
+  });
+  const [assessment] = await service.listAssessments();
+  const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
+  assert.equal(sectorContext?.status, 'UNVERIFIED_SECTOR_MAPPING');
+  assert.ok(assessment.confounders.some((item) => item.includes('UNVERIFIED_SECTOR_MAPPING')));
 });
