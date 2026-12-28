@@ -611,6 +611,10 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     bulkDeals: bulkSnapshot.deals,
     bulkDealsTotal: bulkSnapshot.total,
     fiiDiiDaily: macroCache?.data?.regime?.fiiDiiDaily ?? null,
+    fiiDiiFetchedAtUtc:
+      macroCache && macroCache.fetchedAt > 0 && macroCache.fetchedAt <= Date.now()
+        ? new Date(macroCache.fetchedAt).toISOString()
+        : null,
     liveSectorSnapshot,
     eodSectorSentiment: overview.sectorSentiment ?? [],
     announcementsSnapshot,
@@ -677,6 +681,7 @@ async function runSilentBrainCoordinatorUnlocked(
     bulkDeals: inputs.bulkDeals,
     bulkDealsTotal: inputs.bulkDealsTotal,
     fiiDiiDaily: inputs.fiiDiiDaily,
+    fiiDiiFetchedAtUtc: inputs.fiiDiiFetchedAtUtc,
     force,
     brainDir,
   });
