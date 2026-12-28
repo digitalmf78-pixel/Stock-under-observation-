@@ -20,6 +20,7 @@ import {
   type BrainDeskInputs,
 } from './brainDepartments.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import { isBrainWatchSuccessful } from '../scripts/run-brain-watch.mjs';
 import {
   resetTelegramAlertsDedupForTesting,
   sendBrainDailyDigestTelegramAlert,
@@ -1884,4 +1885,11 @@ test('Brain Brief and desk snapshot readers recover valid atomic backups when pr
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Brain Watch workflow success requires an actual coordinator OK result', () => {
+  assert.equal(isBrainWatchSuccessful({ status: 'OK' }), true);
+  assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_PIPELINE_UNAVAILABLE' }), false);
+  assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_NO_MARKET_DATA' }), false);
+  assert.equal(isBrainWatchSuccessful(null), false);
 });
