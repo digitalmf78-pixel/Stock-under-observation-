@@ -232,26 +232,7 @@ export function getCachedNifty50Return1mPct(
     });
     if (matched !== null) return matched;
 
-    if (rootDir === process.cwd()) {
-      const nifty = macroDashboardCache.getLatest()?.regime?.nifty50;
-      if (
-        nifty &&
-        nifty.available &&
-        nifty.asOfDate === cleanTargetDate &&
-        typeof nifty.return1mPct === 'number' &&
-        Number.isFinite(nifty.return1mPct)
-      ) {
-        return nifty.return1mPct;
-      }
-    }
     return null;
-  }
-
-  if (rootDir === process.cwd()) {
-    const nifty = macroDashboardCache.getLatest()?.regime?.nifty50;
-    if (nifty && nifty.available && typeof nifty.return1mPct === 'number' && Number.isFinite(nifty.return1mPct)) {
-      return nifty.return1mPct;
-    }
   }
 
   if (bars.length > 0) {
@@ -1035,7 +1016,7 @@ export function buildFreshMacroSectorImpacts(
     })
     .sort((a, b) => Math.abs(b.netScore) - Math.abs(a.netScore));
 
-  return { sectorImpacts, geopoliticalAlerts };
+  return { sectorImpacts, geopoliticalAlerts: Array.from(geoAlerts).slice(0, 5) };
 }
 
 export function getMacroFreshnessStatus(publishedAtUtc: string, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): MacroNewsItem['freshnessStatus'] {
@@ -1533,7 +1514,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
   const result: MacroNewsDashboardResponse = {
     regime,
     feeds,
-    geopoliticalAlerts: Array.from(geoAlerts).slice(0, 5),
+    geopoliticalAlerts,
     dxyAvoidSectors,
     dxyDefensiveSectors,
     newsItems: allNews.slice(0, 30),
