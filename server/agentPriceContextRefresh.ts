@@ -36,7 +36,7 @@ export interface AgentPriceContextRefreshResult {
 }
 
 type CasebookPort = {
-  listCases(limit?: number, offset?: number): Promise<AgentEventCaseRecord[]>;
+  listCases(limit?: number, offset?: number, order?: 'newest' | 'oldest'): Promise<AgentEventCaseRecord[]>;
   attachPriceContext(caseId: string, eventId: string, context: AgentEventPriceContext): Promise<boolean>;
   getStats(): ReturnType<typeof agentEventCasebook.getStats>;
 };
@@ -139,7 +139,7 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
       let evidenceIndex = state.nextEvidenceIndex;
 
       try {
-        const cases = await casebook.listCases(pageSize, offset);
+        const cases = await casebook.listCases(pageSize, offset, 'oldest');
         casesScanned = cases.length;
         if (cases.length === 0) {
           offset = 0;
