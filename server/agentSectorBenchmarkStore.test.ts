@@ -47,12 +47,16 @@ test('sector benchmark mapping uses exact labels and corrected NSE index names',
     source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
     asOfSessionDate: '2026-11-30',
     baselineSessionDate: '2026-11-30',
+    sourceUpdatedAtUtc: '2026-11-30T12:00:00.000Z',
+    eventTimeUtc: '2026-12-01T03:00:00.000Z',
   });
   assert.equal(baselineSession?.classificationSnapshotVerified, true);
   const laterSnapshot = resolveAgentSectorBenchmarkMapping('IT Services', {
     source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
     asOfSessionDate: '2026-12-08',
     baselineSessionDate: '2026-11-30',
+    sourceUpdatedAtUtc: '2026-12-08T12:00:00.000Z',
+    eventTimeUtc: '2026-12-01T03:00:00.000Z',
   });
   assert.equal(laterSnapshot?.classificationSnapshotVerified, false);
 });
