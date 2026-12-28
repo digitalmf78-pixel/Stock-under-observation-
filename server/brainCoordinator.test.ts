@@ -1079,7 +1079,7 @@ test('buildBrainMemoryLine handles active matches, red flags, and null/missing s
     bulkBlock30D: null,
   });
   assert.equal(redFlagLine.hasRedFlag, true);
-  assert.match(redFlagLine.setupText, /Filing Red Flag/);
+  assert.match(redFlagLine.setupText, /Announcement Risk Alert/);
 });
 
 test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips loadInputs on fresh idempotent pre-check', async () => {
@@ -1892,6 +1892,13 @@ test('Brain Watch workflow success requires an actual coordinator OK result', ()
   assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_PIPELINE_UNAVAILABLE' }), false);
   assert.equal(isBrainWatchSuccessful({ status: 'SKIPPED_NO_MARKET_DATA' }), false);
   assert.equal(isBrainWatchSuccessful(null), false);
+});
+
+test('Brain Memory Badge labels only verified exchange sources as filing red flags', () => {
+  const makeBrief = (source: string, verified: boolean) => ({ lastProcessedSessionDate: '2026-12-18', departments: { sectorWatchDesk: { announcementRedFlags: [{ symbol: 'RISKCO', headline: 'Risk headline', source, verified }] } } });
+  assert.match(buildBrainMemoryLine({ symbol: 'RISKCO', brief: makeBrief('NSE_FILING', true) }).setupText, /Verified Filing Red Flag/);
+  assert.match(buildBrainMemoryLine({ symbol: 'RISKCO', brief: makeBrief('RSS_NEWS', false) }).setupText, /News Risk Alert/);
+  assert.match(buildBrainMemoryLine({ symbol: 'RISKCO', brief: makeBrief('UNAVAILABLE', false) }).setupText, /Announcement Risk Alert/);
 });
 
 test('Brain Memory Badge labels unavailable 30D deal provenance as 30D, not T-1', () => {
