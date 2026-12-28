@@ -54,6 +54,10 @@ function isIsoDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+function isIsoUtc(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) && Number.isFinite(Date.parse(value));
+}
+
 function unverifiedSectorSeries(
   sectors: ReadonlyArray<string>,
   eventDate: string,
@@ -73,6 +77,7 @@ function unverifiedSectorSeries(
     classificationSnapshotVerified: false,
     classificationSource: mapping?.classificationSource ?? 'UNVERIFIED',
     classificationAsOfDate: mapping?.classificationAsOfDate ?? null,
+    classificationSourceUpdatedAtUtc: mapping?.classificationSourceUpdatedAtUtc ?? null,
   };
 }
 
@@ -138,11 +143,15 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             ? (scannerSector ?? (sectorLabels.length === 1 ? sectorLabels[0]! : null))
             : null;
           const classificationEvidence = scannerSector && sourceSectorMatchesScanner &&
-            scannerSnapshot?.status === 'READY'
+            scannerSnapshot?.status === 'READY' &&
+            isIsoUtc(scannerRow?.sourceUpdatedAtUtc) && isIsoUtc(evidence.eventTimeUtc) &&
+            Date.parse(scannerRow.sourceUpdatedAtUtc) <= Date.parse(evidence.eventTimeUtc)
             ? {
                 source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' as const,
                 asOfSessionDate: scannerSnapshot.latestSessionDate,
                 baselineSessionDate: baselineDate,
+                sourceUpdatedAtUtc: scannerRow.sourceUpdatedAtUtc,
+                eventTimeUtc: evidence.eventTimeUtc,
               }
             : undefined;
           const mapping = candidateSector
