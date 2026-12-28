@@ -5914,3 +5914,14 @@ This section supersedes older status statements where they conflict with the cur
 - Existing capabilities reused, not duplicated: Scanner/NSE pipeline, Catalyst Desk and official announcements, market/news/sector feeds, Brain departments, Spike Casebook, Pattern Memory, strategy shadow evaluators and Advisor.
 - No production source/tests changed; no PR opened/merged; no deployment/publish performed.
 - Still open: complete frontend/routes/data provider/call-site audit, exact test and CI evidence reconciliation, all prior AI Brain audit IDs against current main, PR #30 Historical Event Study comparison, provider entitlement/runtime/alert-delivery verification, and final acceptance gate.
+
+
+## AIMI / legacy AI Brain current-main reconciliation pass 2 — 2026-12-28
+- Updated `docs/AIMI_REQUIREMENT_TRACEABILITY_AUDIT.md` with current-main reconciliation for legacy IDs AB-002/003/005/006/008/010/011/012/013/014/016/022/026/028/030/033/045/120/130/144–168.
+- Confirmed current-main OPEN defects: AB-002 (undated bulk row can satisfy hasBulk), AB-003 (display-label-only NIFTY-500 membership), AB-005 (EMA44 used as AVWAP proxy), AB-045 (refresh failure has no explicit stale/unavailable marker), AB-120 (latestDate fallback to swingRadar.refDateIso), AB-130 (announcement observation date absent from history key/record).
+- Confirmed AB-026 now has same-process/same-store file-lock serialization and a concurrent coordinator regression test. This does not provide cross-process worker/workflow coordination.
+- Confirmed AB-147/148/149/150 defect family remains in current `server/agentMemoryStore.ts`: parsed memory is spread over defaults and nested members/scalar schema are not comprehensively validated. Added AIMI-F012 to the traceability register.
+- Confirmed PR #30 is closed/unmerged; its four Historical Event Study files are absent from current main (NOT_FOUND). Do not assume implementation exists.
+- PR #198 merged at `c92f694f72dba186616b4c68ea8e045e182eca62`; post-merge Full CI run 1857 passed 1,052 tests, 0 failed, 1 skipped, plus typecheck/lint/build/server-runner/Frozen Replay. This does not close the current-main defects listed above or prove live scheduled runtime/24x7 uptime.
+- No production source or test files changed in this pass. No PR opened/merged, no AI Studio sync and no publish.
+- Remaining audit work: re-read exact current-main code/tests for AB-014/016/022/028 and AB-144–168 closure; complete full route/frontend/provider/persistence inventory; verify runtime/provider constraints; then finalize the consolidated defect register and acceptance gate before implementation.
