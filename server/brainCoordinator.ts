@@ -27,8 +27,10 @@ import {
   type ObservationSnapshot,
 } from './brainObservationDNA.ts';
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import {
   buildShortlistDebatePass,
+  MAX_SHORTLIST_DEBATE_ITEMS,
   type ShortlistDebateCandidateInput,
   type ShortlistDebateResult,
 } from './shortlistDebatePass.ts';
@@ -242,6 +244,46 @@ function doesRawBriefMatchDesks(
   );
 }
 
+function isBrainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isValidCachedBrainAnomaly(value: unknown): value is BrainAnomaly {
+  if (!isBrainRecord(value)) return false;
+  return ['HIGH', 'MEDIUM', 'INFO'].includes(String(value.severity)) &&
+    ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk', 'coordinator'].includes(String(value.sourceDesk)) &&
+    typeof value.title === 'string' && typeof value.detail === 'string';
+}
+
+function isValidCachedShortlistDebate(value: unknown): value is ShortlistDebateResult {
+  if (!isBrainRecord(value) || value.readOnly !== true || value.maxItemsCap !== MAX_SHORTLIST_DEBATE_ITEMS) return false;
+  const validDate = (v: unknown) => v === null || (typeof v === 'string' && isValidIsoCalendarDateFast(v));
+  if (!validDate(value.asOfDate) || !Number.isInteger(value.candidatePoolCount) || (value.candidatePoolCount as number) < 0 || !Number.isInteger(value.evaluatedCount) || (value.evaluatedCount as number) < 0 || !Array.isArray(value.items) || value.items.length !== value.evaluatedCount || value.items.length > MAX_SHORTLIST_DEBATE_ITEMS) return false;
+  return value.items.every((item) => {
+    if (!isBrainRecord(item) || typeof item.symbol !== 'string' || !item.symbol.trim() || !(item.displayLabel === null || typeof item.displayLabel === 'string') || !validDate(item.asOfDate)) return false;
+    if (item.horizon !== 'T_PLUS_1_TO_T_PLUS_21_SWING' || !['PIT_VALID', 'PIT_FILTERED_PARTIAL', 'DATE_UNAVAILABLE'].includes(String(item.pitStatus)) || !['COMPLETE', 'INSUFFICIENT_EVIDENCE'].includes(String(item.evidenceStatus))) return false;
+    if (!(item.abstentionReason === null || typeof item.abstentionReason === 'string') || !['bullCase', 'bearCase', 'invalidatingTrigger'].every((key) => typeof item[key] === 'string')) return false;
+    if (!(item.invalidatingPriceFloor === null || (typeof item.invalidatingPriceFloor === 'number' && Number.isFinite(item.invalidatingPriceFloor))) || !['PROCEED_CAUTIOUS', 'SHADOW_ONLY', 'NO_TRADE_WAIT'].includes(String(item.verdict))) return false;
+    if (!isBrainRecord(item.shadowGuard) || item.shadowGuard.observationStatus !== 'SHADOW_UNVERIFIED' || item.shadowGuard.autoBoostBlocked !== true || typeof item.shadowGuard.capPct !== 'number' || !Number.isFinite(item.shadowGuard.capPct)) return false;
+    if (item.brokerShadowIsolated !== null && !isBrainRecord(item.brokerShadowIsolated)) return false;
+    if (item.trendTemplate !== undefined && item.trendTemplate !== null && !isBrainRecord(item.trendTemplate)) return false;
+    if (item.catalystSidecar !== undefined && item.catalystSidecar !== null && (!isBrainRecord(item.catalystSidecar) || !Array.isArray(item.catalystSidecar.items))) return false;
+    return true;
+  });
+}
+
+function isValidCachedDeskSnapshot(value: unknown, department: string): boolean {
+  if (!isBrainRecord(value) || value.department !== department || typeof value.lastUpdatedUtc !== 'string' || !Array.isArray(value.findings) || !value.findings.every((v) => typeof v === 'string')) return false;
+  const validDate = value.lastProcessedSessionDate === null || (typeof value.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(value.lastProcessedSessionDate));
+  if (!validDate || !Number.isInteger(value.sessionsProcessed) || (value.sessionsProcessed as number) < 0) return false;
+  if (department === 'radarLogbookDesk') return Array.isArray(value.newTransitionSymbols) && value.newTransitionSymbols.every((v) => typeof v === 'string') && ['totalObservations21d', 'observingCount', 'triggeredCount', 'newTransitionsTodayCount'].every((k) => typeof value[k] === 'number' && Number.isFinite(value[k]));
+  if (department === 'institutionalDesk') return typeof value.bulkDealProvenance === 'string' && typeof value.bulkDealCount30d === 'number' && Number.isFinite(value.bulkDealCount30d);
+  if (department === 'volatilityBreakoutDesk') return isBrainRecord(value.setupPatterns) && Array.isArray(value.failureWatch) && value.failureWatch.every((v) => typeof v === 'string');
+  if (department === 'sectorWatchDesk') return Array.isArray(value.topSectors) && Array.isArray(value.laggingSectors) && Array.isArray(value.announcementRedFlags) && value.announcementRedFlags.every((v) => isBrainRecord(v) && typeof v.symbol === 'string' && typeof v.headline === 'string');
+  if (department === 'strategyDiscoveryDesk') return Array.isArray(value.proposedStrategies) && value.proposedStrategies.every((v) => isBrainRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && Array.isArray(v.matchingSymbols) && v.matchingSymbols.every((s) => typeof s === 'string'));
+  return false;
+}
+
 export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): BrainBriefSnapshot {
   const filePath = getBriefFilePath(brainDir);
   try {
@@ -265,8 +307,8 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
           telegramDigestSent: Boolean(parsed.telegramDigestSent),
           lastTelegramDigestSessionDate: parsed.lastTelegramDigestSessionDate ?? null,
-          anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies : [],
-          shortlistDebate: parsed.shortlistDebate ?? null,
+          anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies.filter(isValidCachedBrainAnomaly) : [],
+          shortlistDebate: isValidCachedShortlistDebate(parsed.shortlistDebate) ? parsed.shortlistDebate : null,
           slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
           trendTemplateSummary: parsed.trendTemplateSummary ?? null,
           catalystSidecar: parsed.catalystSidecar ?? null,
@@ -276,16 +318,21 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           catalystShadowEvaluation:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           departments: {
-            radarLogbookDesk:
-              parsed.departments?.radarLogbookDesk ?? loadRadarLogbookDesk(brainDir),
-            institutionalDesk:
-              parsed.departments?.institutionalDesk ?? loadInstitutionalDesk(brainDir),
-            volatilityBreakoutDesk:
-              parsed.departments?.volatilityBreakoutDesk ?? loadVolatilityBreakoutDesk(brainDir),
-            sectorWatchDesk:
-              parsed.departments?.sectorWatchDesk ?? loadSectorWatchDesk(brainDir),
-            strategyDiscoveryDesk:
-              parsed.departments?.strategyDiscoveryDesk ?? loadStrategyDiscoveryDesk(brainDir),
+            radarLogbookDesk: isValidCachedDeskSnapshot(parsed.departments?.radarLogbookDesk, 'radarLogbookDesk')
+              ? parsed.departments.radarLogbookDesk as RadarLogbookDeskSnapshot
+              : (() => { const desk = loadRadarLogbookDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'radarLogbookDesk') ? desk : null; })(),
+            institutionalDesk: isValidCachedDeskSnapshot(parsed.departments?.institutionalDesk, 'institutionalDesk')
+              ? parsed.departments.institutionalDesk as InstitutionalDeskSnapshot
+              : (() => { const desk = loadInstitutionalDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'institutionalDesk') ? desk : null; })(),
+            volatilityBreakoutDesk: isValidCachedDeskSnapshot(parsed.departments?.volatilityBreakoutDesk, 'volatilityBreakoutDesk')
+              ? parsed.departments.volatilityBreakoutDesk as VolatilityBreakoutDeskSnapshot
+              : (() => { const desk = loadVolatilityBreakoutDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'volatilityBreakoutDesk') ? desk : null; })(),
+            sectorWatchDesk: isValidCachedDeskSnapshot(parsed.departments?.sectorWatchDesk, 'sectorWatchDesk')
+              ? parsed.departments.sectorWatchDesk as SectorWatchDeskSnapshot
+              : (() => { const desk = loadSectorWatchDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'sectorWatchDesk') ? desk : null; })(),
+            strategyDiscoveryDesk: isValidCachedDeskSnapshot(parsed.departments?.strategyDiscoveryDesk, 'strategyDiscoveryDesk')
+              ? parsed.departments.strategyDiscoveryDesk as StrategyDiscoveryDeskSnapshot
+              : (() => { const desk = loadStrategyDiscoveryDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'strategyDiscoveryDesk') ? desk : null; })(),
           },
         };
     }
