@@ -1012,8 +1012,6 @@ async function runSilentBrainCoordinatorUnlocked(
               avgReturnPct: stats.avgReturnPct ?? 'UNAVAILABLE',
               winRatePct: stats.winRatePct ?? 'UNAVAILABLE',
               profitFactor: stats.profitFactor ?? 'UNAVAILABLE',
-              avgHoldSessions: stats.avgHoldSessions ?? 'UNAVAILABLE',
-              whipsawCount: stats.whipsawCount ?? 'UNAVAILABLE',
             }
           : 'UNAVAILABLE';
       const fmtShadowFilter = (bucket: ShadowFilterBucketStats | undefined) =>
@@ -1022,9 +1020,7 @@ async function runSilentBrainCoordinatorUnlocked(
               sampleSize: bucket.sampleSize ?? 'UNAVAILABLE',
               resolvedCount: bucket.resolvedCount ?? 'UNAVAILABLE',
               winRatePct: bucket.winRatePct ?? 'UNAVAILABLE',
-              avgReturnPct: bucket.avgReturnPct ?? 'UNAVAILABLE',
               profitFactor: bucket.profitFactor ?? 'UNAVAILABLE',
-              filteredOutCount: bucket.filteredOutCount ?? 'UNAVAILABLE',
             }
           : 'UNAVAILABLE';
 
@@ -1090,59 +1086,39 @@ async function runSilentBrainCoordinatorUnlocked(
             ...(s.ohlcVcpComparison
               ? {
                   ohlcVcpComparison: {
-                    zoneSpreadRuleCount: s.ohlcVcpComparison.zoneSpreadRuleCount,
-                    zoneSpreadRuleResolved: s.ohlcVcpComparison.zoneSpreadRuleResolved,
-                    zoneSpreadRuleWinRatePct:
-                      s.ohlcVcpComparison.zoneSpreadRuleWinRatePct ?? 'UNAVAILABLE',
-                    rangeRatioRuleCount: s.ohlcVcpComparison.rangeRatioRuleCount,
-                    rangeRatioRuleResolved: s.ohlcVcpComparison.rangeRatioRuleResolved,
-                    rangeRatioRuleWinRatePct:
-                      s.ohlcVcpComparison.rangeRatioRuleWinRatePct ?? 'UNAVAILABLE',
-                    rangeRatioNonNullCount: s.ohlcVcpComparison.rangeRatioNonNullCount,
+                    zone: [s.ohlcVcpComparison.zoneSpreadRuleCount, s.ohlcVcpComparison.zoneSpreadRuleResolved, s.ohlcVcpComparison.zoneSpreadRuleWinRatePct ?? 'UNAVAILABLE'],
+                    range: [s.ohlcVcpComparison.rangeRatioRuleCount, s.ohlcVcpComparison.rangeRatioRuleResolved, s.ohlcVcpComparison.rangeRatioRuleWinRatePct ?? 'UNAVAILABLE'],
                   },
                 }
               : {}),
           })),
         },
-        anomalies: anomalies.slice(0, 5),
-        brokerCallShadowNotes: brokerCallShadowNotes.slice(0, 3).map((b) => ({
+        anomalies: anomalies.slice(0, 3).map((a) => ({ severity: a.severity, sourceDesk: a.sourceDesk, title: a.title.slice(0, 90) })),
+        brokerCallShadowNotes: brokerCallShadowNotes.slice(0, 2).map((b) => ({
           symbol: b.symbol,
-          brokerHouse: b.brokerHouse,
-          brokerRating: b.brokerRating,
-          brokerTarget12m: b.brokerTarget12m ?? 'UNAVAILABLE',
+          rating: b.brokerRating,
           reportDate: b.reportDate,
           verified: b.verified,
-          horizon: b.horizon,
-          observationStatus: b.observationStatus,
-          shadowConfidenceCap: b.shadowConfidenceCap,
+          status: b.observationStatus,
+          cap: b.shadowConfidenceCap,
         })),
-        observationShadowSummary: observationHighlights.slice(0, 3).map((o) => ({
+        observationShadowSummary: observationHighlights.slice(0, 2).map((o) => ({
           symbol: o.symbol,
-          asOfDate: o.asOfDate,
           regime: o.marketStructure.regime,
-          avwapState: o.avwapAndProfile.avwapState,
-          liquiditySweep: o.liquiditySweep.detected,
-          hiddenBullDivValid: o.hiddenBullDiv.contextValid,
-          footprintLabel: o.institutionalFootprint.label,
-          stockDnaStatus: o.stockDNA.status,
-          noTradeFlags: o.noTradeFlags.slice(0, 2),
-          funnelStatus: o.funnel.stage2Observation.status,
-          confidenceCap: o.funnel.stage2Observation.confidenceCap,
+          avwap: o.avwapAndProfile.avwapState,
+          dna: o.stockDNA.status,
+          funnel: o.funnel.stage2Observation.status,
+          cap: o.funnel.stage2Observation.confidenceCap,
           promotionReady: o.funnel.stage3PromotionGate.promotionReady,
+          noTrade: o.noTradeFlags.slice(0, 1),
         })),
         ...(shortlistDebate && shortlistDebate.items.length > 0
           ? {
-              shortlistDebate: shortlistDebate.items.slice(0, 3).map((d) => ({
+              shortlistDebate: shortlistDebate.items.slice(0, 2).map((d) => ({
                 symbol: d.symbol,
                 verdict: d.verdict,
-                evidenceStatus: d.evidenceStatus,
-                invalidatingPriceFloor: d.invalidatingPriceFloor ?? 'UNAVAILABLE',
-                shadowCapPct: d.shadowGuard.capPct,
-                ...(d.trendTemplate
-                  ? {
-                      trendTemplate8RuleStage2: formatTrendTemplateBriefLine(d.trendTemplate),
-                    }
-                  : {}),
+                evidence: d.evidenceStatus,
+                cap: d.shadowGuard.capPct,
               })),
             }
           : {}),
@@ -1176,17 +1152,11 @@ async function runSilentBrainCoordinatorUnlocked(
           ? {
               slPostMortem: {
                 countsByTag: slPostMortem.countsByTag,
-                items: slPostMortem.items.slice(0, 3).map((it) => ({
+                items: slPostMortem.items.slice(0, 2).map((it) => ({
                   symbol: it.symbol,
-                  slDate: it.slDate,
-                  primaryTag: it.primaryTag,
-                  secondaryTags: it.secondaryTags,
-                  pitStatus: it.pitStatus,
-                  ...(it.trendTemplate
-                    ? {
-                        ttStage2: `${it.trendTemplate.summary.stage2ShadowTag} ${it.trendTemplate.summary.passedCount}/${it.trendTemplate.summary.evaluatedCount} E21:${it.trendTemplate.emaSlope.ema21.arrow} E44:${it.trendTemplate.emaSlope.ema44.arrow}`,
-                      }
-                    : {}),
+                  date: it.slDate,
+                  tag: it.primaryTag,
+                  pit: it.pitStatus,
                 })),
               },
             }
