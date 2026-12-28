@@ -167,3 +167,13 @@ test('conflicting related evidence prevents plausible-contributor classification
   assert.equal(result.assessmentStatus, 'CORRELATED_ONLY');
   assert.deepEqual(result.counterEvidence, [id('b')]);
 });
+
+ 
+test('an event exactly at 09:00 IST is not treated as pre-session because NSE pre-open has begun', () => {
+  const result = assessAgentEventCause(input({
+    primaryEvent: evidence({ eventTimeUtc: '2026-12-01T03:30:00.000Z' }),
+    priceContext: price({ sourceEventTimeUtc: '2026-12-01T03:30:00.000Z', eventLocalTime: '09:00' }),
+  }));
+  assert.equal(result.assessmentStatus, 'CORRELATED_ONLY');
+  assert.equal(result.timingStatus, 'INTRADAY_UNRESOLVED');
+});
