@@ -1471,7 +1471,8 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
       const span = i >= 30 ? 1 : 4;
       return { date: `2026-${m}-${d}`, high: 100 + span, low: 100 - span, close: 100 };
     });
-    const historyBySymbol = new Map([['PIT_BUY', contractedBars]]);
+    const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: 121, low: 119, close: 120 }));
+    const historyBySymbol = new Map([['PIT_BUY', contractedBars], ['FUTURE_BUY', futureBuyBars]]);
 
     const logbook = makeLogbook(rows, '2026-12-18');
     const radar = runRadarLogbookDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
@@ -1504,7 +1505,7 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
 
     const ema = res.snapshot.proposedStrategies.find((s) => s.id === 'EMA44_PULLBACK_60D_DELIVERY');
     assert.ok(ema);
-    // PIT_BUY (entryTriggerPrice 102) & FUTURE_BUY (fallback detectClosePrice 103); VCP_LOSS excluded (130)
+    // Both symbols must have a trigger-date EMA44 from PIT history; no detection-date EMA fallback is allowed.
     assert.deepEqual(ema.matchingSymbols, ['PIT_BUY', 'FUTURE_BUY']);
 
     const vcp = res.snapshot.proposedStrategies.find((s) => s.id === 'VCP_CONTRACTION_RVOL');
