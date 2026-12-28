@@ -143,3 +143,66 @@ test('event store rejects invalid capacity configuration', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('event store leases pending work to one worker and acknowledges only lease owner', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-lease-'));
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const ingested = await store.ingest(event());
+    const [first, second] = await Promise.all([
+      store.claimPending('worker-one', { leaseMs: 5_000 }),
+      store.claimPending('worker-two', { leaseMs: 5_000 }),
+    ]);
+    assert.equal(first.length + second.length, 1);
+    const claim = first[0] ?? second[0];
+    assert.ok(claim);
+    const owner = claim.leaseOwner as string;
+    const other = owner === 'worker-one' ? 'worker-two' : 'worker-one';
+    assert.equal(await store.acknowledge(ingested.event.eventId, other), false);
+    assert.equal(await store.acknowledge(ingested.event.eventId, owner), true);
+    assert.equal((await store.getStats()).processed, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('event store retries failed work after backoff and stops at max attempts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-retry-'));
+  let currentTime = new Date('2026-12-28T10:00:00.000Z');
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json'), now: () => currentTime });
+    const ingested = await store.ingest(event());
+    const first = await store.claimPending('worker-one', { maxAttempts: 2 });
+    assert.equal(first[0]?.attemptCount, 1);
+    assert.equal(await store.fail(ingested.event.eventId, 'worker-one', 'temporary failure', { retryDelayMs: 5_000, maxAttempts: 2 }), true);
+    assert.equal((await store.claimPending('worker-two', { maxAttempts: 2 })).length, 0);
+    currentTime = new Date('2026-12-28T10:00:05.001Z');
+    const second = await store.claimPending('worker-two', { maxAttempts: 2 });
+    assert.equal(second[0]?.attemptCount, 2);
+    assert.equal(await store.fail(ingested.event.eventId, 'worker-two', 'terminal failure', { maxAttempts: 2 }), true);
+    assert.equal((await store.getStats()).failed, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('event store recovers expired worker leases after restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-recovery-'));
+  let currentTime = new Date('2026-12-28T10:00:00.000Z');
+  try {
+    const storePath = path.join(dir, 'events.json');
+    const firstStore = createAgentEventStore({ storePath, now: () => currentTime });
+    const ingested = await firstStore.ingest(event());
+    const firstClaim = await firstStore.claimPending('worker-one', { leaseMs: 1_000 });
+    assert.equal(firstClaim[0]?.attemptCount, 1);
+    currentTime = new Date('2026-12-28T10:00:01.001Z');
+    const restartedStore = createAgentEventStore({ storePath, now: () => currentTime });
+    const recovered = await restartedStore.claimPending('worker-two', { leaseMs: 1_000 });
+    assert.equal(recovered.length, 1);
+    assert.equal(recovered[0]?.eventId, ingested.event.eventId);
+    assert.equal(recovered[0]?.attemptCount, 2);
+    assert.equal(await restartedStore.acknowledge(ingested.event.eventId, 'worker-one'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
