@@ -64,6 +64,7 @@ test('event store rejects invalid timestamps, unsafe URLs, symbols and oversized
     await assert.rejects(ctx.store.ingest(event({ eventTimeUtc: 'not-a-date' })), /timestamps/);
     await assert.rejects(ctx.store.ingest(event({ eventTimeUtc: '2026-02-31T09:00:00.000Z' })), /timestamps/);
     await assert.rejects(ctx.store.ingest(event({ sourceUrl: 'javascript:alert(1)' })), /HTTP or HTTPS/);
+    await assert.rejects(ctx.store.ingest(event({ sourceUrl: 'https://user:pass@example.com/story' })), /HTTP or HTTPS/);
     await assert.rejects(ctx.store.ingest(event({ symbols: ['abc lower'] })), /symbols/);
     await assert.rejects(ctx.store.ingest(event({ payload: { blob: 'x'.repeat(70_000) } })), /64 KiB/);
     assert.equal((await ctx.store.getStats()).total, 0);
