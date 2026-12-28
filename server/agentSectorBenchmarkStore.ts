@@ -180,7 +180,7 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
 
   async function ensureDate(date: string): Promise<boolean> {
     if (!validIsoDate(date)) return false;
-    const cached = withFileLock(cachePath, () => readCache(cachePath).days[date] !== undefined);
+    const cached = await withFileLock(cachePath, () => readCache(cachePath).days[date] !== undefined);
     if (cached) return true;
     const existingFlight = inFlightByDate.get(date);
     if (existingFlight) return existingFlight;
@@ -190,7 +190,7 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
         const bars = parseNseIndicesBhavcopyCsv(text, date);
         const day: AgentSectorIndexDay = { fetchedAtUtc: now().toISOString(), bars };
         if (!validIsoUtc(day.fetchedAtUtc)) throw new Error('Invalid fetch timestamp');
-        withFileLock(cachePath, () => {
+        await withFileLock(cachePath, () => {
           const cache = readCache(cachePath);
           cache.days[date] = day;
           const dates = Object.keys(cache.days).sort();
@@ -217,14 +217,14 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
   return {
     async getSeries(mapping: AgentSectorBenchmarkMapping, dates: ReadonlyArray<string>): Promise<AgentBenchmarkSeries> {
       const uniqueDates = [...new Set(dates.filter(validIsoDate))].sort();
-      const missing = withFileLock(cachePath, () => {
+      const missing = await withFileLock(cachePath, () => {
         const cache = readCache(cachePath);
         return uniqueDates.filter((date) => !cache.days[date]);
       });
       for (const date of missing.slice(0, maxFetchDates)) {
         await ensureDate(date);
       }
-      const cache = withFileLock(cachePath, () => readCache(cachePath));
+      const cache = await withFileLock(cachePath, () => readCache(cachePath));
       const bars = uniqueDates.flatMap((date) =>
         (cache.days[date]?.bars ?? [])
           .filter((bar) => bar.indexName === normalizeIndexName(mapping.indexName))
