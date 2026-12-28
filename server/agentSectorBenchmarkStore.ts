@@ -177,6 +177,19 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
   const maxFetchDates = Math.max(0, Math.min(12,
     Number.isInteger(options.maxFetchDatesPerRequest) ? Number(options.maxFetchDatesPerRequest) : MAX_FETCH_DATES_PER_REQUEST));
   const inFlightByDate = new Map<string, Promise<boolean>>();
+  let archiveFetchTail: Promise<void> = Promise.resolve();
+
+  async function fetchArchiveSerialized(date: string): Promise<string> {
+    let release: () => void = () => undefined;
+    const previous = archiveFetchTail;
+    archiveFetchTail = new Promise<void>((resolve) => { release = resolve; });
+    await previous;
+    try {
+      return await fetchArchiveText(date);
+    } finally {
+      release();
+    }
+  }
 
   async function ensureDate(date: string): Promise<boolean> {
     if (!validIsoDate(date)) return false;
@@ -186,7 +199,7 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
     if (existingFlight) return existingFlight;
     const flight = (async () => {
       try {
-        const text = await fetchArchiveText(date);
+        const text = await fetchArchiveSerialized(date);
         const bars = parseNseIndicesBhavcopyCsv(text, date);
         const day: AgentSectorIndexDay = { fetchedAtUtc: now().toISOString(), bars };
         if (!validIsoUtc(day.fetchedAtUtc)) throw new Error('Invalid fetch timestamp');
