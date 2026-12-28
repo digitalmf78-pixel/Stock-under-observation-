@@ -249,3 +249,12 @@ test('buildResolvedPatternMemoryFromDiskReadOnly keeps protected core ledgers by
   assert.ok(built.candidates.length > 0);
   assert.ok(built.candidates.every((c) => c.sessionDate <= PATTERN_MEMORY_DEFAULT_MAX_AS_OF));
 });
+
+test('hasCompleteForwardLowCoverage rejects missing, invalid, and incomplete forward lows', async () => {
+  const { hasCompleteForwardLowCoverage } = await import('./patternMemoryShadow.ts');
+  assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }, { low: 9 }], 2), true);
+  assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }, { low: null }], 2), false);
+  assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }, { low: 0 }], 2), false);
+  assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }, { low: Number.NaN }], 2), false);
+  assert.equal(hasCompleteForwardLowCoverage([{ low: 10 }], 2), false);
+});
