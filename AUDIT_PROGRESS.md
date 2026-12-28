@@ -5116,3 +5116,9 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Apply a documented valid-trading-session predicate before adding rows to Pattern Memory history (positive quantity/trades and valid session/series evidence); keep insufficient horizon history unavailable rather than counting carry-over rows.
 - **Regression test:** Insert zero-quantity/zero-trade rows between valid sessions; assert they do not advance T+5/T+10/T+21 maturity or affect exit close/MAE, while valid positive-volume sessions retain existing outcomes.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### Audit register status — after AB-135
+- Register contains **132 logged findings through AB-135**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **131 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
