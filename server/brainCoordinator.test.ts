@@ -422,7 +422,7 @@ test('institutionalDesk excludes unverified, missing-date and future deals from 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-verified-'));
   try {
     const deals = [
-      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'GOOD', clientName: 'A', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 10, verificationStatus: 'VERIFIED' },
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'GOOD', clientName: 'A', buySell: 'BUY', quantity: 1_000_000, tradePrice: 100, valueCr: 10, verificationStatus: 'VERIFIED' },
       { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'UNVERIFIED', clientName: 'B', buySell: 'SELL', quantity: 1000, tradePrice: 100, valueCr: 100, verificationStatus: 'UNVERIFIED' },
       { exchange: 'BSE', dealType: 'BLOCK', date: '', symbol: 'NODATE', clientName: 'C', buySell: 'SELL', quantity: 1000, tradePrice: 100, valueCr: 200, verificationStatus: 'VERIFIED' },
       { exchange: 'NSE', dealType: 'BULK', date: '2026-12-19', symbol: 'FUTURE', clientName: 'D', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 50, verificationStatus: 'VERIFIED' },
@@ -461,7 +461,7 @@ test('institutionalDesk preserves null when footprint is unavailable and flags t
     assert.equal(res.snapshot.bulkDealCount30d, 1);
     assert.equal(res.snapshot.bulkDealTotal30d, 3737);
     assert.equal(res.snapshot.bulkDealIsTruncated, true);
-    assert.match(res.snapshot.findings[1], /1\/3737 deal\(s\) \(truncated\)/);
+    assert.match(res.snapshot.findings[1], /1\/3737 deal\(s\) \(truncated; verified 1, unverified 0\)/);
     assert.match(res.snapshot.findings[2], /UNAVAILABLE/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -513,6 +513,8 @@ test('sectorWatchDesk computes announcementRiskCount from full filtered matches 
       sentiment: 'NEGATIVE' as const,
       exchange: 'NSE' as const,
       publishedAtUtc: '2026-12-18T12:00:00.000Z',
+      source: 'NSE_FILING' as const,
+      verified: true,
     }));
     const res = runSectorWatchDesk({
       sessionDate: '2026-12-18',
@@ -526,7 +528,7 @@ test('sectorWatchDesk computes announcementRiskCount from full filtered matches 
 
     assert.equal(res.snapshot.announcementRiskCount, 13);
     assert.equal(res.snapshot.announcementRedFlags.length, 6);
-    assert.match(res.snapshot.findings[2], /13 negative\/risk alert filing\(s\)/);
+    assert.match(res.snapshot.findings[2], /13 item\(s\) tracked \(13 verified exchange filings, 0 unverified RSS\/news items\)/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1111,7 +1113,7 @@ test('buildBrainMemoryLine handles active matches, red flags, and null/missing s
     bulkBlock30D: null,
   });
   assert.equal(emptyLine.setupText, '21D Setup: UNAVAILABLE');
-  assert.equal(emptyLine.bulkText, 'T-1 Bulk/Block: UNAVAILABLE');
+  assert.equal(emptyLine.bulkText, '30D Bulk/Block: UNAVAILABLE');
   assert.equal(emptyLine.hasActiveMatch, false);
   assert.equal(emptyLine.hasRedFlag, false);
 
