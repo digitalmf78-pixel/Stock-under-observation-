@@ -23,6 +23,9 @@ export interface AgentBenchmarkSeries {
   mappingVerified?: boolean;
   mappingVersion?: string;
   mappingSourceUrl?: string;
+  classificationVerified?: boolean;
+  classificationSource?: string;
+  classificationAsOfDate?: string | null;
 }
 
 export interface AgentBenchmarkContext {
@@ -34,6 +37,9 @@ export interface AgentBenchmarkContext {
   sourceFetchedAtUtc: string | null;
   mappingVersion?: string | null;
   mappingSourceUrl?: string | null;
+  classificationVerified?: boolean;
+  classificationSource?: string | null;
+  classificationAsOfDate?: string | null;
   baselineSessionDate: string;
   eventSessionDate: string;
   baselineClose: number | null;
@@ -81,6 +87,9 @@ export function buildAgentBenchmarkContext(
     sourceFetchedAtUtc,
     mappingVersion: typeof series?.mappingVersion === 'string' ? series.mappingVersion : null,
     mappingSourceUrl: typeof series?.mappingSourceUrl === 'string' ? series.mappingSourceUrl : null,
+    classificationVerified: series?.classificationVerified === true,
+    classificationSource: typeof series?.classificationSource === 'string' ? series.classificationSource : null,
+    classificationAsOfDate: typeof series?.classificationAsOfDate === 'string' ? series.classificationAsOfDate : null,
     baselineSessionDate: price.baselineSessionDate || '',
     eventSessionDate: price.eventSessionDate || '',
     baselineClose: null,
@@ -91,7 +100,7 @@ export function buildAgentBenchmarkContext(
     status: 'INVALID_PRICE_CONTEXT',
     interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL',
   };
-  if (benchmarkKind === 'SECTOR_MOVE' && series?.mappingVerified !== true) {
+  if (benchmarkKind === 'SECTOR_MOVE' && (series?.mappingVerified !== true || series?.classificationVerified !== true)) {
     return { ...base, status: 'UNVERIFIED_SECTOR_MAPPING' };
   }
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||
