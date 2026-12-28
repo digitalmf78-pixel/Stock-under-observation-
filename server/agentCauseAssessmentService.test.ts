@@ -94,3 +94,23 @@ test('does not create a single-stock attribution for sector/global cases', async
   });
   assert.deepEqual(await service.listAssessments(), []);
 });
+
+
+test('stale or source-less primary evidence receives a data-quality control', async () => {
+  const stalePrimary: AgentEventCaseRecord = {
+    ...caseRecord,
+    evidence: [{
+      ...caseRecord.evidence[0]!,
+      sourceVerification: 'OFFICIAL_PRIMARY',
+      impactDirection: 'POSITIVE',
+      sourceUrl: null,
+      stale: true,
+    }],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [stalePrimary] },
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.assessmentStatus, 'UNKNOWN_CAUSE');
+  assert.ok(assessment.confounders.some((item) => item.includes('Primary event evidence')));
+});
