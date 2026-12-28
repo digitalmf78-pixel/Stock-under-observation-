@@ -226,7 +226,7 @@ test('Brain desks enforce lastProcessedSessionDate idempotency without double-co
     assert.equal(i1.skippedAsDuplicate, false);
     assert.equal(i2.skippedAsDuplicate, true);
     assert.equal(i2.snapshot.sessionsProcessed, 1);
-    assert.match(i1.snapshot.bulkDealProvenance, /T-1 Close/);
+    assert.match(i1.snapshot.bulkDealProvenance, /30D Bulk\/Block: 1 fetched; 1 verified; 0 unverified/);
 
     const v1 = runVolatilityBreakoutDesk({ sessionDate: inputs.sessionDate, logbook: inputs.logbook, brainDir: tmpDir });
     const v2 = runVolatilityBreakoutDesk({ sessionDate: inputs.sessionDate, logbook: inputs.logbook, brainDir: tmpDir });
@@ -390,6 +390,27 @@ test('volatilityBreakoutDesk uses hard-resolved denominator matching setupPatter
     assert.equal(res.snapshot.overallFailureRatePct, 66.7);
     assert.match(res.snapshot.findings[0], /3 hard-resolved setups/);
     assert.match(res.snapshot.findings[0], /open MTM loss: 1/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('institutionalDesk excludes unverified, missing-date and future deals from signed verified totals', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-verified-'));
+  try {
+    const deals = [
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'GOOD', clientName: 'A', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 10, verificationStatus: 'VERIFIED' },
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-17', symbol: 'UNVERIFIED', clientName: 'B', buySell: 'SELL', quantity: 1000, tradePrice: 100, valueCr: 100, verificationStatus: 'UNVERIFIED' },
+      { exchange: 'BSE', dealType: 'BLOCK', date: '', symbol: 'NODATE', clientName: 'C', buySell: 'SELL', quantity: 1000, tradePrice: 100, valueCr: 200, verificationStatus: 'VERIFIED' },
+      { exchange: 'NSE', dealType: 'BULK', date: '2026-12-19', symbol: 'FUTURE', clientName: 'D', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 50, verificationStatus: 'VERIFIED' },
+    ] as unknown as BrainDeskInputs['bulkDeals'];
+    const result = runInstitutionalDesk({ sessionDate: '2026-12-18', footprint: null, fundamentals: [], bulkDeals: deals, fiiDiiDaily: null, brainDir: tmpDir });
+    assert.equal(result.snapshot.bulkDealCount30d, 4);
+    assert.equal(result.snapshot.bulkDealVerifiedCount30d, 1);
+    assert.equal(result.snapshot.bulkDealUnverifiedCount30d, 3);
+    assert.equal(result.snapshot.bulkBuyValueCr, 10);
+    assert.equal(result.snapshot.bulkSellValueCr, 0);
+    assert.equal(result.snapshot.latestBulkDealDate, '2026-12-17');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
