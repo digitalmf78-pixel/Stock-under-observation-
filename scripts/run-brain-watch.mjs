@@ -69,13 +69,24 @@ export async function runBrainWatchCli(args = process.argv.slice(2)) {
   return summary;
 }
 
+export function isBrainWatchSuccessful(summary) {
+  return Boolean(summary && summary.status === 'OK');
+}
+
 const isDirectExecution =
   typeof process.argv[1] === 'string' &&
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectExecution) {
-  runBrainWatchCli().catch((err) => {
-    console.error('Brain watch execution failed:', err);
-    process.exitCode = 1;
-  });
+  runBrainWatchCli()
+    .then((summary) => {
+      if (!isBrainWatchSuccessful(summary)) {
+        console.error(`Brain Watch did not complete: ${summary.status}`);
+        process.exitCode = 1;
+      }
+    })
+    .catch((err) => {
+      console.error('Brain watch execution failed:', err);
+      process.exitCode = 1;
+    });
 }
