@@ -917,10 +917,11 @@ export function runSectorWatchDesk(params: {
       verified: item.verified === true,
     }));
 
-  const verifiedExchangeFilingCount = announcementRedFlags.filter((item) =>
-    item.verified && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING')
+  // Count provenance across the full PIT-filtered risk set, not the six-item UI sample.
+  const verifiedExchangeFilingCount = allRedFlags.filter((item) =>
+    item.verified === true && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING')
   ).length;
-  const rssNewsRiskCount = announcementRedFlags.filter((item) => item.source === 'RSS_NEWS' && !item.verified).length;
+  const rssNewsRiskCount = allRedFlags.filter((item) => item.source === 'RSS_NEWS' && item.verified !== true).length;
   const findings: string[] = [
     `Sector rotation feed: ${feedSource} (as of ${feedAsOf || 'UNAVAILABLE'}), covering ${entries.length} sector(s).`,
     dampedSectors.length > 0
