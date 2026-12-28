@@ -167,7 +167,7 @@ export function assessAgentEventCause(input: AgentCauseAttributionInput): AgentC
   const localDate = local.toISOString().slice(0, 10);
   const localMinutes = local.getUTCHours() * 60 + local.getUTCMinutes();
   const sameSession = priceContext.alignment === 'SAME_DATE';
-  const preSession = sameSession && localDate === priceContext.eventSessionDate && localMinutes <= 9 * 60;
+  const preSession = sameSession && localDate === priceContext.eventSessionDate && localMinutes < 9 * 60;
   const afterClose = priceContext.alignment === 'AFTER_CLOSE_NEXT_SESSION';
 
   const timingStatus: AgentCauseAttributionAssessment['timingStatus'] =
