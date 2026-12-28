@@ -64,7 +64,7 @@ function unverifiedSectorSeries(
     mappingVerified: mapping?.mappingVerified ?? false,
     mappingVersion: mapping?.mappingVersion,
     mappingSourceUrl: mapping?.mappingSourceUrl,
-    classificationVerified: false,
+    classificationSnapshotVerified: false,
     classificationSource: mapping?.classificationSource ?? 'UNVERIFIED',
     classificationAsOfDate: mapping?.classificationAsOfDate ?? null,
   };
@@ -132,7 +132,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           const classificationEvidence = scannerSector && sourceSectorMatchesScanner &&
             scannerSnapshot?.status === 'READY'
             ? {
-                source: 'EXISTING_NSE_SCANNER' as const,
+                source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' as const,
                 asOfSessionDate: scannerSnapshot.latestSessionDate,
                 eventSessionDate: eventDate,
               }
@@ -142,7 +142,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             : null;
 
           let sectorContext: AgentBenchmarkContext | undefined;
-          if (mapping?.classificationVerified) {
+          if (mapping?.classificationSnapshotVerified) {
             try {
               const sectorDates = [
                 evidence.priceContext.baselineSessionDate,
