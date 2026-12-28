@@ -5842,3 +5842,8 @@ This section supersedes older status statements where they conflict with the cur
 - AB-002 / AB-011 / AB-012 / AB-013: signed bulk/block values now require VERIFIED status, an NSE/BSE exchange, a valid ISO deal date, and a date no later than the desk session. Missing-date, future-dated, unverified, and unknown-exchange records remain in the fetched count but cannot affect verified buy/sell totals or latest verified date.
 - Institutional Desk now reports 30D window provenance (not T-1/EOD verified), with fetched, verified and unverified counts separately; the UI surfaces the split. Truncation count remains explicit and the existing total-fetched field is preserved.
 - Regression tests cover verified/undated/unverified/future records, signed totals and 30D provenance. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 17 — FII/DII cache timestamp provenance (2026-12-28)
+- AB-010: macro dashboard cache fetchedAt (milliseconds) is now validated as finite, positive and not in the future before conversion to ISO; the timestamp is passed into Institutional Desk, persisted as fiiDiiFetchedAtUtc, and surfaced in Brain Departments UI. Invalid/future timestamps become UNAVAILABLE rather than appearing fresh.
+- Regression tests cover a valid persisted timestamp plus invalid and future timestamps. FIX CANDIDATE pending exact-head test/typecheck/CI.
