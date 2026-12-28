@@ -78,7 +78,8 @@ function isIsoUtc(value: string): boolean {
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed)) return false;
   const canonical = new Date(parsed).toISOString();
-  return canonical === value || (value.endsWith('Z') && value.includes('.') === false && canonical === value.replace(/Z$/, '.000Z'));
+  const normalized = value.replace(/\\.(\\d{1,3})Z$/, (_match, fraction: string) => `.${fraction.padEnd(3, '0')}Z`);
+  return canonical === normalized || (normalized.endsWith('Z') && !normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
 }
 
 function isHttpUrl(value: string): boolean {
@@ -178,6 +179,9 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
   const storePath = options.storePath ?? AGENT_EVENT_STORE_PATH;
   const now = options.now ?? (() => new Date());
   const maxEvents = options.maxEvents ?? AGENT_EVENT_STORE_MAX_EVENTS;
+  if (!Number.isInteger(maxEvents) || maxEvents < 1 || maxEvents > AGENT_EVENT_STORE_MAX_EVENTS) {
+    throw new Error(`maxEvents must be between 1 and ${AGENT_EVENT_STORE_MAX_EVENTS}`);
+  }
 
   function readStore(): AgentEventStoreDocument {
     const fallback = createEmptyStore(now().toISOString());
