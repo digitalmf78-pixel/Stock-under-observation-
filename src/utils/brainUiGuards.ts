@@ -7,3 +7,9 @@ export function canStartBrainSync(loading: boolean, syncing: boolean): boolean {
 export function resolveBrokerReportAsOfDate(value: string | null | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
 }
+
+
+/** A failed horizon refresh must not leave a prior horizon's summary presented as current. */
+export function patternMemoryFailureState(message: string): { summary: null; error: string } {
+  return { summary: null, error: message };
+}
