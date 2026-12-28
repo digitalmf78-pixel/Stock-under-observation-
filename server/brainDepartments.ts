@@ -155,7 +155,8 @@ export interface SectorWatchDeskSnapshot {
     symbol: string;
     headline: string;
     publishedAtUtc: string | null;
-    source: string;
+    source: MarketAnnouncementsResponse['items'][number]['source'] | 'UNAVAILABLE';
+    verified: boolean;
   }>;
   findings: string[];
   rollingHistory: Array<{
@@ -890,7 +891,8 @@ export function runSectorWatchDesk(params: {
         'MARKET',
       headline: (item.headline || '').slice(0, 140),
       publishedAtUtc: item.publishedAtUtc || null,
-      source: item.exchange || 'FILING',
+      source: item.source || 'UNAVAILABLE',
+      verified: item.verified === true,
     }));
 
   const findings: string[] = [
