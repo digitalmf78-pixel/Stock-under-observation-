@@ -6,7 +6,7 @@ import type { AgentEventPriceContext } from './agentPriceContext.ts';
 import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
 import type { AgentBenchmarkSeries } from './agentBenchmarkContext.ts';
 import type { AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
-import type { AgentScannerRow, AgentScannerSnapshot } from './agentScannerAdapter.ts';
+import { agentScannerAdapter, type AgentScannerRow, type AgentScannerSnapshot } from './agentScannerAdapter.ts';
 
 const id = (c: string) => c.repeat(64);
 const price: AgentEventPriceContext = {
@@ -205,6 +205,49 @@ test('market benchmark with missing exact event session is retained as unavailab
   assert.ok(assessment.confounders.some((item) => item.includes('MISSING_EVENT_BAR')));
 });
 
+
+test('production default reads the existing Scanner adapter instead of silently omitting it', async () => {
+  const originalReadSnapshot = agentScannerAdapter.readSnapshot;
+  let called = 0;
+  agentScannerAdapter.readSnapshot = async () => {
+    called += 1;
+    return scannerSnapshot('IT Services', '2026-11-30');
+  };
+  try {
+    const service = createAgentCauseAssessmentService({
+      casebook: { listCases: async () => [{ ...caseRecord, sectors: ['IT Services'] }] },
+      loadMarketBenchmarkCache: () => null,
+      sectorBenchmarkStore: {
+        async getSeries(mapping: AgentSectorBenchmarkMapping): Promise<AgentBenchmarkSeries> {
+          return {
+            benchmarkKind: 'SECTOR_MOVE',
+            benchmarkName: mapping.indexName,
+            symbol: mapping.indexSymbol,
+            source: 'NSE_INDICES_BHAVCOPY',
+            fetchedAtUtc: '2026-12-08T12:00:00.000Z',
+            asOfDate: '2026-12-01',
+            bars: [
+              { date: '2026-11-30', close: 25000 },
+              { date: '2026-12-01', close: 25250 },
+            ],
+            mappingVerified: true,
+            mappingVersion: mapping.mappingVersion,
+            mappingSourceUrl: mapping.mappingSourceUrl,
+            classificationSnapshotVerified: mapping.classificationSnapshotVerified,
+            classificationSource: mapping.classificationSource,
+            classificationAsOfDate: mapping.classificationAsOfDate,
+            classificationSourceUpdatedAtUtc: mapping.classificationSourceUpdatedAtUtc,
+          };
+        },
+      },
+    });
+    const [assessment] = await service.listAssessments();
+    assert.equal(called, 1);
+    assert.equal(assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE')?.status, 'READY');
+  } finally {
+    agentScannerAdapter.readSnapshot = originalReadSnapshot;
+  }
+});
 
 test('uses exact verified sector index bars and preserves mapping provenance in the assessment', async () => {
   const sectorCase: AgentEventCaseRecord = {
