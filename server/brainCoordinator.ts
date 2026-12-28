@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { nsePipeline } from './nsePipeline.ts';
 import { buildRadarLogbook } from './radarLogbook.ts';
