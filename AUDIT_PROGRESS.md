@@ -5925,3 +5925,13 @@ This section supersedes older status statements where they conflict with the cur
 - PR #198 merged at `c92f694f72dba186616b4c68ea8e045e182eca62`; post-merge Full CI run 1857 passed 1,052 tests, 0 failed, 1 skipped, plus typecheck/lint/build/server-runner/Frozen Replay. This does not close the current-main defects listed above or prove live scheduled runtime/24x7 uptime.
 - No production source or test files changed in this pass. No PR opened/merged, no AI Studio sync and no publish.
 - Remaining audit work: re-read exact current-main code/tests for AB-014/016/022/028 and AB-144–168 closure; complete full route/frontend/provider/persistence inventory; verify runtime/provider constraints; then finalize the consolidated defect register and acceptance gate before implementation.
+
+
+### AIMI audit focused verification pass 3 — 2026-12-28
+- AB-014 verified implemented in current main: Strategy Discovery computes trigger-session EMA44 from PIT history; regression fixture checks stale row/latest EMA44 cannot override trigger-date EMA44.
+- AB-016 verified implemented in current main: 10D/40D OHLC ratio requires 40 eligible PIT sessions; tests cover 30-session rejection, full window, cutoff and future-spike exclusion.
+- AB-022 verified implemented in current main: Brain Departments UI renders Brain/department lastUpdatedUtc and Telegram current-session SENT/NOT SENT plus sent-session date.
+- AB-028 remains verification-open: tests do not yet prove EMA44 is never a substitute for AVWAP or canonical PIT-valid membership behavior; AB-003/AB-005 remain confirmed OPEN.
+- AB-144/145/146/151/152/154/155 validators and malformed-cache regression coverage are present in current main; PR #198 post-merge Full CI passed.
+- AB-147/148/149/150 remain OPEN in current main episodic memory loader; Pattern Memory's stricter store validator does not close the separate agentMemoryStore schema gap.
+- No production source/test files changed; documentation-only audit updates.
