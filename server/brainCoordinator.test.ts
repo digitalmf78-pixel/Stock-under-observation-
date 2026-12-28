@@ -405,6 +405,17 @@ test('computeSignedBulkDealValueCr rejects unverified or undated bulk deals', ()
   assert.equal(computeSignedBulkDealValueCr({ ...base, exchange: 'UNKNOWN', verificationStatus: 'VERIFIED' } as unknown as BulkBlockDealItem), null);
 });
 
+test('Institutional Desk rejects invalid or future FII/DII cache timestamps', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-fii-date-'));
+  try {
+    const base = { sessionDate: '2026-12-18', footprint: null, fundamentals: [], bulkDeals: [], fiiDiiDaily: null, brainDir: tmpDir };
+    assert.equal(runInstitutionalDesk({ ...base, fiiDiiFetchedAtUtc: 'not-a-date', force: true }).snapshot.fiiDiiFetchedAtUtc, null);
+    assert.equal(runInstitutionalDesk({ ...base, fiiDiiFetchedAtUtc: '2099-01-01T00:00:00.000Z', force: true }).snapshot.fiiDiiFetchedAtUtc, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('institutionalDesk excludes unverified, missing-date and future deals from signed verified totals', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-verified-'));
   try {
