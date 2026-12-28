@@ -5847,3 +5847,8 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 17 — FII/DII cache timestamp provenance (2026-12-28)
 - AB-010: macro dashboard cache fetchedAt (milliseconds) is now validated as finite, positive and not in the future before conversion to ISO; the timestamp is passed into Institutional Desk, persisted as fiiDiiFetchedAtUtc, and surfaced in Brain Departments UI. Invalid/future timestamps become UNAVAILABLE rather than appearing fresh.
 - Regression tests cover a valid persisted timestamp plus invalid and future timestamps. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 18 — RSS/news versus exchange-filing provenance (2026-12-28)
+- AB-008: Sector Watch no longer describes every negative announcement/news item as an exchange filing. Its findings now separate verified NSE/BSE filings from unverified RSS/news risk items, using the source/verified fields retained in AB-033 remediation. Missing exchange metadata cannot create a filing label.
+- Regression test supplies one verified NSE filing and one unverified RSS item and asserts the count/provenance split. FIX CANDIDATE pending exact-head test/typecheck/CI.
