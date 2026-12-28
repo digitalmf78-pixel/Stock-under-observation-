@@ -411,5 +411,10 @@ test('selectRecentSlPostMortemEvents selects newest valid unique events independ
     { symbol: 'NOTSL', slHit: false, slHitDate: '2026-12-23' },
   ];
   assert.deepEqual(selectRecentSlPostMortemEvents(rows, '2026-12-23', 2).map((r) => r.symbol), ['LATEST', 'NEWER']);
+  const tied = selectRecentSlPostMortemEvents([
+    { symbol: 'ZZZ', slHit: true, slHitDate: '2026-12-22' },
+    { symbol: 'AAA', slHit: true, slHitDate: '2026-12-22' },
+  ], '2026-12-23', 2);
+  assert.deepEqual(tied.map((r) => r.symbol), ['AAA', 'ZZZ']);
   assert.deepEqual(selectRecentSlPostMortemEvents(rows, null, 5), []);
 });
