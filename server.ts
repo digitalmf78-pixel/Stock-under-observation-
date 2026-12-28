@@ -2910,10 +2910,10 @@ export async function createExpressApp(
         if (Array.isArray(body.events)) {
           inputs = body.events
             .filter((ev: unknown): ev is SlPostMortemInput => Boolean(ev && typeof ev === 'object' && (ev as SlPostMortemInput).symbol))
-            .map((ev: SlPostMortemInput) => ({ ...ev, exitPrice: null, asOfDate: ev.asOfDate ?? effectiveAsOfDate }));
+            .map((ev: SlPostMortemInput) => ({ ...ev, exitPrice: null, slippagePct: null, asOfDate: ev.asOfDate ?? effectiveAsOfDate }));
         } else if (body.event && typeof body.event === 'object' && body.event.symbol) {
           const event = body.event as SlPostMortemInput;
-          inputs = [{ ...event, exitPrice: null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
+          inputs = [{ ...event, exitPrice: null, slippagePct: null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
         } else if (typeof body.symbol === 'string' && body.symbol.trim()) {
           const sym = body.symbol.trim().toUpperCase();
           const ctx = loaded ? nsePipeline.getRadarLogbookContext() : null;
