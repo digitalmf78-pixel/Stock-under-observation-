@@ -290,25 +290,26 @@ function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemory
   const sessionDate = typeof value.sessionDate === 'string' ? value.sessionDate : '';
   const horizon = value.horizon;
   const publishedAt = value.publishedAt;
+  const exitDate = value.exitDate;
   return Boolean(
-    typeof value.id === 'string' && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
+    typeof value.id === 'string' && value.id.trim() && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
     isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
-    value.id === makeEntryId(symbol, sessionDate, horizon as PatternMemoryHorizon) &&
     VALID_OUTCOMES.has(String(value.outcome)) && VALID_REGIMES.has(String(value.regime)) &&
-    (value.exitDate === null || (typeof value.exitDate === 'string' && isValidIsoCalendarDateFast(value.exitDate))) &&
+    (exitDate === null || (typeof exitDate === 'string' && isValidIsoCalendarDateFast(exitDate))) &&
     isNullableFiniteNumber(value.forwardReturnPct) && isNullableFiniteNumber(value.maePct) &&
-    isNullableString(value.slTag) && typeof value.quietAccumulation === 'boolean' &&
-    typeof value.climaxRvolFlag === 'boolean' &&
+    (value.slTag === null || typeof value.slTag === 'string') &&
+    typeof value.quietAccumulation === 'boolean' && typeof value.climaxRvolFlag === 'boolean' &&
     ['ROLLING_CACHE_BIASED', 'PIT_VERIFIED', 'UNAVAILABLE'].includes(String(value.catalystCacheBiasFlag)) &&
     (publishedAt === null || (typeof publishedAt === 'string' && isValidIsoCalendarDateFast(publishedAt) && publishedAt <= sessionDate)) &&
     value.horizonGuard === 'T_PLUS_1_TO_T_PLUS_21_SWING' &&
-    guard.observationStatus === 'SHADOW_UNVERIFIED' && guard.capPct === PATTERN_MEMORY_SHADOW_CAP_PCT &&
-    guard.autoBoostBlocked === true && guard.neverAutoPromote === true &&
+    guard.observationStatus === 'SHADOW_UNVERIFIED' && guard.autoBoostBlocked === true && guard.neverAutoPromote === true &&
+    typeof guard.capPct === 'number' && Number.isFinite(guard.capPct) && guard.capPct >= 0 && guard.capPct <= PATTERN_MEMORY_SHADOW_CAP_PCT &&
     typeof value.recordedAtUtc === 'string' && Number.isFinite(Date.parse(value.recordedAtUtc)) &&
     ['OVEREXTENDED_NO_CHASE', 'OK', 'UNAVAILABLE'].includes(String(snapshot.overextensionFlag)) &&
     isNullableFiniteNumber(snapshot.rvol) && isNullableFiniteNumber(snapshot.delivPer) &&
     isNullableFiniteNumber(snapshot.rsi14) && isNullableFiniteNumber(snapshot.distFromEma21Pct) &&
-    isNullableString(snapshot.avwapState) && isNullableString(snapshot.weeklyRrgState) &&
+    (snapshot.avwapState === null || typeof snapshot.avwapState === 'string') &&
+    (snapshot.weeklyRrgState === null || typeof snapshot.weeklyRrgState === 'string') &&
     (snapshot.catalystVerified === null || typeof snapshot.catalystVerified === 'boolean')
   );
 }
