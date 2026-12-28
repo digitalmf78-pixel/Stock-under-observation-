@@ -120,10 +120,10 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           const eventDate = isIsoDate(evidence.priceContext.eventSessionDate) ? evidence.priceContext.eventSessionDate : '';
           const baselineDate = isIsoDate(evidence.priceContext.baselineSessionDate) ? evidence.priceContext.baselineSessionDate : '';
           const matchingScannerRows = scannerSnapshot?.status === 'READY' &&
-            scannerSnapshot.latestSessionDate === eventDate
+            scannerSnapshot.latestSessionDate === baselineDate
             ? scannerSnapshot.rows.filter((row) =>
                 row.symbol.trim().toUpperCase() === item.scopeKey.trim().toUpperCase() &&
-                row.asOfSessionDate === eventDate
+                row.asOfSessionDate === baselineDate
               )
             : [];
           const scannerRow = matchingScannerRows.length === 1 ? matchingScannerRows[0] : undefined;
@@ -142,7 +142,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             ? {
                 source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' as const,
                 asOfSessionDate: scannerSnapshot.latestSessionDate,
-                eventSessionDate: eventDate,
+                baselineSessionDate: baselineDate,
               }
             : undefined;
           const mapping = candidateSector
