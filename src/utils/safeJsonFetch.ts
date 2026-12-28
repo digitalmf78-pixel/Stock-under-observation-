@@ -110,13 +110,34 @@ export async function fetchScannerRead(url: string, signal?: AbortSignal, retryH
 }
 
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> { return Boolean(value && typeof value === 'object' && !Array.isArray(value)); }
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
 /** Validate nested contracts before Brain panels dereference response properties. */
 export function isValidBrainBriefResponse(value: unknown): boolean {
-  if (!isPlainRecord(value) || !isPlainRecord(value.departments)) return false;
-  return ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk'].every((key) => value.departments[key] == null || isPlainRecord(value.departments[key]));
+  if (!isPlainRecord(value)) return false;
+  const departments = value.departments;
+  if (!isPlainRecord(departments)) return false;
+  const deskKeys = [
+    'radarLogbookDesk',
+    'institutionalDesk',
+    'volatilityBreakoutDesk',
+    'sectorWatchDesk',
+    'strategyDiscoveryDesk',
+  ];
+  return deskKeys.every((key) => departments[key] == null || isPlainRecord(departments[key]));
 }
+
+/** Validate the arrays and records rendered by Pattern Memory before committing UI state. */
 export function isValidPatternMemorySummaryResponse(value: unknown): boolean {
-  if (!isPlainRecord(value) || !Array.isArray(value.clusters) || !isPlainRecord(value.byHorizon)) return false;
-  return ['T+5', 'T+10', 'T+21'].every((key) => isPlainRecord(value.byHorizon[key]));
+  if (!isPlainRecord(value)) return false;
+  const clusters = value.clusters;
+  const byHorizon = value.byHorizon;
+  if (!Array.isArray(clusters) || !isPlainRecord(byHorizon)) return false;
+  if (!['T+5', 'T+10', 'T+21'].every((key) => isPlainRecord(byHorizon[key]))) return false;
+  return clusters.every((cluster) =>
+    isPlainRecord(cluster) && typeof cluster.clusterKey === 'string' &&
+    typeof cluster.n === 'number' && Number.isFinite(cluster.n)
+  );
 }
