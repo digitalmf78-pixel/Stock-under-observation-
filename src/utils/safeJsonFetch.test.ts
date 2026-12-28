@@ -5,6 +5,8 @@ import {
   overviewRateLimitDelay,
   parseJsonResponseSafe,
   parseOptionalJsonSafe,
+  isValidBrainBriefResponse,
+  isValidPatternMemorySummaryResponse,
 } from './safeJsonFetch.ts';
 
 describe('safeJsonFetch', () => {
@@ -120,4 +122,14 @@ it('retries a warming scanner read, but returns unrelated 503 errors immediately
   assert.equal((await (await fetchScannerRead('/api/screener')).json()).total, 3);
   assert.equal((await fetchScannerRead('/api/screener')).status, 503);
   assert.equal(read.mock.callCount(), 3);
+});
+
+test('Brain Brief and Pattern Memory response validators reject malformed nested payloads', () => {
+  assert.equal(isValidBrainBriefResponse({}), false);
+  assert.equal(isValidBrainBriefResponse({ departments: [] }), false);
+  assert.equal(isValidBrainBriefResponse({ departments: { radarLogbookDesk: [] } }), false);
+  assert.equal(isValidBrainBriefResponse({ departments: {} }), true);
+  assert.equal(isValidPatternMemorySummaryResponse({}), false);
+  assert.equal(isValidPatternMemorySummaryResponse({ clusters: {}, byHorizon: {} }), false);
+  assert.equal(isValidPatternMemorySummaryResponse({ clusters: [], byHorizon: { 'T+5': {}, 'T+10': {}, 'T+21': {} } }), true);
 });
