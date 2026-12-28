@@ -5625,3 +5625,9 @@ This section supersedes older status statements where they conflict with the cur
 - **Required fix:** Validate each supported date candidate independently in precedence order and select the first valid date; only omit the item when every supported candidate is invalid or absent. Keep rolling-cache evidence explicitly biased and never promote it to PIT-verified.
 - **Regression test:** Provide `publishedAtUtc: "bad-date"` with valid `publishedAt`, and blank `publishedAtUtc` with valid `date`; assert the valid fallback date is retained and the resulting entry remains `ROLLING_CACHE_BIASED`. Assert all-invalid candidates remain unavailable.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### Audit register status — after AB-163 continuation
+- Register contains **163 numbered slots through AB-163**; IDs AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **158 active findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending as previously recorded. All other active findings remain OPEN pending the consolidated remediation and their required regression evidence.
+- This continuation added AB-163 and updated only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
