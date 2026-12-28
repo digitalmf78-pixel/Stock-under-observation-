@@ -829,7 +829,7 @@ interface NewsRule {
 
 const NEWS_IMPACT_RULES: NewsRule[] = [
   {
-    pattern: /\b(india[- ]pakistan|loc|border tension|airstrike|surgical strike|indo[- ]pak)\b/i,
+    pattern: /(?=.*\b(?:india[- ]pakistan|indo[- ]pak|loc|border)\b)(?=.*\b(?:attack|airstrike|strike|shelling|clash(?:es)?|incursion|escalat(?:e|es|ed|ion)|surgical strike)\b)/i,
     category: 'GEOPOLITICAL',
     horizon: 'STRUCTURAL',
     matchedRule: 'India-Pak Tension Matrix',
