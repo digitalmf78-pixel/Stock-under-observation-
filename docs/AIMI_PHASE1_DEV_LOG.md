@@ -138,3 +138,18 @@ PR: https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/208
 ### Operational boundaries
 - The refresher is bounded and cursor-resumable across process restarts only if the deployment filesystem persists. It remains an in-process scheduler and is not evidence of 24/7 uptime or a cross-host distributed worker.
 - Price context remains daily-close temporal association. `causalStatus: NOT_ESTABLISHED` is retained; cause attribution, counter-evidence, confounder analysis, and unknown-cause assessment are subsequent work.
+
+
+## Phase 1 — conservative Event Cause Attribution evaluator (development in progress)
+
+Branch: `feat/aimi-phase1-event-cause-attribution`
+
+- Added `server/agentEventCauseAttribution.ts` as a deterministic, fail-closed evaluator over a symbol-scoped primary event, related source evidence, validated existing EOD price context, and explicitly supplied confounder observations.
+- Assessment states are `PLAUSIBLE_CONTRIBUTOR`, `CORRELATED_ONLY`, and `UNKNOWN_CAUSE`. The evaluator never emits a confirmed-cause result; every result preserves `causalStatus: NOT_ESTABLISHED`.
+- Plausible contribution requires a validated event-to-price provenance match, usable EOD reaction, directionally aligned explicit event-impact classification, a verified primary source, pre-session/after-close temporal alignment, and no supplied material confounder or data-quality warning.
+- Same-session events after the pre-open cutoff remain `CORRELATED_ONLY` because daily EOD bars cannot order intraday event and price movement. Conflicting related evidence is retained as counter-evidence. Market, sector, corporate-action, and competing-news observations remain explicit confounders.
+- Input validation checks event type/source/timestamps, the complete price-context schema, exact event ID/symbol/timestamp linkage, and event-local date/time consistency. Related evidence is restricted to the seven-day event window.
+- Added `server/agentEventCauseAttribution.test.ts` for pre-session alignment, intraday ambiguity, after-close alignment, unverified source, counter-directional move, unknown/mixed impact, confounders, independent corroboration, conflicting evidence, unavailable price data, provenance mismatch, non-symbol scopes, and data-quality warnings.
+- This is the deterministic evaluator foundation only. It does not yet populate event-impact direction or verification metadata from providers, gather benchmark/sector/corporate-action controls automatically, persist assessments into Casebook, or expose the assessment in the app UI. Those integration tasks remain open and must not be represented as complete.
+- It does not change Scanner rules, trading formulas, portfolio state, or existing Deep View behavior. No AI Studio sync or publish.
+- Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
