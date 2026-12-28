@@ -15,6 +15,7 @@ import {
   runSectorWatchDesk,
   runStrategyDiscoveryDesk,
   runVolatilityBreakoutDesk,
+  loadRadarLogbookDesk,
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
@@ -1842,6 +1843,27 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
     assert.equal(second.departments.volatilityBreakoutDesk?.sessionsProcessed, 1);
     assert.equal(second.departments.strategyDiscoveryDesk?.sessionsProcessed, 1);
     assert.equal(second.telegramDigestSent, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Brain Brief and desk snapshot readers recover valid atomic backups when primary JSON is corrupt', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-backup-recovery-'));
+  try {
+    const briefPath = path.join(tmpDir, 'brain_brief.json');
+    fs.writeFileSync(briefPath, '{broken', 'utf-8');
+    fs.writeFileSync(briefPath + '.bak', JSON.stringify({ lastProcessedSessionDate: '2026-12-18', executiveBrief: 'Recovered backup brief' }), 'utf-8');
+    const brief = loadCachedBrainBrief(tmpDir);
+    assert.equal(brief.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(brief.executiveBrief, 'Recovered backup brief');
+
+    const deskPath = path.join(tmpDir, 'radar_logbook_desk.json');
+    fs.writeFileSync(deskPath, '{broken', 'utf-8');
+    fs.writeFileSync(deskPath + '.bak', JSON.stringify({ department: 'radarLogbookDesk', lastProcessedSessionDate: '2026-12-18' }), 'utf-8');
+    const desk = loadRadarLogbookDesk(tmpDir);
+    assert.equal(desk?.lastProcessedSessionDate, '2026-12-18');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
