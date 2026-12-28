@@ -4,7 +4,7 @@ import { createAgentScannerAdapter, type AgentScannerSource } from './agentScann
 import type { ScreenerRow } from '../src/types/trading.ts';
 
 function scannerRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
-  return {
+  const base = {
     symbol: 'ABC',
     companyName: 'ABC Limited',
     providerSector: 'Industrials',
@@ -29,9 +29,8 @@ function scannerRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
     latestSignalSetup: 'BREAKOUT_RETEST',
     latestV8Score: 72,
     lastUpdatedUtc: '2026-12-28T10:00:00.000Z',
-    ...({} as ScreenerRow),
-    ...overrides,
   } as ScreenerRow;
+  return { ...base, ...overrides };
 }
 
 function source(rows: ScreenerRow[], session = '2026-12-28'): AgentScannerSource {
