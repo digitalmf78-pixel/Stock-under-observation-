@@ -89,8 +89,8 @@ test('verified sector mapping uses the same exact-session alignment', () => {
     benchmarkName: 'NIFTY IT',
     symbol: '^CNXIT',
     mappingVerified: true,
-    classificationVerified: true,
-    classificationSource: 'EXISTING_NSE_SCANNER',
+    classificationSnapshotVerified: true,
+    classificationSource: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
     classificationAsOfDate: '2026-12-02',
     bars: [
       { date: '2026-12-01', close: 40000 },
@@ -138,7 +138,7 @@ test('sector index mapping alone is insufficient without same-session Scanner cl
     benchmarkName: 'NIFTY IT',
     symbol: 'NIFTY IT',
     mappingVerified: true,
-    classificationVerified: false,
+    classificationSnapshotVerified: false,
     bars: [
       { date: '2026-12-01', close: 40000 },
       { date: '2026-12-02', close: 40400 },
