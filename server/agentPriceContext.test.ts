@@ -152,6 +152,24 @@ test('fails closed for duplicate EQ date rows instead of selecting one arbitrari
   assert.equal(result.eventSessionClose, null);
 });
 
+
+test('quarantines an unverified corporate-action-sized price discontinuity instead of reporting a false reaction', () => {
+  const history = [
+    bar('2026-11-30', 100),
+    bar('2026-12-01', 50, { prevClose: 100, open: 50, high: 51, low: 49 }),
+    bar('2026-12-02', 51),
+    bar('2026-12-03', 52),
+    bar('2026-12-04', 53),
+    bar('2026-12-07', 54),
+  ];
+  const result = buildAgentEventPriceContext(event('2026-12-01T03:00:00.000Z'), 'ABC', history, '2026-12-07');
+  assert.equal(result.status, 'UNVERIFIED_PRICE_DISCONTINUITY');
+  assert.equal(result.quarantinedAtDate, '2026-12-01');
+  assert.equal(result.returnAfter1SessionPct, null);
+  assert.equal(result.returnAfter5SessionsPct, null);
+  assert.equal(result.causalStatus, 'NOT_ESTABLISHED');
+});
+
 test('distinguishes awaiting session, insufficient baseline, no EQ bars, and unavailable price source', () => {
   const awaiting = buildAgentEventPriceContext(
     event('2026-12-10T03:00:00.000Z'),
