@@ -280,8 +280,9 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         const evidence = target.evidence.find((item) => item.eventId === eventId);
         if (!evidence) return false;
         const previous = evidence.priceContext;
-        if (previous?.asOfSessionDate && context.asOfSessionDate &&
-            context.asOfSessionDate < previous.asOfSessionDate) return false;
+        if (previous?.asOfSessionDate &&
+            (!context.asOfSessionDate || context.asOfSessionDate < previous.asOfSessionDate)) return false;
+        if (context.sourceEventTimeUtc !== evidence.eventTimeUtc) return false;
         if (previous && JSON.stringify(previous) === JSON.stringify(context)) return false;
         evidence.priceContext = structuredClone(context);
         target.updatedAtUtc = now().toISOString();
@@ -296,13 +297,19 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       });
     },
 
-    async listCases(limit = 100, offset = 0): Promise<AgentEventCaseRecord[]> {
+    async listCases(
+      limit = 100,
+      offset = 0,
+      order: 'newest' | 'oldest' = 'newest'
+    ): Promise<AgentEventCaseRecord[]> {
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Case list limit must be between 1 and 1000');
       if (!Number.isInteger(offset) || offset < 0 || offset > AGENT_EVENT_CASEBOOK_MAX_CASES) throw new Error('Case list offset is invalid');
-      return withFileLock(casebookPath, () => readDocument().cases
-        .slice(offset, offset + limit)
-        .reverse()
-        .map((item) => structuredClone(item)));
+      if (order !== 'newest' && order !== 'oldest') throw new Error('Case list order is invalid');
+      return withFileLock(casebookPath, () => {
+        const cases = readDocument().cases;
+        const ordered = order === 'oldest' ? cases : [...cases].reverse();
+        return ordered.slice(offset, offset + limit).map((item) => structuredClone(item));
+      });
     },
   };
 }
