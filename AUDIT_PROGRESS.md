@@ -5646,3 +5646,18 @@ This section supersedes older status statements where they conflict with the cur
 - Register contains **164 numbered slots through AB-164**; AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **159 active findings**.
 - AB-025 remains decision-gated. AB-030 remains workflow-verification-pending. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled runtime verification.
 - AB-164 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-165 — Pattern Memory horizon MAE calculation accepts partially missing forward-session lows
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()`, per-horizon `fwdBars` / `validLows` MAE calculation and outcome classification.
+- **Root cause:** The builder filters the forward window's lows to finite positive values and rejects the horizon only when `validLows.length === 0`. It does not require every expected forward session bar to have a valid low before calculating `minLow`. A partially missing low series therefore produces MAE from an incomplete sample.
+- **Impact:** The true worst adverse excursion can be omitted. MAE can be understated, causing an actual drawdown breach (including the existing -7% SL_HIT threshold) to be missed and the historical outcome to be mislabeled WIN/FLAT. This is distinct from AB-135, which admits zero-volume/no-trade rows as horizon sessions; AB-165 concerns incomplete OHLC evidence within an otherwise populated horizon.
+- **Required fix:** Require valid, internally consistent low evidence for every expected forward trading-session bar before computing MAE/outcome. If any required low is unavailable or invalid, leave that horizon unresolved/rejected rather than calculating MAE from a partial window. Do not change the existing -7% threshold or trading rules.
+- **Regression tests:** Complete valid forward lows retain current MAE/outcome; one missing low, zero/negative low, NaN/non-finite low, and a missing forward bar must not yield a resolved outcome; include a case where the missing session would have contained the <= -7% adverse excursion and assert it cannot be mislabeled WIN/FLAT.
+- **Status:** OPEN — confirmed by source inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-165 continuation
+- Register contains **165 numbered slots through AB-165**; AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **160 active findings**.
+- AB-025 remains decision-gated. AB-030 remains workflow-verification-pending. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-165 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
