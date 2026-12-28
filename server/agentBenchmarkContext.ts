@@ -59,15 +59,22 @@ export function buildAgentBenchmarkContext(
     'asOfSessionDate' | 'status'>,
   series: AgentBenchmarkSeries
 ): AgentBenchmarkContext {
-  const stockReturn = typeof price.eventSessionReturnPct === 'number' &&
+  const stockReturn = typeof price?.eventSessionReturnPct === 'number' &&
     Number.isFinite(price.eventSessionReturnPct) ? price.eventSessionReturnPct : null;
+  const benchmarkKind: AgentBenchmarkKind =
+    series?.benchmarkKind === 'MARKET_MOVE' || series?.benchmarkKind === 'SECTOR_MOVE'
+      ? series.benchmarkKind : 'MARKET_MOVE';
+  const benchmarkName = typeof series?.benchmarkName === 'string' ? series.benchmarkName : '';
+  const benchmarkSymbol = typeof series?.symbol === 'string' ? series.symbol : '';
+  const source = typeof series?.source === 'string' ? series.source : '';
+  const sourceFetchedAtUtc = validUtc(series?.fetchedAtUtc) ? series.fetchedAtUtc : null;
   const base: AgentBenchmarkContext = {
     schemaVersion: 1,
-    benchmarkKind: series.benchmarkKind,
-    benchmarkName: series.benchmarkName,
-    benchmarkSymbol: series.symbol,
-    source: series.source,
-    sourceFetchedAtUtc: validUtc(series.fetchedAtUtc) ? series.fetchedAtUtc : null,
+    benchmarkKind,
+    benchmarkName,
+    benchmarkSymbol,
+    source,
+    sourceFetchedAtUtc,
     baselineSessionDate: price.baselineSessionDate || '',
     eventSessionDate: price.eventSessionDate || '',
     baselineClose: null,
@@ -78,7 +85,7 @@ export function buildAgentBenchmarkContext(
     status: 'INVALID_PRICE_CONTEXT',
     interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL',
   };
-  if (series.benchmarkKind === 'SECTOR_MOVE' && series.mappingVerified !== true) {
+  if (benchmarkKind === 'SECTOR_MOVE' && series?.mappingVerified !== true) {
     return { ...base, status: 'UNVERIFIED_SECTOR_MAPPING' };
   }
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||
@@ -87,9 +94,10 @@ export function buildAgentBenchmarkContext(
       (price.status !== 'READY' && price.status !== 'PARTIAL') || stockReturn === null) {
     return base;
   }
-  if (!Array.isArray(series.bars) || !validDate(series.asOfDate) ||
-      series.asOfDate < price.eventSessionDate || !series.source.trim() ||
-      !series.benchmarkName.trim() || !series.symbol.trim()) {
+  if (!series || (series.benchmarkKind !== 'MARKET_MOVE' && series.benchmarkKind !== 'SECTOR_MOVE') ||
+      !Array.isArray(series.bars) || !validDate(series.asOfDate) ||
+      series.asOfDate < price.eventSessionDate || !source.trim() ||
+      !benchmarkName.trim() || !benchmarkSymbol.trim() || !sourceFetchedAtUtc) {
     return { ...base, status: 'INVALID_SERIES' };
   }
   const byDate = new Map<string, number | null>();
