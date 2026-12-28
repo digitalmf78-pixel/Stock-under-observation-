@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe, isValidBrainBriefResponse } from '../utils/safeJsonFetch';
+import { canStartBrainSync } from '../utils/brainUiGuards';
 import { BrainMemoryBadge } from './BrainMemoryBadge';
 import { BrokerReportPasteCard } from './BrokerReportPasteCard';
 import { PatternMemoryClusterCard } from './PatternMemoryClusterCard';
@@ -302,7 +303,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleRunSync()}
-          disabled={syncing || loading}
+          disabled={!canStartBrainSync(loading, syncing)}
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
