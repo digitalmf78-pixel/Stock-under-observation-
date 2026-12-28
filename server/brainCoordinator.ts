@@ -14,7 +14,7 @@ import {
   getMarketAnnouncementsDashboard,
   loadCachedMarketAnnouncementsSnapshot,
 } from './services/marketAnnouncementFeed.ts';
-import { atomicWriteJsonSync } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
 import {
   selectTopBrokerCallShadowNoteForSymbol,
@@ -186,10 +186,10 @@ function getBriefFilePath(brainDir: string = DEFAULT_BRAIN_DIR): string {
 function readRawBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Partial<BrainBriefSnapshot> | null {
   const filePath = getBriefFilePath(brainDir);
   try {
-    if (!fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<BrainBriefSnapshot>;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    return readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
+      validate: (parsed: unknown): parsed is Partial<BrainBriefSnapshot> => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+      throwOnCorruptWithoutBackup: true,
+    });
   } catch (err) {
     console.warn(`[brainCoordinator] Failed to read raw brain_brief.json: ${(err as Error)?.message ?? err}`);
     return null;
@@ -244,10 +244,11 @@ function doesRawBriefMatchDesks(
 export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): BrainBriefSnapshot {
   const filePath = getBriefFilePath(brainDir);
   try {
-    if (fs.existsSync(filePath)) {
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<BrainBriefSnapshot>;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const parsed = readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
+      validate: (value: unknown): value is Partial<BrainBriefSnapshot> => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
+      throwOnCorruptWithoutBackup: true,
+    });
+    if (parsed) {
         return {
           schemaVersion: 1,
           lastProcessedSessionDate: parsed.lastProcessedSessionDate ?? null,
