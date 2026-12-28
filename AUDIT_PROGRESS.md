@@ -5294,3 +5294,18 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **150 logged findings through AB-150**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **146 active logged findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
 - This pass added AB-150 after tracing top-level persisted episodic memory fields through the loader, API response, and Advisor summary-card render paths. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-151 — Cached Brain Brief top-level display scalars are not runtime-validated
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief`; `src/components/BrainDepartmentsPanel.tsx` summary header and executive brief.
+- **Root cause:** The cache loader applies nullish/default coercion to fields including `lastProcessedSessionDate`, `lastUpdatedUtc`, `marketRegime`, `previousMarketRegime`, `lastTelegramDigestSessionDate`, and truthy fallback for `executiveBrief`, but does not enforce their declared primitive types. A syntactically valid cache such as `{ marketRegime: {}, executiveBrief: [] }` is returned as if it were a `BrainBriefSnapshot`. The UI renders `marketRegime`, date labels and `executiveBrief` directly as React children.
+- **Impact:** A malformed persisted top-level field can cause the Brain Departments panel to throw a React invalid-child error, or display invalid values as apparently valid session/regime metadata. This is distinct from AB-144 embedded department validation and AB-145/146 anomaly/debate nested validation.
+- **Required fix:** Validate the full top-level cached brief schema at the loader boundary: nullable ISO session dates, UTC timestamp string, string regime/brief fields, supported synthesis enum, booleans, and nullable Telegram/session metadata. Use safe defaults for invalid values and do not treat truthy objects/arrays as valid text.
+- **Regression tests:** Persist object/array/number values in each displayed scalar field, malformed date/timestamp strings, and invalid enum/boolean values; assert the loader returns schema-valid primitives/defaults and the UI summary renders. Verify valid nulls, empty executive brief fallback, and supported enum values.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-151
+- Register contains **151 logged findings through AB-151**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **147 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-151 after tracing cached Brain Brief scalar fields through loader, GET response and direct React rendering. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
