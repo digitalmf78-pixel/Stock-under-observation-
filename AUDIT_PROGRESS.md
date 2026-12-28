@@ -5753,3 +5753,10 @@ This section supersedes older status statements where they conflict with the cur
 - AB-021: raw and cached Brain Brief readers now use the same backup-aware reader and preserve fallback behavior when both copies are unusable. Regression test added for corrupt brain_brief.json plus valid .bak. Test/CI execution remains pending; FIX CANDIDATE, not FIXED.
 - AB-038: Sector Watch, Coordinator, and GET /api/brain/brief shortlist-debate enrichment now return no announcement candidates when the PIT as-of date is unavailable instead of admitting the unfiltered feed. Sector Watch regression test added for missing as-of date. Test/CI execution remains pending; FIX CANDIDATE, not FIXED.
 - No strategy/stock-selection thresholds or non-AI-Brain modules were changed. No merge, sync, or publish.
+
+
+### Consolidated remediation batch 3 — Brain Watch false-success prevention (2026-12-28)
+- AB-166: the direct Brain Watch CLI now sets a non-zero process exit when its summary is either SKIPPED_PIPELINE_UNAVAILABLE or SKIPPED_NO_MARKET_DATA; only status OK is a successful run. A regression test covers OK, both skipped states, and null summary. Workflow YAML already executes the CLI directly, so the non-zero process status prevents a green job on a skipped run.
+- AB-166 remains FIX CANDIDATE until tests and exact-head GitHub Actions evidence run successfully. No successful workflow execution is inferred from the source change.
+- Cross-batch state: AB-162, AB-165, AB-167, AB-168, AB-020, AB-021 and AB-038 have code changes and regression tests added, with execution evidence pending. AB-020 still needs explicit recovery telemetry and schema validation follow-through.
+- No production deployment, merge, AI Studio sync, or publish.
