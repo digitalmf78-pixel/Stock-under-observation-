@@ -51,7 +51,7 @@ export interface AgentFeedPollerDependencies {
   loadScannerSymbols(): Promise<PollerSymbol[]>;
   fetchAnnouncements(): ReturnType<typeof getMarketAnnouncementsDashboard>;
   fetchMacroNews(): ReturnType<typeof getOpenMacroAndNewsDashboard>;
-  fetchStockNews(symbol: string, companyName: string): ReturnType<typeof fetchStockNews>;
+  fetchStockNews(symbol: string, companyName: string, forceRefresh: boolean): ReturnType<typeof fetchStockNews>;
   eventStore?: EventStorePort;
   statePath?: string;
   now?: () => Date;
@@ -221,7 +221,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
           }
           stockSymbolsAttempted = selected.length;
           const stockResults = await mapLimit(selected, concurrency, async (item) => {
-            const response = await deps.fetchStockNews(item.symbol, item.companyName);
+            const response = await deps.fetchStockNews(item.symbol, item.companyName, true);
             return ingestStockNewsResponse(response, store);
           });
           for (const result of stockResults) {
