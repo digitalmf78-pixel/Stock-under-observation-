@@ -5721,3 +5721,17 @@ This section supersedes older status statements where they conflict with the cur
 - **Existing findings reconfirmed, not duplicated:** AB-020/021 backup recovery; AB-038 missing-as-of announcement cutoff; AB-118/144–156 persisted desk/sidecar/cache schema validation; AB-141 regex-only impossible Pattern Memory ingest cutoff; AB-162 successful-but-empty/invalid API JSON client contract; AB-139 report-level vs event-level PIT cutoff; AB-167 synthetic SL exit fill; AB-168 SL-event recency selection.
 - **No additional unique confirmed defect registered in this pass.** Other inspected route branches and data transformations were reconciled against the existing register; no speculative issue was added.
 - Audit-only: no production source or test files changed and no tests/CI were run. PR #198 remains open/unmerged. No AI Studio sync or publish.
+
+
+### AI Brain Brief — consolidated cross-file audit completion checkpoint (2026-12-28)
+- Completed the remaining connected pass over the Brain Brief/API/cache/desk pipeline, Pattern Memory ingest/store/summary/consumer, SL Post-Mortem builder/report/API/Coordinator, Brain Watch CLI/workflow, and the two consuming React panels. Source files and related tests were inspected together to reconcile call-sites rather than treating isolated functions as separate defects.
+- Confirmed the register contains all IDs AB-001 through AB-168 (168 distinct numbered slots). AB-049, AB-078 and AB-079 are intentionally unused; AB-040 is withdrawn; AB-143 is duplicate-of AB-106. This leaves 163 active findings, including decision/evidence-gated and verification-pending items; active does not mean all are immediately code-fixable.
+- This final pass produced **no additional unique confirmed defect ID**. Existing defects were mapped to every affected call-site:
+  - AB-038 includes Sector Watch, Coordinator PIT announcement selection, and GET /api/brain/brief shortlist-debate enrichment.
+  - AB-139 includes report-level versus event-level cutoff handling on the SL Post-Mortem API and report builder.
+  - AB-167 includes Coordinator, independent SL Post-Mortem API, and history-helper fabricated exit-price fallbacks.
+  - AB-168 includes Coordinator and independent API candidate selection before the report's five-item cap.
+  - AB-020/021 and AB-118/144–156 remain the registered cache backup/schema-validation family; AB-162 remains the client successful-response contract issue.
+- No speculative findings were added for invalid optional query parameters or caller-supplied shadow-only event fields where the current code/tests did not establish a distinct user-impacting defect beyond the existing register.
+- **Audit phase status:** source-level consolidated pass complete for the above AI Brain section. All active findings remain OPEN / decision-gated / evidence-pending unless their individual ledger entries explicitly record qualifying code + regression-test evidence. The next authorized phase is one reconciled remediation batch; do not start it without explicit user approval.
+- **Verification status:** no production source or test files changed; tests and CI were not run during this read-only audit pass. PR #198 remains open and unmerged. No AI Studio sync or publish. AB-030 scheduled/manual Brain Watch successful execution evidence and AB-032 user-controlled AI Studio runtime verification remain pending; AB-025 remains decision-gated; exact-head CI evidence remains tied to the code head recorded in its finding, not this ledger-only checkpoint.
