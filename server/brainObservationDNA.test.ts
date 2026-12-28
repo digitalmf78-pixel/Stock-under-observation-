@@ -1,8 +1,9 @@
-import { describe, it } from 'node:test';
+import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   computeObservationSnapshot,
+  computeMedianTurnoverCrFromRecent20Bars,
   formatNoTradeFlagsHinglish,
   formatObservationDnaHinglish,
 } from './brainObservationDNA.ts';
@@ -338,4 +339,13 @@ describe('AI Brain Observation & Stock-DNA Shadow Engine (PIT, Context & Cap Loc
   });
 
 
+});
+
+
+test('20-session median turnover requires valid evidence for all 20 bars', () => {
+  const bars = Array.from({ length: 20 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, close: 100, turnoverLacs: 1_000 }));
+  assert.equal(computeMedianTurnoverCrFromRecent20Bars(bars), 10);
+  assert.equal(computeMedianTurnoverCrFromRecent20Bars(bars.slice(0, 19)), null);
+  const incomplete = bars.map((bar, i) => i === 19 ? { ...bar, turnoverLacs: undefined, volume: undefined } : bar);
+  assert.equal(computeMedianTurnoverCrFromRecent20Bars(incomplete), null);
 });
