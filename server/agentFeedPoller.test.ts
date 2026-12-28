@@ -177,11 +177,9 @@ test('poller continues macro and stock ingestion when announcement persistence f
       async fetchStockNews(symbol) { stockCalled = true; return makeResponses(symbol); },
     });
     const original = store.ingest.bind(store);
-    let first = true;
     (store as unknown as { ingest: typeof store.ingest }).ingest = async (input) => {
       // Fail only the exchange-announcement write; macro and stock writes run concurrently.
       if (input.source === 'NSE_FILING' && input.sourceEventId === 'ann-1') {
-        first = false;
         throw new Error('simulated announcement persistence failure');
       }
       return original(input);
