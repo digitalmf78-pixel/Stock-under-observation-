@@ -1923,6 +1923,9 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
 
 test('Brain Brief and desk snapshot readers recover valid atomic backups when primary JSON is corrupt', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-backup-recovery-'));
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
   try {
     const briefPath = path.join(tmpDir, 'brain_brief.json');
     fs.writeFileSync(briefPath, '{broken', 'utf-8');
@@ -1936,7 +1939,10 @@ test('Brain Brief and desk snapshot readers recover valid atomic backups when pr
     fs.writeFileSync(deskPath + '.bak', JSON.stringify({ department: 'radarLogbookDesk', lastProcessedSessionDate: '2026-12-18' }), 'utf-8');
     const desk = loadRadarLogbookDesk(tmpDir);
     assert.equal(desk?.lastProcessedSessionDate, '2026-12-18');
+    assert.ok(warnings.some((message) => message.includes('Recovered brain_brief.json from backup')));
+    assert.ok(warnings.some((message) => message.includes('Recovered radar_logbook_desk.json from backup')));
   } finally {
+    console.warn = originalWarn;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
