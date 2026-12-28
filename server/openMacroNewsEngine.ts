@@ -937,6 +937,15 @@ export function classifyMacroHeadline(
           negativeSectors: rule.negativeSectors,
           positiveSectors: rule.positiveSectors,
           sentiment: rule.sentiment,
+          classificationProvenance: {
+            schemaVersion: 1,
+            ruleId: rule.matchedRule.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''),
+            ruleVersion: '1.0.0',
+            basis: 'EXPLICIT_EVENT_STATE_RULE',
+            rationale: `${rule.matchedRule} matched its explicit directional trigger pattern; sector tags remain hypotheses, not company impact direction.`,
+            impactDirection: 'UNKNOWN',
+            exposureMappingStatus: 'UNMAPPED',
+          },
         };
       }
     }
@@ -973,14 +982,29 @@ export function classifyMacroHeadline(
     negativeSectors: [],
     positiveSectors: [],
     sentiment,
+    classificationProvenance: {
+      schemaVersion: 1,
+      ruleId: null,
+      ruleVersion: '1.0.0',
+      basis: 'KEYWORD_FALLBACK',
+      rationale: 'Topic and provider sentiment keywords are descriptive only; no directional sector or company exposure is asserted.',
+      impactDirection: 'UNKNOWN',
+      exposureMappingStatus: 'UNMAPPED',
+    },
   };
 }
 
+export function getMacroFreshnessStatus(publishedAtUtc: string, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): MacroNewsItem['freshnessStatus'] {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return 'UNAVAILABLE';
+  if (typeof publishedAtUtc !== 'string' || !publishedAtUtc.trim()) return 'UNDATED';
+  const publishedMs = Date.parse(publishedAtUtc);
+  if (!Number.isFinite(publishedMs)) return 'UNDATED';
+  if (publishedMs > nowMs) return 'FUTURE';
+  return nowMs - publishedMs <= maxAgeMs ? 'FRESH' : 'STALE';
+}
+
 export function isMacroItemFreshForSectorImpact(item: Pick<MacroNewsItem, 'publishedAtUtc'>, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): boolean {
-  if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return false;
-  if (typeof item.publishedAtUtc !== 'string' || !item.publishedAtUtc.trim()) return false;
-  const publishedMs = Date.parse(item.publishedAtUtc);
-  return Number.isFinite(publishedMs) && publishedMs <= nowMs && nowMs - publishedMs <= maxAgeMs;
+  return getMacroFreshnessStatus(item.publishedAtUtc, nowMs, maxAgeMs) === 'FRESH';
 }
 
 const RSS_FEEDS = [
@@ -1029,6 +1053,7 @@ async function fetchRssFeed(
         source: feedName,
         publishedAtUtc,
         ...cls,
+        freshnessStatus: getMacroFreshnessStatus(publishedAtUtc, Date.now()),
       });
     }
     return { status: items.length > 0 ? 'OK' : 'UNAVAILABLE', items };
