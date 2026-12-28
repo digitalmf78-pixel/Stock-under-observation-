@@ -1012,6 +1012,7 @@ async function runSilentBrainCoordinatorUnlocked(
               avgReturnPct: stats.avgReturnPct ?? 'UNAVAILABLE',
               winRatePct: stats.winRatePct ?? 'UNAVAILABLE',
               profitFactor: stats.profitFactor ?? 'UNAVAILABLE',
+              whipsawCount: stats.whipsawCount ?? 'UNAVAILABLE',
             }
           : 'UNAVAILABLE';
       const fmtShadowFilter = (bucket: ShadowFilterBucketStats | undefined) =>
@@ -1021,6 +1022,7 @@ async function runSilentBrainCoordinatorUnlocked(
               resolvedCount: bucket.resolvedCount ?? 'UNAVAILABLE',
               winRatePct: bucket.winRatePct ?? 'UNAVAILABLE',
               profitFactor: bucket.profitFactor ?? 'UNAVAILABLE',
+              filteredOutCount: bucket.filteredOutCount ?? 'UNAVAILABLE',
             }
           : 'UNAVAILABLE';
 
