@@ -270,14 +270,60 @@ function makeEmptyStore(): PatternMemoryStore {
   };
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isNullableFiniteNumber(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isNullableString(value: unknown): boolean {
+  return value === null || typeof value === 'string';
+}
+
+function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemoryEntry {
+  if (!isPlainRecord(value) || !isPlainRecord(value.entrySnapshot) || !isPlainRecord(value.shadowGuard)) return false;
+  const snapshot = value.entrySnapshot;
+  const guard = value.shadowGuard;
+  const symbol = typeof value.symbol === 'string' ? value.symbol.trim().toUpperCase() : '';
+  const sessionDate = typeof value.sessionDate === 'string' ? value.sessionDate : '';
+  const horizon = value.horizon;
+  const publishedAt = value.publishedAt;
+  return Boolean(
+    typeof value.id === 'string' && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
+    isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
+    value.id === makeEntryId(symbol, sessionDate, horizon as PatternMemoryHorizon) &&
+    VALID_OUTCOMES.has(String(value.outcome)) && VALID_REGIMES.has(String(value.regime)) &&
+    isNullableString(value.exitDate) && (value.exitDate === null || isValidIsoCalendarDateFast(value.exitDate)) &&
+    isNullableFiniteNumber(value.forwardReturnPct) && isNullableFiniteNumber(value.maePct) &&
+    isNullableString(value.slTag) && typeof value.quietAccumulation === 'boolean' &&
+    typeof value.climaxRvolFlag === 'boolean' &&
+    ['ROLLING_CACHE_BIASED', 'PIT_VERIFIED', 'UNAVAILABLE'].includes(String(value.catalystCacheBiasFlag)) &&
+    (publishedAt === null || (typeof publishedAt === 'string' && isValidIsoCalendarDateFast(publishedAt) && publishedAt <= sessionDate)) &&
+    value.horizonGuard === 'T_PLUS_1_TO_T_PLUS_21_SWING' &&
+    guard.observationStatus === 'SHADOW_UNVERIFIED' && guard.capPct === PATTERN_MEMORY_SHADOW_CAP_PCT &&
+    guard.autoBoostBlocked === true && guard.neverAutoPromote === true &&
+    typeof value.recordedAtUtc === 'string' && Number.isFinite(Date.parse(value.recordedAtUtc)) &&
+    ['OVEREXTENDED_NO_CHASE', 'OK', 'UNAVAILABLE'].includes(String(snapshot.overextensionFlag)) &&
+    isNullableFiniteNumber(snapshot.rvol) && isNullableFiniteNumber(snapshot.delivPer) &&
+    isNullableFiniteNumber(snapshot.rsi14) && isNullableFiniteNumber(snapshot.distFromEma21Pct) &&
+    isNullableString(snapshot.avwapState) && isNullableString(snapshot.weeklyRrgState) &&
+    (snapshot.catalystVerified === null || typeof snapshot.catalystVerified === 'boolean')
+  );
+}
+
 function isValidStore(parsed: unknown): parsed is PatternMemoryStore {
-  if (!parsed || typeof parsed !== 'object') return false;
-  const obj = parsed as Partial<PatternMemoryStore>;
+  if (!isPlainRecord(parsed)) return false;
   return (
-    obj.schemaVersion === PATTERN_MEMORY_SCHEMA_VERSION &&
-    obj.shadowOnly === true &&
-    obj.autoBoostBlocked === true &&
-    Array.isArray(obj.entries)
+    parsed.schemaVersion === PATTERN_MEMORY_SCHEMA_VERSION &&
+    parsed.shadowOnly === true &&
+    parsed.autoBoostBlocked === true &&
+    parsed.maxConfidenceCapPct === PATTERN_MEMORY_SHADOW_CAP_PCT &&
+    parsed.horizonIsolatedFrom12mBroker === true &&
+    parsed.appendOnly === true &&
+    (parsed.lastUpdatedUtc === null || (typeof parsed.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(parsed.lastUpdatedUtc)))) &&
+    Array.isArray(parsed.entries) && parsed.entries.every(isValidStoredPatternMemoryEntry)
   );
 }
 
