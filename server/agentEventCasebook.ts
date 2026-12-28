@@ -201,21 +201,19 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
             changed = true;
           }
 
-          const relatedRefs = [...nearby, current]
-            .flatMap((item) => item.evidence)
-            .filter((item) => Math.abs(Date.parse(item.eventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS)
-            .filter((item, index, all) => all.findIndex((candidate) => candidate.eventId === item.eventId) === index);
-          if (!relatedRefs.some((item) => item.eventId === event.eventId)) relatedRefs.push(evidence);
-          relatedRefs.sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
-          if (relatedRefs.length > AGENT_EVENT_CASE_MAX_EVIDENCE) {
-            throw new Error('Correlated evidence exceeds the per-case evidence limit');
-          }
-
           const affected = [...nearby, current].filter((item, index, all) =>
             all.findIndex((candidate) => candidate.caseId === item.caseId) === index
           );
           for (const item of affected) {
             const prior = JSON.stringify(item.evidence);
+            const relatedRefs = [...item.evidence, evidence]
+              .filter((ref) => ref.eventId === item.anchorEventId ||
+                Math.abs(Date.parse(ref.eventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS)
+              .filter((ref, index, all) => all.findIndex((candidate) => candidate.eventId === ref.eventId) === index)
+              .sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
+            if (relatedRefs.length > AGENT_EVENT_CASE_MAX_EVIDENCE) {
+              throw new Error('Correlated evidence exceeds the per-case evidence limit');
+            }
             item.evidence = relatedRefs.map((ref) => ({ ...ref }));
             const times = item.evidence.map((ref) => Date.parse(ref.eventTimeUtc));
             item.firstEventTimeUtc = new Date(Math.min(...times)).toISOString();
