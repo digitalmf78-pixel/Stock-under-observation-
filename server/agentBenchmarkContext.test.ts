@@ -91,7 +91,7 @@ test('verified sector mapping uses the same exact-session alignment', () => {
     mappingVerified: true,
     classificationSnapshotVerified: true,
     classificationSource: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
-    classificationAsOfDate: '2026-12-02',
+    classificationAsOfDate: '2026-12-01',
     bars: [
       { date: '2026-12-01', close: 40000 },
       { date: '2026-12-02', close: 40400 },
