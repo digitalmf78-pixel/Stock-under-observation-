@@ -917,12 +917,16 @@ export function runSectorWatchDesk(params: {
       verified: item.verified === true,
     }));
 
+  const verifiedExchangeFilingCount = announcementRedFlags.filter((item) =>
+    item.verified && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING')
+  ).length;
+  const rssNewsRiskCount = announcementRedFlags.filter((item) => item.source === 'RSS_NEWS' && !item.verified).length;
   const findings: string[] = [
     `Sector rotation feed: ${feedSource} (as of ${feedAsOf || 'UNAVAILABLE'}), covering ${entries.length} sector(s).`,
     dampedSectors.length > 0
       ? `Heavyweight distortion damped (heavyweightDivergenceDamped) on: ${dampedSectors.join(', ')}.`
       : 'No heavyweight index divergence damping triggered in the active sector snapshot.',
-    `Announcement red-flag watch: ${announcementRiskCount} negative/risk alert filing(s) tracked from cached announcements.`,
+    `Announcement/news risk watch: ${announcementRiskCount} item(s) tracked (${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`,
   ];
 
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
