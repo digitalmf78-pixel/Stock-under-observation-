@@ -176,11 +176,11 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
       sourceUrl: 'https://www.nseindia.com/filing',
     }],
   };
-  let requestedMapping: AgentSectorBenchmarkMapping | null = null;
+  const requestedMappings: AgentSectorBenchmarkMapping[] = [];
   let requestedDates: ReadonlyArray<string> = [];
   const sectorBenchmarkStore = {
     async getSeries(mapping: AgentSectorBenchmarkMapping, dates: ReadonlyArray<string>): Promise<AgentBenchmarkSeries> {
-      requestedMapping = mapping;
+      requestedMappings.push(mapping);
       requestedDates = dates;
       return {
         benchmarkKind: 'SECTOR_MOVE',
@@ -206,7 +206,7 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
   });
   const [assessment] = await service.listAssessments();
   const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
-  assert.equal(requestedMapping?.indexName, 'NIFTY IT');
+  assert.equal(requestedMappings[0]?.indexName, 'NIFTY IT');
   assert.deepEqual(requestedDates, ['2026-11-30', '2026-12-01']);
   assert.equal(sectorContext?.status, 'READY');
   assert.equal(sectorContext?.returnPct, 1);
