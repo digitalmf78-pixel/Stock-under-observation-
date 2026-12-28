@@ -44,6 +44,50 @@ test('projects price-linked symbol evidence without inventing source verificatio
   assert.ok(assessment.reasons.some((reason) => reason.includes('direction')));
 });
 
+test('uses only persisted official provenance and keeps event direction unknown until explicit metadata exists', async () => {
+  const verifiedCase: AgentEventCaseRecord = {
+    ...caseRecord,
+    evidence: [{
+      ...caseRecord.evidence[0]!,
+      sourceVerification: 'OFFICIAL_PRIMARY',
+      impactDirection: 'UNKNOWN',
+      verificationReason: 'Verified NSE filing URL.',
+    }],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [verifiedCase] },
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
+  assert.equal(assessment.directionStatus, 'NOT_ASSESSABLE');
+});
+
+test('related corporate-action evidence is supplied as a confounder and blocks plausible attribution', async () => {
+  const withControl: AgentEventCaseRecord = {
+    ...caseRecord,
+    evidence: [
+      { ...caseRecord.evidence[0]!, sourceVerification: 'OFFICIAL_PRIMARY', impactDirection: 'POSITIVE' },
+      {
+        ...caseRecord.evidence[0]!,
+        eventId: id('b'),
+        eventType: 'CORPORATE_ANNOUNCEMENT',
+        eventTimeUtc: '2026-12-01T04:00:00.000Z',
+        observedAtUtc: '2026-12-01T04:01:00.000Z',
+        headline: 'ABC announces corporate action',
+        eventCategory: 'CORPORATE_ACTION',
+        sourceVerification: 'OFFICIAL_PRIMARY',
+        impactDirection: 'UNKNOWN',
+      },
+    ],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [withControl] },
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
+  assert.ok(assessment.confounders.some((item) => item.includes('corporate-action')));
+});
+
 test('does not create a single-stock attribution for sector/global cases', async () => {
   const service = createAgentCauseAssessmentService({
     casebook: { listCases: async () => [{ ...caseRecord, scopeType: 'SECTOR' }] },
