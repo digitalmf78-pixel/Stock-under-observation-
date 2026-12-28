@@ -1,6 +1,7 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import type { AgentEventRecord } from './agentEventStore.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 
 export type AgentPriceContextStatus =
   | 'READY'
@@ -10,7 +11,8 @@ export type AgentPriceContextStatus =
   | 'NO_VALID_EQ_BARS'
   | 'AMBIGUOUS_EQ_BARS'
   | 'INVALID_EVENT_TIME'
-  | 'PRICE_SOURCE_UNAVAILABLE';
+  | 'PRICE_SOURCE_UNAVAILABLE'
+  | 'UNVERIFIED_PRICE_DISCONTINUITY';
 
 export type AgentEventSessionAlignment =
   | 'SAME_DATE'
@@ -39,6 +41,7 @@ export interface AgentEventPriceContext {
   maxAdverseExcursion5SessionsPct: number | null;
   observedSessionCount: number;
   lastObservedSessionDate: string | null;
+  quarantinedAtDate: string | null;
   status: AgentPriceContextStatus;
   timingPrecision: 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED';
   windowBasis: 'AVAILABLE_VALID_EQ_BHAVCOPY_BARS';
@@ -130,6 +133,7 @@ export function buildAgentEventPriceContext(
     maxAdverseExcursion5SessionsPct: null,
     observedSessionCount: 0,
     lastObservedSessionDate: null,
+    quarantinedAtDate: null,
     status: 'INVALID_EVENT_TIME',
     timingPrecision: 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED',
     windowBasis: 'AVAILABLE_VALID_EQ_BHAVCOPY_BARS',
@@ -206,6 +210,23 @@ export function buildAgentEventPriceContext(
   }
 
   const window = bars.slice(eventIndex, eventIndex + 5);
+  const seamWindow = bars.slice(Math.max(0, eventIndex - 1), eventIndex + 5);
+  const discontinuity = detectUnadjustedDiscontinuityQuarantine(seamWindow, asOfSessionDate);
+  if (discontinuity) {
+    return {
+      ...pointInTimeBase,
+      eventLocalDate,
+      eventLocalTime,
+      alignment,
+      eventSessionDate: eventBar.date,
+      baselineSessionDate: baseline.date,
+      baselineClose: baseline.close,
+      observedSessionCount: window.length,
+      lastObservedSessionDate: window[window.length - 1]?.date ?? null,
+      quarantinedAtDate: discontinuity.discontinuityDate,
+      status: 'UNVERIFIED_PRICE_DISCONTINUITY',
+    };
+  }
   const baselineClose = baseline.close;
   const eventSessionClose = eventBar.close!;
   const closeReturn = (count: number): number | null => {
