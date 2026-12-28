@@ -112,7 +112,7 @@ test('casebook does not create transitive links beyond the seven-day anchor wind
       'first'.padEnd(64, '0'), 'middle'.padEnd(64, '0'),
     ]);
     assert.deepEqual(middle?.evidence.map((item) => item.eventId), [
-      'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
+      'first'.padEnd(64, '0'), 'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
     ]);
     assert.deepEqual(last?.evidence.map((item) => item.eventId), [
       'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
