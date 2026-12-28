@@ -176,12 +176,12 @@ export function buildAgentEventPriceContext(
   }
   const bars = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   if (bars.length === 0) {
-    return { ...base, eventLocalDate, eventLocalTime, status: 'NO_VALID_EQ_BARS' };
+    return { ...pointInTimeBase, eventLocalDate, eventLocalTime, status: 'NO_VALID_EQ_BARS' };
   }
 
   const eventIndex = bars.findIndex((bar) => afterClose ? bar.date > eventLocalDate : bar.date >= eventLocalDate);
   if (eventIndex < 0) {
-    return { ...base, eventLocalDate, eventLocalTime, status: 'AWAITING_PRICE_SESSION' };
+    return { ...pointInTimeBase, eventLocalDate, eventLocalTime, status: 'AWAITING_PRICE_SESSION' };
   }
 
   const eventBar = bars[eventIndex];
