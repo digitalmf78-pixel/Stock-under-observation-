@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from '../server/nsePipeline.ts';
 import { runSilentBrainCoordinator } from '../server/brainCoordinator.ts';
+import { isBrainWatchSuccessful } from '../server/brainWatchStatus.ts';
 
 export async function runBrainWatchCli(args = process.argv.slice(2)) {
   const force = args.includes('--force') || process.env.BRAIN_WATCH_FORCE === 'true';
@@ -67,10 +68,6 @@ export async function runBrainWatchCli(args = process.argv.slice(2)) {
 
   console.log(JSON.stringify(summary, null, 2));
   return summary;
-}
-
-export function isBrainWatchSuccessful(summary) {
-  return Boolean(summary && summary.status === 'OK');
 }
 
 const isDirectExecution =
