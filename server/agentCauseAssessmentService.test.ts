@@ -218,6 +218,9 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
         mappingVerified: true,
         mappingVersion: mapping.mappingVersion,
         mappingSourceUrl: mapping.mappingSourceUrl,
+        classificationVerified: mapping.classificationVerified,
+        classificationSource: mapping.classificationSource,
+        classificationAsOfDate: mapping.classificationAsOfDate,
       };
     },
   };
