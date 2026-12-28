@@ -60,7 +60,7 @@ export class MacroDashboardCacheStore {
   private inFlight: InFlightMacroDashboard | null = null;
 
   getCached(cacheKey: string, now: number, ttlMs: number): MacroNewsDashboardResponse | null {
-    if (!this.cached || this.cached.cacheKey !== cacheKey || now - this.cached.fetchedAt >= ttlMs) {
+    if (!this.cached || this.cached.cacheKey !== cacheKey || now < this.cached.fetchedAt || now - this.cached.fetchedAt >= ttlMs) {
       return null;
     }
     return this.cached.data;
@@ -1561,7 +1561,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
 
   const diskCached = loadMacroDashboardDiskCache();
   if (diskCached?.data) {
-    if (diskCached.cacheKey === cacheKey && now - diskCached.fetchedAt < MACRO_CACHE_TTL_MS) {
+    if (diskCached.cacheKey === cacheKey && now >= diskCached.fetchedAt && now - diskCached.fetchedAt < MACRO_CACHE_TTL_MS) {
       macroDashboardCache.setCached(cacheKey, diskCached.data, diskCached.fetchedAt);
       return diskCached.data;
     }
