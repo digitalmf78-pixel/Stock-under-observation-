@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert, RefreshCw, AlertTriangle, Layers } from 'lucide-react';
 import { authFetch } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { parseJsonResponseSafe, isValidPatternMemorySummaryResponse } from '../utils/safeJsonFetch';
 
 export type PatternMemoryHorizon = 'T+5' | 'T+10' | 'T+21';
 export type PatternMemoryRegime = 'NORMAL' | 'CAUTION_50_PCT' | 'UNKNOWN';
@@ -69,8 +69,8 @@ export const PatternMemoryClusterCard: React.FC = () => {
     try {
       const res = await authFetch(`/api/brain/pattern-memory?horizon=${encodeURIComponent(targetHorizon)}&limit=10`);
       const data = await parseJsonResponseSafe<PatternMemorySummaryResponse>(res);
-      if (!res.ok || !data) {
-        throw new Error(`Failed to load pattern memory summary (${res.status})`);
+      if (!res.ok || !isValidPatternMemorySummaryResponse(data)) {
+        throw new Error(`Invalid pattern memory summary response (${res.status})`);
       }
       setSummary(data);
     } catch (err) {
