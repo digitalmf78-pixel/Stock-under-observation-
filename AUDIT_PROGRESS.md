@@ -5874,3 +5874,9 @@ This section supersedes older status statements where they conflict with the cur
 - Gemini synthesis payload caps illustrative anomaly, broker-note, Observation DNA, shortlist, and SL post-mortem arrays while retaining full department snapshots and summary counters. Observation no-trade flags are capped to two examples. This limits model input only; it does not truncate stored/UI data.
 - Corrected stale/mismatched regression fixtures: verified bulk-deal quantity now matches ₹10 Cr at ₹100/share; truncation assertion checks the explicit verified/unverified split; Sector Watch test supplies explicit NSE filing provenance; unavailable Brain Memory Badge expectation reflects 30D provenance.
 - Exact-head Typecheck, Lint, unit/regression tests, Build, Frozen Replay and post-merge checks remain pending. No finding is marked FIX VERIFIED until new CI is green.
+
+
+### Consolidated remediation batch 20 — Gemini prompt size follow-up (2026-12-28)
+- The first exact-head verification after batch 19 passed Typecheck, Lint, Frozen Replay, and six of the seven previously failing tests. Only the Gemini compact-prompt byte-budget test remained failing.
+- Further reduced only the synthesis projection: retained core department counts and performance metrics; summarized VCP comparison as compact count/resolution/rate tuples; limited example arrays to 2–3 records and removed verbose redundant fields from broker, Observation DNA, shortlist, and SL post-mortem examples. Full department snapshots and UI/persisted records remain unchanged.
+- Re-verification is running on the new exact head. Do not mark the prompt-size finding fixed until the byte-budget regression test and Full CI pass.
