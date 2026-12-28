@@ -188,6 +188,31 @@ function extractIsoDatePrefix(raw: unknown): string | null {
   return isValidIsoCalendarDateFast(m[1]) ? m[1] : null;
 }
 
+/** Use the first independently valid publication-date candidate, not merely the first non-null field. */
+export function firstValidPatternMemoryDate(...candidates: unknown[]): string | null {
+  for (const candidate of candidates) {
+    const date = extractIsoDatePrefix(candidate);
+    if (date) return date;
+  }
+  return null;
+}
+
+const NSE_BHAV_MONTHS: Record<string, string> = {
+  JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06',
+  JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12',
+};
+
+/** Parse the NSE sec_bhavdata_full DATE1 column (DD-MMM-YYYY) strictly. */
+export function parseNseBhavDate1(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const match = raw.trim().replace(/^"|"$/g, '').match(/^(\d{2})-([A-Za-z]{3})-(\d{4})$/);
+  if (!match) return null;
+  const month = NSE_BHAV_MONTHS[match[2].toUpperCase()];
+  if (!month) return null;
+  const iso = `${match[3]}-${month}-${match[1]}`;
+  return isValidIsoCalendarDateFast(iso) ? iso : null;
+}
+
 export function deriveOverextensionFlag(
   rsi14: number | null,
   distFromEma21Pct: number | null
@@ -759,7 +784,7 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
     const sym = symRaw.trim().toUpperCase();
     const dates = rollingDatesBySym.get(sym) ?? [];
     for (const it of val.items ?? []) {
-      const d = extractIsoDatePrefix(it.publishedAtUtc ?? it.publishedAt ?? it.pubDate ?? it.date);
+      const d = firstValidPatternMemoryDate(it.publishedAtUtc, it.publishedAt, it.pubDate, it.date);
       if (d) dates.push(d);
     }
     if (dates.length > 0) rollingDatesBySym.set(sym, dates);
@@ -812,6 +837,8 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
       if (!line) continue;
       const cols = line.split(',');
       if (cols.length < 15) continue;
+      const rowDate = parseNseBhavDate1(cols[2]);
+      if (!rowDate || rowDate !== bf.date) continue;
       const sym = cols[0].trim().toUpperCase();
       if (!trackedSymbols.has(sym)) continue;
       const series = cols[1].trim().toUpperCase();
