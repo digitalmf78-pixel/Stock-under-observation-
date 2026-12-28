@@ -167,7 +167,7 @@ export function assessAgentEventCause(input: AgentCauseAttributionInput): AgentC
   const localDate = local.toISOString().slice(0, 10);
   const localMinutes = local.getUTCHours() * 60 + local.getUTCMinutes();
   const sameSession = priceContext.alignment === 'SAME_DATE';
-  const preSession = !sameSession || localDate < (priceContext.eventSessionDate ?? '') || localMinutes <= 9 * 60;
+  const preSession = sameSession && localDate === priceContext.eventSessionDate && localMinutes <= 9 * 60;
   const afterClose = priceContext.alignment === 'AFTER_CLOSE_NEXT_SESSION';
 
   const timingStatus: AgentCauseAttributionAssessment['timingStatus'] =
@@ -210,6 +210,8 @@ export function assessAgentEventCause(input: AgentCauseAttributionInput): AgentC
     reasons.push('The event and same-session price reaction cannot be ordered reliably using daily bars.');
   } else if (primaryEvent.sourceVerification === 'UNVERIFIED') {
     reasons.push('The primary event source is not verified.');
+  } else if (counterEvidence.length > 0) {
+    reasons.push('Conflicting related evidence prevents elevating this event beyond correlation.');
   } else if (dataQualityProblems.length > 0) {
     assessmentStatus = 'UNKNOWN_CAUSE';
     reasons.push('Data-quality warnings prevent a reliable attribution assessment.');
