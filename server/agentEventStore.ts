@@ -75,7 +75,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isIsoUtc(value: string): boolean {
   if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value)) return false;
-  return Number.isFinite(Date.parse(value));
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return false;
+  const canonical = new Date(parsed).toISOString();
+  return canonical === value || (value.endsWith('Z') && value.includes('.') === false && canonical === value.replace(/Z$/, '.000Z'));
 }
 
 function isHttpUrl(value: string): boolean {
@@ -145,6 +148,22 @@ function validateInput(input: AgentEventInput): void {
   if (payloadBytes > AGENT_EVENT_MAX_PAYLOAD_BYTES) throw new Error('Event payload exceeds the 64 KiB limit');
 }
 
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
+  }
+  return value;
+}
+
+function cloneJsonObject(value: Record<string, unknown>): Record<string, unknown> {
+  const serialized = JSON.stringify(value);
+  if (typeof serialized !== 'string') throw new Error('Event payload must be JSON serializable');
+  const cloned: unknown = JSON.parse(serialized);
+  if (!isRecord(cloned)) throw new Error('Event payload must be a JSON object');
+  return cloned;
+}
+
 function createEmptyStore(now: string): AgentEventStoreDocument {
   return { schemaVersion: 1, revision: 0, updatedAtUtc: now, events: [] };
 }
@@ -173,7 +192,8 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       validateInput(input);
       return withFileLock(storePath, () => {
         const store = readStore();
-        const dedupeKey = `${input.source}:${input.sourceEventId}`;
+        const normalizedSourceEventId = input.sourceEventId.trim();
+        const dedupeKey = `${input.source}:${normalizedSourceEventId}`;
         const existing = store.events.find((event) => event.dedupeKey === dedupeKey);
         if (existing) {
           return { accepted: true as const, duplicate: true as const, event: existing, revision: store.revision };
@@ -186,20 +206,20 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
 
         const ingestedAtUtc = now().toISOString();
         const eventId = crypto.createHash('sha256').update(dedupeKey).digest('hex');
-        const event: AgentEventRecord = Object.freeze({
+        const event: AgentEventRecord = deepFreeze({
           schemaVersion: 1,
           eventId,
           dedupeKey,
           eventType: input.eventType,
           source: input.source,
-          sourceEventId: input.sourceEventId,
+          sourceEventId: normalizedSourceEventId,
           eventTimeUtc: input.eventTimeUtc,
           observedAtUtc: input.observedAtUtc,
           ingestedAtUtc,
-          symbols: Object.freeze([...(input.symbols ?? [])]) as unknown as string[],
-          sectors: Object.freeze([...(input.sectors ?? [])]) as unknown as string[],
+          symbols: [...(input.symbols ?? [])],
+          sectors: [...(input.sectors ?? [])],
           sourceUrl: input.sourceUrl ?? null,
-          payload: Object.freeze({ ...input.payload }),
+          payload: cloneJsonObject(input.payload),
           status: 'PENDING',
           attemptCount: 0,
           lastError: null,
