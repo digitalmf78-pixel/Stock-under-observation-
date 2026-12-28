@@ -253,6 +253,7 @@ export interface BrainDeskInputs {
     fiiNetCr?: number | null;
     diiNetCr?: number | null;
   } | null;
+  fiiDiiFetchedAtUtc?: string | null;
   liveSectorSnapshot: LiveSectorRotationResponse | null;
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
