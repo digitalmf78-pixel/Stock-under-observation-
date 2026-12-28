@@ -10,7 +10,7 @@ import type {
 } from '../src/types/trading.ts';
 import type { InstitutionalFootprintScanResponse } from '../src/types/institutionalFootprint.ts';
 import type { BulkBlockDealItem } from '../src/types/trading.ts';
-import { atomicWriteJsonSync } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
 import {
   computeNetBulkValueCrAsOfDate,
@@ -312,10 +312,10 @@ export function getBrainDeskFilePath(
 
 function readDeskJson<T>(filePath: string): T | null {
   try {
-    if (!fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const parsed = JSON.parse(raw) as T;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    return readJsonSafe<T | null>(filePath, null, {
+      validate: (parsed: unknown): parsed is T => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+      throwOnCorruptWithoutBackup: true,
+    });
   } catch (err) {
     console.warn(`[brainDepartments] Failed to read ${path.basename(filePath)}: ${(err as Error)?.message ?? err}`);
     return null;
