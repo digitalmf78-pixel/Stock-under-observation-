@@ -871,11 +871,11 @@ export function runSectorWatchDesk(params: {
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
   const announcementAsOfDate = (params.announcementAsOfDate || sessionDate).trim();
-  const rawAnnouncements = (params.announcementsSnapshot?.items ?? []).filter((item) =>
-    announcementAsOfDate
-      ? isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate)
-      : true
-  );
+  const rawAnnouncements = announcementAsOfDate
+    ? (params.announcementsSnapshot?.items ?? []).filter((item) =>
+        isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate)
+      )
+    : [];
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
   );
