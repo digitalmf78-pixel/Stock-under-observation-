@@ -146,6 +146,8 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           const classificationEvidence = scannerRow && scannerSector && sourceSectorMatchesScanner &&
             scannerSnapshot?.status === 'READY' &&
             isIsoUtc(scannerSourceUpdatedAtUtc) && isIsoUtc(evidence.eventTimeUtc) &&
+            isIsoUtc(evidence.priceContext.sourceEventTimeUtc) &&
+            evidence.priceContext.sourceEventTimeUtc === evidence.eventTimeUtc &&
             Date.parse(scannerSourceUpdatedAtUtc) <= Date.parse(evidence.eventTimeUtc)
             ? {
                 source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' as const,
