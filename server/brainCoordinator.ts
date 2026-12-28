@@ -295,6 +295,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
     const parsed = readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
       validate: (value: unknown): value is Partial<BrainBriefSnapshot> => Boolean(value && typeof value === 'object' && !Array.isArray(value)),
       throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => console.warn(`[brainCoordinator] Recovered ${path.basename(primaryPath)} from backup`),
     });
     if (parsed) {
       const cachedDepartments = (isBrainRecord(parsed.departments) ? parsed.departments : {}) as Partial<BrainBriefSnapshot['departments']>;
@@ -1103,8 +1104,8 @@ async function runSilentBrainCoordinatorUnlocked(
               : {}),
           })),
         },
-        anomalies,
-        brokerCallShadowNotes: brokerCallShadowNotes.map((b) => ({
+        anomalies: anomalies.slice(0, 5),
+        brokerCallShadowNotes: brokerCallShadowNotes.slice(0, 3).map((b) => ({
           symbol: b.symbol,
           brokerHouse: b.brokerHouse,
           brokerRating: b.brokerRating,
@@ -1115,7 +1116,7 @@ async function runSilentBrainCoordinatorUnlocked(
           observationStatus: b.observationStatus,
           shadowConfidenceCap: b.shadowConfidenceCap,
         })),
-        observationShadowSummary: observationHighlights.map((o) => ({
+        observationShadowSummary: observationHighlights.slice(0, 3).map((o) => ({
           symbol: o.symbol,
           asOfDate: o.asOfDate,
           regime: o.marketStructure.regime,
@@ -1124,14 +1125,14 @@ async function runSilentBrainCoordinatorUnlocked(
           hiddenBullDivValid: o.hiddenBullDiv.contextValid,
           footprintLabel: o.institutionalFootprint.label,
           stockDnaStatus: o.stockDNA.status,
-          noTradeFlags: o.noTradeFlags,
+          noTradeFlags: o.noTradeFlags.slice(0, 2),
           funnelStatus: o.funnel.stage2Observation.status,
           confidenceCap: o.funnel.stage2Observation.confidenceCap,
           promotionReady: o.funnel.stage3PromotionGate.promotionReady,
         })),
         ...(shortlistDebate && shortlistDebate.items.length > 0
           ? {
-              shortlistDebate: shortlistDebate.items.map((d) => ({
+              shortlistDebate: shortlistDebate.items.slice(0, 3).map((d) => ({
                 symbol: d.symbol,
                 verdict: d.verdict,
                 evidenceStatus: d.evidenceStatus,
@@ -1175,7 +1176,7 @@ async function runSilentBrainCoordinatorUnlocked(
           ? {
               slPostMortem: {
                 countsByTag: slPostMortem.countsByTag,
-                items: slPostMortem.items.map((it) => ({
+                items: slPostMortem.items.slice(0, 3).map((it) => ({
                   symbol: it.symbol,
                   slDate: it.slDate,
                   primaryTag: it.primaryTag,
