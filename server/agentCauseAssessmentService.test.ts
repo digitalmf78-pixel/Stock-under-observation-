@@ -66,7 +66,7 @@ function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): Extract<Ag
   return {
     schemaVersion: 1,
     status: 'READY',
-    source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
+    source: 'EXISTING_NSE_SCANNER',
     readOnly: true,
     latestSessionDate: sessionDate,
     capturedAtUtc: '2026-12-01T12:00:00.000Z',
