@@ -5676,3 +5676,18 @@ This section supersedes older status statements where they conflict with the cur
 - Register contains **166 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **161 active findings**.
 - AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
 - AB-166 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-167 — SL Post-Mortem Coordinator fabricates executed exit price at the planned stop-loss level
+- **Affected file/call-sites:** `server/brainCoordinator.ts` — `slPostMortemInputs` mapping around the SL-hit logbook rows; `server/slPostMortemTagger.ts` — `buildSlPostMortemResult()` slippage calculation.
+- **Root cause:** Coordinator maps `exitPrice: row.stopLoss` for every SL-hit row, even though the Radar Logbook row provides a stop threshold, not a verified executed fill price. The tagger treats `exitPrice` as actual exit evidence and computes slippage when it is below `stopLossPrice`. The coordinator therefore supplies a synthetic fill equal to the stop level, suppressing real gap/slippage evidence and presenting an assumed execution price as if observed. The history helper also defaults `exitPrice` to `stopLossPrice` when no exit is supplied, so that fallback requires the same provenance review.
+- **Impact:** SL Post-Mortem can understate or erase execution slippage, misclassify LIQUIDITY_TRAP evidence, and mislead post-mortem explanations. It is read-only research, but its execution-quality conclusions are not grounded in a verified fill.
+- **Required fix:** Never infer an executed exit fill from the planned stop threshold. Pass an exit price only when a verified execution/fill record exists with source and date provenance; otherwise leave it unavailable and do not calculate execution slippage from a synthetic value. Keep stop-loss threshold and observed OHLC separate; do not change stop-loss or trading rules.
+- **Regression tests:** SL hit with stop ₹100 and no execution record must keep exit/slippage unavailable; verified fill ₹97 with stop ₹100 computes the documented slippage; verified fill ₹100 remains distinct from missing fill; helper with omitted exit must not silently manufacture a fill from stopLossPrice; ensure the tagger never labels inferred stop as observed execution.
+- **Status:** OPEN — confirmed by Coordinator-to-tagger data-flow inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-167 continuation
+- Register contains **167 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **162 active findings**.
+- AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-166 and AB-167 are OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
