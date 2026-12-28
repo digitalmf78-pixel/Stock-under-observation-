@@ -182,6 +182,7 @@ import {
   buildSlPostMortemInputFromHistory,
   buildSlPostMortemReport,
   formatSlPostMortemHinglishBlock,
+  selectRecentSlPostMortemEvents,
   type SlPostMortemInput,
 } from './server/slPostMortemTagger.ts';
 import {
@@ -2909,12 +2910,13 @@ export async function createExpressApp(
         if (Array.isArray(body.events)) {
           inputs = body.events
             .filter((ev: unknown): ev is SlPostMortemInput => Boolean(ev && typeof ev === 'object' && (ev as SlPostMortemInput).symbol))
-            .map((ev: SlPostMortemInput) => ({
-              ...ev,
-              asOfDate: ev.asOfDate ?? effectiveAsOfDate,
-            }));
+            .map((ev: SlPostMortemInput) => {
+              const fill = ev as SlPostMortemInput & { exitFillVerified?: boolean; exitFillDate?: string; exitFillSource?: string };
+              return { ...ev, exitPrice: fill.exitFillVerified === true && fill.exitFillDate === ev.slDate && typeof fill.exitFillSource === 'string' && fill.exitFillSource.trim() ? ev.exitPrice ?? null : null, asOfDate: ev.asOfDate ?? effectiveAsOfDate };
+            });
         } else if (body.event && typeof body.event === 'object' && body.event.symbol) {
-          inputs = [{ ...(body.event as SlPostMortemInput), asOfDate: body.event.asOfDate ?? effectiveAsOfDate }];
+          const event = body.event as SlPostMortemInput & { exitFillVerified?: boolean; exitFillDate?: string; exitFillSource?: string };
+          inputs = [{ ...event, exitPrice: event.exitFillVerified === true && event.exitFillDate === event.slDate && typeof event.exitFillSource === 'string' && event.exitFillSource.trim() ? event.exitPrice ?? null : null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
         } else if (typeof body.symbol === 'string' && body.symbol.trim()) {
           const sym = body.symbol.trim().toUpperCase();
           const ctx = loaded ? nsePipeline.getRadarLogbookContext() : null;
@@ -2932,7 +2934,7 @@ export async function createExpressApp(
               invalidatingPriceFloor:
                 typeof body.invalidatingPriceFloor === 'number' ? body.invalidatingPriceFloor : null,
               entryPrice: typeof body.entryPrice === 'number' ? body.entryPrice : null,
-              exitPrice: typeof body.exitPrice === 'number' ? body.exitPrice : null,
+              exitPrice: null,
               rvol: typeof body.rvol === 'number' ? body.rvol : null,
               delivPer: typeof body.delivPer === 'number' ? body.delivPer : null,
               providerSector:
@@ -2966,14 +2968,7 @@ export async function createExpressApp(
               niftyBars: loadNiftyBenchmarkCache()?.bars,
             });
             const membershipSnap = loadUniverseMembershipSnapshot();
-            const slRows = logbook.rows
-              .filter(
-                (r) =>
-                  r.slHit &&
-                  r.slHitDate &&
-                  (!effectiveAsOfDate || r.slHitDate <= effectiveAsOfDate)
-              )
-              .slice(0, maxItems);
+            const slRows = selectRecentSlPostMortemEvents(logbook.rows, effectiveAsOfDate, maxItems);
             inputs = slRows.map((row) => {
               const sym = (row.symbol || '').trim().toUpperCase();
               const uInfo = resolveUniverseMembership(
@@ -2988,7 +2983,7 @@ export async function createExpressApp(
                 history: ctx.historyBySymbol.get(sym),
                 stopLossPrice: row.stopLoss,
                 entryPrice: row.entryTriggerPrice,
-                exitPrice: row.stopLoss,
+                exitPrice: null,
                 rvol: row.rvol,
                 delivPer: row.delivPer,
                 providerSector: row.sector || null,
