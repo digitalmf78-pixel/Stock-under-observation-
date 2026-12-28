@@ -29,7 +29,7 @@ test('stock news ingestion preserves verified timestamps, source provenance and 
         dateStatus: 'VERIFIED', verificationStatus: 'SECONDARY_MEDIA',
         classification: 'ORDER_WIN', deduplicatedSources: ['GNews', 'RSS'],
       }],
-    } as StockLiveNewsResponse;
+    } as unknown as StockLiveNewsResponse;
     const result = await ingestStockNewsResponse(response, store);
     assert.equal(result.accepted, 1);
     const pending = await store.listPending();
