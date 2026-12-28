@@ -21,6 +21,12 @@ export interface AgentBenchmarkSeries {
   asOfDate: string;
   bars: ReadonlyArray<NiftyBenchmarkBar>;
   mappingVerified?: boolean;
+  mappingVersion?: string;
+  mappingSourceUrl?: string;
+  classificationSnapshotVerified?: boolean;
+  classificationSource?: string;
+  classificationAsOfDate?: string | null;
+  classificationSourceUpdatedAtUtc?: string | null;
 }
 
 export interface AgentBenchmarkContext {
@@ -30,6 +36,12 @@ export interface AgentBenchmarkContext {
   benchmarkSymbol: string;
   source: string;
   sourceFetchedAtUtc: string | null;
+  mappingVersion?: string | null;
+  mappingSourceUrl?: string | null;
+  classificationSnapshotVerified?: boolean;
+  classificationSource?: string | null;
+  classificationAsOfDate?: string | null;
+  classificationSourceUpdatedAtUtc?: string | null;
   baselineSessionDate: string;
   eventSessionDate: string;
   baselineClose: number | null;
@@ -56,7 +68,7 @@ function validUtc(value: unknown): value is string {
 export function buildAgentBenchmarkContext(
   price: Pick<AgentEventPriceContext,
     'baselineSessionDate' | 'eventSessionDate' | 'eventSessionReturnPct' |
-    'asOfSessionDate' | 'status'>,
+    'asOfSessionDate' | 'status' | 'sourceEventTimeUtc'>,
   series: AgentBenchmarkSeries
 ): AgentBenchmarkContext {
   const stockReturn = typeof price?.eventSessionReturnPct === 'number' &&
@@ -68,6 +80,8 @@ export function buildAgentBenchmarkContext(
   const benchmarkSymbol = typeof series?.symbol === 'string' ? series.symbol : '';
   const source = typeof series?.source === 'string' ? series.source : '';
   const sourceFetchedAtUtc = validUtc(series?.fetchedAtUtc) ? series.fetchedAtUtc : null;
+  const classificationSourceUpdatedAtUtc = series?.classificationSourceUpdatedAtUtc;
+  const sourceEventTimeUtc = price.sourceEventTimeUtc;
   const base: AgentBenchmarkContext = {
     schemaVersion: 1,
     benchmarkKind,
@@ -75,6 +89,12 @@ export function buildAgentBenchmarkContext(
     benchmarkSymbol,
     source,
     sourceFetchedAtUtc,
+    mappingVersion: typeof series?.mappingVersion === 'string' ? series.mappingVersion : null,
+    mappingSourceUrl: typeof series?.mappingSourceUrl === 'string' ? series.mappingSourceUrl : null,
+    classificationSnapshotVerified: series?.classificationSnapshotVerified === true,
+    classificationSource: typeof series?.classificationSource === 'string' ? series.classificationSource : null,
+    classificationAsOfDate: typeof series?.classificationAsOfDate === 'string' ? series.classificationAsOfDate : null,
+    classificationSourceUpdatedAtUtc: typeof series?.classificationSourceUpdatedAtUtc === 'string' ? series.classificationSourceUpdatedAtUtc : null,
     baselineSessionDate: price.baselineSessionDate || '',
     eventSessionDate: price.eventSessionDate || '',
     baselineClose: null,
@@ -85,7 +105,10 @@ export function buildAgentBenchmarkContext(
     status: 'INVALID_PRICE_CONTEXT',
     interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL',
   };
-  if (benchmarkKind === 'SECTOR_MOVE' && series?.mappingVerified !== true) {
+  if (benchmarkKind === 'SECTOR_MOVE' && (series?.mappingVerified !== true || series?.classificationSnapshotVerified !== true ||
+      !validDate(price.baselineSessionDate) || series?.classificationAsOfDate !== price.baselineSessionDate ||
+      !validUtc(classificationSourceUpdatedAtUtc) || !validUtc(sourceEventTimeUtc) ||
+      Date.parse(classificationSourceUpdatedAtUtc) > Date.parse(sourceEventTimeUtc))) {
     return { ...base, status: 'UNVERIFIED_SECTOR_MAPPING' };
   }
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||

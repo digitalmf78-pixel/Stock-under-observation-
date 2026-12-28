@@ -5,6 +5,7 @@ import { buildAgentBenchmarkContext, type AgentBenchmarkSeries } from './agentBe
 const price = {
   baselineSessionDate: '2026-12-01',
   eventSessionDate: '2026-12-02',
+  sourceEventTimeUtc: '2026-12-02T03:00:00.000Z',
   eventSessionReturnPct: 3,
   asOfSessionDate: '2026-12-08',
   status: 'READY' as const,
@@ -89,6 +90,10 @@ test('verified sector mapping uses the same exact-session alignment', () => {
     benchmarkName: 'NIFTY IT',
     symbol: '^CNXIT',
     mappingVerified: true,
+    classificationSnapshotVerified: true,
+    classificationSource: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
+    classificationAsOfDate: '2026-12-01',
+    classificationSourceUpdatedAtUtc: '2026-12-01T12:00:00.000Z',
     bars: [
       { date: '2026-12-01', close: 40000 },
       { date: '2026-12-02', close: 40400 },
@@ -125,5 +130,22 @@ test('rejects malformed runtime series metadata without throwing', () => {
   const malformed = { ...series(), source: 42 } as unknown as AgentBenchmarkSeries;
   const result = buildAgentBenchmarkContext(price, malformed);
   assert.equal(result.status, 'INVALID_SERIES');
+  assert.equal(result.returnPct, null);
+});
+
+
+test('sector index mapping alone is insufficient without same-session Scanner classification provenance', () => {
+  const result = buildAgentBenchmarkContext(price, series({
+    benchmarkKind: 'SECTOR_MOVE',
+    benchmarkName: 'NIFTY IT',
+    symbol: 'NIFTY IT',
+    mappingVerified: true,
+    classificationSnapshotVerified: false,
+    bars: [
+      { date: '2026-12-01', close: 40000 },
+      { date: '2026-12-02', close: 40400 },
+    ],
+  }));
+  assert.equal(result.status, 'UNVERIFIED_SECTOR_MAPPING');
   assert.equal(result.returnPct, null);
 });
