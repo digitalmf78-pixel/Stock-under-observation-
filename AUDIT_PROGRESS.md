@@ -5820,3 +5820,8 @@ This section supersedes older status statements where they conflict with the cur
 - AB-146: cached shortlist-debate reports now validate the report cap/counters and every item's PIT status, evidence status, verdict, strings, price floor and shadow guard before use; malformed reports become null.
 - AB-151: cached Brain Brief display scalars are normalized by type/date (session date, update timestamp, regime, regime-shift flag, executive text, digest boolean and digest session date); invalid values fall back to honest unavailable/default values.
 - Regression coverage added for malformed top-level scalars, anomaly entries, shortlist items, SL report and embedded desk snapshot. FIX CANDIDATE pending exact-head tests/typecheck/CI.
+
+
+### Consolidated remediation batch 14 — Sector Rotation Sidecar cache validation (2026-12-28)
+- AB-155: added a strict runtime validator for cached Sector Rotation Sidecar version/safety flags, summary counts, sector rows, range metrics, warning counts and nested catalyst drivers. loadCachedBrainBrief now drops malformed sidecar snapshots to null before shadow-evaluation fallback can inspect them.
+- Regression test extends malformed cached Brain Brief coverage with a sidecar containing an invalid sector entry. FIX CANDIDATE pending exact-head test/typecheck/CI.
