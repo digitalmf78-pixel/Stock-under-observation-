@@ -66,7 +66,7 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 - Added scheduler lifecycle regression tests: immediate first cycle, duplicate-tick guard behavior through `runNow`, clean stop, and interval-bound validation.
 
 
-## Phase 1 — durable event consumer and evidence casebook (development in progress)
+## Phase 1 — durable event consumer and evidence casebook (merged in PR #206)
 
 Branch: `feat/aimi-phase1-event-consumer`
 
@@ -90,3 +90,25 @@ Branch: `feat/aimi-phase1-event-consumer`
 - Filesystem casebook/event persistence still depends on the deployment host retaining its filesystem. Existing locks are process-local.
 - The current casebook correlates source evidence by symbol/sector/time; it is not yet a price/news causal attribution engine. Confirmed cause, plausible contributor, counter-evidence, and unknown-cause investigation require subsequent price-context and evidence-analysis work.
 - Do not sync to AI Studio or publish until the user validates the completed development and runtime hosting design.
+
+
+### PR #206 merge verification
+- PR #206 merged into `main` as squash commit `6ccde231e0be3b2c132cf1eabce8fb6baf406bf8`.
+- Exact-head Full CI, Module 12 Frozen Replay, focused EMA21/RSI14, and focused Dashboard Refresh checks all passed before merge.
+- The `main` branch ref was verified to point to the merge commit.
+- No AI Studio sync or publish was performed.
+- Operational limitations remain: the feed poller and event consumer run inside the Node server process; 24/7 uptime and persistent-host storage are not proven.
+
+## Phase 1 — event-aligned EOD price reaction context (development in progress)
+Branch: `feat/aimi-phase1-price-reaction-context`
+
+- Added `server/agentPriceContext.ts`, a deterministic read-only evaluator over existing NSE Pipeline `getHistoryForSymbol()` and `getLatestSessionRefIso()` data. It does not modify Scanner rows, ranking, eligibility, formulas, or portfolio state.
+- Converts the source event UTC timestamp to IST and aligns it to the same-date EQ Bhavcopy bar, next available bar for a non-matching date, or next available bar when the event was published at/after 15:30 IST.
+- Computes event-session close return, 1/3/5 available-EQ-bar close returns, and five-bar maximum favorable/adverse excursions only when the required bars exist.
+- Applies a strict as-of session cutoff and records the exact price source/cutoff; excludes future bars, non-EQ bars, zero-volume bars, invalid OHLC bars, and non-traded rows. Duplicate EQ rows for a date fail closed as ambiguous rather than selecting one arbitrarily. Reuses the existing unverified corporate-action discontinuity quarantine over the baseline/reaction window so a split-sized gap is not misreported as an event reaction.
+- Explicit statuses distinguish ready, partial, awaiting session, insufficient baseline, no valid EQ bars, ambiguous bars, invalid event time, and unavailable price source.
+- All outputs explicitly state `causalStatus: NOT_ESTABLISHED` and `DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED`. This is price-reaction context, not cause attribution, forecast, or trade signal.
+- Added `server/agentPriceContext.test.ts` for pre-open/in-session alignment, after-close alignment, non-trading calendar dates, PIT cutoff provenance, incomplete horizons, invalid/duplicate bars, unverified split-sized discontinuities, insufficient baseline, and provider read-only integration.
+- Next verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused indicator/dashboard workflows. Do not merge until all exact-head checks pass and any review findings are resolved.
+- This initial slice provides the reusable calculation/provider layer. Durable periodic refresh of pending 1/3/5-session windows and attachment to evidence-case UI are not claimed complete yet.
+- No AI Studio sync or publish.
