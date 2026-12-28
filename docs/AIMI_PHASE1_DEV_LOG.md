@@ -181,3 +181,15 @@ Branch: `feat/aimi-phase1-event-benchmark-context`
 - **Not yet integrated into `agentCauseAssessmentService` or a production historical-sector feed.** Existing NIFTY cache has persisted daily bars, but the existing sector feed currently fetches only live index snapshots (5-minute/1-day quote endpoint), not historical daily bars. Do not remove the unavailable benchmark controls or claim market/sector controls are production-wired until durable historical sector series ingestion and service integration are implemented and tested.
 - No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
 - Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — NIFTY 50 event benchmark wired into Cause Assessment (development in progress)
+
+Branch: `feat/aimi-phase1-nifty-cause-context`
+
+- Cause Assessment now reads one validated snapshot of the existing persisted NIFTY 50 daily benchmark cache per API request and aligns its bars to each stock event's exact baseline/event sessions using `buildAgentBenchmarkContext`.
+- The read-only benchmark context is included with each assessment, including source, fetch timestamp, exact session closes, market return, stock excess return, and explicit status. It is descriptive context only; it does not infer event direction or causal impact.
+- Missing cache or missing/ambiguous exact-session data remains an explicit MARKET_MOVE control and keeps the assessment at `CORRELATED_ONLY`. A READY NIFTY context removes only the unavailable-market control; the historical sector benchmark control remains unavailable and continues to block elevation.
+- Added service tests for exact-session NIFTY integration, excess-return calculation, missing event bars, and continued sector-control gating.
+- No historical sector feed is claimed complete. Existing sector live snapshots are not substituted for historical daily bars.
+- No Scanner/trading rules, formulas, portfolio state, or Deep View behavior changed. No AI Studio sync or publish.
