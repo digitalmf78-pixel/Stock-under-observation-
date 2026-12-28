@@ -55,7 +55,7 @@ export function buildBrainMemoryLine(params: {
   if (!brief || !sym) {
     return {
       setupText: '21D Setup: UNAVAILABLE',
-      bulkText: 'T-1 Bulk/Block: UNAVAILABLE',
+      bulkText: '30D Bulk/Block: UNAVAILABLE',
       hasRedFlag: false,
       hasActiveMatch: false,
       sessionDate: 'UNAVAILABLE',
