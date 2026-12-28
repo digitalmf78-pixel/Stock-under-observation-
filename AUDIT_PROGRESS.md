@@ -4967,3 +4967,17 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 #### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 19)
 - AB-121: Strategy Discovery substitutes the coordinator session date when the Institutional Footprint snapshot has no explicit `asOfDate`, then treats its records as same-session PIT evidence for accumulation/contraction hypotheses.
 - Register now contains 118 logged IDs through AB-121 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 117 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-122 — Sector Watch records fetch timestamp as the live sector data as-of date
+- **Affected files/call-sites:** `server/brainDepartments.ts` `runSectorWatchDesk()` live-sector branch (`feedAsOf = params.liveSectorSnapshot.fetchedAtUtc`); source field available in `server/services/liveSectorFeedService.ts` response construction as `lastMarketDateIst`.
+- **Root cause:** The live-sector response separately carries `fetchedAtUtc` (when the response was retrieved) and `lastMarketDateIst` (the market-data session date). Sector Watch stores the fetch timestamp in the field named `feedAsOf` and inserts it into the finding text as “as of”, discarding the actual market-data date.
+- **Impact:** When the market is closed or live quotes fall back to a prior verified close, the desk can present a current fetch timestamp as though the sector observations themselves are current-session data. This obscures stale/previous-session market provenance and makes comparisons with EOD session data misleading.
+- **Required fix:** Preserve both timestamps distinctly: use the validated `lastMarketDateIst` as the market-data as-of date and retain `fetchedAtUtc` separately as retrieval time. If the source market date is unavailable, mark the market-data date unavailable rather than substituting fetch time.
+- **Regression test:** Supply a live-sector snapshot with `fetchedAtUtc` on D2 and `lastMarketDateIst` on D1; assert Sector Watch reports D1 as data as-of and D2 only as fetched-at. Missing `lastMarketDateIst` must not report D2 as the market-data date; EOD fallback continues to use the validated session date.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 20)
+- AB-122: Sector Watch writes the live feed retrieval timestamp into `feedAsOf` and its “as of” finding, despite the source separately exposing `lastMarketDateIst`; a post-close fetch can therefore make prior-session sector observations appear current.
+- Register now contains 119 logged IDs through AB-122 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 118 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
