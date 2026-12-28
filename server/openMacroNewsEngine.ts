@@ -993,6 +993,51 @@ export function classifyMacroHeadline(
   };
 }
 
+export function buildFreshMacroSectorImpacts(
+  newsItems: MacroNewsItem[],
+  nowMs: number
+): { sectorImpacts: SectorNewsImpactSummary[]; geopoliticalAlerts: string[] } {
+  const sectorAgg = new Map<string, { pos: number; neg: number; reasons: Set<string> }>();
+  const geoAlerts = new Set<string>();
+
+  for (const item of newsItems) {
+    if (!isMacroItemFreshForSectorImpact(item, nowMs)) continue;
+    if (item.category === 'GEOPOLITICAL' && item.matchedRule !== 'Keyword Sentiment Scan') {
+      geoAlerts.add(`${item.matchedRule}: ${item.title}`);
+    }
+    for (const sector of item.negativeSectors) {
+      const current = sectorAgg.get(sector) || { pos: 0, neg: 0, reasons: new Set<string>() };
+      current.neg += 1;
+      current.reasons.add(`[-] ${item.matchedRule}`);
+      sectorAgg.set(sector, current);
+    }
+    for (const sector of item.positiveSectors) {
+      const current = sectorAgg.get(sector) || { pos: 0, neg: 0, reasons: new Set<string>() };
+      current.pos += 1;
+      current.reasons.add(`[+] ${item.matchedRule}`);
+      sectorAgg.set(sector, current);
+    }
+  }
+
+  const sectorImpacts = Array.from(sectorAgg.entries())
+    .map(([sector, value]) => {
+      const netScore = value.pos - value.neg;
+      const bias: SectorNewsImpactSummary['bias'] =
+        netScore <= -1 ? 'AVOID' : netScore >= 1 ? 'BOOST' : 'NEUTRAL';
+      return {
+        sector,
+        positiveHits: value.pos,
+        negativeHits: value.neg,
+        netScore,
+        bias,
+        reasons: Array.from(value.reasons).slice(0, 4),
+      };
+    })
+    .sort((a, b) => Math.abs(b.netScore) - Math.abs(a.netScore));
+
+  return { sectorImpacts, geopoliticalAlerts: Array.from(geoAlerts).slice(0, 5) };
+}
+
 export function getMacroFreshnessStatus(publishedAtUtc: string, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): MacroNewsItem['freshnessStatus'] {
   if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return 'UNAVAILABLE';
   if (typeof publishedAtUtc !== 'string' || !publishedAtUtc.trim()) return 'UNDATED';
@@ -1478,46 +1523,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
   }
   allNews.sort((a, b) => (b.publishedAtUtc || '').localeCompare(a.publishedAtUtc || ''));
 
-  const sectorAgg = new Map<
-    string,
-    { pos: number; neg: number; reasons: Set<string> }
-  >();
-  const geoAlerts = new Set<string>();
-
-  for (const n of allNews) {
-    if (!isMacroItemFreshForSectorImpact(n, Date.now())) continue;
-    if (n.category === 'GEOPOLITICAL' && n.matchedRule !== 'Keyword Sentiment Scan') {
-      geoAlerts.add(`${n.matchedRule}: ${n.title}`);
-    }
-    for (const s of n.negativeSectors) {
-      const cur = sectorAgg.get(s) || { pos: 0, neg: 0, reasons: new Set<string>() };
-      cur.neg += 1;
-      cur.reasons.add(`[-] ${n.matchedRule}`);
-      sectorAgg.set(s, cur);
-    }
-    for (const s of n.positiveSectors) {
-      const cur = sectorAgg.get(s) || { pos: 0, neg: 0, reasons: new Set<string>() };
-      cur.pos += 1;
-      cur.reasons.add(`[+] ${n.matchedRule}`);
-      sectorAgg.set(s, cur);
-    }
-  }
-
-  const sectorImpacts: SectorNewsImpactSummary[] = Array.from(sectorAgg.entries())
-    .map(([sector, v]) => {
-      const netScore = v.pos - v.neg;
-      const bias: SectorNewsImpactSummary['bias'] =
-        netScore <= -1 ? 'AVOID' : netScore >= 1 ? 'BOOST' : 'NEUTRAL';
-      return {
-        sector,
-        positiveHits: v.pos,
-        negativeHits: v.neg,
-        netScore,
-        bias,
-        reasons: Array.from(v.reasons).slice(0, 4),
-      };
-    })
-    .sort((a, b) => Math.abs(b.netScore) - Math.abs(a.netScore));
+  const { sectorImpacts, geopoliticalAlerts } = buildFreshMacroSectorImpacts(allNews, Date.now());
 
   const dxyAvoidSectors = dxyStrong
     ? ['Financial Services', 'Banks', 'NBFC', 'Industrials', 'Energy', 'Aviation']
