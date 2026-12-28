@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAgentCauseAssessmentService } from './agentCauseAssessmentService.ts';
+import type { AgentEventCaseRecord } from './agentEventCasebook.ts';
+import type { AgentEventPriceContext } from './agentPriceContext.ts';
+
+const id = (c: string) => c.repeat(64);
+const price: AgentEventPriceContext = {
+  schemaVersion: 1, eventId: id('a'), symbol: 'ABC',
+  sourceEventTimeUtc: '2026-12-01T03:00:00.000Z',
+  priceSource: 'EXISTING_NSE_BHAVCOPY_EOD', asOfSessionDate: '2026-12-08',
+  eventLocalDate: '2026-12-01', eventLocalTime: '08:30',
+  alignment: 'SAME_DATE', eventSessionDate: '2026-12-01',
+  baselineSessionDate: '2026-11-30', baselineClose: 100,
+  eventSessionClose: 103, eventSessionReturnPct: 3,
+  returnAfter1SessionPct: 2, returnAfter3SessionsPct: 3,
+  returnAfter5SessionsPct: 4, maxFavorableExcursion5SessionsPct: 5,
+  maxAdverseExcursion5SessionsPct: -1, observedSessionCount: 5,
+  lastObservedSessionDate: '2026-12-07', quarantinedAtDate: null,
+  status: 'READY', timingPrecision: 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED',
+  windowBasis: 'AVAILABLE_VALID_EQ_BHAVCOPY_BARS', causalStatus: 'NOT_ESTABLISHED',
+};
+const caseRecord: AgentEventCaseRecord = {
+  schemaVersion: 1, caseId: id('c'), scopeType: 'SYMBOL', scopeKey: 'ABC',
+  symbols: ['ABC'], sectors: [], anchorEventId: id('a'),
+  evidence: [{
+    eventId: id('a'), eventType: 'CORPORATE_ANNOUNCEMENT', source: 'NSE',
+    eventTimeUtc: '2026-12-01T03:00:00.000Z', observedAtUtc: '2026-12-01T03:01:00.000Z',
+    sourceUrl: 'https://example.com/notice', headline: 'Company reports new order', priceContext: price,
+  }],
+  firstEventTimeUtc: '2026-12-01T03:00:00.000Z', lastEventTimeUtc: '2026-12-01T03:00:00.000Z',
+  lastObservedAtUtc: '2026-12-01T03:01:00.000Z', updatedAtUtc: '2026-12-08T12:00:00.000Z',
+  assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
+};
+
+test('projects price-linked symbol evidence without inventing source verification or impact direction', async () => {
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [caseRecord] },
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.assessmentStatus, 'UNKNOWN_CAUSE');
+  assert.equal(assessment.causalStatus, 'NOT_ESTABLISHED');
+  assert.equal(assessment.directionStatus, 'NOT_ASSESSABLE');
+  assert.ok(assessment.reasons.some((reason) => reason.includes('direction')));
+});
+
+test('does not create a single-stock attribution for sector/global cases', async () => {
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [{ ...caseRecord, scopeType: 'SECTOR' }] },
+  });
+  assert.deepEqual(await service.listAssessments(), []);
+});
