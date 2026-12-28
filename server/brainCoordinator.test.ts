@@ -21,7 +21,7 @@ import {
   type BrainDeskInputs,
 } from './brainDepartments.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
-import { isBrainWatchSuccessful } from '../scripts/run-brain-watch.mjs';
+import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
   resetTelegramAlertsDedupForTesting,
   sendBrainDailyDigestTelegramAlert,
