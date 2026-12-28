@@ -5510,3 +5510,56 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Preserved the current branch's newer main-branch history and the existing AB-125–AB-156 entries. This is a ledger-only recovery; no production source or tests were changed.
 - Complete register range: 156 numbered slots, 153 assigned finding IDs (AB-049, AB-078 and AB-079 intentionally unused); AB-040 withdrawn, leaving 152 active findings. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; other active findings remain OPEN pending finding-by-finding evidence reconciliation.
 - PR #198 remains open and unmerged. Google AI Studio sync/publish has not been performed.
+
+### AB-157 — Six-hour Brain Watch run can short-circuit before refreshing same-session Risk Watch sources
+- **Affected files/call-sites:** `.github/workflows/brain-watch.yml`; `scripts/run-brain-watch.mjs`; `server/brainCoordinator.ts` `runSilentBrainCoordinator()` fast same-session idempotency path and `defaultLoadBrainInputs()`.
+- **Root cause:** The scheduled six-hour Brain Watch invoked the ordinary EOD coordinator. Once the market session had already been processed, the coordinator returned from its fast idempotency check before loading inputs; the workflow therefore reused cached announcements/live-sector data instead of refreshing current risk information.
+- **Impact:** New NSE/BSE/RSS announcements or live sector changes arriving later in the same session could remain absent from the six-hour Risk Watch update.
+- **Required fix:** Provide a dedicated risk-only refresh mode that bypasses same-session cache short-circuiting, refreshes the relevant live sector and announcement sources, recomputes only the risk desk without double-counting other desk sessions, and suppresses repeat Telegram digests.
+- **Regression test:** First process session D1 normally, then invoke risk refresh for D1 with changed announcement/sector inputs; assert the sources are loaded again, Risk Watch changes, other desk session counters do not increment, and no Telegram digest is sent.
+- **Status:** FIX CANDIDATE IN PR #198 — implementation and focused regression test are present; exact-head CI passed on source commit `1ea8f250`. Current branch head `6826ba01` is a ledger-only update with no workflow run returned yet; post-merge verification remains pending.
+
+### AB-158 — Telegram digest success flag can carry over from a previous session after a failed send
+- **Affected files/call-sites:** `server/brainCoordinator.ts` `runSilentBrainCoordinator()` Telegram status initialization and persistence; `server/brainCoordinator.test.ts`.
+- **Root cause:** The previous brief's `telegramDigestSent` boolean could be reused even when its successful digest belonged to an earlier session and the current session's Telegram send failed.
+- **Impact:** Brain Brief could report a successful digest for the current session when no digest was delivered, misleading the user about notification delivery.
+- **Required fix:** Derive the success flag from the effective processed session and matching `lastTelegramDigestSessionDate`; a prior-session success must not carry forward to a new session.
+- **Regression test:** Deliver for D1, process D2 with sender returning false, and assert `telegramDigestSent=false` while the last successful digest date remains D1; retain the successful same-session case.
+- **Status:** FIX CANDIDATE IN PR #198 — implementation and sequential regression test are present; exact-head CI passed on source commit `1ea8f250`. Concurrent coordinator delivery remains separately tracked by AB-026.
+
+### AB-159 — Brain Departments manual sync can race the initial cached-brief load
+- **Affected file/call-site:** `src/components/BrainDepartmentsPanel.tsx` initial brief loading state and `handleRunSync()`.
+- **Root cause:** The manual Run Sync action was enabled while the initial cached GET was still in flight. A late response from that initial GET could overwrite the newer result returned by the manual sync.
+- **Impact:** The panel could display stale Brain Brief data immediately after a successful manual refresh, making the sync appear ineffective or inconsistent.
+- **Required fix:** Prevent manual sync until initial loading has settled, or cancel/sequence the initial request so an older response cannot overwrite a newer sync result.
+- **Regression test:** Hold the initial GET, start/complete a sync, then release the initial GET; assert the displayed state remains the sync result and duplicate sync requests are prevented.
+- **Status:** CODE CHANGE IN PR #198 — sync is disabled while loading; a dedicated race regression test is not present in the PR patch, so verification remains OPEN.
+
+### AB-160 — Broker Report As-Of field uses a hardcoded historical date when no date is supplied
+- **Affected files/call-sites:** `src/components/BrainDepartmentsPanel.tsx` `BrokerReportPasteCard` props; `src/components/BrokerReportPasteCard.tsx` default state and analyze request payload.
+- **Root cause:** The card defaulted an omitted As-Of date to the literal `2026-12-21`, and the submit payload repeated that fallback. After that date passed, an otherwise current broker report could be analyzed against an unrelated historical cutoff.
+- **Impact:** Broker-report PIT classification and any derived research context could be anchored to a stale, fabricated date rather than the latest available NSE session.
+- **Required fix:** Do not fabricate a date in the UI. Send an omitted As-Of value when the user leaves it blank and let the server resolve the latest validated session; retain an explicit user-entered date.
+- **Regression test:** Blank As-Of sends no date and resolves to the latest validated server session; explicit historical As-Of is preserved unchanged; no fixed calendar date is injected.
+- **Status:** CODE CHANGE IN PR #198 — hardcoded fallback removed; a dedicated regression test is not present in the PR patch, so verification remains OPEN.
+
+### AB-161 — Missing RVOL or delivery evidence can pass the Observation DNA Stage-1 gate
+- **Affected files/call-sites:** `server/brainObservationDNA.ts` `computeObservationSnapshot()` Stage-1 `rvolDeliveryAvwapOk`; coordinator-supplied logbook RVOL/delivery values; `server/brainObservationDNA.test.ts`.
+- **Root cause:** The Stage-1 predicate treated missing RVOL and missing delivery percentage as acceptable by using null-as-pass conditions. A stock could therefore pass this evidence gate without either required measurement.
+- **Impact:** Observation DNA could describe an insufficiently evidenced stock as Stage-1 qualified, weakening the intended shadow research gate.
+- **Required fix:** Require finite, available RVOL and delivery values that meet their existing thresholds; missing evidence must fail closed. Do not change the thresholds.
+- **Regression test:** Test RVOL missing with delivery present, delivery missing with RVOL present, both missing, and both valid; only the fully evidenced threshold-passing case may pass this sub-gate.
+- **Status:** FIX CANDIDATE IN PR #198 — predicate now requires both values and a combined missing-evidence regression case exists. Separate one-sided missing-value cases are still required; exact-head CI passed on source commit `1ea8f250`.
+
+### PR #198 finding-to-change reconciliation — initial pass (2026-12-28)
+- AB-003 remains OPEN: coordinator now resolves PIT membership, but the Observation DNA input still reduces it to `displayLabel === '[N500-CASH]'`; canonical NIFTY_500 membership and PIT_VALID status are not explicitly carried into the gate. F&O membership semantics require a focused test.
+- AB-005 remains OPEN: `resolveAvwapState()` still maps `aboveEma44=true/false` to AVWAP ABOVE/BROKEN_BELOW when no actual anchored-VWAP state exists. The new UNAVAILABLE branch only applies when EMA44 relation itself is unknown; EMA44 is still not AVWAP evidence.
+- AB-022 remains OPEN: the PR disables sync during initial loading but does not render desk `lastUpdatedUtc` or the current-session Telegram sent/not-sent state.
+- AB-026 remains OPEN: no coordinator single-flight/in-flight lock or concurrent-call regression test was added; the Telegram test is sequential.
+- AB-028 is PARTIALLY ADDRESSED: the new test covers combined missing RVOL/delivery and unavailable AVWAP when EMA44 is also unavailable; it does not test actual AVWAP-vs-EMA44 separation or PIT_UNVERIFIED membership.
+- AB-030 remains VERIFICATION-PENDING: Bun is pinned/checksum-verified in the workflow and PR CI passes, but no successful scheduled/manual Brain Watch execution is evidenced.
+- AB-045 remains OPEN: forced refresh retains the cached sector/announcement snapshot on refresh failure without a surfaced stale/unavailable marker.
+- AB-120 remains OPEN: coordinator still falls back from validated `ctx.latestDate` to `swingRadar.refDateIso` for the processed session date.
+- AB-130 remains OPEN: `announcementAsOfDate` is passed separately, but the Risk Watch history entry is still keyed/stamped with the EOD `sessionDate`; the separate observation date is not persisted in the history record.
+- AB-157/158/161 have implementation and some regression coverage in PR #198, but remain PR-branch candidates until final-head verification and merge. AB-159/160 have code changes but lack dedicated regression tests.
+- This reconciliation does not mark any finding fixed in main. PR #198 remains open/unmerged; Google AI Studio sync/publish remains unperformed.
