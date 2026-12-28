@@ -217,3 +217,29 @@ test('macro RSS sentiment is not promoted to verified event-impact direction', a
     assert.equal(event?.payload.sentiment, 'NEGATIVE');
   });
 });
+
+
+test('stock news ingestion records explicit impact classification and its rationale without using sentiment', async () => {
+  await withStore(async (store) => {
+    const response = {
+      symbol: 'ABC', companyName: 'ABC Limited', cacheDateIst: '2026-12-28',
+      fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'GNews',
+      hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
+      items: [
+        { id: 'positive', headline: 'ABC order', source: 'Wire', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://example.com/1', kind: 'NEWS', isRiskAlert: false, classification: 'POSITIVE' },
+        { id: 'negated', headline: 'ABC risk cleared', source: 'Wire', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://example.com/2', kind: 'NEWS', isRiskAlert: false, classification: 'NEGATIVE', negatedRiskCleared: true },
+        { id: 'neutral', headline: 'ABC neutral', source: 'Wire', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://example.com/3', kind: 'NEWS', isRiskAlert: false, classification: 'NEUTRAL' },
+      ],
+    } as unknown as StockLiveNewsResponse;
+    await ingestStockNewsResponse(response, store);
+    const events = await store.listPending();
+    const positive = events.find((event) => event.sourceEventId.endsWith(':positive'));
+    const negated = events.find((event) => event.sourceEventId.endsWith(':negated'));
+    const neutral = events.find((event) => event.sourceEventId.endsWith(':neutral'));
+    assert.equal(positive?.payload.impactDirection, 'POSITIVE');
+    assert.equal(positive?.payload.impactDirectionBasis, 'EXPLICIT_STOCK_NEWS_CLASSIFICATION');
+    assert.match(String(positive?.payload.impactDirectionReason), /not inferred from provider sentiment/i);
+    assert.equal(negated?.payload.impactDirection, 'UNKNOWN');
+    assert.equal(neutral?.payload.impactDirection, 'UNKNOWN');
+  });
+});
