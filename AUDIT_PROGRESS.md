@@ -5369,3 +5369,20 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **155 logged findings through AB-155**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **151 active logged findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
 - This pass added AB-155 after tracing the cached Sector Rotation Sidecar through cache loading, GET fallback selection, and Catalyst Shadow evaluator iteration. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+
+### AB-156 — Persisted Pattern Memory store validates only the entries array, not individual records
+
+- **Affected files/call-sites:** `server/patternMemoryShadow.ts` — `isValidStore()`, `loadPatternMemoryStore()`, `summarizePatternMemoryClusters()`, `getPatternMemorySummaryReadOnly()`; `server.ts` GET `/api/brain/pattern-memory`.
+- **Root cause:** The store validator checks only schema version, shadow guard literals, and that `entries` is an array. It does not validate each entry or its nested `entrySnapshot`. The read-only summary immediately dereferences `e.horizon` while filtering, later reads `e.regime`, `e.entrySnapshot.overextensionFlag`, numeric metrics and `e.sessionDate`. A syntactically valid store containing `entries: [null]`, a primitive, or an incomplete record (for example, missing `entrySnapshot`) passes validation and then throws during summary generation. The GET route converts this into HTTP 500; valid historical entries are not summarized.
+- **Impact:** One malformed persisted shadow-memory entry can make the entire Pattern Memory summary endpoint unavailable, including otherwise valid entries. This affects read-only research visibility; it does not modify scanner scoring or live trading rules.
+- **Required fix:** Validate each persisted entry against the complete Pattern Memory schema before accepting the store, including symbol/date/horizon/outcome/regime, finite-or-null metrics, nested entry snapshot flags, publication/exit dates, timestamp and fixed shadow/horizon guard literals. Quarantine or safely skip invalid entries while preserving valid entries and explicit corruption diagnostics.
+- **Regression tests:** Load stores containing `[null]`, primitives, missing `entrySnapshot`, invalid horizon/outcome/regime, malformed metric types, invalid dates, and altered guard literals. Assert GET summary remains HTTP 200, invalid records are excluded/reported safely, valid records remain counted, and no shadow guard is weakened.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-156
+- Register contains **156 logged findings through AB-156**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **152 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-156 after tracing the Pattern Memory store validator through the read-only summary and GET API. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
