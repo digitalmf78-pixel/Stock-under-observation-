@@ -341,8 +341,17 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </span>
               </div>
               <span className="text-[11px] text-slate-500">
-                Telegram Digest: {brief?.lastTelegramDigestSessionDate ?? 'Not Sent'}
+                Telegram Digest (this session): {brief?.telegramDigestSent ? 'SENT' : 'NOT SENT'}
+                {brief?.lastTelegramDigestSessionDate ? ` · ${brief.lastTelegramDigestSessionDate}` : ''}
               </span>
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
+              <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Institutional: {brief?.departments.institutionalDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Volatility: {brief?.departments.volatilityBreakoutDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Sector: {brief?.departments.sectorWatchDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Strategy: {brief?.departments.strategyDiscoveryDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
             </div>
 
             <p className="text-sm leading-relaxed text-slate-800">
