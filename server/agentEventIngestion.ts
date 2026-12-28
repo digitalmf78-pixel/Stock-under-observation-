@@ -118,6 +118,7 @@ export async function ingestStockNewsResponse(
     const eventTimeUtc = normalizeTimestamp(item.publishedAt);
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);
+    const verification = stockNewsVerification(item, url);
     return {
       eventType: item.kind === 'ANNOUNCEMENT' ? 'CORPORATE_ANNOUNCEMENT' : 'NEWS_ITEM',
       source: 'STOCK_NEWS',
@@ -136,7 +137,10 @@ export async function ingestStockNewsResponse(
         announcementTag: item.announcementTag ?? null,
         isRiskAlert: item.isRiskAlert,
         classification: item.classification ?? null,
-        verificationStatus: item.verificationStatus ?? 'UNVERIFIED',\n        sourceVerification: verification.sourceVerification,\n        verificationReason: verification.verificationReason,\n        impactDirection: 'UNKNOWN',
+        verificationStatus: item.verificationStatus ?? 'UNVERIFIED',
+        sourceVerification: verification.sourceVerification,
+        verificationReason: verification.verificationReason,
+        impactDirection: 'UNKNOWN',
         negatedRiskCleared: item.negatedRiskCleared ?? false,
         deduplicatedSources: item.deduplicatedSources ?? [],
         unsafeOrMissingSourceUrl: url === null,
@@ -158,6 +162,7 @@ export async function ingestMarketAnnouncementsResponse(
     const eventType = source === 'BULK_BLOCK_CACHE' ? 'BULK_BLOCK_DEAL'
       : source === 'RSS_NEWS' ? 'NEWS_ITEM' : 'CORPORATE_ANNOUNCEMENT';
     const url = safeHttpUrl(item.attachmentUrl);
+    const verification = announcementVerification(item, url);
     return {
       eventType,
       source,
@@ -174,7 +179,10 @@ export async function ingestMarketAnnouncementsResponse(
         exchange: item.exchange,
         category: item.category,
         sentiment: item.sentiment,
-        verified: item.verified ?? false,\n        sourceVerification: verification.sourceVerification,\n        verificationReason: verification.verificationReason,\n        impactDirection: 'UNKNOWN',
+        verified: item.verified ?? false,
+        sourceVerification: verification.sourceVerification,
+        verificationReason: verification.verificationReason,
+        impactDirection: 'UNKNOWN',
         isRoutineCompliance: item.isRoutineCompliance,
         isWeekendOrOffMarket: item.isWeekendOrOffMarket,
         materialScore: item.materialScore,
@@ -183,6 +191,9 @@ export async function ingestMarketAnnouncementsResponse(
         stale: item.stale ?? false,
         preservedFromUtc: item.preservedFromUtc ?? null,
         unsafeOrMissingSourceUrl: url === null,
+        sourceVerification: 'UNVERIFIED',
+        verificationReason: 'Macro RSS source has no authoritative exchange-filing verification.',
+        impactDirection: 'UNKNOWN',
       },
     };
   });
