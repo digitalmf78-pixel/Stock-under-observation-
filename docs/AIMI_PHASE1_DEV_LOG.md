@@ -62,3 +62,5 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 - AIMI-DEV-008 (CI fixture correction): first CI typecheck caught a test fixture using unsupported `CLOSED` for `MarketSessionWindow`; corrected it to the existing `POST_MARKET` enum. No production behavior change.
 
 - AIMI-DEV-009 (status telemetry review): the poller status endpoint initially exposed a fixed 10-minute interval even when the runtime scheduler interval was overridden by configuration. Removed the inferred interval field; status now reports only persisted facts rather than an assumed setting.
+
+- Added scheduler lifecycle regression tests: immediate first cycle, duplicate-tick guard behavior through `runNow`, clean stop, and interval-bound validation.
