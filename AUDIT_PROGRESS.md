@@ -5766,3 +5766,10 @@ This section supersedes older status statements where they conflict with the cur
 - AB-163: rolling-news publication-date selection now validates each candidate field independently and falls through to the next valid field when an earlier non-null value is malformed. Regression tests cover malformed/blank leading fields, valid fallback, and all-invalid inputs.
 - AB-164: Pattern Memory's NSE Bhavcopy parser now parses the source DATE1 column (DD-MMM-YYYY) and admits a row only when that valid date matches the canonical filename date. Mismatched, malformed, impossible, and unsupported date formats are rejected before they can enter symbol history or sector aggregates. Regression tests cover accepted month abbreviations and invalid/impossible formats; row/file mismatch is enforced at parser call-site.
 - AB-163 and AB-164 remain FIX CANDIDATE until the full Pattern Memory tests, typecheck, and exact-head CI pass. No trading formula or horizon thresholds changed.
+
+
+### Consolidated remediation batch 5 — Brain UI race/date guards and Observation DNA evidence tests (2026-12-28)
+- AB-159: existing PR code disables manual Brain sync during the initial cached-brief load; the disabled-state decision is now a small shared guard used by the button, with regression tests for loading/syncing combinations. The UI remains guarded against the late initial GET overwriting a manual sync.
+- AB-160: broker report as-of state now uses a shared explicit-date normalizer; absent/blank values remain blank and are never replaced by a hardcoded historical date. Regression tests cover absent, blank, and explicit dates.
+- AB-161: added separate regression cases where RVOL is missing but delivery exists, and where delivery is missing but RVOL exists; both must fail the Stage-1 evidence gate. Existing production gate changes remain in PR code.
+- These items remain FIX CANDIDATE until tests/typecheck/CI run on the exact current head. No change to Observation DNA thresholds or strategy rules.
