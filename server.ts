@@ -1111,7 +1111,7 @@ export async function createExpressApp(
         assessments,
         limitations: [
           'Source verification and event-impact direction are not inferred from headlines.',
-          'Assessments remain UNKNOWN_CAUSE until verified metadata and confounder evidence are integrated.',
+          'Assessments cannot be elevated beyond CORRELATED_ONLY until verified metadata and confounder evidence are integrated.',
           'Daily EOD price association does not establish intraday ordering or causation.',
         ],
       });
