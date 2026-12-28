@@ -296,8 +296,8 @@ export function createDefaultAgentFeedPoller() {
         ema21BreadthPct: overview.marketSentiment.aboveEma21Pct,
       });
     },
-    fetchStockNews(symbol, companyName) {
-      return fetchStockNews(symbol, companyName, false);
+    fetchStockNews(symbol, companyName, forceRefresh) {
+      return fetchStockNews(symbol, companyName, forceRefresh);
     },
   });
 }
