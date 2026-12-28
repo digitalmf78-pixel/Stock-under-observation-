@@ -228,8 +228,11 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
               item.evidence[0]?.observedAtUtc ?? event.observedAtUtc
             );
             item.updatedAtUtc = observedNowUtc;
-            if (prior !== JSON.stringify(item.evidence)) changed = true;
-            if (item.caseId !== current.caseId) linkedCases += 1;
+            const evidenceChanged = prior !== JSON.stringify(item.evidence);
+            if (evidenceChanged) {
+              changed = true;
+              if (item.caseId !== current.caseId) linkedCases += 1;
+            }
           }
         }
 
