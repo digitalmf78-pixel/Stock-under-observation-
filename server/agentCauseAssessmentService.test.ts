@@ -46,6 +46,7 @@ const marketCache: NiftyBenchmarkSeriesCache = {
 test('projects price-linked symbol evidence without inventing source verification or impact direction', async () => {
   const service = createAgentCauseAssessmentService({
     casebook: { listCases: async () => [caseRecord] },
+    loadMarketBenchmarkCache: () => null,
   });
   const [assessment] = await service.listAssessments();
   assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
