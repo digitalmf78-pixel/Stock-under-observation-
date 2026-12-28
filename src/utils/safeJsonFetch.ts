@@ -108,3 +108,15 @@ export async function fetchScannerRead(url: string, signal?: AbortSignal, retryH
     });
   }
 }
+
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> { return Boolean(value && typeof value === 'object' && !Array.isArray(value)); }
+/** Validate nested contracts before Brain panels dereference response properties. */
+export function isValidBrainBriefResponse(value: unknown): boolean {
+  if (!isPlainRecord(value) || !isPlainRecord(value.departments)) return false;
+  return ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk'].every((key) => value.departments[key] == null || isPlainRecord(value.departments[key]));
+}
+export function isValidPatternMemorySummaryResponse(value: unknown): boolean {
+  if (!isPlainRecord(value) || !Array.isArray(value.clusters) || !isPlainRecord(value.byHorizon)) return false;
+  return ['T+5', 'T+10', 'T+21'].every((key) => isPlainRecord(value.byHorizon[key]));
+}
