@@ -30,16 +30,18 @@ import {
 import { createExpressApp } from '../server.ts';
 import { buildBrainMemoryLine } from '../src/components/BrainMemoryBadge.tsx';
 
-function isoDayOffset(startIso: string, days: number): string {
-  return new Date(Date.parse(`${startIso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
 import {
   computeCandleClv,
   computeInstShareholdingDelta,
   computeNetBulkValueCrAsOfDate,
   computeOhlcRangeRatio10to40,
   resolveVerifiedSectorLabel,
+  type MinimalOhlcBar,
 } from './pitAuditHelpers.ts';
+
+function isoDayOffset(startIso: string, days: number): string {
+  return new Date(Date.parse(`${startIso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 function makeLogbookRow(overrides: Partial<RadarLogbookEntry>): RadarLogbookEntry {
   return {
@@ -1564,7 +1566,7 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
     });
     // Trigger-date EMA44 is 100; stale row.ema44 (detection-date value) is deliberately 120.
     const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: null, low: null, close: 100 }));
-    const historyBySymbol = new Map([['PIT_BUY', contractedBars], ['FUTURE_BUY', futureBuyBars]]);
+    const historyBySymbol = new Map<string, MinimalOhlcBar[]>([['PIT_BUY', contractedBars], ['FUTURE_BUY', futureBuyBars]]);
 
     const logbook = makeLogbook(rows, '2026-12-18');
     const radar = runRadarLogbookDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
