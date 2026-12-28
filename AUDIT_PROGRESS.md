@@ -5786,3 +5786,9 @@ This section supersedes older status statements where they conflict with the cur
 - AB-018 / AB-029: Strategy Discovery CANDIDATE_READY now requires the existing resolved-sample and win-rate minimums **plus** complete return coverage, positive average return, and profit factor >= 1 when PF is measurable. A null PF remains permissible only when average return is positive (e.g. no gross-loss observations). The existing five-item readiness sample floor and win-rate threshold are unchanged.
 - Added a direct regression case with 60% wins but negative average return and PF < 1; it must remain SHADOW_TESTING. Updated the existing candidate-ready fixture to carry genuinely positive expectancy so it tests the intended valid case.
 - FIX CANDIDATE pending exact-head test/typecheck/CI execution. No scanner selection or trading formula changes; this only prevents a shadow hypothesis from being promoted to candidate-ready on win rate alone.
+
+
+### Consolidated remediation batch 8 — PIT completeness for liquidity and OHLC windows (2026-12-28)
+- AB-006: Observation DNA now computes the 20-session median turnover only when all 20 trailing PIT sessions have valid turnover evidence (official turnover or valid volume × close fallback). Any missing bar/value makes the median unavailable rather than silently shrinking the sample. Regression tests cover full, short, and partially missing 20-bar windows.
+- AB-016: OHLC range ratio 10D/40D now requires at least 40 eligible PIT sessions before constructing its 40-session denominator; the existing minimum of 30 valid OHLC observations inside that full 40-session window remains intact. Regression test confirms 30 sessions return null and a full 40-session window computes.
+- FIX CANDIDATE pending test/typecheck/CI on exact current head. No trading thresholds changed.
