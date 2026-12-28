@@ -153,3 +153,17 @@ Branch: `feat/aimi-phase1-event-cause-attribution`
 - This is the deterministic evaluator foundation only. It does not yet populate event-impact direction or verification metadata from providers, gather benchmark/sector/corporate-action controls automatically, persist assessments into Casebook, or expose the assessment in the app UI. Those integration tasks remain open and must not be represented as complete.
 - It does not change Scanner rules, trading formulas, portfolio state, or existing Deep View behavior. No AI Studio sync or publish.
 - Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — evidence provenance and first-pass confounder wiring (development in progress)
+
+Branch: `feat/aimi-phase1-evidence-provenance-controls`
+
+- Stock-news evidence is promoted to `OFFICIAL_PRIMARY` only when its explicit `OFFICIAL_FILING` status is present and its safe URL resolves over HTTPS to an NSE or BSE exchange domain. A spoofed lookalike host, secondary-media story, missing URL, or non-HTTPS link remains `UNVERIFIED`.
+- Market-announcement evidence is promoted to `OFFICIAL_PRIMARY` only when the source is explicitly `NSE_FILING` or `BSE_FILING`, the source's `verified` flag is true, and the attachment host matches that exchange over HTTPS. RSS and bulk/block cache items remain unverified.
+- Existing classifier sentiment is not treated as verified event-impact direction. Current ingestion writes `impactDirection: UNKNOWN` until a source-backed direction contract exists; this avoids manufacturing positive/negative evidence from headlines or rule-based sentiment.
+- Casebook evidence now carries optional, schema-validated provenance, verification rationale, event category, stale flag, and unsafe/missing-URL flag. Existing v1 records remain readable; absent legacy metadata defaults to `UNVERIFIED` / `UNKNOWN`.
+- Cause-assessment service now consumes the persisted source-verification field and supplies related corporate-action, stale/missing-source data-quality, and competing-news controls to the deterministic evaluator.
+- Added regression coverage for official exchange-domain matching, spoofed lookalike URLs, secondary-media fail-closed behavior, macro sentiment not becoming impact direction, casebook provenance persistence, and related corporate-action confounders.
+- Explicit remaining gap: benchmark/market and sector-index reaction controls are not yet available from this service and are not claimed integrated. The current slice also does not infer a positive/negative direction. Next work must add time-aligned Nifty/sector benchmark evidence and an explicit, auditable direction-classification contract before any event can be considered for `PLAUSIBLE_CONTRIBUTOR`.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
