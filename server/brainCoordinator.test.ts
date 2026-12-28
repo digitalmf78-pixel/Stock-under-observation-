@@ -641,6 +641,7 @@ test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insuffici
           t1Hit: true,
           slHit: false,
           profitLossStatus: 'PROFIT',
+          cumulativeReturnPct: 3,
         })
       ),
       makeLogbookRow({
@@ -653,6 +654,7 @@ test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insuffici
         t1Hit: false,
         slHit: true,
         profitLossStatus: 'LOSS',
+        cumulativeReturnPct: -4,
       }),
       // 3 Tight-base OBSERVING rows (unresolved -> winRatePct must remain null, status SHADOW_TESTING)
       ...['OBS1', 'OBS2', 'OBS3'].map((sym) =>
