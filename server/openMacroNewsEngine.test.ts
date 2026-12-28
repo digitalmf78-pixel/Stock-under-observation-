@@ -5,6 +5,7 @@ import {
   MacroDashboardCacheStore,
   classifyMacroHeadline,
   isMacroItemFreshForSectorImpact,
+  buildFreshMacroSectorImpacts,
 } from './openMacroNewsEngine.ts';
 import type { MacroNewsDashboardResponse } from '../src/types/trading.ts';
 
@@ -125,4 +126,24 @@ test('latest in-memory dashboard is reusable only for matching fresh cache key',
   assert.equal(cache.getLatest(otherKey, 1_500, 1_000), null);
   assert.equal(cache.getLatest(firstKey, 2_000, 1_000), null);
   assert.equal(cache.getLatest(firstKey, 900, 1_000), null);
+});
+
+
+test('fresh-only macro aggregation excludes stale and undated items but keeps fresh sector evidence', () => {
+  const now = Date.parse('2026-12-29T00:00:00.000Z');
+  const base = {
+    url: 'https://example.com/news', source: 'Wire', category: 'GEOPOLITICAL' as const,
+    horizon: 'STRUCTURAL' as const, matchedRule: 'Middle East Conflict Matrix',
+    negativeSectors: ['Aviation'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE' as const,
+  };
+  const items = [
+    { ...base, title: 'Fresh event', publishedAtUtc: '2026-12-28T00:00:00.000Z' },
+    { ...base, title: 'Old event', publishedAtUtc: '2026-12-01T00:00:00.000Z' },
+    { ...base, title: 'Undated event', publishedAtUtc: '' },
+  ] as MacroNewsDashboardResponse['newsItems'];
+  const result = buildFreshMacroSectorImpacts(items, now);
+  assert.equal(result.sectorImpacts.length, 2);
+  assert.equal(result.sectorImpacts.find((item) => item.sector === 'Aviation')?.negativeHits, 1);
+  assert.equal(result.sectorImpacts.find((item) => item.sector === 'Defence')?.positiveHits, 1);
+  assert.deepEqual(result.geopoliticalAlerts, ['Middle East Conflict Matrix: Fresh event']);
 });
