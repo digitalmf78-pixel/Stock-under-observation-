@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveAgentEventImpactDirection } from './agentEventImpactDirection.ts';
+import { resolveAgentAnnouncementImpactDirection, resolveAgentEventImpactDirection } from './agentEventImpactDirection.ts';
 
 test('uses explicit stock-news classifications only', () => {
   assert.equal(resolveAgentEventImpactDirection({ classification: 'POSITIVE' }).impactDirection, 'POSITIVE');
