@@ -36,33 +36,31 @@ export interface AgentBenchmarkContext {
   eventSessionClose: number | null;
   returnPct: number | null;
   excessReturnPct: number | null;
-  stockReturnPct: number;
+  stockReturnPct: number | null;
   status: AgentBenchmarkStatus;
   interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL';
 }
 
 function validDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(value + 'T00:00:00.000Z');
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 function validUtc(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
   return Number.isFinite(Date.parse(value));
 }
 
-/**
- * Aligns benchmark movement to the exact baseline/event sessions already
- * established by the stock EOD price context. Never substitutes a nearby bar,
- * zero return, current quote, or future observation.
- */
+/** Exact event-session benchmark comparison; no nearest-bar or zero fallback. */
 export function buildAgentBenchmarkContext(
   price: Pick<AgentEventPriceContext,
-    'baselineSessionDate' | 'eventSessionDate' | 'baselineClose' |
-    'eventSessionReturnPct' | 'asOfSessionDate' | 'status'>,
+    'baselineSessionDate' | 'eventSessionDate' | 'eventSessionReturnPct' |
+    'asOfSessionDate' | 'status'>,
   series: AgentBenchmarkSeries
 ): AgentBenchmarkContext {
+  const stockReturn = typeof price.eventSessionReturnPct === 'number' &&
+    Number.isFinite(price.eventSessionReturnPct) ? price.eventSessionReturnPct : null;
   const base: AgentBenchmarkContext = {
     schemaVersion: 1,
     benchmarkKind: series.benchmarkKind,
@@ -76,8 +74,7 @@ export function buildAgentBenchmarkContext(
     eventSessionClose: null,
     returnPct: null,
     excessReturnPct: null,
-    stockReturnPct: typeof price.eventSessionReturnPct === 'number' && Number.isFinite(price.eventSessionReturnPct)
-      ? price.eventSessionReturnPct : 0,
+    stockReturnPct: stockReturn,
     status: 'INVALID_PRICE_CONTEXT',
     interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL',
   };
@@ -87,8 +84,7 @@ export function buildAgentBenchmarkContext(
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||
       !validDate(price.asOfSessionDate) || price.eventSessionDate > price.asOfSessionDate ||
       price.baselineSessionDate >= price.eventSessionDate ||
-      price.status !== 'READY' && price.status !== 'PARTIAL' ||
-      typeof price.eventSessionReturnPct !== 'number' || !Number.isFinite(price.eventSessionReturnPct)) {
+      (price.status !== 'READY' && price.status !== 'PARTIAL') || stockReturn === null) {
     return base;
   }
   if (!Array.isArray(series.bars) || !validDate(series.asOfDate) ||
@@ -101,10 +97,8 @@ export function buildAgentBenchmarkContext(
     if (!bar || !validDate(bar.date) || bar.date > price.asOfSessionDate) continue;
     const close = typeof bar.close === 'number' && Number.isFinite(bar.close) && bar.close > 0
       ? bar.close : null;
-    if (byDate.has(bar.date)) {
-      const prior = byDate.get(bar.date) ?? null;
-      if (prior === null || close === null || prior !== close) byDate.set(bar.date, null);
-    } else byDate.set(bar.date, close);
+    if (byDate.has(bar.date)) byDate.set(bar.date, null);
+    else byDate.set(bar.date, close);
   }
   if (!byDate.has(price.baselineSessionDate)) return { ...base, status: 'MISSING_BASELINE_BAR' };
   if (!byDate.has(price.eventSessionDate)) return { ...base, status: 'MISSING_EVENT_BAR' };
@@ -121,7 +115,7 @@ export function buildAgentBenchmarkContext(
     baselineClose: baseline,
     eventSessionClose: eventClose,
     returnPct: ret,
-    excessReturnPct: Number((price.eventSessionReturnPct - ret).toFixed(2)),
+    excessReturnPct: Number((stockReturn - ret).toFixed(2)),
     status: 'READY',
   };
 }
