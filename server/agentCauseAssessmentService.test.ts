@@ -240,6 +240,7 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
         classificationSnapshotVerified: mapping.classificationSnapshotVerified,
         classificationSource: mapping.classificationSource,
         classificationAsOfDate: mapping.classificationAsOfDate,
+        classificationSourceUpdatedAtUtc: mapping.classificationSourceUpdatedAtUtc,
       };
     },
   };
