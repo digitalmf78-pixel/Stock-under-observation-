@@ -4953,3 +4953,17 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Resolve one authoritative validated market-session date for both coordinator and Logbook. If validated source date is unavailable, do not promote Swing Radar's display/reference date into a processed session; mark the run/source unavailable or preserve the prior snapshot without relabeling. Surface the Logbook window end separately where useful.
 - **Regression test:** With no validated Bhavcopy latestDate/sessionDates but older persisted T1/T2 snapshots and a non-empty Swing Radar refDateIso, assert the coordinator does not stamp desks with the Swing Radar date while Logbook windowEndDate remains old. With matching validated latestDate, assert both dates align and same-session idempotency remains.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-121 — Missing footprint as-of date is silently replaced with coordinator session date
+- **Affected files/call-sites:** `server/brainDepartments.ts` `runStrategyDiscoveryDesk()`, especially `footprintAsOfDate` resolution and `isSameDayFootprint()` checks used by High-Delivery Accumulation and VCP/contraction candidate selection.
+- **Root cause:** `footprintAsOfDate` is set to `params.footprint?.asOfDate || sessionDate`. When a footprint snapshot exists but its own `asOfDate` is missing/blank, the current coordinator session date is substituted and then treated as proof that the footprint records belong to that session. The same fallback also permits the extra contraction-symbol path when `footprintAsOfDate === sessionDate`.
+- **Impact:** An undated or stale cached institutional-footprint snapshot can be treated as same-session evidence in Strategy Discovery, allowing its accumulation/contraction records to qualify historical/current-session hypotheses without a verifiable footprint date. This is distinct from AB-010's FII/DII cache timestamp loss and AB-011's bulk-deal provenance window.
+- **Required fix:** Do not infer footprint provenance from the coordinator session date. Require a valid explicit `footprint.asOfDate` equal to the relevant cutoff before using footprint records as PIT evidence; otherwise exclude footprint-backed qualification and surface the evidence as unavailable/undated.
+- **Regression test:** Provide a footprint with qualifying accumulation/contraction records but null/blank/invalid `asOfDate` and a valid current `sessionDate`; assert those records do not qualify High-Delivery Accumulation or extra contraction candidates. With explicit matching footprint date, assert existing qualification remains; with a different date, assert exclusion.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 19)
+- AB-121: Strategy Discovery substitutes the coordinator session date when the Institutional Footprint snapshot has no explicit `asOfDate`, then treats its records as same-session PIT evidence for accumulation/contraction hypotheses.
+- Register now contains 118 logged IDs through AB-121 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 117 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
