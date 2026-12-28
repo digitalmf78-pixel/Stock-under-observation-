@@ -317,6 +317,7 @@ function readDeskJson<T>(filePath: string): T | null {
     return readJsonSafe<T | null>(filePath, null, {
       validate: (parsed: unknown): parsed is T => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
       throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => console.warn(`[brainDepartments] Recovered ${path.basename(primaryPath)} from backup`),
     });
   } catch (err) {
     console.warn(`[brainDepartments] Failed to read ${path.basename(filePath)}: ${(err as Error)?.message ?? err}`);
