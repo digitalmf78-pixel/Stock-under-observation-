@@ -5631,3 +5631,18 @@ This section supersedes older status statements where they conflict with the cur
 - Register contains **163 numbered slots through AB-163**; IDs AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **158 active findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending as previously recorded. All other active findings remain OPEN pending the consolidated remediation and their required regression evidence.
 - This continuation added AB-163 and updated only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
+
+
+### AB-164 — Pattern Memory Bhavcopy builder trusts filename date without validating each row's DATE1
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()`, bounded Bhavcopy CSV parsing loop.
+- **Root cause:** The builder derives `bf.date` from the filename and writes that value into every `DailyBhavRow.date`, but it never parses or validates the CSV row's DATE1 field (column index 2) against the filename date. A malformed, stale, or misnamed CSV whose internal DATE1 differs from its filename is therefore treated as if every row belonged to the filename's session.
+- **Impact:** Pattern Memory can assign OHLC/volume/delivery observations to the wrong trading session. This can shift entry/exit bars and corrupt T+5/T+10/T+21 outcomes, MAE, weekly sector data, and point-in-time attribution.
+- **Required fix:** Parse each row's DATE1 using the source's documented date format, validate the calendar date, and require it to equal the canonical filename date before admitting the row. Reject/quarantine mismatched rows/files without changing scanner or trading rules.
+- **Regression tests:** Valid filename + matching DATE1 is accepted; valid filename + different DATE1 is rejected; malformed/impossible DATE1 is rejected; mixed DATE1 values within one file cannot enter history; verify no candidate receives a bar stamped with a date not present in that row.
+- **Status:** OPEN — confirmed by source inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-164 continuation
+- Register contains **164 numbered slots through AB-164**; AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **159 active findings**.
+- AB-025 remains decision-gated. AB-030 remains workflow-verification-pending. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled runtime verification.
+- AB-164 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
