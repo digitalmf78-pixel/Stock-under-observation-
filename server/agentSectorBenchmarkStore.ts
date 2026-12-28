@@ -273,6 +273,7 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
         classificationSnapshotVerified: mapping.classificationSnapshotVerified,
         classificationSource: mapping.classificationSource,
         classificationAsOfDate: mapping.classificationAsOfDate,
+        classificationSourceUpdatedAtUtc: mapping.classificationSourceUpdatedAtUtc,
       };
     },
   };
