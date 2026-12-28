@@ -5136,3 +5136,12 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **133 logged findings through AB-136**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **132 active confirmed findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
 - This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-137 — Pattern Memory disk builder trusts unvalidated daily snapshot row collections and can abort on malformed JSON structure
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, `t1_t2_daily_snapshots.json` read via `readJsonSafe()`, `snaps[sessionDate]` consumed in both tracked-symbol collection and candidate generation.
+- **Root cause:** The snapshot file is parsed without a runtime validator. The builder assumes `snapshotsByDate` is a record whose every date value is an iterable array of row objects. A syntactically valid JSON file with `snapshotsByDate: { "2026-11-10": { "symbol": "ABC" } }`, a string/null row, or a wrong top-level shape can pass `readJsonSafe()` and later throw during `for...of` or row property access.
+- **Impact:** One malformed daily snapshot partition can abort the entire read-only Pattern Memory build and return an ingest API error, preventing otherwise valid historical sessions from being processed. It can also make data corruption appear as a generic ingest failure. Distinct from AB-113 (Pattern Memory persisted store schema/backup validation) and AB-118 (Brain desk JSON schema validation).
+- **Required fix:** Validate the snapshot document and each date partition at ingestion/read boundary. Reject or safely skip malformed partitions with an explicit diagnostic count/reason; never let one bad date partition crash processing of all valid dates. Validate row object shape and required symbol field before use.
+- **Regression test:** Build from a snapshot file containing valid date arrays plus one object-valued partition, one null row and one malformed row; valid partitions still produce expected candidates, malformed partitions are skipped and counted. Wrong top-level `snapshotsByDate` shape returns a safe empty/unavailable result rather than throwing.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
