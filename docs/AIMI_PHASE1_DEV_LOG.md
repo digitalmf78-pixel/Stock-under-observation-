@@ -112,3 +112,29 @@ Branch: `feat/aimi-phase1-price-reaction-context`
 - Next verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused indicator/dashboard workflows. Do not merge until all exact-head checks pass and any review findings are resolved.
 - This initial slice provides the reusable calculation/provider layer. Durable periodic refresh of pending 1/3/5-session windows and attachment to evidence-case UI are not claimed complete yet.
 - No AI Studio sync or publish.
+
+
+## Phase 1 — price-context refresh and Event Casebook attachment (PR #208, checks pending)
+
+Branch: `feat/aimi-phase1-price-context-refresh`
+PR: https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/208
+
+- PR #207 was merged to `main` as `f42b34e68499e3074b2772962591643645afdf45`. Its exact-head Full CI and Module 12 Frozen Replay both passed before merge. The main branch ref was verified at the merge commit. A post-merge push CI run was queued separately and must be checked before treating post-merge verification as complete.
+- PR #208 attaches validated price context to the matching SYMBOL case evidence item. Sector/global cases are deliberately excluded because they do not identify one stock price series.
+- Casebook evidence validation accepts only structurally valid price-context records. Attachments must match the case symbol, evidence event ID, and original event timestamp; an older or missing as-of date cannot overwrite a newer stored context.
+- Casebook pagination preserves the existing newest-first default. The refresher explicitly requests oldest-first pages so it can walk the append-only casebook without losing older records when new cases arrive.
+- The refresher processes a bounded batch (default 20 evidence items), checkpoints its page/evidence cursor after each item, and replays safely because attachment is idempotent. State is persisted in `data/research/agent_price_context_refresh_state.json`.
+- Server lifecycle starts/stops the refresher with the existing feed poller and event consumer. Admin-protected status endpoint: `GET /api/agent/price-context-status`.
+- Default interval: 5 minutes; controls: `AIMI_PRICE_CONTEXT_REFRESH_ENABLED=false`, `AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS`.
+- Added tests for casebook attachment/idempotency, pagination, and bounded cursor recovery across refresher recreation.
+- Targeted source review caught and corrected double-escaped regex literals in the new price-context schema validator and refresh-state validator. Checkpoint telemetry was also corrected to keep an in-progress cycle marked RUNNING until its final checkpoint.
+- A further review correction preserves legacy casebook list ordering and rejects context whose source timestamp does not match the evidence timestamp.
+
+### PR #208 verification gate
+- PR #208 is open. Do not merge until exact-head Typecheck, Lint, Unit/Regression, Production Build, Module 12 Frozen Replay, focused EMA21/RSI14, and Dashboard Refresh checks pass; resolve all review findings first.
+- CI was queued for earlier intermediate heads while subsequent source-review corrections were committed. The final exact head is `43ebff4b45b6c33f753efdd80dd0bacd06171b52`; only checks for this exact SHA count toward the merge gate.
+- No AI Studio sync or publish.
+
+### Operational boundaries
+- The refresher is bounded and cursor-resumable across process restarts only if the deployment filesystem persists. It remains an in-process scheduler and is not evidence of 24/7 uptime or a cross-host distributed worker.
+- Price context remains daily-close temporal association. `causalStatus: NOT_ESTABLISHED` is retained; cause attribution, counter-evidence, confounder analysis, and unknown-cause assessment are subsequent work.
