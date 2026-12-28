@@ -13,6 +13,16 @@ export const AGENT_EVENT_CORRELATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type AgentEventCaseScopeType = 'SYMBOL' | 'SECTOR' | 'GLOBAL';
 
+export interface AgentMacroClassificationProvenance {
+  schemaVersion: 1;
+  ruleId: string | null;
+  ruleVersion: string;
+  basis: 'EXPLICIT_EVENT_STATE_RULE' | 'KEYWORD_FALLBACK' | 'UNAVAILABLE';
+  rationale: string;
+  impactDirection: 'UNKNOWN';
+  exposureMappingStatus: 'UNMAPPED';
+}
+
 export interface AgentCaseEvidenceRef {
   eventId: string;
   eventType: AgentEventType;
@@ -29,6 +39,9 @@ export interface AgentCaseEvidenceRef {
   eventCategory?: string | null;
   stale?: boolean;
   unsafeOrMissingSourceUrl?: boolean;
+  macroClassificationProvenance?: AgentMacroClassificationProvenance;
+  macroFreshnessStatus?: 'FRESH' | 'STALE' | 'UNDATED' | 'FUTURE' | 'UNAVAILABLE';
+  companyExposureMappingStatus?: 'UNMAPPED';
   priceContext?: AgentEventPriceContext;
 }
 
@@ -75,6 +88,16 @@ function isIsoUtc(value: unknown): value is string {
   return canonical === normalized || (!normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
 }
 
+function isMacroClassificationProvenance(value: unknown): value is AgentMacroClassificationProvenance {
+  if (!isRecord(value)) return false;
+  return value.schemaVersion === 1 &&
+    (value.ruleId === null || (typeof value.ruleId === 'string' && value.ruleId.length <= 100)) &&
+    typeof value.ruleVersion === 'string' && value.ruleVersion.length > 0 && value.ruleVersion.length <= 20 &&
+    ['EXPLICIT_EVENT_STATE_RULE', 'KEYWORD_FALLBACK', 'UNAVAILABLE'].includes(String(value.basis)) &&
+    typeof value.rationale === 'string' && value.rationale.length <= 500 &&
+    value.impactDirection === 'UNKNOWN' && value.exposureMappingStatus === 'UNMAPPED';
+}
+
 function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
   if (!isRecord(value)) return false;
   return typeof value.eventId === 'string' && value.eventId.length === 64 &&
@@ -91,6 +114,9 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     (value.eventCategory === undefined || value.eventCategory === null || (typeof value.eventCategory === 'string' && value.eventCategory.length <= 100)) &&
     (value.stale === undefined || typeof value.stale === 'boolean') &&
     (value.unsafeOrMissingSourceUrl === undefined || typeof value.unsafeOrMissingSourceUrl === 'boolean') &&
+    (value.macroClassificationProvenance === undefined || isMacroClassificationProvenance(value.macroClassificationProvenance)) &&
+    (value.macroFreshnessStatus === undefined || ['FRESH', 'STALE', 'UNDATED', 'FUTURE', 'UNAVAILABLE'].includes(String(value.macroFreshnessStatus))) &&
+    (value.companyExposureMappingStatus === undefined || value.companyExposureMappingStatus === 'UNMAPPED') &&
     (value.priceContext === undefined || isAgentEventPriceContext(value.priceContext));
 }
 
@@ -162,6 +188,11 @@ function toEvidence(event: AgentEventRecord): AgentCaseEvidenceRef {
         : typeof event.payload.kind === 'string' ? event.payload.kind : null,
     stale: event.payload.stale === true,
     unsafeOrMissingSourceUrl: event.payload.unsafeOrMissingSourceUrl === true,
+    ...(isMacroClassificationProvenance(event.payload.classificationProvenance)
+      ? { macroClassificationProvenance: event.payload.classificationProvenance } : {}),
+    ...(typeof event.payload.freshnessStatus === 'string' && ['FRESH', 'STALE', 'UNDATED', 'FUTURE', 'UNAVAILABLE'].includes(event.payload.freshnessStatus)
+      ? { macroFreshnessStatus: event.payload.freshnessStatus as AgentCaseEvidenceRef['macroFreshnessStatus'] } : {}),
+    companyExposureMappingStatus: 'UNMAPPED',
   };
 }
 
