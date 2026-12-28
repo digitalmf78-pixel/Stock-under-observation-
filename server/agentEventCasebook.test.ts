@@ -85,6 +85,43 @@ test('casebook links same-scope evidence within seven days and is idempotent on 
   }
 });
 
+
+test('casebook does not create transitive links beyond the seven-day anchor window', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('first', {
+      eventTimeUtc: '2026-12-01T09:00:00.000Z',
+      observedAtUtc: '2026-12-01T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-01T09:01:01.000Z',
+    }));
+    await ctx.casebook.upsertEvent(event('middle', {
+      eventTimeUtc: '2026-12-07T09:00:00.000Z',
+      observedAtUtc: '2026-12-07T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-07T09:01:01.000Z',
+    }));
+    await ctx.casebook.upsertEvent(event('last', {
+      eventTimeUtc: '2026-12-13T09:00:00.000Z',
+      observedAtUtc: '2026-12-13T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-13T09:01:01.000Z',
+    }));
+    const cases = await ctx.casebook.listCases(20);
+    const first = cases.find((item) => item.anchorEventId === 'first'.padEnd(64, '0'));
+    const middle = cases.find((item) => item.anchorEventId === 'middle'.padEnd(64, '0'));
+    const last = cases.find((item) => item.anchorEventId === 'last'.padEnd(64, '0'));
+    assert.deepEqual(first?.evidence.map((item) => item.eventId), [
+      'first'.padEnd(64, '0'), 'middle'.padEnd(64, '0'),
+    ]);
+    assert.deepEqual(middle?.evidence.map((item) => item.eventId), [
+      'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
+    ]);
+    assert.deepEqual(last?.evidence.map((item) => item.eventId), [
+      'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
+    ]);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test('casebook keeps unrelated symbols separate and global events get a global scope', async () => {
   const ctx = setup();
   try {
