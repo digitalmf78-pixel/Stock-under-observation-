@@ -5812,3 +5812,11 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 12 — SL Post-Mortem cached report validation (2026-12-28)
 - AB-152: added a runtime validator for persisted SL Post-Mortem reports, including report counters/cap, countsByTag, item dates/tags/PIT status, evidence arrays, shadow guards, nested metrics and optional broker/trend telemetry. loadCachedBrainBrief now drops a malformed cached report to null rather than passing it into UI/Telegram formatting paths.
 - Regression test builds a valid report and proves a malformed nested metrics object is rejected. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 13 — Brain Brief nested cache contract hardening (2026-12-28)
+- AB-144: cached embedded department snapshots are no longer trusted by nullish-coalescing alone. Each Radar, Institutional, Volatility, Sector and Strategy desk is checked for its required nested arrays/records, numeric fields, enums and safety metadata; malformed embedded or disk snapshots are replaced with a validated disk fallback or null.
+- AB-145: cached Brain anomalies are filtered through a runtime validator for severity, source desk, title and detail; malformed entries cannot reach the UI map/render path.
+- AB-146: cached shortlist-debate reports now validate the report cap/counters and every item's PIT status, evidence status, verdict, strings, price floor and shadow guard before use; malformed reports become null.
+- AB-151: cached Brain Brief display scalars are normalized by type/date (session date, update timestamp, regime, regime-shift flag, executive text, digest boolean and digest session date); invalid values fall back to honest unavailable/default values.
+- Regression coverage added for malformed top-level scalars, anomaly entries, shortlist items, SL report and embedded desk snapshot. FIX CANDIDATE pending exact-head tests/typecheck/CI.
