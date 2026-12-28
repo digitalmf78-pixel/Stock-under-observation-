@@ -114,3 +114,23 @@ test('stale or source-less primary evidence receives a data-quality control', as
   assert.equal(assessment.assessmentStatus, 'UNKNOWN_CAUSE');
   assert.ok(assessment.confounders.some((item) => item.includes('Primary event evidence')));
 });
+
+
+test('does not elevate a verified direction before market and sector benchmark controls are available', async () => {
+  const directionKnown: AgentEventCaseRecord = {
+    ...caseRecord,
+    evidence: [{
+      ...caseRecord.evidence[0]!,
+      sourceVerification: 'OFFICIAL_PRIMARY',
+      impactDirection: 'POSITIVE',
+      sourceUrl: 'https://www.nseindia.com/filing',
+    }],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [directionKnown] },
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.assessmentStatus, 'CORRELATED_ONLY');
+  assert.ok(assessment.confounders.some((item) => item.includes('broad-market benchmark')));
+  assert.ok(assessment.confounders.some((item) => item.includes('sector benchmark')));
+});
