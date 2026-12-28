@@ -511,7 +511,7 @@ export function buildSlPostMortemInputFromHistory(params: {
     stopLossPrice: params.stopLossPrice ?? null,
     invalidatingPriceFloor: params.invalidatingPriceFloor ?? null,
     entryPrice: params.entryPrice ?? null,
-    exitPrice: params.exitPrice ?? params.stopLossPrice ?? null,
+    exitPrice: params.exitPrice ?? null,
     prevClose:
       slBar && isFinitePos(slBar.prevClose)
         ? slBar.prevClose
@@ -642,4 +642,22 @@ export function formatSlPostMortemHinglishBlock(
     lines.push(`  - ${unclassified[0].hinglishNote}`);
   }
   return lines;
+}
+
+
+/** Select newest valid SL-hit events independently of Radar/UI display ordering. */
+export function selectRecentSlPostMortemEvents<T extends { symbol?: string | null; slHit?: boolean; slHitDate?: string | null }>(rows: ReadonlyArray<T>, asOfDate: string | null | undefined, maxItems = 5): T[] {
+  const cutoff = typeof asOfDate === 'string' ? asOfDate.trim() : '';
+  if (!isValidIsoCalendarDateFast(cutoff)) return [];
+  const cap = Math.min(MAX_SL_POST_MORTEM_ITEMS, Math.max(1, Math.floor(maxItems)));
+  const seen = new Set<string>();
+  return rows.map((row, index) => ({ row, index })).filter(({ row }) => {
+    const symbol = typeof row?.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    const date = typeof row?.slHitDate === 'string' ? row.slHitDate.trim() : '';
+    if (!row || row.slHit !== true || !symbol || !isValidIsoCalendarDateFast(date) || date > cutoff) return false;
+    const key = symbol + '|' + date;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => String(b.row.slHitDate).localeCompare(String(a.row.slHitDate)) || String(a.row.symbol).trim().toUpperCase().localeCompare(String(b.row.symbol).trim().toUpperCase()) || a.index - b.index).slice(0, cap).map(({ row }) => row);
 }
