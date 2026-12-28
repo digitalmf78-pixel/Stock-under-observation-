@@ -111,7 +111,8 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           }
           const marketContext = benchmarkContexts.find((context) => context.benchmarkKind === 'MARKET_MOVE');
 
-          const eventDate = evidence.priceContext.eventSessionDate;
+          const eventDate = isIsoDate(evidence.priceContext.eventSessionDate) ? evidence.priceContext.eventSessionDate : '';
+          const baselineDate = isIsoDate(evidence.priceContext.baselineSessionDate) ? evidence.priceContext.baselineSessionDate : '';
           const matchingScannerRows = scannerSnapshot?.status === 'READY' &&
             scannerSnapshot.latestSessionDate === eventDate
             ? scannerSnapshot.rows.filter((row) =>
@@ -143,11 +144,11 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             : null;
 
           let sectorContext: AgentBenchmarkContext | undefined;
-          if (mapping?.classificationSnapshotVerified) {
+          if (mapping?.classificationSnapshotVerified && baselineDate && eventDate) {
             try {
               const sectorDates = [
-                evidence.priceContext.baselineSessionDate,
-                evidence.priceContext.eventSessionDate,
+                baselineDate,
+                eventDate,
               ];
               const newDates = [...new Set(sectorDates)].filter((date) => !sectorArchiveDatesRequested.has(date));
               for (const date of newDates) sectorArchiveDatesRequested.add(date);
