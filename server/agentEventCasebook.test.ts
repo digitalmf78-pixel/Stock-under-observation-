@@ -193,7 +193,9 @@ test('casebook persists verified source provenance and fail-closed impact metada
         headline: 'Official exchange filing',
         sourceVerification: 'OFFICIAL_PRIMARY',
         verificationReason: 'Verified NSE filing URL.',
-        impactDirection: 'UNKNOWN',
+        impactDirection: 'POSITIVE',
+        impactDirectionBasis: 'EXPLICIT_STOCK_NEWS_CLASSIFICATION',
+        impactDirectionReason: 'Explicit stock-news classification.',
         category: 'CORPORATE_ACTION',
         stale: false,
         unsafeOrMissingSourceUrl: false,
@@ -201,7 +203,9 @@ test('casebook persists verified source provenance and fail-closed impact metada
     }));
     const symbolCase = (await ctx.casebook.listCases(20)).find((item) => item.scopeType === 'SYMBOL');
     assert.equal(symbolCase?.evidence[0]?.sourceVerification, 'OFFICIAL_PRIMARY');
-    assert.equal(symbolCase?.evidence[0]?.impactDirection, 'UNKNOWN');
+    assert.equal(symbolCase?.evidence[0]?.impactDirection, 'POSITIVE');
+    assert.equal(symbolCase?.evidence[0]?.impactDirectionBasis, 'EXPLICIT_STOCK_NEWS_CLASSIFICATION');
+    assert.equal(symbolCase?.evidence[0]?.impactDirectionReason, 'Explicit stock-news classification.');
     assert.equal(symbolCase?.evidence[0]?.eventCategory, 'CORPORATE_ACTION');
     assert.equal(symbolCase?.evidence[0]?.verificationReason, 'Verified NSE filing URL.');
   } finally {

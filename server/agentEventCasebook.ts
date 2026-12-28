@@ -23,6 +23,8 @@ export interface AgentCaseEvidenceRef {
   headline: string | null;
   sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
   impactDirection?: 'POSITIVE' | 'NEGATIVE' | 'MIXED' | 'UNKNOWN';
+  impactDirectionBasis?: 'EXPLICIT_STOCK_NEWS_CLASSIFICATION' | 'UNAVAILABLE';
+  impactDirectionReason?: string;
   verificationReason?: string;
   eventCategory?: string | null;
   stale?: boolean;
@@ -83,6 +85,8 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     (value.headline === null || typeof value.headline === 'string') &&
     (value.sourceVerification === undefined || ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(value.sourceVerification))) &&
     (value.impactDirection === undefined || ['POSITIVE', 'NEGATIVE', 'MIXED', 'UNKNOWN'].includes(String(value.impactDirection))) &&
+    (value.impactDirectionBasis === undefined || ['EXPLICIT_STOCK_NEWS_CLASSIFICATION', 'UNAVAILABLE'].includes(String(value.impactDirectionBasis))) &&
+    (value.impactDirectionReason === undefined || (typeof value.impactDirectionReason === 'string' && value.impactDirectionReason.length <= 500)) &&
     (value.verificationReason === undefined || (typeof value.verificationReason === 'string' && value.verificationReason.length <= 500)) &&
     (value.eventCategory === undefined || value.eventCategory === null || (typeof value.eventCategory === 'string' && value.eventCategory.length <= 100)) &&
     (value.stale === undefined || typeof value.stale === 'boolean') &&
@@ -148,6 +152,10 @@ function toEvidence(event: AgentEventRecord): AgentCaseEvidenceRef {
       ? event.payload.sourceVerification as AgentCaseEvidenceRef['sourceVerification'] : 'UNVERIFIED',
     impactDirection: ['POSITIVE', 'NEGATIVE', 'MIXED', 'UNKNOWN'].includes(String(event.payload.impactDirection))
       ? event.payload.impactDirection as AgentCaseEvidenceRef['impactDirection'] : 'UNKNOWN',
+    impactDirectionBasis: ['EXPLICIT_STOCK_NEWS_CLASSIFICATION', 'UNAVAILABLE'].includes(String(event.payload.impactDirectionBasis))
+      ? event.payload.impactDirectionBasis as AgentCaseEvidenceRef['impactDirectionBasis'] : 'UNAVAILABLE',
+    impactDirectionReason: typeof event.payload.impactDirectionReason === 'string'
+      ? event.payload.impactDirectionReason.slice(0, 500) : 'Legacy event has no impact-direction classification rationale.',
     verificationReason: typeof event.payload.verificationReason === 'string' ? event.payload.verificationReason.slice(0, 500) : 'Legacy event has no source-verification rationale.',
     eventCategory: typeof event.payload.category === 'string' ? event.payload.category
       : typeof event.payload.announcementTag === 'string' ? event.payload.announcementTag

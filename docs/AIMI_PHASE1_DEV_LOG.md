@@ -212,3 +212,18 @@ Branch: `feat/aimi-phase1-historical-sector-benchmarks`
 - Operational limitation: historical index cache persistence depends on the deployment host retaining its filesystem. The bounded on-demand archive fetch is not a 24/7 background worker and does not prove always-on uptime.
 - No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
 - Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — conservative event impact direction contract (PR preparation)
+
+Branch: `feat/aimi-phase1-impact-direction-contract-v2`
+
+- Added `server/agentEventImpactDirection.ts` as a deterministic, fail-closed contract.
+- Only the existing explicit stock-news `classification` values POSITIVE, NEGATIVE, and MIXED are eligible to populate event-impact direction. NEUTRAL, UNVERIFIED, and missing classifications remain UNKNOWN.
+- A NEGATIVE classification with `negatedRiskCleared=true` remains UNKNOWN rather than preserving a negated risk as adverse impact.
+- Provider `sentiment`, macro RSS sentiment, sector positive/negative tags, and headline text are not converted into single-company event-impact direction.
+- Stock-news Event Store payloads now retain the direction, basis, and rationale. Event Casebook evidence persists and validates the same direction provenance; legacy records remain readable with a conservative UNAVAILABLE basis and explanatory fallback.
+- Added focused resolver tests, ingestion tests, and casebook persistence tests.
+- Existing market-announcement and macro ingestion remain UNKNOWN until a separate event-specific, auditable classification contract exists for those sources.
+- Source verification remains an independent gate. This direction contract does not promote an unverified story to official-primary evidence and does not itself permit causal attribution.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
