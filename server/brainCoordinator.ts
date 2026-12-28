@@ -34,6 +34,7 @@ import {
 } from './shortlistDebatePass.ts';
 import {
   buildSlPostMortemReport,
+  selectRecentSlPostMortemEvents,
   type SlPostMortemInput,
   type SlPostMortemReport,
 } from './slPostMortemTagger.ts';
@@ -823,9 +824,7 @@ export async function runSilentBrainCoordinator(
         })
       : null;
 
-  const slRows = (inputs.logbook?.rows ?? [])
-    .filter((r) => r && r.slHit && r.slHitDate && (!sessionDate || r.slHitDate <= sessionDate))
-    .slice(0, 5);
+  const slRows = selectRecentSlPostMortemEvents(inputs.logbook?.rows ?? [], sessionDate, 5);
   const slPostMortemInputs: SlPostMortemInput[] = slRows.map((row) => {
     const sym = (row.symbol || '').trim().toUpperCase();
     const slDate = row.slHitDate || null;
@@ -846,7 +845,7 @@ export async function runSilentBrainCoordinator(
       asOfDate: sessionDate || null,
       stopLossPrice: typeof row.stopLoss === 'number' ? row.stopLoss : null,
       entryPrice: typeof row.entryTriggerPrice === 'number' ? row.entryTriggerPrice : null,
-      exitPrice: typeof row.stopLoss === 'number' ? row.stopLoss : null,
+      exitPrice: null,
       prevClose: prevBar && typeof prevBar.close === 'number' ? prevBar.close : null,
       highPrice: slBar && typeof slBar.high === 'number' ? slBar.high : null,
       lowPrice: slBar && typeof slBar.low === 'number' ? slBar.low : null,
