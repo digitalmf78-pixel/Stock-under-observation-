@@ -395,6 +395,13 @@ test('volatilityBreakoutDesk uses hard-resolved denominator matching setupPatter
   }
 });
 
+test('computeSignedBulkDealValueCr rejects unverified or undated bulk deals', () => {
+  const base = { exchange: 'NSE', dealType: 'BULK', date: '2026-12-18', symbol: 'INFY', clientName: 'FUND', buySell: 'BUY', quantity: 1000, tradePrice: 100, valueCr: 10 };
+  assert.equal(computeSignedBulkDealValueCr({ ...base, verificationStatus: 'UNVERIFIED' } as unknown as BulkBlockDealItem), null);
+  assert.equal(computeSignedBulkDealValueCr({ ...base, date: '', verificationStatus: 'VERIFIED' } as unknown as BulkBlockDealItem), null);
+  assert.equal(computeSignedBulkDealValueCr({ ...base, exchange: 'UNKNOWN', verificationStatus: 'VERIFIED' } as unknown as BulkBlockDealItem), null);
+});
+
 test('institutionalDesk excludes unverified, missing-date and future deals from signed verified totals', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-verified-'));
   try {
