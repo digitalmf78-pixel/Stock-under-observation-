@@ -1258,6 +1258,10 @@ export async function getMarketAnnouncementsDashboard(params: {
         ...baseItem,
         category: scItem.catalystType === 'BULK_BLOCK_DEAL' ? baseItem.category : cls.category,
         sentiment: scItem.catalystType === 'BULK_BLOCK_DEAL' ? scItem.polarity : cls.sentiment,
+        impactClassificationBasis: scItem.verified &&
+          (scItem.sourceTier === 'NSE_ANNOUNCEMENTS' || scItem.sourceTier === 'BSE_ANNOUNCEMENTS') &&
+          scItem.catalystType !== 'BULK_BLOCK_DEAL'
+          ? 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES' : 'UNAVAILABLE',
         isRoutineCompliance: cls.isRoutineCompliance,
         isWeekendOrOffMarket,
         verified: scItem.verified,
@@ -1325,6 +1329,7 @@ export async function getMarketAnnouncementsDashboard(params: {
         detail: detail.slice(0, 360),
         category: cls.category,
         sentiment: cls.sentiment,
+        impactClassificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES',
         isRoutineCompliance: cls.isRoutineCompliance,
         isWeekendOrOffMarket,
         publishedAtUtc: publishedIso,
