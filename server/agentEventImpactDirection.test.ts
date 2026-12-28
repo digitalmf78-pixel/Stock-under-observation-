@@ -25,3 +25,52 @@ test('classification provenance is explicit and does not claim sentiment inferen
   assert.equal(result.basis, 'EXPLICIT_STOCK_NEWS_CLASSIFICATION');
   assert.match(result.reason, /not inferred from provider sentiment/i);
 });
+
+
+test('official exchange announcement direction requires verified source and local classifier provenance', () => {
+  const base = {
+    sourceVerification: 'OFFICIAL_PRIMARY' as const,
+    classificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES' as const,
+  };
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, category: 'ORDER_WIN', sentiment: 'POSITIVE',
+  }).impactDirection, 'POSITIVE');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, category: 'RISK_ALERT', sentiment: 'NEGATIVE',
+  }).impactDirection, 'NEGATIVE');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, category: 'REGULATORY_FDA', sentiment: 'POSITIVE',
+  }).impactDirection, 'POSITIVE');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, category: 'REGULATORY_FDA', sentiment: 'NEGATIVE',
+  }).impactDirection, 'NEGATIVE');
+});
+
+test('unverified, unprovenanced, neutral, and unsupported announcement combinations fail closed', () => {
+  const base = {
+    classificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES' as const,
+    category: 'ORDER_WIN' as const,
+    sentiment: 'POSITIVE' as const,
+  };
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, sourceVerification: 'UNVERIFIED',
+  }).impactDirection, 'UNKNOWN');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, sourceVerification: 'OFFICIAL_PRIMARY', classificationBasis: 'UNAVAILABLE',
+  }).impactDirection, 'UNKNOWN');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    ...base, sourceVerification: 'OFFICIAL_PRIMARY', sentiment: 'NEUTRAL',
+  }).impactDirection, 'UNKNOWN');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    sourceVerification: 'OFFICIAL_PRIMARY',
+    classificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES',
+    category: 'EARNINGS_RESULTS',
+    sentiment: 'POSITIVE',
+  }).impactDirection, 'UNKNOWN');
+  assert.equal(resolveAgentAnnouncementImpactDirection({
+    sourceVerification: 'OFFICIAL_PRIMARY',
+    classificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES',
+    category: 'RISK_ALERT',
+    sentiment: 'POSITIVE',
+  }).impactDirection, 'UNKNOWN');
+});
