@@ -162,10 +162,11 @@ export async function ingestMacroNewsResponse(
     const eventTimeUtc = normalizeTimestamp(item.publishedAtUtc);
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);
+    const identity = url ?? (item.title.trim().toLocaleLowerCase().replace(/\s+/g, ' '));
     return {
       eventType: item.category === 'GEOPOLITICAL' ? 'GEOPOLITICAL_EVENT' : 'MACRO_EVENT',
       source: 'MACRO_NEWS',
-      sourceEventId: stableHash(`${item.source}|${item.url}|${eventTimeUtc}`),
+      sourceEventId: stableHash(`${item.source}| ${identity} | ${eventTimeUtc}`),
       eventTimeUtc,
       observedAtUtc,
       sectors: [...new Set([...item.positiveSectors, ...item.negativeSectors])],
