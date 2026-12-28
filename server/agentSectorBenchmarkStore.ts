@@ -32,6 +32,7 @@ export interface AgentSectorBenchmarkStoreOptions {
 
 const DEFAULT_CACHE_PATH = path.join(process.cwd(), 'data', 'research', 'agent_sector_index_benchmark_cache.json');
 const MAX_CACHED_DAYS = 500;
+const MAX_INDEX_ARCHIVE_BYTES = 5 * 1024 * 1024;
 const MAX_FETCH_DATES_PER_REQUEST = 4;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
@@ -163,6 +164,8 @@ function defaultFetchArchiveText(): (date: string) => Promise<string> {
     const dateValue = new Date(Date.UTC(year, month - 1, day, 12));
     const filePath = await getClient().indicesBhavcopy(dateValue, downloadDir);
     try {
+      const stat = fs.statSync(filePath);
+      if (stat.size > MAX_INDEX_ARCHIVE_BYTES) throw new Error('NSE index archive exceeds size limit');
       return fs.readFileSync(filePath, 'utf8');
     } finally {
       try { fs.rmSync(filePath, { force: true }); } catch { /* best-effort temp cleanup */ }
