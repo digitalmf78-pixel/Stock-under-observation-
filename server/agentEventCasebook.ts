@@ -206,9 +206,14 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
           );
           for (const item of affected) {
             const prior = JSON.stringify(item.evidence);
-            const relatedRefs = [...item.evidence, evidence]
-              .filter((ref) => ref.eventId === item.anchorEventId ||
-                Math.abs(Date.parse(ref.eventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS)
+            const anchorRef = item.evidence.find((ref) => ref.eventId === item.anchorEventId);
+            const anchorTimeMs = Date.parse(anchorRef?.eventTimeUtc ?? event.eventTimeUtc);
+            const nearbyAnchors = item.caseId === current.caseId
+              ? nearby.map((candidate) => candidate.evidence.find((ref) => ref.eventId === candidate.anchorEventId))
+                .filter((ref): ref is AgentCaseEvidenceRef => Boolean(ref))
+              : [];
+            const relatedRefs = [...item.evidence, ...nearbyAnchors, evidence]
+              .filter((ref) => Math.abs(Date.parse(ref.eventTimeUtc) - anchorTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS)
               .filter((ref, index, all) => all.findIndex((candidate) => candidate.eventId === ref.eventId) === index)
               .sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
             if (relatedRefs.length > AGENT_EVENT_CASE_MAX_EVIDENCE) {
