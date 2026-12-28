@@ -100,7 +100,8 @@ export function buildAgentBenchmarkContext(
     status: 'INVALID_PRICE_CONTEXT',
     interpretation: 'BENCHMARK_CONTROL_ONLY_NOT_CAUSAL',
   };
-  if (benchmarkKind === 'SECTOR_MOVE' && (series?.mappingVerified !== true || series?.classificationSnapshotVerified !== true)) {
+  if (benchmarkKind === 'SECTOR_MOVE' && (series?.mappingVerified !== true || series?.classificationSnapshotVerified !== true ||
+      !validDate(price.baselineSessionDate) || series?.classificationAsOfDate !== price.baselineSessionDate)) {
     return { ...base, status: 'UNVERIFIED_SECTOR_MAPPING' };
   }
   if (!validDate(price.baselineSessionDate) || !validDate(price.eventSessionDate) ||
