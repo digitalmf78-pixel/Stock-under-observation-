@@ -19,6 +19,8 @@ export interface BrainBriefBadgeData {
       announcementRedFlags?: Array<{
         symbol: string;
         headline: string;
+        source?: string;
+        verified?: boolean;
       }>;
     } | null;
     strategyDiscoveryDesk?: {
@@ -82,8 +84,21 @@ export function buildBrainMemoryLine(params: {
   }
 
   const redFlags = brief.departments?.sectorWatchDesk?.announcementRedFlags;
-  if (Array.isArray(redFlags) && redFlags.some((rf) => rf?.symbol?.trim().toUpperCase() === sym)) {
-    setupParts.push('Filing Red Flag');
+  const matchedRedFlag = Array.isArray(redFlags)
+    ? redFlags.find((rf) => rf?.symbol?.trim().toUpperCase() === sym)
+    : null;
+  if (matchedRedFlag) {
+    const verifiedExchangeFiling =
+      matchedRedFlag.verified === true &&
+      (matchedRedFlag.source === 'NSE_FILING' || matchedRedFlag.source === 'BSE_FILING');
+    const unverifiedNews = matchedRedFlag.source === 'RSS_NEWS';
+    setupParts.push(
+      verifiedExchangeFiling
+        ? 'Verified Filing Red Flag'
+        : unverifiedNews
+          ? 'News Risk Alert'
+          : 'Announcement Risk Alert'
+    );
     hasRedFlag = true;
   }
 
