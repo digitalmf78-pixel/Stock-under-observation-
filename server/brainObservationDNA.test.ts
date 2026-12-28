@@ -325,6 +325,16 @@ describe('AI Brain Observation & Stock-DNA Shadow Engine (PIT, Context & Cap Loc
     assert.equal(snap.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
     assert.equal(snap.funnel.stage1FastPass.passed, false);
     assert.match(snap.funnel.stage1FastPass.reason, /non-Nifty 500/);
+
+    const missingRvolBars = makeBarsFromCloses('MISSINGRVOL', closes, { delivPer: 65 }).map((bar) => ({ ...bar, volume: undefined, turnoverLacs: 1_000 }));
+    const missingRvol = computeObservationSnapshot({ symbol: 'MISSINGRVOL', asOfDate: missingRvolBars[missingRvolBars.length - 1].date, bars: missingRvolBars });
+    assert.equal(missingRvol.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
+    assert.equal(missingRvol.funnel.stage1FastPass.passed, false);
+
+    const missingDeliveryBars = makeBarsFromCloses('MISSINGDELIVERY', closes).map((bar) => ({ ...bar, delivPer: undefined, turnoverLacs: 1_000 }));
+    const missingDelivery = computeObservationSnapshot({ symbol: 'MISSINGDELIVERY', asOfDate: missingDeliveryBars[missingDeliveryBars.length - 1].date, bars: missingDeliveryBars });
+    assert.equal(missingDelivery.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
+    assert.equal(missingDelivery.funnel.stage1FastPass.passed, false);
   });
 
 
