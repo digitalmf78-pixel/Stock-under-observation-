@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ShieldAlert, RefreshCw, AlertTriangle, Layers } from 'lucide-react';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, isValidPatternMemorySummaryResponse } from '../utils/safeJsonFetch';
+import { patternMemoryFailureState } from '../utils/brainUiGuards';
 
 export type PatternMemoryHorizon = 'T+5' | 'T+10' | 'T+21';
 export type PatternMemoryRegime = 'NORMAL' | 'CAUTION_50_PCT' | 'UNKNOWN';
@@ -74,7 +75,9 @@ export const PatternMemoryClusterCard: React.FC = () => {
       }
       setSummary(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const failure = patternMemoryFailureState(err instanceof Error ? err.message : String(err));
+      setSummary(failure.summary);
+      setError(failure.error);
     } finally {
       setLoading(false);
     }
