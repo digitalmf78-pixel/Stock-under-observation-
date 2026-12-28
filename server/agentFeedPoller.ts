@@ -27,7 +27,7 @@ interface AgentFeedPollState {
   totalCycles: number;
 }
 
-export interface AgentFeedPollerStatus extends AgentFeedPollState {}
+export type AgentFeedPollerStatus = AgentFeedPollState;
 
 export interface AgentFeedPollCycleResult {
   status: 'SUCCESS' | 'PARTIAL' | 'UNAVAILABLE';
