@@ -5904,3 +5904,13 @@ This section supersedes older status statements where they conflict with the cur
 - Storage boundary: current event store relies on atomic JSON file writes and an in-process lock. It is not a cross-host transactional queue or distributed lease. Restart persistence depends on the deployment host retaining its filesystem. Shared queue/lease infrastructure and always-on worker hosting remain subsequent Phase 1 work; no 24/7 claim is made.
 - Guardrails maintained: no Scanner rule/formula/portfolio changes; no AI write path into Scanner; no auto-trading; no AI Studio sync or publish.
 - Verification state: exact-head CI is running on the active PR. Do not mark this development slice complete or merge until Typecheck, Lint, regression suite, production build, server-runner check and frozen replay pass on the latest head.
+
+
+- Added `server/agentEventIngestion.ts`: typed normalizers for the existing Stock News, NSE/BSE Market Announcements, and Macro/Geopolitical News responses. They preserve source IDs, source timestamps, verification/stale flags, sentiment/classification, symbols and sector exposure. Undated items are counted and skipped rather than assigned fabricated timestamps; macro observation time is an explicit caller input because that response contract has no fetch timestamp.
+- Added feed-ingestion regression tests, including offset-to-UTC normalization, stable deduplication, undated/impossible date rejection, unsafe-link handling, exchange verification/stale provenance, and explicit macro observed-at time.
+- Additional development review findings fixed in the same implementation:
+  - AIMI-DEV-002: the first macro mapping draft would have reused publication time as observation time. Changed the API to require explicit observed-at time and added a regression test; no synthetic fetch timestamp is emitted.
+  - AIMI-DEV-003: JavaScript date parsing can normalize impossible calendar dates. Added strict calendar-date validation before timestamp normalization and a regression test.
+  - AIMI-DEV-004: credential-bearing or oversized source URLs could be retained. URL validation now rejects non-HTTP(S), user-info credentials, and URLs over 2,048 characters; tests cover credential rejection.
+- These are development-stage findings corrected before merge; no repeat broad audit was opened.
+- Feed adapters are normalization entry points only at this stage. They are not yet scheduled/polled or wired into a persistent always-on worker; that orchestration/hosting work remains open.
