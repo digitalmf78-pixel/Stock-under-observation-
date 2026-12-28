@@ -20,6 +20,7 @@ import {
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
 import { resolveReadOnlyTickerAlias } from './catalystSidecar.ts';
 import { calculateEmaSeries } from './technicalIndicators.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
 export const DEFAULT_BRAIN_DIR = path.join(process.cwd(), 'data', 'research', 'brain');
 const MAX_ROLLING_HISTORY = 30;
@@ -74,6 +75,8 @@ export interface InstitutionalDeskSnapshot {
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealVerifiedCount30d?: number;
+  bulkDealUnverifiedCount30d?: number;
   bulkDealTotal30d?: number;
   bulkDealIsTruncated?: boolean;
   latestBulkDealDate: string | null;
@@ -284,6 +287,8 @@ function compareNullableDesc(a: number | null, b: number | null): number {
 }
 
 export function computeSignedBulkDealValueCr(deal: BulkBlockDealItem): number | null {
+  const exchange = String(deal.exchange || '').trim().toUpperCase();
+  if (deal.verificationStatus !== 'VERIFIED' || (exchange !== 'NSE' && exchange !== 'BSE') || !isValidIsoCalendarDateFast(deal.date)) return null;
   const qty = finiteOrNull(deal.quantity);
   const price = finiteOrNull(deal.tradePrice);
   const computedCr = qty !== null && price !== null ? (qty * price) / 1e7 : null;
@@ -497,14 +502,18 @@ export function runInstitutionalDesk(params: {
     }
   }
 
+  const verifiedBulkDeals = params.bulkDeals.filter((deal) =>
+    deal.verificationStatus === 'VERIFIED' &&
+    (deal.exchange === 'NSE' || deal.exchange === 'BSE') &&
+    isValidIsoCalendarDateFast(deal.date) && Boolean(sessionDate) && deal.date <= sessionDate
+  );
+  const unverifiedBulkDealCount = Math.max(0, params.bulkDeals.length - verifiedBulkDeals.length);
   let latestBulkDealDate: string | null = null;
   let buySumCr = 0;
   let sellSumCr = 0;
   let sawValue = false;
-  for (const deal of params.bulkDeals) {
-    if (deal.date && (!latestBulkDealDate || deal.date > latestBulkDealDate)) {
-      latestBulkDealDate = deal.date;
-    }
+  for (const deal of verifiedBulkDeals) {
+    if (!latestBulkDealDate || deal.date > latestBulkDealDate) latestBulkDealDate = deal.date;
     const signedCr = computeSignedBulkDealValueCr(deal);
     if (signedCr !== null) {
       sawValue = true;
@@ -515,9 +524,9 @@ export function runInstitutionalDesk(params: {
 
   const bulkBuyValueCr = sawValue ? round2(buySumCr) : null;
   const bulkSellValueCr = sawValue ? round2(sellSumCr) : null;
-  const bulkDealProvenance = latestBulkDealDate
-    ? `Bulk Deals: As of T-1 Close (${latestBulkDealDate} EOD Verified)`
-    : 'Bulk Deals: As of T-1 Close (UNAVAILABLE)';
+  const bulkDealProvenance = params.bulkDeals.length > 0
+    ? `30D Bulk/Block: ${params.bulkDeals.length} fetched; ${verifiedBulkDeals.length} verified; ${unverifiedBulkDealCount} unverified; latest verified date ${latestBulkDealDate ?? 'UNAVAILABLE'}`
+    : '30D Bulk/Block: UNAVAILABLE';
 
   const fiiDiiStatus = params.fiiDiiDaily?.status?.trim() || 'UNAVAILABLE';
   const fiiNetCr = finiteOrNull(params.fiiDiiDaily?.fiiNetCr);
@@ -553,7 +562,7 @@ export function runInstitutionalDesk(params: {
   }
   if (bulkSellValueCr !== null && bulkBuyValueCr !== null && bulkSellValueCr > bulkBuyValueCr * 1.5 && bulkSellValueCr >= 100) {
     anomalies.push(
-      `Heavy T-1 bulk/block selling bias: Sell ₹${bulkSellValueCr} Cr vs Buy ₹${bulkBuyValueCr} Cr.`
+      `Heavy 30D verified bulk/block selling bias: Sell ₹${bulkSellValueCr} Cr vs Buy ₹${bulkBuyValueCr} Cr.`
     );
   }
   if (fiiDiiStatus === 'BOTH_SELLERS_STOP') {
@@ -561,8 +570,8 @@ export function runInstitutionalDesk(params: {
   }
 
   const bulkCountLabel = bulkDealIsTruncated
-    ? `${params.bulkDeals.length}/${bulkDealTotal30d} deal(s) (truncated)`
-    : `${params.bulkDeals.length} deal(s)`;
+    ? `${params.bulkDeals.length}/${bulkDealTotal30d} fetched deal(s) (truncated; verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`
+    : `${params.bulkDeals.length} fetched deal(s) (verified ${verifiedBulkDeals.length}, unverified ${unverifiedBulkDealCount})`;
   const findings: string[] = [
     `Fundamental provenance: ${officialFundamentalsCount} official XBRL/BSE, ${secondaryFundamentalsCount} secondary Screener, ${unverifiedFundamentalsCount} unverified/blocked.`,
     `${bulkDealProvenance} · ${bulkCountLabel} (Buy ${bulkBuyValueCr === null ? 'UNAVAILABLE' : `₹${bulkBuyValueCr} Cr`} / Sell ${bulkSellValueCr === null ? 'UNAVAILABLE' : `₹${bulkSellValueCr} Cr`}).`,
@@ -589,6 +598,8 @@ export function runInstitutionalDesk(params: {
     unverifiedFundamentalsCount,
     bulkDealProvenance,
     bulkDealCount30d: params.bulkDeals.length,
+    bulkDealVerifiedCount30d: verifiedBulkDeals.length,
+    bulkDealUnverifiedCount30d: unverifiedBulkDealCount,
     bulkDealTotal30d,
     bulkDealIsTruncated,
     latestBulkDealDate,
