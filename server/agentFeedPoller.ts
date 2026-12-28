@@ -23,7 +23,7 @@ interface AgentFeedPollState {
   nextSymbolIndex: number;
   lastCycleStartedAtUtc: string | null;
   lastCycleCompletedAtUtc: string | null;
-  lastCycleStatus: 'NEVER_RUN' | 'RUNNING' | 'SUCCESS' | 'PARTIAL';
+  lastCycleStatus: 'NEVER_RUN' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'UNAVAILABLE';
   totalCycles: number;
 }
 
@@ -75,7 +75,7 @@ function isPollState(value: unknown): value is AgentFeedPollState {
     Number.isInteger(v.nextSymbolIndex) && Number(v.nextSymbolIndex) >= 0 &&
     (v.lastCycleStartedAtUtc === null || isIsoUtc(v.lastCycleStartedAtUtc)) &&
     (v.lastCycleCompletedAtUtc === null || isIsoUtc(v.lastCycleCompletedAtUtc)) &&
-    ['NEVER_RUN', 'RUNNING', 'SUCCESS', 'PARTIAL'].includes(String(v.lastCycleStatus)) &&
+    ['NEVER_RUN', 'RUNNING', 'SUCCESS', 'PARTIAL', 'UNAVAILABLE'].includes(String(v.lastCycleStatus)) &&
     Number.isInteger(v.totalCycles) && Number(v.totalCycles) >= 0;
 }
 
@@ -251,7 +251,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
           ...current,
           nextSymbolIndex: state.nextSymbolIndex,
           lastCycleCompletedAtUtc: completedAtUtc,
-          lastCycleStatus: status === 'UNAVAILABLE' ? 'PARTIAL' : status,
+          lastCycleStatus: status,
           totalCycles: current.totalCycles + 1,
         });
       });
