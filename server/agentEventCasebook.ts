@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
-import type { AgentEventRecord, AgentEventType } from './agentEventStore.ts';
+import { AGENT_EVENT_TYPES, type AgentEventRecord, type AgentEventType } from './agentEventStore.ts';
 
 export const AGENT_EVENT_CASEBOOK_PATH = path.join(
   process.cwd(), 'data', 'research', 'agent_event_casebook.json'
@@ -68,7 +68,7 @@ function isIsoUtc(value: unknown): value is string {
 function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
   if (!isRecord(value)) return false;
   return typeof value.eventId === 'string' && value.eventId.length === 64 &&
-    typeof value.eventType === 'string' &&
+    typeof value.eventType === 'string' && (AGENT_EVENT_TYPES as readonly string[]).includes(value.eventType) &&
     typeof value.source === 'string' &&
     isIsoUtc(value.eventTimeUtc) && isIsoUtc(value.observedAtUtc) &&
     (value.sourceUrl === null || typeof value.sourceUrl === 'string') &&
@@ -168,7 +168,9 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
           const eventTimeMs = Date.parse(event.eventTimeUtc);
           const nearby = document.cases.filter((item) =>
             item.scopeType === scope.type && item.scopeKey === scope.key &&
-            Math.abs(Date.parse(item.lastEventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS
+            item.evidence.some((ref) =>
+              Math.abs(Date.parse(ref.eventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS
+            )
           );
 
           const newCaseId = caseIdFor(scope.type, scope.key, event.eventId);
@@ -200,6 +202,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
 
           const relatedRefs = [...nearby, current]
             .flatMap((item) => item.evidence)
+            .filter((item) => Math.abs(Date.parse(item.eventTimeUtc) - eventTimeMs) <= AGENT_EVENT_CORRELATION_WINDOW_MS)
             .filter((item, index, all) => all.findIndex((candidate) => candidate.eventId === item.eventId) === index);
           if (!relatedRefs.some((item) => item.eventId === event.eventId)) relatedRefs.push(evidence);
           relatedRefs.sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
