@@ -1,0 +1,240 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+
+export const AGENT_EVENT_STORE_PATH = path.join(
+  process.cwd(),
+  'data',
+  'research',
+  'agent_event_store.json'
+);
+export const AGENT_EVENT_STORE_MAX_EVENTS = 10_000;
+export const AGENT_EVENT_MAX_PAYLOAD_BYTES = 64 * 1024;
+
+export const AGENT_EVENT_TYPES = [
+  'PRICE_VOLUME_SPIKE',
+  'CORPORATE_ANNOUNCEMENT',
+  'BULK_BLOCK_DEAL',
+  'NEWS_ITEM',
+  'MACRO_EVENT',
+  'GEOPOLITICAL_EVENT',
+  'RESULTS_EVENT',
+  'FORECAST_INVALIDATION',
+  'SCHEDULED_REPORT',
+] as const;
+export type AgentEventType = (typeof AGENT_EVENT_TYPES)[number];
+
+export type AgentEventStatus = 'PENDING' | 'PROCESSING' | 'PROCESSED' | 'FAILED';
+
+export interface AgentEventInput {
+  eventType: AgentEventType;
+  source: string;
+  sourceEventId: string;
+  eventTimeUtc: string;
+  observedAtUtc: string;
+  symbols?: string[];
+  sectors?: string[];
+  sourceUrl?: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface AgentEventRecord {
+  schemaVersion: 1;
+  eventId: string;
+  dedupeKey: string;
+  eventType: AgentEventType;
+  source: string;
+  sourceEventId: string;
+  eventTimeUtc: string;
+  observedAtUtc: string;
+  ingestedAtUtc: string;
+  symbols: string[];
+  sectors: string[];
+  sourceUrl: string | null;
+  payload: Record<string, unknown>;
+  status: AgentEventStatus;
+  attemptCount: number;
+  lastError: string | null;
+  processedAtUtc: string | null;
+}
+
+interface AgentEventStoreDocument {
+  schemaVersion: 1;
+  revision: number;
+  updatedAtUtc: string;
+  events: AgentEventRecord[];
+}
+
+export type AgentEventIngestResult =
+  | { accepted: true; duplicate: false; event: AgentEventRecord; revision: number }
+  | { accepted: true; duplicate: true; event: AgentEventRecord; revision: number };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isIsoUtc(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value)) return false;
+  return Number.isFinite(Date.parse(value));
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function isAgentEventType(value: unknown): value is AgentEventType {
+  return typeof value === 'string' && (AGENT_EVENT_TYPES as readonly string[]).includes(value);
+}
+
+function isAgentEventRecord(value: unknown): value is AgentEventRecord {
+  if (!isRecord(value)) return false;
+  return value.schemaVersion === 1 &&
+    typeof value.eventId === 'string' &&
+    typeof value.dedupeKey === 'string' &&
+    isAgentEventType(value.eventType) &&
+    typeof value.source === 'string' &&
+    typeof value.sourceEventId === 'string' &&
+    typeof value.eventTimeUtc === 'string' && isIsoUtc(value.eventTimeUtc) &&
+    typeof value.observedAtUtc === 'string' && isIsoUtc(value.observedAtUtc) &&
+    typeof value.ingestedAtUtc === 'string' && isIsoUtc(value.ingestedAtUtc) &&
+    Array.isArray(value.symbols) && value.symbols.every((s) => typeof s === 'string') &&
+    Array.isArray(value.sectors) && value.sectors.every((s) => typeof s === 'string') &&
+    (value.sourceUrl === null || (typeof value.sourceUrl === 'string' && isHttpUrl(value.sourceUrl))) &&
+    isRecord(value.payload) &&
+    ['PENDING', 'PROCESSING', 'PROCESSED', 'FAILED'].includes(String(value.status)) &&
+    Number.isInteger(value.attemptCount) && Number(value.attemptCount) >= 0 &&
+    (value.lastError === null || typeof value.lastError === 'string') &&
+    (value.processedAtUtc === null || (typeof value.processedAtUtc === 'string' && isIsoUtc(value.processedAtUtc)));
+}
+
+function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
+  if (!isRecord(value)) return false;
+  return value.schemaVersion === 1 &&
+    Number.isInteger(value.revision) && Number(value.revision) >= 0 &&
+    typeof value.updatedAtUtc === 'string' && isIsoUtc(value.updatedAtUtc) &&
+    Array.isArray(value.events) &&
+    value.events.length <= AGENT_EVENT_STORE_MAX_EVENTS &&
+    value.events.every(isAgentEventRecord);
+}
+
+function validateInput(input: AgentEventInput): void {
+  if (!isAgentEventType(input.eventType)) throw new Error('Unsupported agent event type');
+  if (!/^[A-Z0-9][A-Z0-9._-]{1,63}$/.test(input.source)) throw new Error('Invalid event source');
+  if (typeof input.sourceEventId !== 'string' || input.sourceEventId.trim().length < 1 || input.sourceEventId.length > 200) {
+    throw new Error('Invalid source event id');
+  }
+  if (!isIsoUtc(input.eventTimeUtc) || !isIsoUtc(input.observedAtUtc)) throw new Error('Event timestamps must be valid UTC ISO timestamps');
+  if (input.sourceUrl != null && (typeof input.sourceUrl !== 'string' || !isHttpUrl(input.sourceUrl))) {
+    throw new Error('Event source URL must use HTTP or HTTPS');
+  }
+  const symbols = input.symbols ?? [];
+  if (!Array.isArray(symbols) || symbols.length > 100 || !symbols.every((s) => typeof s === 'string' && /^[A-Z0-9&.-]{1,30}$/.test(s))) {
+    throw new Error('Invalid event symbols');
+  }
+  const sectors = input.sectors ?? [];
+  if (!Array.isArray(sectors) || sectors.length > 50 || !sectors.every((s) => typeof s === 'string' && s.trim().length > 0 && s.length <= 100)) {
+    throw new Error('Invalid event sectors');
+  }
+  if (!isRecord(input.payload)) throw new Error('Event payload must be an object');
+  const payloadBytes = Buffer.byteLength(JSON.stringify(input.payload), 'utf8');
+  if (payloadBytes > AGENT_EVENT_MAX_PAYLOAD_BYTES) throw new Error('Event payload exceeds the 64 KiB limit');
+}
+
+function createEmptyStore(now: string): AgentEventStoreDocument {
+  return { schemaVersion: 1, revision: 0, updatedAtUtc: now, events: [] };
+}
+
+export interface AgentEventStoreOptions {
+  storePath?: string;
+  now?: () => Date;
+  maxEvents?: number;
+}
+
+export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
+  const storePath = options.storePath ?? AGENT_EVENT_STORE_PATH;
+  const now = options.now ?? (() => new Date());
+  const maxEvents = options.maxEvents ?? AGENT_EVENT_STORE_MAX_EVENTS;
+
+  function readStore(): AgentEventStoreDocument {
+    const fallback = createEmptyStore(now().toISOString());
+    return readJsonSafe(storePath, fallback, {
+      validate: isStoreDocument,
+      throwOnCorruptWithoutBackup: true,
+    });
+  }
+
+  return {
+    async ingest(input: AgentEventInput): Promise<AgentEventIngestResult> {
+      validateInput(input);
+      return withFileLock(storePath, () => {
+        const store = readStore();
+        const dedupeKey = `${input.source}:${input.sourceEventId}`;
+        const existing = store.events.find((event) => event.dedupeKey === dedupeKey);
+        if (existing) {
+          return { accepted: true as const, duplicate: true as const, event: existing, revision: store.revision };
+        }
+        if (store.events.length >= maxEvents) {
+          const removable = store.events.findIndex((event) => event.status === 'PROCESSED' || event.status === 'FAILED');
+          if (removable < 0) throw new Error('Agent event store is full; pending events will not be discarded');
+          store.events.splice(removable, 1);
+        }
+
+        const ingestedAtUtc = now().toISOString();
+        const eventId = crypto.createHash('sha256').update(dedupeKey).digest('hex');
+        const event: AgentEventRecord = Object.freeze({
+          schemaVersion: 1,
+          eventId,
+          dedupeKey,
+          eventType: input.eventType,
+          source: input.source,
+          sourceEventId: input.sourceEventId,
+          eventTimeUtc: input.eventTimeUtc,
+          observedAtUtc: input.observedAtUtc,
+          ingestedAtUtc,
+          symbols: Object.freeze([...(input.symbols ?? [])]) as unknown as string[],
+          sectors: Object.freeze([...(input.sectors ?? [])]) as unknown as string[],
+          sourceUrl: input.sourceUrl ?? null,
+          payload: Object.freeze({ ...input.payload }),
+          status: 'PENDING',
+          attemptCount: 0,
+          lastError: null,
+          processedAtUtc: null,
+        });
+        store.events.push(event);
+        store.revision += 1;
+        store.updatedAtUtc = ingestedAtUtc;
+        atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
+        return { accepted: true as const, duplicate: false as const, event, revision: store.revision };
+      });
+    },
+
+    async listPending(limit = 100): Promise<AgentEventRecord[]> {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Pending event limit must be between 1 and 1000');
+      return withFileLock(storePath, () => readStore().events
+        .filter((event) => event.status === 'PENDING')
+        .slice(0, limit)
+        .map((event) => structuredClone(event)));
+    },
+
+    async getStats(): Promise<{ revision: number; total: number; pending: number; processing: number; processed: number; failed: number }> {
+      return withFileLock(storePath, () => {
+        const store = readStore();
+        return {
+          revision: store.revision,
+          total: store.events.length,
+          pending: store.events.filter((event) => event.status === 'PENDING').length,
+          processing: store.events.filter((event) => event.status === 'PROCESSING').length,
+          processed: store.events.filter((event) => event.status === 'PROCESSED').length,
+          failed: store.events.filter((event) => event.status === 'FAILED').length,
+        };
+      });
+    },
+  };
+}
+
+export const agentEventStore = createAgentEventStore();
