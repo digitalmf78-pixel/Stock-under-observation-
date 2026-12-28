@@ -1,11 +1,11 @@
 import { assessAgentEventCause, type AgentCauseAttributionAssessment, type AgentCauseEventEvidence } from './agentEventCauseAttribution.ts';
 import { agentEventCasebook, type AgentEventCaseRecord } from './agentEventCasebook.ts';
+import { createAgentScannerAdapter, type AgentScannerSnapshot } from './agentScannerAdapter.ts';
 import { buildAgentBenchmarkContext, type AgentBenchmarkContext, type AgentBenchmarkSeries } from './agentBenchmarkContext.ts';
-import { resolveAgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
+import { resolveAgentSectorBenchmarkMapping, type AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
 import { agentSectorBenchmarkStore } from './agentSectorBenchmarkStore.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
-import type { AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
 
 export interface AgentCauseAssessmentCasebookPort {
   listCases(limit?: number, offset?: number, order?: 'newest' | 'oldest'): Promise<AgentEventCaseRecord[]>;
@@ -27,6 +27,7 @@ export interface AgentCauseAssessmentServiceOptions {
   casebook?: AgentCauseAssessmentCasebookPort;
   loadMarketBenchmarkCache?: () => NiftyBenchmarkSeriesCache | null;
   sectorBenchmarkStore?: AgentSectorBenchmarkStorePort;
+  loadScannerSnapshot?: () => Promise<AgentScannerSnapshot | null>;
 }
 
 function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseEventEvidence {
@@ -43,16 +44,29 @@ function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseE
   };
 }
 
-function unverifiedSectorSeries(sectors: ReadonlyArray<string>, eventDate: string): AgentBenchmarkSeries {
+function normalizeSectorLabel(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-IN');
+}
+
+function unverifiedSectorSeries(
+  sectors: ReadonlyArray<string>,
+  eventDate: string,
+  mapping?: AgentSectorBenchmarkMapping
+): AgentBenchmarkSeries {
   return {
     benchmarkKind: 'SECTOR_MOVE',
-    benchmarkName: sectors.join(', ').slice(0, 160) || 'UNAVAILABLE',
-    symbol: 'UNVERIFIED_SECTOR',
+    benchmarkName: mapping?.indexName ?? sectors.join(', ').slice(0, 160) || 'UNAVAILABLE',
+    symbol: mapping?.indexSymbol ?? 'UNVERIFIED_SECTOR',
     source: 'NSE_INDICES_BHAVCOPY',
     fetchedAtUtc: '',
     asOfDate: eventDate,
     bars: [],
-    mappingVerified: false,
+    mappingVerified: mapping?.mappingVerified ?? false,
+    mappingVersion: mapping?.mappingVersion,
+    mappingSourceUrl: mapping?.mappingSourceUrl,
+    classificationVerified: false,
+    classificationSource: mapping?.classificationSource ?? 'UNVERIFIED',
+    classificationAsOfDate: mapping?.classificationAsOfDate ?? null,
   };
 }
 
@@ -60,13 +74,21 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
   const casebook = options.casebook ?? agentEventCasebook;
   const loadMarketBenchmarkCache = options.loadMarketBenchmarkCache ?? (() => loadNiftyBenchmarkCache());
   const sectorBenchmarkStore = options.sectorBenchmarkStore ?? agentSectorBenchmarkStore;
+  const scannerAdapter = createAgentScannerAdapter();
+  const loadScannerSnapshot = options.loadScannerSnapshot ?? (() => scannerAdapter.readSnapshot());
 
   return {
     async listAssessments(limit = 100, offset = 0): Promise<AgentCauseAssessmentWithBenchmarks[]> {
       const cases = await casebook.listCases(limit, offset, 'newest');
       const assessments: AgentCauseAssessmentWithBenchmarks[] = [];
-      // Read one immutable market cache snapshot per request so every case uses the same source version.
+      // Read one immutable market cache and one Scanner snapshot per request.
       const marketCache = loadMarketBenchmarkCache();
+      let scannerSnapshot: AgentScannerSnapshot | null = null;
+      try {
+        scannerSnapshot = await loadScannerSnapshot();
+      } catch {
+        scannerSnapshot = null;
+      }
       const sectorArchiveDatesRequested = new Set<string>();
       let sectorArchiveFetchBudget = 4;
 
@@ -90,40 +112,61 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           }
           const marketContext = benchmarkContexts.find((context) => context.benchmarkKind === 'MARKET_MOVE');
 
-          let sectorContext: AgentBenchmarkContext | undefined;
+          const eventDate = evidence.priceContext.eventSessionDate;
+          const scannerRow = scannerSnapshot?.status === 'READY' &&
+            scannerSnapshot.latestSessionDate === eventDate
+            ? scannerSnapshot.rows.find((row) =>
+                row.symbol.trim().toUpperCase() === item.scopeKey.trim().toUpperCase() &&
+                row.asOfSessionDate === eventDate
+              )
+            : undefined;
           const sectorLabels = [...new Set(item.sectors.map((sector) => sector.trim()).filter(Boolean))];
-          if (sectorLabels.length === 1) {
-            const mapping = resolveAgentSectorBenchmarkMapping(sectorLabels[0]);
-            if (mapping) {
-              try {
-                const sectorDates = [
-                  evidence.priceContext.baselineSessionDate,
-                  evidence.priceContext.eventSessionDate,
-                ];
-                const newDates = [...new Set(sectorDates)].filter((date) => !sectorArchiveDatesRequested.has(date));
-                for (const date of newDates) sectorArchiveDatesRequested.add(date);
-                const fetchLimit = Math.min(sectorArchiveFetchBudget, newDates.length);
-                sectorArchiveFetchBudget -= fetchLimit;
-                const series = await sectorBenchmarkStore.getSeries(mapping, sectorDates, {
-                  maxFetchDates: fetchLimit,
-                });
-                sectorContext = buildAgentBenchmarkContext(evidence.priceContext, series);
-              } catch {
-                sectorContext = buildAgentBenchmarkContext(
-                  evidence.priceContext,
-                  unverifiedSectorSeries(sectorLabels, evidence.priceContext.eventSessionDate)
-                );
+          const scannerSector = scannerRow && scannerRow.sector.trim() && scannerRow.sector !== 'UNAVAILABLE'
+            ? scannerRow.sector.trim()
+            : null;
+          const sourceSectorMatchesScanner = sectorLabels.length === 0 ||
+            (sectorLabels.length === 1 && scannerSector !== null &&
+              normalizeSectorLabel(sectorLabels[0]!) === normalizeSectorLabel(scannerSector));
+          const candidateSector = sourceSectorMatchesScanner
+            ? (scannerSector ?? (sectorLabels.length === 1 ? sectorLabels[0]! : null))
+            : null;
+          const classificationEvidence = scannerSector && sourceSectorMatchesScanner &&
+            scannerSnapshot?.status === 'READY'
+            ? {
+                source: 'EXISTING_NSE_SCANNER' as const,
+                asOfSessionDate: scannerSnapshot.latestSessionDate,
+                eventSessionDate: eventDate,
               }
-            } else {
+            : undefined;
+          const mapping = candidateSector
+            ? resolveAgentSectorBenchmarkMapping(candidateSector, classificationEvidence)
+            : null;
+
+          let sectorContext: AgentBenchmarkContext | undefined;
+          if (mapping?.classificationVerified) {
+            try {
+              const sectorDates = [
+                evidence.priceContext.baselineSessionDate,
+                evidence.priceContext.eventSessionDate,
+              ];
+              const newDates = [...new Set(sectorDates)].filter((date) => !sectorArchiveDatesRequested.has(date));
+              for (const date of newDates) sectorArchiveDatesRequested.add(date);
+              const fetchLimit = Math.min(sectorArchiveFetchBudget, newDates.length);
+              sectorArchiveFetchBudget -= fetchLimit;
+              const series = await sectorBenchmarkStore.getSeries(mapping, sectorDates, {
+                maxFetchDates: fetchLimit,
+              });
+              sectorContext = buildAgentBenchmarkContext(evidence.priceContext, series);
+            } catch {
               sectorContext = buildAgentBenchmarkContext(
                 evidence.priceContext,
-                unverifiedSectorSeries(sectorLabels, evidence.priceContext.eventSessionDate)
+                unverifiedSectorSeries(candidateSector ? [candidateSector] : sectorLabels, eventDate, mapping)
               );
             }
-          } else if (sectorLabels.length > 1) {
+          } else if (candidateSector || sectorLabels.length > 0 || scannerRow) {
             sectorContext = buildAgentBenchmarkContext(
               evidence.priceContext,
-              unverifiedSectorSeries(sectorLabels, evidence.priceContext.eventSessionDate)
+              unverifiedSectorSeries(candidateSector ? [candidateSector] : sectorLabels, eventDate, mapping ?? undefined)
             );
           }
           if (sectorContext) benchmarkContexts.push(sectorContext);
@@ -150,9 +193,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
               kind: 'SECTOR_MOVE' as const,
               description: sectorContext
                 ? `Time-aligned sector benchmark is unavailable (${sectorContext.status}); keep this assessment at correlation.`
-                : sectorLabels.length === 0
-                  ? 'Sector classification is not present on the source-linked case; no sector benchmark is selected.'
-                  : 'Sector classification is ambiguous or has no exact verified NSE index mapping; keep this assessment at correlation.',
+                : 'Point-in-time sector classification is unavailable or was not captured for this event session; no sector benchmark is selected.',
               sourceEventIds: [],
             }]),
             ...relatedItems.flatMap((candidate) => {
