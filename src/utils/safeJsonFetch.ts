@@ -126,7 +126,12 @@ export function isValidBrainBriefResponse(value: unknown): boolean {
   );
   const optionalStrategyValid = !Object.prototype.hasOwnProperty.call(departments, 'strategyDiscoveryDesk') ||
     departments.strategyDiscoveryDesk === null || isPlainRecord(departments.strategyDiscoveryDesk);
-  const validDateOrNull = (v: unknown) => v === null || (typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && new Date(v).toISOString().slice(0, 10) === v);
+  const validDateOrNull = (v: unknown) => {
+    if (v === null) return true;
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    const parsed = new Date(v);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v;
+  };
   const anomalies = value.anomalies;
   const validAnomalies = Array.isArray(anomalies) && anomalies.every((a) => isPlainRecord(a) && ['HIGH', 'MEDIUM', 'INFO'].includes(String(a.severity)) && ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk', 'coordinator'].includes(String(a.sourceDesk)) && typeof a.title === 'string' && typeof a.detail === 'string');
   return requiredDesksValid && optionalStrategyValid &&
