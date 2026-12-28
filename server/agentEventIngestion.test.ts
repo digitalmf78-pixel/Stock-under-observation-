@@ -98,6 +98,9 @@ test('market announcement ingestion preserves exchange verification and stale pr
     const item = (await store.listPending())[0];
     assert.equal(item?.eventType, 'CORPORATE_ANNOUNCEMENT');
     assert.equal(item?.payload.verified, true);
+    assert.equal(item?.payload.sourceVerification, 'OFFICIAL_PRIMARY');
+    assert.equal(item?.payload.impactDirection, 'UNKNOWN');
+    assert.match(String(item?.payload.verificationReason), /verified NSE filing/i);
     assert.equal(item?.payload.stale, true);
     assert.equal(item?.payload.preservedFromUtc, '2026-12-27T08:00:00.000Z');
   });
@@ -169,5 +172,48 @@ test('macro ingestion keeps distinct same-time stories when source URLs are miss
     const result = await ingestMacroNewsResponse(response, '2026-12-28T10:00:00.000Z', store);
     assert.equal(result.accepted, 2);
     assert.equal((await store.getStats()).total, 2);
+  });
+});
+
+
+test('stock news only receives official-primary status with explicit filing metadata and HTTPS exchange URL', async () => {
+  await withStore(async (store) => {
+    const base = {
+      symbol: 'ABC', companyName: 'ABC Limited', cacheDateIst: '2026-12-28',
+      fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'Mixed',
+      hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
+      items: [
+        { id: 'official', headline: 'ABC filing', source: 'NSE', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://www.nseindia.com/filings/1', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
+        { id: 'spoofed', headline: 'ABC copied filing', source: 'NSE', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://nseindia.com.attacker.example/filings/2', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
+        { id: 'secondary', headline: 'ABC media story', source: 'Media', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://example.com/story', kind: 'NEWS', isRiskAlert: false, verificationStatus: 'SECONDARY_MEDIA' },
+      ],
+    } as unknown as StockLiveNewsResponse;
+    await ingestStockNewsResponse(base, store);
+    const events = await store.listPending();
+    assert.equal(events.find((event) => event.sourceEventId.endsWith(':official'))?.payload.sourceVerification, 'OFFICIAL_PRIMARY');
+    assert.equal(events.find((event) => event.sourceEventId.endsWith(':spoofed'))?.payload.sourceVerification, 'UNVERIFIED');
+    assert.equal(events.find((event) => event.sourceEventId.endsWith(':secondary'))?.payload.sourceVerification, 'UNVERIFIED');
+    assert.ok(events.every((event) => event.payload.impactDirection === 'UNKNOWN'));
+  });
+});
+
+test('macro RSS sentiment is not promoted to verified event-impact direction', async () => {
+  await withStore(async (store) => {
+    const response = {
+      regime: {} as MacroNewsDashboardResponse['regime'], feeds: [], geopoliticalAlerts: [],
+      dxyAvoidSectors: [], dxyDefensiveSectors: [],
+      newsItems: [{
+        title: 'Regional disruption', url: 'https://example.com/geo', source: 'Wire',
+        publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GEOPOLITICAL',
+        horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes', negativeSectors: ['Logistics'],
+        positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
+      }],
+      sectorImpacts: [],
+    } as MacroNewsDashboardResponse;
+    await ingestMacroNewsResponse(response, '2026-12-28T10:00:00.000Z', store);
+    const [event] = await store.listPending();
+    assert.equal(event?.payload.sourceVerification, 'UNVERIFIED');
+    assert.equal(event?.payload.impactDirection, 'UNKNOWN');
+    assert.equal(event?.payload.sentiment, 'NEGATIVE');
   });
 });
