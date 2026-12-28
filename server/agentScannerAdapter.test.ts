@@ -24,7 +24,7 @@ function scannerRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
     rsi14: 58,
     atrPct: 2.1,
     swingTier: 'TIER_2_ACCUMULATION',
-    deliveryCategory: 'A',
+    deliveryCategory: 'A_ONLY',
     liquidityPass: true,
     latestSignalSetup: 'BREAKOUT_RETEST',
     latestV8Score: 72,
@@ -55,7 +55,7 @@ test('adapter emits only current-session rows and preserves source classificatio
   assert.equal(snapshot.rowCount, 1);
   assert.equal(snapshot.rows[0]?.symbol, 'ABC');
   assert.equal(snapshot.rows[0]?.swingTier, 'TIER_2_ACCUMULATION');
-  assert.equal(snapshot.rows[0]?.deliveryCategory, 'A');
+  assert.equal(snapshot.rows[0]?.deliveryCategory, 'A_ONLY');
   assert.equal(snapshot.readOnly, true);
   assert.equal(snapshot.freshnessStatus, 'NOT_EVALUATED');
 });
