@@ -5039,3 +5039,12 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Treat date-only values as calendar dates, but parse timestamp values with their timezone and convert them through `toIstDateIso()` before PIT comparison. Define explicit handling for timestamps without timezone rather than silently assuming UTC.
 - **Regression test:** `2026-12-27T20:00:00Z` resolves to IST date `2026-12-28`; a timestamp before the IST date boundary resolves to the prior IST date; date-only `2026-12-27` remains unchanged; malformed timestamps are rejected.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-128 — Shortlist catalyst date-only parser normalizes impossible calendar dates
+- **Affected file/call-site:** `server/shortlistCatalystNormalizer.ts` `parseCatalystDate()`, used by `isPublishedOnOrBeforeAsOfDate()` and `computeEventAgeHours()`.
+- **Root cause:** The date-only branch matches `YYYY-MM-DD` and immediately constructs a Date with `Date.UTC(yy, mm - 1, dd, ...)` without validating that the original year/month/day is a real calendar date. JavaScript normalizes impossible values (for example, February 31) into a date in the following month instead of rejecting them.
+- **Impact:** Malformed source publication dates can be silently transformed into different valid dates, corrupting PIT inclusion/exclusion and event-age calculations. This is distinct from AB-099, which concerns validation of the as-of cutoff string, and AB-127, which concerns UTC timestamp-to-IST date conversion in the Sector Rotation parser.
+- **Required fix:** Validate date-only components against the actual calendar before constructing the EOD-IST Date; reject impossible dates and retain valid leap-day behavior.
+- **Regression test:** Reject `2026-02-31`, `2026-13-01`, and `2026-04-31`; accept `2024-02-29`; assert invalid publication dates fail closed in `isPublishedOnOrBeforeAsOfDate()` and return null from `computeEventAgeHours()`.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
