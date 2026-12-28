@@ -119,30 +119,49 @@ export function isValidBrainBriefResponse(value: unknown): boolean {
   if (!isPlainRecord(value)) return false;
   const departments = value.departments;
   if (!isPlainRecord(departments)) return false;
-  const requiredDeskKeys = [
-    'radarLogbookDesk',
-    'institutionalDesk',
-    'volatilityBreakoutDesk',
-    'sectorWatchDesk',
-  ];
+  const requiredDeskKeys = ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk'];
   const requiredDesksValid = requiredDeskKeys.every((key) =>
     Object.prototype.hasOwnProperty.call(departments, key) &&
     (departments[key] === null || isPlainRecord(departments[key]))
   );
   const optionalStrategyValid = !Object.prototype.hasOwnProperty.call(departments, 'strategyDiscoveryDesk') ||
     departments.strategyDiscoveryDesk === null || isPlainRecord(departments.strategyDiscoveryDesk);
-  return requiredDesksValid && optionalStrategyValid;
+  const validDateOrNull = (v: unknown) => v === null || (typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) && new Date(v).toISOString().slice(0, 10) === v);
+  const anomalies = value.anomalies;
+  const validAnomalies = Array.isArray(anomalies) && anomalies.every((a) => isPlainRecord(a) && ['HIGH', 'MEDIUM', 'INFO'].includes(String(a.severity)) && ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk', 'coordinator'].includes(String(a.sourceDesk)) && typeof a.title === 'string' && typeof a.detail === 'string');
+  return requiredDesksValid && optionalStrategyValid &&
+    validDateOrNull(value.lastProcessedSessionDate) && typeof value.lastUpdatedUtc === 'string' &&
+    typeof value.marketRegime === 'string' && typeof value.executiveBrief === 'string' &&
+    ['GEMINI_AI', 'DETERMINISTIC_FALLBACK'].includes(String(value.synthesisMode)) &&
+    typeof value.telegramDigestSent === 'boolean' && validDateOrNull(value.lastTelegramDigestSessionDate) && validAnomalies;
 }
 
 /** Validate the arrays and records rendered by Pattern Memory before committing UI state. */
 export function isValidPatternMemorySummaryResponse(value: unknown): boolean {
-  if (!isPlainRecord(value)) return false;
+  if (!isPlainRecord(value) || value.readOnly !== true || value.shadowOnly !== true || value.autoBoostBlocked !== true || value.neverAutoPromote !== true || value.capPct !== 50) return false;
+  if (!['ALL', 'T+5', 'T+10', 'T+21'].includes(String(value.horizonFilter)) || !Number.isInteger(value.totalEntries) || (value.totalEntries as number) < 0 || !Number.isInteger(value.filteredEntries) || (value.filteredEntries as number) < 0) return false;
+  if (!(value.lastUpdatedUtc === null || typeof value.lastUpdatedUtc === 'string') || !Array.isArray(value.recentEntries)) return false;
   const clusters = value.clusters;
   const byHorizon = value.byHorizon;
   if (!Array.isArray(clusters) || !isPlainRecord(byHorizon)) return false;
-  if (!['T+5', 'T+10', 'T+21'].every((key) => isPlainRecord(byHorizon[key]))) return false;
-  return clusters.every((cluster) =>
-    isPlainRecord(cluster) && typeof cluster.clusterKey === 'string' &&
-    typeof cluster.n === 'number' && Number.isFinite(cluster.n)
+  const horizonsValid = ['T+5', 'T+10', 'T+21'].every((key) => {
+    const row = byHorizon[key];
+    return isPlainRecord(row) && Number.isInteger(row.n) && (row.n as number) >= 0 &&
+      (row.winRatePct === null || (typeof row.winRatePct === 'number' && Number.isFinite(row.winRatePct))) &&
+      (row.slHitRatePct === null || (typeof row.slHitRatePct === 'number' && Number.isFinite(row.slHitRatePct))) &&
+      (row.avgReturnPct === null || (typeof row.avgReturnPct === 'number' && Number.isFinite(row.avgReturnPct))) &&
+      ['LOW_SAMPLE', 'INSUFFICIENT_FOR_REVIEW', 'READY_FOR_HUMAN_REVIEW'].includes(String(row.sampleFlag));
+  });
+  if (!horizonsValid) return false;
+  return clusters.every((cluster) => isPlainRecord(cluster) && typeof cluster.clusterKey === 'string' &&
+    ['NORMAL', 'CAUTION_50_PCT', 'UNKNOWN'].includes(String(cluster.regime)) &&
+    typeof cluster.quietAccumulation === 'boolean' && typeof cluster.climaxRvolFlag === 'boolean' &&
+    ['OVEREXTENDED_NO_CHASE', 'OK', 'UNAVAILABLE'].includes(String(cluster.overextensionFlag)) &&
+    ['ROLLING_CACHE_BIASED', 'PIT_VERIFIED', 'UNAVAILABLE'].includes(String(cluster.catalystCacheBiasFlag)) &&
+    Number.isInteger(cluster.n) && (cluster.n as number) >= 0 &&
+    ['winCount', 'slHitCount', 'flatCount'].every((k) => Number.isInteger(cluster[k]) && (cluster[k] as number) >= 0) &&
+    ['winRatePct', 'slHitRatePct', 'avgReturnPct', 'medianReturnPct', 'avgMaePct'].every((k) => cluster[k] === null || (typeof cluster[k] === 'number' && Number.isFinite(cluster[k]))) &&
+    ['LOW_SAMPLE', 'INSUFFICIENT_FOR_REVIEW', 'READY_FOR_HUMAN_REVIEW'].includes(String(cluster.sampleFlag)) &&
+    (cluster.biasWarning === null || typeof cluster.biasWarning === 'string') && cluster.autoPromoteBlocked === true && cluster.shadowCapPct === 50
   );
 }
