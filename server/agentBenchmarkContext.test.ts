@@ -114,3 +114,16 @@ test('invalid benchmark close does not become a zero return', () => {
   assert.equal(result.status, 'AMBIGUOUS_EVENT_BAR');
   assert.equal(result.returnPct, null);
 });
+
+test('rejects missing or invalid benchmark fetch provenance even when bars exist', () => {
+  const result = buildAgentBenchmarkContext(price, series({ fetchedAtUtc: '' }));
+  assert.equal(result.status, 'INVALID_SERIES');
+  assert.equal(result.returnPct, null);
+});
+
+test('rejects malformed runtime series metadata without throwing', () => {
+  const malformed = { ...series(), source: 42 } as unknown as AgentBenchmarkSeries;
+  const result = buildAgentBenchmarkContext(price, malformed);
+  assert.equal(result.status, 'INVALID_SERIES');
+  assert.equal(result.returnPct, null);
+});
