@@ -1930,3 +1930,30 @@ test('Brain Memory Badge labels unavailable 30D deal provenance as 30D, not T-1'
   const line = buildBrainMemoryLine({ symbol: 'INFY', brief: { lastProcessedSessionDate: '2026-12-18', departments: { institutionalDesk: { bulkDealProvenance: null } } } });
   assert.equal(line.bulkText, '30D Bulk/Block: UNAVAILABLE');
 });
+
+test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and embedded desk snapshots', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-nested-cache-'));
+  try {
+    fs.writeFileSync(path.join(tmpDir, 'brain_brief.json'), JSON.stringify({
+      lastProcessedSessionDate: 'not-a-date',
+      lastUpdatedUtc: { bad: true },
+      marketRegime: ['BROKEN'],
+      executiveBrief: 42,
+      anomalies: [{ severity: 'HIGH' }],
+      shortlistDebate: { readOnly: true, items: [null] },
+      slPostMortem: { readOnly: true, items: [null] },
+      departments: { radarLogbookDesk: { department: 'radarLogbookDesk', newTransitionSymbols: 'not-array', findings: [] } },
+    }), 'utf-8');
+    const brief = loadCachedBrainBrief(tmpDir);
+    assert.equal(brief.lastProcessedSessionDate, null);
+    assert.equal(brief.lastUpdatedUtc, '');
+    assert.equal(brief.marketRegime, 'UNAVAILABLE');
+    assert.equal(brief.executiveBrief.startsWith('No Silent Brain run'), true);
+    assert.deepEqual(brief.anomalies, []);
+    assert.equal(brief.shortlistDebate, null);
+    assert.equal(brief.slPostMortem, null);
+    assert.equal(brief.departments.radarLogbookDesk, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
