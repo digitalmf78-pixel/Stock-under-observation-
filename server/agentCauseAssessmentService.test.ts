@@ -377,3 +377,28 @@ test('later Scanner classification is not backdated to an earlier event session'
   assert.equal(sectorContext?.status, 'UNVERIFIED_SECTOR_MAPPING');
   assert.ok(assessment.confounders.some((item) => item.includes('UNVERIFIED_SECTOR_MAPPING')));
 });
+
+
+test('duplicate same-session Scanner rows cannot select an arbitrary sector mapping', async () => {
+  const base = scannerSnapshot('IT Services');
+  const duplicateRow = { ...base.rows[0]!, sector: 'Industrials' };
+  const duplicateSnapshot: AgentScannerSnapshot = {
+    ...base,
+    rowCount: 2,
+    rows: [...base.rows, duplicateRow],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [{ ...caseRecord, sectors: ['IT Services'] }] },
+    loadMarketBenchmarkCache: () => marketCache,
+    sectorBenchmarkStore: {
+      async getSeries(): Promise<AgentBenchmarkSeries> {
+        throw new Error('duplicate Scanner rows must not trigger sector archive fetch');
+      },
+    },
+    loadScannerSnapshot: async () => duplicateSnapshot,
+  });
+  const [assessment] = await service.listAssessments();
+  const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
+  assert.equal(sectorContext?.status, 'UNVERIFIED_SECTOR_MAPPING');
+  assert.ok(assessment.confounders.some((item) => item.includes('UNVERIFIED_SECTOR_MAPPING')));
+});
