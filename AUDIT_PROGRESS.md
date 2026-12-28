@@ -5049,3 +5049,12 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Additional audit coverage:** The same unchecked `Date.UTC()` normalization exists in the `YYYY-MM-DD ... IST/+05:30`, `DD-MMM-YYYY` (NSE), and `DD/MM/YYYY` branches of `parseCatalystDate()`. Validate calendar components in every manually parsed date format before constructing a Date; do not let JavaScript roll impossible dates into another month/year.
 - **Regression test:** Reject `2026-02-31`, `2026-13-01`, and `2026-04-31` in date-only and all applicable timestamp/NSE/slash formats; accept `2024-02-29`; verify malformed dates fail closed in `isPublishedOnOrBeforeAsOfDate()` and return null from `computeEventAgeHours()`.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-129 — Market announcement date parser normalizes impossible NSE/slash dates
+- **Affected file/call-site:** `server/services/marketAnnouncementFeed.ts` exported `parseFlexibleDate()`, consumed by announcement normalization and official BSE RSS parsing.
+- **Root cause:** The NSE `DD-MMM-YYYY` and slash `DD/MM/YYYY` branches pass parsed components directly to `Date.UTC()` without validating calendar-day/month ranges (or time component ranges). JavaScript normalizes impossible values instead of rejecting them; the regexes also accept a valid-looking prefix with trailing unparsed text.
+- **Impact:** Malformed exchange/RSS publication timestamps can be converted into different valid dates and then influence announcement recency, decay weights, PIT filters and Brain Desk news chronology.
+- **Required fix:** Strictly validate all date and time components, require complete format consumption for recognized formats, and return null for impossible values before Date construction. Preserve legitimate source formats and their existing IST interpretation.
+- **Regression test:** Reject `31-Feb-2026`, `32-Jan-2026`, `31/04/2026`, month 13, hour 25, minute 60, and valid date followed by junk; accept leap-day `29-Feb-2024` and valid NSE/slash timestamps with expected IST instant.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
