@@ -1942,6 +1942,7 @@ test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and emb
       anomalies: [{ severity: 'HIGH' }],
       shortlistDebate: { readOnly: true, items: [null] },
       slPostMortem: { readOnly: true, items: [null] },
+      sectorRotationSidecar: { version: 'sector-rotation-sidecar-1.0', sectors: [null] },
       departments: { radarLogbookDesk: { department: 'radarLogbookDesk', newTransitionSymbols: 'not-array', findings: [] } },
     }), 'utf-8');
     const brief = loadCachedBrainBrief(tmpDir);
@@ -1952,6 +1953,7 @@ test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and emb
     assert.deepEqual(brief.anomalies, []);
     assert.equal(brief.shortlistDebate, null);
     assert.equal(brief.slPostMortem, null);
+    assert.equal(brief.sectorRotationSidecar, null);
     assert.equal(brief.departments.radarLogbookDesk, null);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
