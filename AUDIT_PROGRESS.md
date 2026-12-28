@@ -5883,3 +5883,12 @@ This section supersedes older status statements where they conflict with the cur
 
 
 - Prompt follow-up refinement: retained the existing shadow-exit `whipsawCount` and shadow-filter `filteredOutCount` fields required by the compact-summary contract; only verbose example arrays and redundant labels remain capped/shortened. Regression coverage continues to assert these values.
+
+
+### Verification checkpoint — AI Brain consolidated remediation green (2026-12-28)
+- Exact source/test tree verified by Full CI run 1855 (`52228541538`) at source commit `f0d09e4b4349f4fc86acf8d8505eeedf0fb9e758`; the immediately following audit-ledger-only commit is `3f20424d2fa8546dd9ce29412189dfbf8b3bd391`.
+- Full Verify job: PASS — NSE security-master validation, Typecheck, Lint, Unit/Regression Tests (1,052 passed, 0 failed, 1 skipped), production Build, and server-runner verification.
+- Module 12 Frozen Replay job: PASS.
+- The seven failures from run 1848 are now all resolved: bulk-deal fixture normalization, truncated-deal assertion, Sector Watch full-set provenance counts, Gemini prompt byte budget, 30D badge label, backup recovery telemetry, and Pattern Memory default regime persistence.
+- Prompt byte-budget regression test and the compact-summary telemetry contract both pass in the same Full CI run.
+- Status: AI Brain consolidated fix batch verified on source/test commit. PR #198 remains OPEN and UNMERGED; do not claim merge or Google AI Studio runtime confirmation. Exact-head CI is rerun for the ledger-only follow-up commit.
