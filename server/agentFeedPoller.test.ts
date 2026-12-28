@@ -187,7 +187,8 @@ test('poller continues macro and stock ingestion when announcement persistence f
     const result = await poller.runCycle();
     assert.equal(result.status, 'PARTIAL');
     assert.equal(stockCalled, true);
-    assert.equal(result.errors.some((item) => item.includes('Market announcements ingestion')), true);
+    assert.equal(result.marketAnnouncements?.rejected, 1);
+    assert.equal(result.marketAnnouncements?.errors.some((item) => item.includes('simulated announcement persistence failure')), true);
     assert.equal(result.macroNews?.accepted, 1);
     assert.equal(result.stockNews.accepted, 1);
   } finally {
