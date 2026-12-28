@@ -37,7 +37,16 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           if (!evidence.priceContext) continue;
           const relatedItems = item.evidence.filter((candidate) => candidate.eventId !== evidence.eventId);
           const relatedEvidence = relatedItems.map(toEvidence);
-          const controls = relatedItems.flatMap((candidate) => {
+          const primaryControls = evidence.stale || evidence.unsafeOrMissingSourceUrl || !evidence.sourceUrl || evidence.priceContext.quarantinedAtDate
+            ? [{
+                kind: 'DATA_QUALITY' as const,
+                description: evidence.priceContext.quarantinedAtDate
+                  ? 'Primary event price window intersects a quarantined price discontinuity.'
+                  : 'Primary event evidence is stale or lacks a safe source URL; provenance is insufficient for elevation.',
+                sourceEventIds: [evidence.eventId],
+              }]
+            : [];
+          const controls = [...primaryControls, ...relatedItems.flatMap((candidate) => {
             const sourceEventIds = [candidate.eventId];
             const category = (candidate.eventCategory ?? '').trim().toUpperCase();
             const controlKinds: Array<'CORPORATE_ACTION' | 'DATA_QUALITY' | 'COMPETING_NEWS'> = [];
@@ -47,7 +56,10 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             if (candidate.stale || candidate.unsafeOrMissingSourceUrl || !candidate.sourceUrl) {
               controlKinds.push('DATA_QUALITY');
             }
-            if (controlKinds.length === 0) controlKinds.push('COMPETING_NEWS');
+            if (controlKinds.length === 0 && evidence.eventCategory && candidate.eventCategory &&
+                evidence.eventCategory.trim().toUpperCase() !== candidate.eventCategory.trim().toUpperCase()) {
+              controlKinds.push('COMPETING_NEWS');
+            }
             return controlKinds.map((kind) => ({
               kind,
               description: kind === 'CORPORATE_ACTION'
@@ -57,7 +69,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
                   : 'Another event in the same symbol case may also contribute to the observed price reaction.',
               sourceEventIds,
             }));
-          });
+          })];
           assessments.push(assessAgentEventCause({
             caseId: item.caseId,
             scopeType: item.scopeType,
