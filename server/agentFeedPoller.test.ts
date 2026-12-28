@@ -211,3 +211,42 @@ test('poller exposes unavailable status when Scanner has no validated rows', asy
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('scheduler runs an immediate cycle and stops future ticks cleanly', async () => {
+  const result = {
+    status: 'SUCCESS' as const,
+    scannerSymbols: 1,
+    stockSymbolsAttempted: 1,
+    marketAnnouncements: null,
+    macroNews: null,
+    stockNews: { received: 0, accepted: 0, duplicates: 0, skippedMissingTimestamp: 0, rejected: 0, errors: [] },
+    errors: [],
+    completedAtUtc: '2026-12-28T10:05:00.000Z',
+  };
+  let calls = 0;
+  const poller = {
+    async runCycle() { calls += 1; return result; },
+    async getStatus() {
+      return {
+        schemaVersion: 1 as const, nextSymbolIndex: 0, lastCycleStartedAtUtc: null,
+        lastCycleCompletedAtUtc: null, lastCycleStatus: 'NEVER_RUN' as const, totalCycles: 0,
+      };
+    },
+  };
+  const { startAgentFeedScheduler } = await import('./agentFeedPoller.ts');
+  const scheduler = startAgentFeedScheduler({
+    poller: poller as unknown as ReturnType<typeof import('./agentFeedPoller.ts').createDefaultAgentFeedPoller>,
+    intervalMs: 60_000,
+  });
+  const first = await scheduler.runNow();
+  assert.equal(first?.status, 'SUCCESS');
+  assert.equal(calls, 1);
+  scheduler.stop();
+  assert.equal(await scheduler.runNow(), null);
+});
+
+test('scheduler rejects intervals outside the supported range', async () => {
+  const { startAgentFeedScheduler } = await import('./agentFeedPoller.ts');
+  assert.throws(() => startAgentFeedScheduler({ intervalMs: 1_000 }), /between 1 minute and 1 hour/);
+});
