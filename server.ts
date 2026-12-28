@@ -2546,7 +2546,7 @@ export async function createExpressApp(
               ? rawAnnItems.filter((a) =>
                   isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, asOfDate)
                 )
-              : rawAnnItems;
+              : [];
             const ctx = nsePipeline.getRadarLogbookContext();
             const candidates: ShortlistDebateCandidateInput[] = top3.map((item) => {
               const sym = (item.symbol || '').trim().toUpperCase();
@@ -2563,7 +2563,7 @@ export async function createExpressApp(
                 .filter((a) => (a.symbol || '').trim().toUpperCase() === sym)
                 .slice(0, 5);
               const pitRecent = (item.catalystsAndAnnouncements?.recentItems ?? [])
-                .filter((ev) => (asOfDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate) : true))
+                .filter((ev) => Boolean(asOfDate) && isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate as string))
                 .slice(0, 5);
               const cachedNews = getCachedStockNewsSync(sym)?.items ?? [];
               const brokerCallShadow = asOfDate
