@@ -2,6 +2,8 @@ export interface AgentSectorClassificationEvidence {
   source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR';
   asOfSessionDate: string;
   baselineSessionDate: string;
+  sourceUpdatedAtUtc: string;
+  eventTimeUtc: string;
 }
 
 export interface AgentSectorBenchmarkMapping {
@@ -14,6 +16,7 @@ export interface AgentSectorBenchmarkMapping {
   classificationSnapshotVerified: boolean;
   classificationSource: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' | 'UNVERIFIED';
   classificationAsOfDate: string | null;
+  classificationSourceUpdatedAtUtc: string | null;
 }
 
 const MAPPING_SOURCE_URL = 'https://www.niftyindices.com/reports/historical-data' as const;
@@ -79,7 +82,10 @@ export function resolveAgentSectorBenchmarkMapping(
     classification.source === 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' &&
     validIsoDate(classification.asOfSessionDate) &&
     validIsoDate(classification.baselineSessionDate) &&
-    classification.asOfSessionDate === classification.baselineSessionDate
+    classification.asOfSessionDate === classification.baselineSessionDate &&
+    Number.isFinite(Date.parse(classification.sourceUpdatedAtUtc)) &&
+    Number.isFinite(Date.parse(classification.eventTimeUtc)) &&
+    Date.parse(classification.sourceUpdatedAtUtc) <= Date.parse(classification.eventTimeUtc)
   );
   return {
     providerSector: providerSector.trim(),
@@ -91,6 +97,7 @@ export function resolveAgentSectorBenchmarkMapping(
     classificationSnapshotVerified,
     classificationSource: classificationSnapshotVerified ? 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' : 'UNVERIFIED',
     classificationAsOfDate: classificationSnapshotVerified ? classification!.asOfSessionDate : null,
+    classificationSourceUpdatedAtUtc: classificationSnapshotVerified ? classification!.sourceUpdatedAtUtc : null,
   };
 }
 
@@ -105,5 +112,6 @@ export function listAgentSectorBenchmarkMappings(): AgentSectorBenchmarkMapping[
     classificationSnapshotVerified: false,
     classificationSource: 'UNVERIFIED',
     classificationAsOfDate: null,
+    classificationSourceUpdatedAtUtc: null,
   }));
 }
