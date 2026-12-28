@@ -5309,3 +5309,18 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - Register contains **151 logged findings through AB-151**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **147 active logged findings**.
 - AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
 - This pass added AB-151 after tracing cached Brain Brief scalar fields through loader, GET response and direct React rendering. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-152 — Cached SL Post-Mortem report is trusted without nested schema validation before GET enrichment
+
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief` Trend Template enrichment path; `server/slPostMortemTagger.ts` `SlPostMortemReport` / `SlPostMortemResult` schema.
+- **Root cause:** The cache loader forwards `parsed.slPostMortem ?? null` without validating the report object, `items` array, or each result. When the NSE pipeline is loaded and Trend Template enrichment is available, the GET route directly calls `brief.slPostMortem.items.map()`, then reads `it.trendTemplate` and calls `it.hinglishNote.includes()`. A truthy malformed report such as `{items: [null]}`, a non-array `items`, or an item with missing/non-string `hinglishNote` throws inside the enrichment block. The catch suppresses the entire enrichment pass, so otherwise valid Trend Template and sidecar enrichment is silently omitted; the malformed report is still carried in the response.
+- **Impact:** A syntactically valid but malformed cached SL Post-Mortem section can degrade the Brain Brief GET response and prevent unrelated read-only enrichment from being returned, despite the route returning HTTP 200. This is distinct from AB-145/146/151 (anomalies, shortlist debate and top-level fields) and AB-144 (embedded department snapshots).
+- **Required fix:** Validate the complete optional SL Post-Mortem report at the cache boundary, including fixed read-only guard fields, date/counters/countsByTag, bounded items array, each item's required primitive/enum/array fields, nested metrics and shadow guard, and optional Trend Template telemetry. Invalid section data must be treated as unavailable without suppressing unrelated enrichment; preserve valid report items.
+- **Regression tests:** Persist a valid top-level brief with `slPostMortem: {items: [null]}`, non-array `items`, missing/non-string `hinglishNote`, invalid tag/PIT enums, malformed nested metrics/guard and invalid Trend Template object. With a loaded pipeline and valid Trend Template universe, assert GET remains successful, valid unrelated enrichments still appear, invalid SL Post-Mortem is omitted safely, and a valid report remains intact.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-152
+- Register contains **152 logged findings through AB-152**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **148 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-152 after tracing the cached SL Post-Mortem report through cache loading and the GET Trend Template enrichment call-site. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
