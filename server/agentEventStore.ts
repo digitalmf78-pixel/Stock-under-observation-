@@ -56,6 +56,9 @@ export interface AgentEventRecord {
   attemptCount: number;
   lastError: string | null;
   processedAtUtc: string | null;
+  leaseOwner: string | null;
+  leaseExpiresAtUtc: string | null;
+  nextAttemptAtUtc: string | null;
 }
 
 interface AgentEventStoreDocument {
@@ -113,7 +116,11 @@ function isAgentEventRecord(value: unknown): value is AgentEventRecord {
     ['PENDING', 'PROCESSING', 'PROCESSED', 'FAILED'].includes(String(value.status)) &&
     Number.isInteger(value.attemptCount) && Number(value.attemptCount) >= 0 &&
     (value.lastError === null || typeof value.lastError === 'string') &&
-    (value.processedAtUtc === null || (typeof value.processedAtUtc === 'string' && isIsoUtc(value.processedAtUtc)));
+    (value.processedAtUtc === null || (typeof value.processedAtUtc === 'string' && isIsoUtc(value.processedAtUtc))) &&
+    (value.leaseOwner === null || (typeof value.leaseOwner === 'string' && value.leaseOwner.length > 0)) &&
+    (value.leaseExpiresAtUtc === null || (typeof value.leaseExpiresAtUtc === 'string' && isIsoUtc(value.leaseExpiresAtUtc))) &&
+    (value.nextAttemptAtUtc === null || (typeof value.nextAttemptAtUtc === 'string' && isIsoUtc(value.nextAttemptAtUtc))) &&
+    (value.status === 'PROCESSING' ? value.leaseOwner !== null && value.leaseExpiresAtUtc !== null : value.leaseOwner === null && value.leaseExpiresAtUtc === null);
 }
 
 function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
@@ -228,6 +235,9 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
           attemptCount: 0,
           lastError: null,
           processedAtUtc: null,
+          leaseOwner: null,
+          leaseExpiresAtUtc: null,
+          nextAttemptAtUtc: null,
         });
         store.events.push(event);
         store.revision += 1;
@@ -243,6 +253,106 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         .filter((event) => event.status === 'PENDING')
         .slice(0, limit)
         .map((event) => structuredClone(event)));
+    },
+
+    async claimPending(
+      workerId: string,
+      options: { limit?: number; leaseMs?: number; maxAttempts?: number } = {}
+    ): Promise<AgentEventRecord[]> {
+      if (!/^[A-Za-z0-9._-]{2,80}$/.test(workerId)) throw new Error('Invalid worker id');
+      const limit = options.limit ?? 20;
+      const leaseMs = options.leaseMs ?? 60_000;
+      const maxAttempts = options.maxAttempts ?? 5;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Claim limit must be between 1 and 100');
+      if (!Number.isInteger(leaseMs) || leaseMs < 1_000 || leaseMs > 3_600_000) throw new Error('Lease duration must be between 1 second and 1 hour');
+      if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('maxAttempts must be between 1 and 20');
+
+      return withFileLock(storePath, () => {
+        const store = readStore();
+        const claimedAt = now();
+        const claimedAtUtc = claimedAt.toISOString();
+        let changed = false;
+
+        for (const event of store.events) {
+          if (event.status === 'PROCESSING' && event.leaseExpiresAtUtc !== null && Date.parse(event.leaseExpiresAtUtc) <= claimedAt.getTime()) {
+            event.status = event.attemptCount >= maxAttempts ? 'FAILED' : 'PENDING';
+            event.lastError = 'Worker lease expired; event recovered for retry';
+            event.leaseOwner = null;
+            event.leaseExpiresAtUtc = null;
+            event.nextAttemptAtUtc = null;
+            changed = true;
+          }
+        }
+
+        const claimed: AgentEventRecord[] = [];
+        for (const event of store.events) {
+          if (claimed.length >= limit) break;
+          if (event.status !== 'PENDING' || (event.nextAttemptAtUtc !== null && Date.parse(event.nextAttemptAtUtc) > claimedAt.getTime())) continue;
+          event.status = 'PROCESSING';
+          event.attemptCount += 1;
+          event.leaseOwner = workerId;
+          event.leaseExpiresAtUtc = new Date(claimedAt.getTime() + leaseMs).toISOString();
+          event.nextAttemptAtUtc = null;
+          claimed.push(structuredClone(event));
+          changed = true;
+        }
+
+        if (changed) {
+          store.revision += 1;
+          store.updatedAtUtc = claimedAtUtc;
+          atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
+        }
+        return claimed;
+      });
+    },
+
+    async acknowledge(eventId: string, workerId: string): Promise<boolean> {
+      return withFileLock(storePath, () => {
+        const store = readStore();
+        const event = store.events.find((item) => item.eventId === eventId);
+        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId) return false;
+        const completedAtUtc = now().toISOString();
+        event.status = 'PROCESSED';
+        event.processedAtUtc = completedAtUtc;
+        event.leaseOwner = null;
+        event.leaseExpiresAtUtc = null;
+        event.nextAttemptAtUtc = null;
+        event.lastError = null;
+        store.revision += 1;
+        store.updatedAtUtc = completedAtUtc;
+        atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
+        return true;
+      });
+    },
+
+    async fail(
+      eventId: string,
+      workerId: string,
+      error: string,
+      options: { retryDelayMs?: number; maxAttempts?: number } = {}
+    ): Promise<boolean> {
+      const retryDelayMs = options.retryDelayMs ?? 30_000;
+      const maxAttempts = options.maxAttempts ?? 5;
+      if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 86_400_000) throw new Error('Retry delay must be between 0 and 24 hours');
+      if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('maxAttempts must be between 1 and 20');
+      return withFileLock(storePath, () => {
+        const store = readStore();
+        const event = store.events.find((item) => item.eventId === eventId);
+        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId) return false;
+        const failedAt = now();
+        event.status = event.attemptCount >= maxAttempts ? 'FAILED' : 'PENDING';
+        event.lastError = String(error).slice(0, 1_000);
+        event.leaseOwner = null;
+        event.leaseExpiresAtUtc = null;
+        event.processedAtUtc = null;
+        event.nextAttemptAtUtc = event.status === 'PENDING'
+          ? new Date(failedAt.getTime() + retryDelayMs).toISOString()
+          : null;
+        store.revision += 1;
+        store.updatedAtUtc = failedAt.toISOString();
+        atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
+        return true;
+      });
     },
 
     async getStats(): Promise<{ revision: number; total: number; pending: number; processing: number; processed: number; failed: number }> {
