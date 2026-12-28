@@ -96,6 +96,7 @@ import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
 import { fetchStockNews, getCachedStockNewsSync } from './server/stockNewsFetcher.ts';
 import { getDefaultAgentFeedPollerStatus, startAgentFeedScheduler, type AgentFeedScheduler } from './server/agentFeedPoller.ts';
 import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, type AgentEventConsumerScheduler } from './server/agentEventConsumer.ts';
+import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefreshScheduler, type AgentPriceContextRefreshScheduler } from './server/agentPriceContextRefresh.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1079,6 +1080,14 @@ export async function createExpressApp(
   app.get('/api/agent/consumer-status', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       return res.json(await getDefaultAgentEventConsumerStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/price-context-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentPriceContextRefreshStatus());
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }
@@ -4410,6 +4419,7 @@ export async function startServer() {
 
   let agentFeedScheduler: AgentFeedScheduler | null = null;
   let agentEventConsumerScheduler: AgentEventConsumerScheduler | null = null;
+  let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4654,6 +4664,34 @@ export async function startServer() {
             console.error('[AIMI event consumer] scheduler could not start:', error instanceof Error ? error.message : String(error));
           }
         }
+
+        const priceContextEnabled = (process.env.AIMI_PRICE_CONTEXT_REFRESH_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (priceContextEnabled && !agentPriceContextRefreshScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS);
+            agentPriceContextRefreshScheduler = startAgentPriceContextRefreshScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.evaluated > 0 || result.errors.length > 0) {
+                  console.log('[AIMI price context refresh]', JSON.stringify({
+                    status: result.status,
+                    casesScanned: result.casesScanned,
+                    evaluated: result.evaluated,
+                    attached: result.attached,
+                    errors: result.errors.length,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI price context refresh] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI price context refresh] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI price context refresh] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
       })();
     }, 150);
   });
@@ -4667,6 +4705,8 @@ export async function startServer() {
     agentFeedScheduler = null;
     agentEventConsumerScheduler?.stop();
     agentEventConsumerScheduler = null;
+    agentPriceContextRefreshScheduler?.stop();
+    agentPriceContextRefreshScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
     void Promise.resolve(vite ? vite.close() : undefined)
       .catch(() => undefined)
