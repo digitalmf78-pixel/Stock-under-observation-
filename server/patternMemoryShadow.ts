@@ -295,7 +295,7 @@ function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemory
     isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
     value.id === makeEntryId(symbol, sessionDate, horizon as PatternMemoryHorizon) &&
     VALID_OUTCOMES.has(String(value.outcome)) && VALID_REGIMES.has(String(value.regime)) &&
-    isNullableString(value.exitDate) && (value.exitDate === null || isValidIsoCalendarDateFast(value.exitDate)) &&
+    (value.exitDate === null || (typeof value.exitDate === 'string' && isValidIsoCalendarDateFast(value.exitDate))) &&
     isNullableFiniteNumber(value.forwardReturnPct) && isNullableFiniteNumber(value.maePct) &&
     isNullableString(value.slTag) && typeof value.quietAccumulation === 'boolean' &&
     typeof value.climaxRvolFlag === 'boolean' &&
