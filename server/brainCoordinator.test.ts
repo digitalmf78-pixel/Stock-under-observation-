@@ -1391,7 +1391,7 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
         entryTriggerPrice: null, // fallback to detectClosePrice (103), NOT latestClosePrice (140)
         detectClosePrice: 103,
         latestClosePrice: 140,
-        ema44: 100,
+        ema44: 120,
         delivPer: 72,
         rvol: 1.9,
         avgTurnover20DCr: 35,
@@ -1464,14 +1464,14 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
       },
     ];
 
-    // Contracted OHLC history only for PIT_BUY (40 bars ending 2026-12-10)
-    const contractedBars = Array.from({ length: 40 }, (_, i) => {
-      const m = i < 30 ? '11' : '12';
-      const d = i < 30 ? String(i + 1).padStart(2, '0') : String(i - 29).padStart(2, '0');
-      const span = i >= 30 ? 1 : 4;
-      return { date: `2026-${m}-${d}`, high: 100 + span, low: 100 - span, close: 100 };
+    // Contracted OHLC and EMA44 history for PIT_BUY (44 bars ending 2026-12-10)
+    const contractedBars = Array.from({ length: 44 }, (_, i) => {
+      const date = isoDayOffset('2026-10-28', i);
+      const span = i >= 34 ? 1 : 4;
+      return { date, high: 100 + span, low: 100 - span, close: 100 };
     });
-    const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: 121, low: 119, close: 120 }));
+    // Trigger-date EMA44 is 100; stale row.ema44 (detection-date value) is deliberately 120.
+    const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: 101, low: 99, close: 100 }));
     const historyBySymbol = new Map([['PIT_BUY', contractedBars], ['FUTURE_BUY', futureBuyBars]]);
 
     const logbook = makeLogbook(rows, '2026-12-18');
