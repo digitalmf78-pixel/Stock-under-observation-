@@ -66,9 +66,8 @@ export class MacroDashboardCacheStore {
     return this.cached.data;
   }
 
-  getLatest(cacheKey?: string, now: number = Date.now(), ttlMs: number = MACRO_CACHE_TTL_MS): MacroNewsDashboardResponse | null {
-    if (!this.cached) return null;
-    if (cacheKey !== undefined && this.cached.cacheKey !== cacheKey) return null;
+  getLatest(cacheKey: string, now: number = Date.now(), ttlMs: number = MACRO_CACHE_TTL_MS): MacroNewsDashboardResponse | null {
+    if (!this.cached || this.cached.cacheKey !== cacheKey) return null;
     if (now - this.cached.fetchedAt < 0 || now - this.cached.fetchedAt >= ttlMs) return null;
     return this.cached.data;
   }
