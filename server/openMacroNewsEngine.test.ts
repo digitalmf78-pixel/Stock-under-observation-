@@ -80,6 +80,9 @@ test('macro geopolitical country mentions do not create directional sector impac
   assert.equal(result.category, 'GEOPOLITICAL');
   assert.deepEqual(result.positiveSectors, []);
   assert.deepEqual(result.negativeSectors, []);
+  const borderMention = classifyMacroHeadline('India-Pakistan border tension remains a concern in regional talks');
+  assert.deepEqual(borderMention.positiveSectors, []);
+  assert.deepEqual(borderMention.negativeSectors, []);
 });
 
 test('macro geopolitical escalation language may match the narrow event-state rule', () => {
