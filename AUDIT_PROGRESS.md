@@ -5902,3 +5902,15 @@ This section supersedes older status statements where they conflict with the cur
 - The user has synced Google AI Studio and manually checked the app, and explicitly reported that the current AI does not yet solve the intended agent purpose. This is recorded as a product-capability gap; it does not by itself establish a defect in the already CI-verified PR #198 remediation.
 - This is a documentation/design consolidation only. No production source/tests changed, no deployment/publish, and no scanner/trading logic changed. Next step is requirement-to-current-file/data-source mapping and full current-main audit reconciliation before implementation.
 - Working branch: docs/autonomous-market-intelligence-blueprint; blueprint commit: 3a7e8bd584fcf7044e5906fd2a746777dc746c6c.
+
+
+## Autonomous Market Intelligence — requirement traceability audit pass 1 (2026-12-28)
+- Design baseline: `docs/AUTONOMOUS_MARKET_INTELLIGENCE_AGENT_BLUEPRINT.md`.
+- Source-mapping register: `docs/AIMI_REQUIREMENT_TRACEABILITY_AUDIT.md` (commit `9e9c7541115590a84a2a068fcd83b4a4ad6d84a6`).
+- Status: Phase 0 source audit IN PROGRESS; this is not an audit-complete or deployment-ready claim.
+- Inspected current-main source: `server.ts`, `server/aiAdvisorAgent.ts`, `server/brainCoordinator.ts`, `server/agentMemoryStore.ts`, `server/spikeCasebook.ts`, `server/patternMemoryShadow.ts`, `server/brainDepartments.ts`, `server/geminiResearch.ts`, `server/brainDiagnostics.ts`, `server/strategyAblation.ts`, `server/catalystShadowEvaluator.ts`, `server/openMacroNewsEngine.ts`, `server/services/marketAnnouncementFeed.ts`, `server/stockNewsFetcher.ts`, `server/catalystFetcher.ts`, `server/services/liveSectorFeedService.ts`, `server/catalystsDeskFeed.ts`, `server/officialEventCalendar.ts`, `server/stockBehaviorLedger.ts`, `scripts/run-brain-watch.mjs`, and `.github/workflows/brain-watch.yml`.
+- Confirmed AIMI findings AIMI-F001 through AIMI-F011 are recorded with severity, affected files, root cause/impact, required fix and regression proof in the traceability audit. The requirement matrix covers AIMI-R01 through AIMI-R13.
+- Confirmed current gaps: scheduled rather than continuous monitoring; no durable event queue/worker evidenced; multiple feature-specific Scanner read paths rather than a unified typed agent adapter; spike casebook is not full cause attribution; no evidenced geopolitical-to-company exposure graph; no immutable calibrated forecast ledger; and proactive alerts/morning report are not yet proven end-to-end.
+- Existing capabilities reused, not duplicated: Scanner/NSE pipeline, Catalyst Desk and official announcements, market/news/sector feeds, Brain departments, Spike Casebook, Pattern Memory, strategy shadow evaluators and Advisor.
+- No production source/tests changed; no PR opened/merged; no deployment/publish performed.
+- Still open: complete frontend/routes/data provider/call-site audit, exact test and CI evidence reconciliation, all prior AI Brain audit IDs against current main, PR #30 Historical Event Study comparison, provider entitlement/runtime/alert-delivery verification, and final acceptance gate.
