@@ -43,16 +43,16 @@ test('sector benchmark mapping uses exact labels and corrected NSE index names',
   assert.equal(resolveAgentSectorBenchmarkMapping('Basic Materials'), null);
   assert.equal(resolveAgentSectorBenchmarkMapping('Consumer Cyclical'), null);
   assert.equal(resolveAgentSectorBenchmarkMapping('Telecom & Infrastructure'), null);
-  const sameSession = resolveAgentSectorBenchmarkMapping('IT Services', {
+  const baselineSession = resolveAgentSectorBenchmarkMapping('IT Services', {
     source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
-    asOfSessionDate: '2026-12-28',
-    eventSessionDate: '2026-12-28',
+    asOfSessionDate: '2026-11-30',
+    baselineSessionDate: '2026-11-30',
   });
-  assert.equal(sameSession?.classificationSnapshotVerified, true);
+  assert.equal(baselineSession?.classificationSnapshotVerified, true);
   const laterSnapshot = resolveAgentSectorBenchmarkMapping('IT Services', {
     source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
-    asOfSessionDate: '2026-12-28',
-    eventSessionDate: '2026-12-27',
+    asOfSessionDate: '2026-12-08',
+    baselineSessionDate: '2026-11-30',
   });
   assert.equal(laterSnapshot?.classificationSnapshotVerified, false);
 });
