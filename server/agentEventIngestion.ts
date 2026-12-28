@@ -45,7 +45,7 @@ function officialExchangeUrl(value: string | null, exchange?: 'NSE' | 'BSE'): bo
   if (!value) return false;
   try {
     const url = new URL(value);
-    if (url.protocol !== 'https:') return false;
+    if (url.protocol !== 'https:' || url.port !== '') return false;
     const host = url.hostname.toLowerCase();
     const isNse = host === 'nseindia.com' || host.endsWith('.nseindia.com');
     const isBse = host === 'bseindia.com' || host.endsWith('.bseindia.com');
