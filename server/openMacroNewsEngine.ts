@@ -953,7 +953,7 @@ export function classifyMacroHeadline(
 
   let category: NewsImpactCategory = 'GENERAL';
   if (/\b(rbi|mpc|repo|inflation|cpi|gdp)\b/i.test(title)) category = 'RBI_POLICY';
-  else if (/\b(war|tension|sanction|election|geopolit|missile)\b/i.test(title)) category = 'GEOPOLITICAL';
+  else if (/\b(war|tension|sanction|election|geopolit|missile|iran|israel|middle east|red sea|hormuz|gaza|houthi|india[- ]pakistan|indo[- ]pak)\b/i.test(title)) category = 'GEOPOLITICAL';
   else if (/\b(crude|brent|gold|silver|copper|steel|coal)\b/i.test(title)) category = 'COMMODITY';
   else if (/\b(rupee|dollar|dxy|forex|inr)\b/i.test(title)) category = 'CURRENCY';
   else if (/\b(fed|us |fomc|china|europe|ecb|nasdaq)\b/i.test(title)) category = 'GLOBAL_MACRO';
