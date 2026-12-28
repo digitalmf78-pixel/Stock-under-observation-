@@ -1,7 +1,7 @@
 export interface AgentSectorClassificationEvidence {
   source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR';
   asOfSessionDate: string;
-  eventSessionDate: string;
+  baselineSessionDate: string;
 }
 
 export interface AgentSectorBenchmarkMapping {
@@ -78,8 +78,8 @@ export function resolveAgentSectorBenchmarkMapping(
     classification &&
     classification.source === 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR' &&
     validIsoDate(classification.asOfSessionDate) &&
-    validIsoDate(classification.eventSessionDate) &&
-    classification.asOfSessionDate === classification.eventSessionDate
+    validIsoDate(classification.baselineSessionDate) &&
+    classification.asOfSessionDate === classification.baselineSessionDate
   );
   return {
     providerSector: providerSector.trim(),
