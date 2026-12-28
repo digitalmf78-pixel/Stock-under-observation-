@@ -144,3 +144,30 @@ test('macro ingestion does not fabricate an observation timestamp', async () => 
     assert.equal((await store.getStats()).total, 0);
   });
 });
+
+test('macro ingestion keeps distinct same-time stories when source URLs are missing', async () => {
+  await withStore(async (store) => {
+    const response = {
+      regime: {} as MacroNewsDashboardResponse['regime'],
+      feeds: [], geopoliticalAlerts: [], dxyAvoidSectors: [], dxyDefensiveSectors: [],
+      newsItems: [
+        {
+          title: 'Port operations disrupted', url: '', source: 'Global Wire',
+          publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GEOPOLITICAL',
+          horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes', negativeSectors: ['Logistics'],
+          positiveSectors: [], sentiment: 'NEGATIVE',
+        },
+        {
+          title: 'Regional energy supply agreement', url: '', source: 'Global Wire',
+          publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GEOPOLITICAL',
+          horizon: 'STRUCTURAL', matchedRule: 'energy-supply', negativeSectors: [],
+          positiveSectors: ['Energy'], sentiment: 'POSITIVE',
+        },
+      ],
+      sectorImpacts: [],
+    } as MacroNewsDashboardResponse;
+    const result = await ingestMacroNewsResponse(response, '2026-12-28T10:00:00.000Z', store);
+    assert.equal(result.accepted, 2);
+    assert.equal((await store.getStats()).total, 2);
+  });
+});
