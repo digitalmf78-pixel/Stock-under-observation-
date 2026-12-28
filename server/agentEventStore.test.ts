@@ -62,6 +62,7 @@ test('event store rejects invalid timestamps, unsafe URLs, symbols and oversized
   const ctx = setup();
   try {
     await assert.rejects(ctx.store.ingest(event({ eventTimeUtc: 'not-a-date' })), /timestamps/);
+    await assert.rejects(ctx.store.ingest(event({ eventTimeUtc: '2026-02-31T09:00:00.000Z' })), /timestamps/);
     await assert.rejects(ctx.store.ingest(event({ sourceUrl: 'javascript:alert(1)' })), /HTTP or HTTPS/);
     await assert.rejects(ctx.store.ingest(event({ symbols: ['abc lower'] })), /symbols/);
     await assert.rejects(ctx.store.ingest(event({ payload: { blob: 'x'.repeat(70_000) } })), /64 KiB/);
@@ -117,5 +118,28 @@ test('event store serializes concurrent duplicate ingestion', async () => {
     assert.equal((await ctx.store.getStats()).total, 1);
   } finally {
     fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event payload is detached from caller mutation and deeply immutable', async () => {
+  const ctx = setup();
+  try {
+    const input = event({ payload: { headline: 'Original', meta: { category: 'results' } } });
+    const result = await ctx.store.ingest(input);
+    (input.payload.meta as { category: string }).category = 'changed';
+    assert.equal((result.event.payload.meta as { category: string }).category, 'results');
+    assert.equal(Object.isFrozen(result.event.payload), true);
+    assert.equal(Object.isFrozen(result.event.payload.meta), true);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store rejects invalid capacity configuration', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-store-config-'));
+  try {
+    assert.throws(() => createAgentEventStore({ storePath: path.join(dir, 'events.json'), maxEvents: 0 }), /maxEvents/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
