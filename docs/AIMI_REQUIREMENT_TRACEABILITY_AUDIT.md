@@ -106,3 +106,13 @@ This section supersedes older interim labels such as "FIX CANDIDATE" only where 
 - PR #198 is merged to `main` at `c92f694f72dba186616b4c68ea8e045e182eca62`; post-merge Full CI run 1857 passed: Typecheck, Lint, Unit/Regression (1,052 passed, 0 failed, 1 skipped), Production Build, Server Runner and Module 12 Frozen Replay.
 - This CI result does not close current-main defects AB-002, AB-003, AB-005, AB-045, AB-120, AB-130 or AIMI-F012.
 - It also does not certify scheduled Brain Watch runtime, cross-process coordination, 24/7 hosting, data-provider entitlements, Telegram delivery, Google AI Studio sync or mobile runtime.
+
+
+### Pass 3 — focused verification updates
+
+- **AB-014:** Current `server/brainDepartments.ts` calculates EMA44 from PIT history ending at the trigger session (`entryTriggerDate` or the documented detect-close fallback), and `brainCoordinator.test.ts` contains a fixture proving trigger-date EMA44 is used instead of stale row/latest EMA44. Status: IMPLEMENTED IN MAIN; post-merge Full CI passed.
+- **AB-016:** Current `server/pitAuditHelpers.ts` requires at least 40 eligible PIT bars before computing the 10D/40D ratio. `brainCoordinator.test.ts` includes 30-session rejection, full-window calculation, strict cutoff and future-spike exclusion coverage. Status: IMPLEMENTED IN MAIN; post-merge Full CI passed.
+- **AB-022:** Current `src/components/BrainDepartmentsPanel.tsx` displays Brain/department `lastUpdatedUtc` and current-session Telegram SENT/NOT SENT plus the sent session date. Status: IMPLEMENTED IN MAIN; post-merge Full CI passed.
+- **AB-028:** Existing Observation DNA tests cover explicitly unavailable AVWAP and unavailable NIFTY 500 flag, but do not prove that EMA44 cannot be used as AVWAP or that PIT-unverified NIFTY 500 membership is rejected at the coordinator boundary. Status: VERIFICATION OPEN; linked AB-003/AB-005 remain OPEN.
+- **AB-144/145/146/151/152/154/155:** Strict validators are present in current `server/brainCoordinator.ts` for cached anomaly/shortlist/desk/report/sector sidecar shapes; PR #198 included malformed-cache regression coverage and post-merge Full CI passed. Status: IMPLEMENTED IN MAIN; keep runtime corruption/backup tests in the permanent suite.
+- **AB-147/148/149/150:** Still OPEN: current `server/agentMemoryStore.ts` does not apply equivalent complete schema validation to nested persisted episodic-memory objects or scalar fields. This is separate from Pattern Memory's stricter validator.
