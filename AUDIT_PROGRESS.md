@@ -5131,3 +5131,8 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Required fix:** Distinguish omitted/null/empty exitDate from a supplied non-empty value. If supplied, require successful full date/timestamp parsing and enforce `sessionDate <= exitDate <= maxAsOfDate`; otherwise reject with an explicit invalid-exit-date reason.
 - **Regression test:** Omitted/null exitDate remains supported if contract allows; non-empty `2026-02-31`, `2026-11-10junk`, and malformed timestamps are rejected; valid exitDate before session or after maxAsOfDate is rejected; valid in-range date is retained.
 - **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### Audit register status — after AB-136
+- Register contains **133 logged findings through AB-136**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **132 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
