@@ -109,7 +109,7 @@ export function buildBrainMemoryLine(params: {
 
   const provenance =
     brief.departments?.institutionalDesk?.bulkDealProvenance?.trim() ||
-    'T-1 Bulk/Block: UNAVAILABLE';
+    '30D Bulk/Block: UNAVAILABLE';
 
   let bulkText = provenance;
   if (params.bulkBlock30D && typeof params.bulkBlock30D.totalDeals === 'number' && Number.isFinite(params.bulkBlock30D.totalDeals)) {
