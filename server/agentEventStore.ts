@@ -310,8 +310,10 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       return withFileLock(storePath, () => {
         const store = readStore();
         const event = store.events.find((item) => item.eventId === eventId);
-        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId) return false;
-        const completedAtUtc = now().toISOString();
+        const completedAt = now();
+        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId ||
+          event.leaseExpiresAtUtc === null || Date.parse(event.leaseExpiresAtUtc) <= completedAt.getTime()) return false;
+        const completedAtUtc = completedAt.toISOString();
         event.status = 'PROCESSED';
         event.processedAtUtc = completedAtUtc;
         event.leaseOwner = null;
@@ -338,8 +340,9 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       return withFileLock(storePath, () => {
         const store = readStore();
         const event = store.events.find((item) => item.eventId === eventId);
-        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId) return false;
         const failedAt = now();
+        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId ||
+          event.leaseExpiresAtUtc === null || Date.parse(event.leaseExpiresAtUtc) <= failedAt.getTime()) return false;
         event.status = event.attemptCount >= maxAttempts ? 'FAILED' : 'PENDING';
         event.lastError = String(error).slice(0, 1_000);
         event.leaseOwner = null;
