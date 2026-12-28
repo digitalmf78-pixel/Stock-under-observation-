@@ -1,6 +1,6 @@
 import { assessAgentEventCause, type AgentCauseAttributionAssessment, type AgentCauseEventEvidence } from './agentEventCauseAttribution.ts';
 import { agentEventCasebook, type AgentEventCaseRecord } from './agentEventCasebook.ts';
-import { createAgentScannerAdapter, type AgentScannerSnapshot } from './agentScannerAdapter.ts';
+import { agentScannerAdapter, type AgentScannerSnapshot } from './agentScannerAdapter.ts';
 import { buildAgentBenchmarkContext, type AgentBenchmarkContext, type AgentBenchmarkSeries } from './agentBenchmarkContext.ts';
 import { resolveAgentSectorBenchmarkMapping, type AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
 import { agentSectorBenchmarkStore } from './agentSectorBenchmarkStore.ts';
@@ -85,7 +85,9 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
   const casebook = options.casebook ?? agentEventCasebook;
   const loadMarketBenchmarkCache = options.loadMarketBenchmarkCache ?? (() => loadNiftyBenchmarkCache());
   const sectorBenchmarkStore = options.sectorBenchmarkStore ?? agentSectorBenchmarkStore;
-  const loadScannerSnapshot = options.loadScannerSnapshot ?? (async () => null);
+  // Production must use the existing read-only Scanner adapter; a missing or stale snapshot
+  // is represented as UNAVAILABLE by the adapter and therefore keeps sector attribution gated.
+  const loadScannerSnapshot = options.loadScannerSnapshot ?? (() => agentScannerAdapter.readSnapshot());
 
   return {
     async listAssessments(limit = 100, offset = 0): Promise<AgentCauseAssessmentWithBenchmarks[]> {
