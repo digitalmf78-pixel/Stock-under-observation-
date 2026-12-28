@@ -5830,3 +5830,9 @@ This section supersedes older status statements where they conflict with the cur
 ### Consolidated remediation batch 15 — Brain coordinator run serialization (2026-12-28)
 - AB-026: all runSilentBrainCoordinator executions for the same Brain Brief store are now serialized through the shared filePersistence lock. The second same-session request rechecks the completed brief/desks after acquiring the lock and takes the idempotent fast path instead of racing snapshot writes or sending a duplicate Telegram digest.
 - Regression test issues two concurrent same-session coordinator requests and asserts one input load and one Telegram send. This is an in-process lock; cross-process GitHub workflow versus app-process coordination remains an external boundary and is not claimed solved by this change. FIX CANDIDATE pending tests/CI.
+
+
+### Verification checkpoint — first CI TypeScript findings corrected (2026-12-28)
+- Full CI run 1818 (commit e3278cef6e5a8053126703d435c87ced3c446ce8) reached Typecheck and failed on test-only isoDayOffset helper references and optional cached-department typing. The Pattern Memory exit-date type narrowing error from the earlier attempt was also corrected.
+- Added the missing deterministic ISO date helper and typed the cached department map as Partial<BrainBriefSnapshot['departments']>. These are compile corrections only; no finding is marked FIXED from the failed run.
+- Latest code commit at this checkpoint: aedc774e96a8714d5782b2e7574f984aab7d3ec6. A new exact-head CI run is still required; the previous failure belongs to the prior commit.
