@@ -374,6 +374,7 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
             sectorDayChangePct: -2.2,
             isFno: true,
             exitPrice: 819,
+            slippagePct: 8,
           },
         ],
       }),
@@ -389,7 +390,7 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
     assert.equal(body.readOnly, true);
     assert.equal(body.items[0].primaryTag, 'SECTOR_DRAG');
     assert.equal(body.items[0].metrics.mappedSectorIndex, 'NIFTY PSU BANK');
-    assert.equal(body.items[0].metrics.slippagePct, null, 'unverified client exit price must not be trusted');
+    assert.equal(body.items[0].metrics.slippagePct, null, 'unverified client exit price and slippage must not be trusted');
     assert.equal(body.shadowGuard.capPct, 50);
     assert.equal(body.shadowGuard.autoBoostBlocked, true);
   } finally {
