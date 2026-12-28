@@ -278,10 +278,6 @@ function isNullableFiniteNumber(value: unknown): boolean {
   return value === null || (typeof value === 'number' && Number.isFinite(value));
 }
 
-function isNullableString(value: unknown): boolean {
-  return value === null || typeof value === 'string';
-}
-
 function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemoryEntry {
   if (!isPlainRecord(value) || !isPlainRecord(value.entrySnapshot) || !isPlainRecord(value.shadowGuard)) return false;
   const snapshot = value.entrySnapshot;
