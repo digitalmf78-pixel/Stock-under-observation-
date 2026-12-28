@@ -5706,3 +5706,10 @@ This section supersedes older status statements where they conflict with the cur
 - Register contains **168 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **163 active findings**.
 - AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
 - AB-168 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### Cross-call-site reconciliation — AB-167 / AB-168 (2026-12-28)
+- Followed the independent authenticated `POST /api/brain/sl-post-mortem` path in `server.ts` in addition to the Coordinator path.
+- **AB-167 scope confirmed broader:** when the endpoint builds its own logbook-derived inputs, it also passes `exitPrice: row.stopLoss` into `buildSlPostMortemInputFromHistory()`; the helper then also defaults omitted exit price to stopLoss. This is the same fabricated-execution-price root cause as AB-167, not a new finding. The direct event/symbol request branches can accept an explicitly supplied exit price; that remains usable only when provenance is supplied/verified under the AB-167 remediation contract.
+- **AB-168 scope confirmed broader:** the direct endpoint independently filters `logbook.rows` and applies `.slice(0, maxItems)` before calling the report builder, with no sort by `slHitDate`. This is the same event-recency selection defect as the Coordinator path, not a separate finding. Both call-sites must share the same validated, deduplicated, newest-first SL-event selection contract.
+- No production code or tests changed. No new finding ID created. PR #198 remains open/unmerged; no merge, AI Studio sync, or publish.
