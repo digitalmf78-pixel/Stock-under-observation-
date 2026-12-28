@@ -191,9 +191,6 @@ export async function ingestMarketAnnouncementsResponse(
         stale: item.stale ?? false,
         preservedFromUtc: item.preservedFromUtc ?? null,
         unsafeOrMissingSourceUrl: url === null,
-        sourceVerification: 'UNVERIFIED',
-        verificationReason: 'Macro RSS source has no authoritative exchange-filing verification.',
-        impactDirection: 'UNKNOWN',
       },
     };
   });
@@ -229,6 +226,9 @@ export async function ingestMacroNewsResponse(
         negativeSectors: item.negativeSectors,
         sentiment: item.sentiment,
         unsafeOrMissingSourceUrl: url === null,
+        sourceVerification: 'UNVERIFIED',
+        verificationReason: 'Macro RSS source has no authoritative exchange-filing verification.',
+        impactDirection: 'UNKNOWN',
       },
     };
   });
