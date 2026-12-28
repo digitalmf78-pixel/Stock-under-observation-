@@ -47,7 +47,7 @@ function scannerSnapshot(sector: string, sessionDate = '2026-12-01'): AgentScann
   return {
     schemaVersion: 1,
     status: 'READY',
-    source: 'EXISTING_NSE_SCANNER',
+    source: 'EXISTING_NSE_SCANNER_PROVIDER_SECTOR',
     readOnly: true,
     latestSessionDate: sessionDate,
     capturedAtUtc: '2026-12-01T12:00:00.000Z',
@@ -218,7 +218,7 @@ test('uses exact verified sector index bars and preserves mapping provenance in 
         mappingVerified: true,
         mappingVersion: mapping.mappingVersion,
         mappingSourceUrl: mapping.mappingSourceUrl,
-        classificationVerified: mapping.classificationVerified,
+        classificationSnapshotVerified: mapping.classificationSnapshotVerified,
         classificationSource: mapping.classificationSource,
         classificationAsOfDate: mapping.classificationAsOfDate,
       };
@@ -278,7 +278,7 @@ test('mapped sector with a missing exact event bar stays unavailable without nea
           mappingVerified: true,
           mappingVersion: mapping.mappingVersion,
           mappingSourceUrl: mapping.mappingSourceUrl,
-          classificationVerified: mapping.classificationVerified,
+          classificationSnapshotVerified: mapping.classificationSnapshotVerified,
           classificationSource: mapping.classificationSource,
           classificationAsOfDate: mapping.classificationAsOfDate,
         };
@@ -346,7 +346,7 @@ test('caps NSE sector archive downloads across the entire assessment request', a
           mappingVerified: true,
           mappingVersion: mapping.mappingVersion,
           mappingSourceUrl: mapping.mappingSourceUrl,
-          classificationVerified: mapping.classificationVerified,
+          classificationSnapshotVerified: mapping.classificationSnapshotVerified,
           classificationSource: mapping.classificationSource,
           classificationAsOfDate: mapping.classificationAsOfDate,
         };
