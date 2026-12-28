@@ -295,7 +295,8 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
       throwOnCorruptWithoutBackup: true,
     });
     if (parsed) {
-        return {
+      const cachedDepartments = isBrainRecord(parsed.departments) ? parsed.departments : {};
+      return {
           schemaVersion: 1,
           lastProcessedSessionDate:
             typeof parsed.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastProcessedSessionDate)
@@ -337,20 +338,20 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           catalystShadowEvaluation:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           departments: {
-            radarLogbookDesk: isValidCachedDeskSnapshot(parsed.departments?.radarLogbookDesk, 'radarLogbookDesk')
-              ? parsed.departments.radarLogbookDesk as RadarLogbookDeskSnapshot
+            radarLogbookDesk: isValidCachedDeskSnapshot(cachedDepartments.radarLogbookDesk, 'radarLogbookDesk')
+              ? cachedDepartments.radarLogbookDesk as RadarLogbookDeskSnapshot
               : (() => { const desk = loadRadarLogbookDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'radarLogbookDesk') ? desk : null; })(),
-            institutionalDesk: isValidCachedDeskSnapshot(parsed.departments?.institutionalDesk, 'institutionalDesk')
-              ? parsed.departments.institutionalDesk as InstitutionalDeskSnapshot
+            institutionalDesk: isValidCachedDeskSnapshot(cachedDepartments.institutionalDesk, 'institutionalDesk')
+              ? cachedDepartments.institutionalDesk as InstitutionalDeskSnapshot
               : (() => { const desk = loadInstitutionalDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'institutionalDesk') ? desk : null; })(),
-            volatilityBreakoutDesk: isValidCachedDeskSnapshot(parsed.departments?.volatilityBreakoutDesk, 'volatilityBreakoutDesk')
-              ? parsed.departments.volatilityBreakoutDesk as VolatilityBreakoutDeskSnapshot
+            volatilityBreakoutDesk: isValidCachedDeskSnapshot(cachedDepartments.volatilityBreakoutDesk, 'volatilityBreakoutDesk')
+              ? cachedDepartments.volatilityBreakoutDesk as VolatilityBreakoutDeskSnapshot
               : (() => { const desk = loadVolatilityBreakoutDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'volatilityBreakoutDesk') ? desk : null; })(),
-            sectorWatchDesk: isValidCachedDeskSnapshot(parsed.departments?.sectorWatchDesk, 'sectorWatchDesk')
-              ? parsed.departments.sectorWatchDesk as SectorWatchDeskSnapshot
+            sectorWatchDesk: isValidCachedDeskSnapshot(cachedDepartments.sectorWatchDesk, 'sectorWatchDesk')
+              ? cachedDepartments.sectorWatchDesk as SectorWatchDeskSnapshot
               : (() => { const desk = loadSectorWatchDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'sectorWatchDesk') ? desk : null; })(),
-            strategyDiscoveryDesk: isValidCachedDeskSnapshot(parsed.departments?.strategyDiscoveryDesk, 'strategyDiscoveryDesk')
-              ? parsed.departments.strategyDiscoveryDesk as StrategyDiscoveryDeskSnapshot
+            strategyDiscoveryDesk: isValidCachedDeskSnapshot(cachedDepartments.strategyDiscoveryDesk, 'strategyDiscoveryDesk')
+              ? cachedDepartments.strategyDiscoveryDesk as StrategyDiscoveryDeskSnapshot
               : (() => { const desk = loadStrategyDiscoveryDesk(brainDir); return isValidCachedDeskSnapshot(desk, 'strategyDiscoveryDesk') ? desk : null; })(),
           },
         };
