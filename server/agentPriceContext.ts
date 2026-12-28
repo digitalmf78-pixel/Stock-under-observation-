@@ -9,7 +9,8 @@ export type AgentPriceContextStatus =
   | 'INSUFFICIENT_BASELINE'
   | 'NO_VALID_EQ_BARS'
   | 'AMBIGUOUS_EQ_BARS'
-  | 'INVALID_EVENT_TIME';
+  | 'INVALID_EVENT_TIME'
+  | 'PRICE_SOURCE_UNAVAILABLE';
 
 export type AgentEventSessionAlignment =
   | 'SAME_DATE'
@@ -131,7 +132,8 @@ export function buildAgentEventPriceContext(
     causalStatus: 'NOT_ESTABLISHED',
   };
 
-  if (!symbol || !validIsoUtc(event.eventTimeUtc) || !validIsoDate(asOfSessionDate)) return base;
+  if (!symbol || !validIsoUtc(event.eventTimeUtc)) return base;
+  if (!validIsoDate(asOfSessionDate)) return { ...base, status: 'PRICE_SOURCE_UNAVAILABLE' };
 
   const eventMs = Date.parse(event.eventTimeUtc);
   const local = new Date(eventMs + 330 * 60_000);
@@ -140,7 +142,19 @@ export function buildAgentEventPriceContext(
   const eventLocalTime = `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
   const afterClose = localMinutes >= 15 * 60 + 30;
 
-  const validBars = history.filter((bar) => isUsableEqBar(bar, symbol, asOfSessionDate));
+  const candidateBars = history.filter((bar) =>
+    bar && bar.symbol?.trim().toUpperCase() === symbol &&
+    bar.series?.trim().toUpperCase() === 'EQ' &&
+    validIsoDate(bar.date) && bar.date <= asOfSessionDate
+  );
+  const seenDates = new Set<string>();
+  for (const bar of candidateBars) {
+    if (seenDates.has(bar.date)) {
+      return { ...base, eventLocalDate, eventLocalTime, status: 'AMBIGUOUS_EQ_BARS' };
+    }
+    seenDates.add(bar.date);
+  }
+  const validBars = candidateBars.filter((bar) => isUsableEqBar(bar, symbol, asOfSessionDate));
   const byDate = new Map<string, DailyBhavRow>();
   for (const bar of validBars) {
     if (byDate.has(bar.date)) {
