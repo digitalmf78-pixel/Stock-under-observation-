@@ -116,6 +116,8 @@ test('macro ingestion maps geopolitical events and preserves sector exposure and
         source: 'Global Wire', publishedAtUtc: '2026-12-28T07:00:00.000Z',
         category: 'GEOPOLITICAL', horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes',
         negativeSectors: ['Logistics'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
+        classificationProvenance: { schemaVersion: 1, ruleId: 'MIDDLE_EAST_CONFLICT_MATRIX', ruleVersion: '1.0.0', basis: 'EXPLICIT_EVENT_STATE_RULE', rationale: 'Explicit escalation trigger matched.', impactDirection: 'UNKNOWN', exposureMappingStatus: 'UNMAPPED' },
+        freshnessStatus: 'FRESH',
       }],
       sectorImpacts: [],
     } as MacroNewsDashboardResponse;
@@ -126,6 +128,11 @@ test('macro ingestion maps geopolitical events and preserves sector exposure and
     assert.deepEqual(item?.sectors, ['Defence', 'Logistics']);
     assert.equal(item?.observedAtUtc, '2026-12-28T10:00:00.000Z');
     assert.equal(item?.payload.sentiment, 'NEGATIVE');
+    assert.equal(item?.payload.sourceVerification, 'UNVERIFIED');
+    assert.equal(item?.payload.impactDirection, 'UNKNOWN');
+    assert.equal(item?.payload.exposureMappingStatus, 'UNMAPPED');
+    assert.equal((item?.payload.classificationProvenance as { ruleId?: string })?.ruleId, 'MIDDLE_EAST_CONFLICT_MATRIX');
+    assert.equal(item?.payload.freshnessStatus, 'FRESH');
   });
 });
 
