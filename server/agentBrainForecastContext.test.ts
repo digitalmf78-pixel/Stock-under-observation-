@@ -101,6 +101,7 @@ test('Brain context includes latest eligible forecast, evidence and calibration 
   const latest = issue({ issuedAtUtc: '2026-12-28T10:00:00.000Z' });
   const events = [event('ISSUED', older), event('ISSUED', latest), event('RESOLVED', latest)];
   let listCalls = 0;
+  let calibrationCutoff: string | undefined;
   const build = createAgentBrainForecastContextBuilder({
     now: () => new Date('2026-12-29T11:00:00.000Z'),
     ledger: {
@@ -108,7 +109,10 @@ test('Brain context includes latest eligible forecast, evidence and calibration 
         listCalls += 1;
         return events.slice(offset, offset + limit);
       },
-      calibrationSummaries: () => [calibration],
+      calibrationSummaries: (options) => {
+        calibrationCutoff = options?.asOfCutoffUtc;
+        return [calibration];
+      },
     },
   });
 
@@ -121,8 +125,10 @@ test('Brain context includes latest eligible forecast, evidence and calibration 
   assert.equal(result.forecasts[0]?.lifecycle, 'ISSUED');
   assert.equal(result.forecasts[0]?.resolvedOutcome, null);
   assert.equal(result.forecasts[0]?.evidenceRefs[0]?.refId, 'event-1');
-  assert.equal(result.calibration.length, 0);
-  assert.ok(result.limitations.some((item) => item.includes('does not support this point-in-time cutoff')));
+  assert.equal(result.calibration.length, 1);
+  assert.equal(result.calibration[0]?.expectedCalibrationErrorPct, 8.5);
+  assert.equal(calibrationCutoff, '2026-12-29T00:00:00.000Z');
+  assert.ok(result.limitations.some((item) => item.includes('strictly point-in-time descriptive metrics')));
   assert.ok(result.limitations.some((item) => item.includes('does not establish causation')));
   assert.equal(listCalls, 1);
 });
