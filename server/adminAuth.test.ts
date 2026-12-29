@@ -35,7 +35,7 @@ test('Admin auth accepts X-Admin-Token alongside a Firebase Authorization bearer
       authorization: 'Bearer firebase-user-id-token',
       'x-admin-token': login.token,
     },
-  } as Request, response, () => { nextCalled = true; });
+  } as unknown as Request, response, () => { nextCalled = true; });
 
   assert.equal(nextCalled, true);
   assert.equal(statusCode, 0);
@@ -69,7 +69,7 @@ test('Admin auth does not mistake a Firebase bearer token for an Admin session',
 
   manager.requireAdminAuth({
     headers: { authorization: 'Bearer firebase-user-id-token' },
-  } as Request, response, () => { nextCalled = true; });
+  } as unknown as Request, response, () => { nextCalled = true; });
 
   assert.equal(nextCalled, false);
   assert.equal(statusCode, 401);
@@ -98,7 +98,7 @@ test('Admin auth retains Authorization bearer compatibility for existing Admin c
 
   manager.requireAdminAuth({
     headers: { authorization: `Bearer ${login.token}` },
-  } as Request, response, () => { nextCalled = true; });
+  } as unknown as Request, response, () => { nextCalled = true; });
 
   assert.equal(nextCalled, true);
 });
