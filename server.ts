@@ -101,6 +101,7 @@ import { agentCauseAssessmentService } from './server/agentCauseAssessmentServic
 import { agentForecastLedger } from './server/agentForecastLedger.ts';
 import { agentHistoricalAnalogueService } from './server/agentHistoricalAnalogueService.ts';
 import { getDefaultAgentForecastLifecycleStatus, startAgentForecastLifecycleScheduler, type AgentForecastLifecycleScheduler } from './server/agentForecastLifecycleWorker.ts';
+import { getDefaultAgentForecastGenerationStatus, startAgentForecastGenerationScheduler, type AgentForecastGenerationScheduler } from './server/agentForecastGenerationWorker.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1101,6 +1102,14 @@ export async function createExpressApp(
     return res.json(getDefaultAgentForecastLifecycleStatus());
   });
 
+  app.get('/api/agent/forecast-generation-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentForecastGenerationStatus());
+    } catch (error) {
+      return res.status(503).json({ status: 'UNAVAILABLE', error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   app.get('/api/agent/forecast-ledger', adminAuth.requireAdminAuth, async (req, res) => {
     try {
       const rawLimit = req.query.limit;
@@ -1112,17 +1121,18 @@ export async function createExpressApp(
         return res.status(400).json({ error: 'Invalid pagination; limit must be 1-500 and offset 0-100000.' });
       }
       const document = agentForecastLedger.read();
+      const generationStatus = await getDefaultAgentForecastGenerationStatus();
       return res.json({
         status: 'AVAILABLE',
         totalEvents: document.events.length,
         revision: document.revision,
         events: document.events.slice(offset, offset + limit),
-        probabilityGeneration: 'ENABLED_ON_DEMAND',
+        probabilityGeneration: generationStatus.scheduler.enabled ? 'ENABLED_SCHEDULED_AND_ON_DEMAND' : 'ENABLED_ON_DEMAND',
         limitations: [
-          'Forecast generation is available only through the admin-authenticated request endpoint; no automatic forecast scheduler is enabled.',
+          'Forecast generation runs in bounded batches from the existing read-only Scanner universe; an admin-authenticated request endpoint remains available.',
           'The historical-analogue estimator is experimental and price-only; no empirically calibrated-probability claim is made.',
           'Forecasts are resolved only after the exact requested number of subsequent validated EQ bars matures.',
-          'Filesystem persistence is process-local and does not prove cross-host or 24/7 durability.',
+          'The scheduler runs inside the Node server process; process sleep/restart can pause generation, and filesystem persistence does not prove cross-host or 24/7 durability.',
         ],
       });
     } catch (err) {
@@ -4531,6 +4541,7 @@ export async function startServer() {
   let agentEventConsumerScheduler: AgentEventConsumerScheduler | null = null;
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
+  let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4806,6 +4817,38 @@ export async function startServer() {
           }
         }
 
+        const forecastGenerationEnabled = (process.env.AIMI_FORECAST_GENERATION_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (forecastGenerationEnabled && !agentForecastGenerationScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_FORECAST_GENERATION_INTERVAL_MS);
+            agentForecastGenerationScheduler = startAgentForecastGenerationScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.symbolsAttempted > 0 || result.errors.length > 0 || result.status === 'UNAVAILABLE') {
+                  console.log('[AIMI forecast generation]', JSON.stringify({
+                    status: result.status,
+                    sessionDate: result.sessionDate,
+                    scannerSymbols: result.scannerSymbols,
+                    symbolsAttempted: result.symbolsAttempted,
+                    forecastsRecorded: result.forecastsRecorded,
+                    insufficient: result.insufficient,
+                    dataQualityBlocked: result.dataQualityBlocked,
+                    alreadyIssued: result.alreadyIssued,
+                    errors: result.errors.length,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI forecast generation] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI forecast generation] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI forecast generation] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
+
         const priceContextEnabled = (process.env.AIMI_PRICE_CONTEXT_REFRESH_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (priceContextEnabled && !agentPriceContextRefreshScheduler) {
           try {
@@ -4848,6 +4891,8 @@ export async function startServer() {
     agentEventConsumerScheduler = null;
     agentForecastLifecycleScheduler?.stop();
     agentForecastLifecycleScheduler = null;
+    agentForecastGenerationScheduler?.stop();
+    agentForecastGenerationScheduler = null;
     agentPriceContextRefreshScheduler?.stop();
     agentPriceContextRefreshScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;

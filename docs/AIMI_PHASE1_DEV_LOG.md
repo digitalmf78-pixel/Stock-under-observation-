@@ -387,3 +387,16 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - No AI Studio sync or publish.
 
 - CI follow-up: the full suite exposed two pre-existing pullback lifecycle tests that depended on the wall-clock time and failed during the 09:15–09:45 IST opening-noise window. Made those test fixtures deterministic with a fixed post-window timestamp; production pullback behavior and Scanner rules are unchanged. Re-run full exact-head CI before merge.
+
+
+## Automatic forecast generation v1 (2026-12-29)
+- Added a bounded, resumable generation worker over the existing read-only Scanner adapter. It consumes current-session EQ symbols only; it does not change Scanner membership, ranking, eligibility, or any trading rule.
+- The worker processes at most 10 symbols per cycle by default, and generates the supported 1/3/5/10/20-session deterministic analogue forecasts for each symbol from one shared historical-price snapshot.
+- Generation state is persisted with schema validation and atomic writes. The symbol cursor resumes after process restart; a new validated EOD session or a changed deterministic Scanner-universe hash resets the cursor so newly added/removed symbols cannot silently inherit an old completion marker.
+- Existing ISSUED ledger entries are checked by symbol + horizon + as-of session so repeated scheduler cycles do not issue duplicate forecasts for the same session. A failed symbol is not advanced past and can retry next cycle; insufficient-history/data-quality outcomes are counted and do not create numeric forecasts. The ledger now enforces this key atomically under its file lock, so simultaneous scheduled/on-demand requests cannot create two same-model forecasts for the same symbol, horizon, and EOD session.
+- Added an admin-authenticated /api/agent/forecast-generation-status endpoint and a configurable server-process scheduler (AIMI_FORECAST_GENERATION_ENABLED, default true; AIMI_FORECAST_GENERATION_INTERVAL_MS, default 15 minutes). Graceful shutdown stops the scheduler.
+- Refactored the analogue service to share one immutable historical-history read across the horizons generated for a symbol; the existing on-demand endpoint remains compatible.
+- Added regression coverage for bounded batches, durable cursor restart, once-per-session completion, session reset, existing-forecast deduplication, failure retry without cursor advance, and unavailable Scanner behavior.
+- Limitations: only the existing Scanner universe is auto-generated; historical symbols outside the current Scanner universe are not automatically forecast. The scheduler runs inside the Node server process and does not establish 24/7 uptime, cross-host queue durability, or calibrated model quality. The estimator remains experimental and price-only; calibration diagnostics are not proof of empirical calibration.
+- Forecast evidence references remain empty until a separate verified event-to-forecast evidence attachment contract is implemented. No LLM-generated probabilities, trade signals, automatic order/portfolio actions, Scanner-rule changes, or AI Studio sync/publish.
+- Verification: pending exact-head typecheck, lint, full unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows.

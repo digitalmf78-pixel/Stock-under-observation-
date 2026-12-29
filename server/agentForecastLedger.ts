@@ -377,6 +377,18 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         if (lifecyclePayloadHash(prior) !== lifecyclePayloadHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
         return { event: prior, duplicate: true };
       }
+      if (event.eventType === 'ISSUED' && event.issue) {
+        const sameSessionIssue = doc.events.find((existing) =>
+          existing.eventType === 'ISSUED' && existing.issue &&
+          existing.issue.symbol === event.issue!.symbol &&
+          existing.issue.horizon === event.issue!.horizon &&
+          existing.issue.target === event.issue!.target &&
+          existing.issue.modelId === event.issue!.modelId &&
+          existing.issue.modelVersion === event.issue!.modelVersion &&
+          existing.issue.asOfSessionDate === event.issue!.asOfSessionDate
+        );
+        if (sameSessionIssue) return { event: sameSessionIssue, duplicate: true };
+      }
       if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
       const next: AgentForecastLedgerDocument = {
         ...doc,

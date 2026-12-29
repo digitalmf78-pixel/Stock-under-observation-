@@ -100,6 +100,55 @@ test('forecast issue is append-only and duplicate issue is idempotent', async ()
   }
 });
 
+test('concurrent issue attempts for the same symbol, horizon, model version and EOD session are atomically deduplicated', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const firstIssue = makeIssue();
+    const secondBase = {
+      ...firstIssue,
+      issuedAtUtc: '2026-01-05T11:05:00.000Z',
+      pPositivePct: 63,
+    };
+    const secondIssue = {
+      ...secondBase,
+      forecastId: createAgentForecastId({
+        symbol: secondBase.symbol,
+        horizon: secondBase.horizon,
+        target: secondBase.target,
+        modelId: secondBase.modelId,
+        modelVersion: secondBase.modelVersion,
+        issuedAtUtc: secondBase.issuedAtUtc,
+        asOfSessionDate: secondBase.asOfSessionDate,
+      }),
+    };
+    const results = await Promise.all([ledger.issue(firstIssue), ledger.issue(secondIssue)]);
+    assert.equal(results.filter(result => !result.duplicate).length, 1);
+    assert.equal(results.filter(result => result.duplicate).length, 1);
+    assert.equal(ledger.read().events.length, 1);
+    assert.equal(ledger.read().events[0]?.eventType, 'ISSUED');
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('concurrent conflicting payloads for one forecast ID are rejected rather than deduplicated', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const issue = makeIssue();
+    const conflicting = { ...issue, pPositivePct: 61 };
+    const results = await Promise.allSettled([ledger.issue(issue), ledger.issue(conflicting)]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter(result => result.status === 'rejected').length, 1);
+    const rejected = results.find(result => result.status === 'rejected');
+    assert.match(rejected?.status === 'rejected' ? String(rejected.reason) : '', /FORECAST_(?:LEDGER_EVENT|ID)_CONFLICT/);
+    assert.equal(ledger.read().events.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('forecast resolves only after exactly N subsequent unique EQ sessions', async () => {
   const tmp = makeTmpLedger();
   try {
