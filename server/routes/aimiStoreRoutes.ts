@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
 import { createPool } from '../../src/db/index.ts';
-import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalRecord } from './aimiStoreValidation.ts';
+import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord } from './aimiStoreValidation.ts';
 import {
   appendAimiEvent,
   getOrCreateUser,
@@ -27,12 +27,6 @@ function recordOrEmpty(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-}
-
-function parseOptionalDate(value: unknown): Date | null {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  const parsed = new Date(value);
-  return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
 aimiStoreRouter.use(requireAuth);
@@ -253,15 +247,24 @@ aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, async (req: Aut
       return;
     }
 
+    const lastSessionDate = parseOptionalIsoDate(body.lastSessionDate);
+    const cursorJson = parseOptionalRecord(body.cursorJson);
+    const lastStartedAt = parseOptionalIsoUtcTimestamp(body.lastStartedAt);
+    const lastCompletedAt = parseOptionalIsoUtcTimestamp(body.lastCompletedAt);
+    if (!['IDLE', 'RUNNING', 'OK', 'FAILED'].includes(lastStatus) ||
+        !lastSessionDate.valid || !cursorJson.valid || !lastStartedAt.valid || !lastCompletedAt.valid) {
+      res.status(400).json({ error: 'Checkpoint status, session date, cursor JSON, and timestamps must be valid.' });
+      return;
+    }
     const saved = await upsertWorkerCheckpoint({
       workerName,
       lastRunId: typeof body.lastRunId === 'string' ? body.lastRunId.trim() : null,
-      lastSessionDate: isIsoDate(body.lastSessionDate) ? body.lastSessionDate : null,
+      lastSessionDate: lastSessionDate.value,
       lastStatus,
-      cursorJson: recordOrEmpty(body.cursorJson),
+      cursorJson: cursorJson.value,
       lastError: typeof body.lastError === 'string' ? body.lastError.slice(0, 500) : null,
-      lastStartedAt: parseOptionalDate(body.lastStartedAt),
-      lastCompletedAt: parseOptionalDate(body.lastCompletedAt),
+      lastStartedAt: lastStartedAt.value,
+      lastCompletedAt: lastCompletedAt.value,
     });
     res.json({ checkpoint: saved });
   } catch (error) {
