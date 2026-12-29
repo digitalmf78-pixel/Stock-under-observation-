@@ -264,12 +264,13 @@ function isLedgerDocument(value: unknown, maxEvents: number): value is AgentFore
     recordIds.add(event.recordId);
     if (event.eventType === 'ISSUED') {
       if (issues.has(event.forecastId)) return false;
-      if (Date.parse(event.recordedAtUtc) < Date.parse(event.issue!.issuedAtUtc)) return false;
+      if (createAgentForecastId(event.issue!) !== event.forecastId ||
+          Date.parse(event.recordedAtUtc) < Date.parse(event.issue!.issuedAtUtc)) return false;
       issues.set(event.forecastId, event.issue!);
       continue;
     }
     const issue = issues.get(event.forecastId);
-    if (!issue || terminal.has(event.forecastId)) return false;
+    if (!issue || terminal.has(event.forecastId) || Date.parse(event.recordedAtUtc) < Date.parse(issue.issuedAtUtc)) return false;
     if (event.eventType === 'RESOLVED') {
       const resolution = event.resolution!;
       if (resolution.forwardSessionCount !== issue.horizon ||
