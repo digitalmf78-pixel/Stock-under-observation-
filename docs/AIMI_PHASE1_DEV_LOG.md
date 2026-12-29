@@ -591,3 +591,14 @@ Branch: `audit/aimi-consolidated-remediation`
   - `beb5c1f347d6a5b1f85493f80a4344c172f9bf24` — admin-protected shared write routes and HTTP 409 conflict response.
   - `2183fd91f1006afbe5f18afbfafdd51edd3f1c24` — canonical-hash regression test.
 - Verification pending exact-head CI and SQL integration tests. No live SQL writes/migrations, no production data touched, and JSON remains authoritative. Casebook upsert merge semantics, route integration coverage, payload-size bounds, modest rate limits, and full Event Store/Casebook SQL contract parity remain open.
+
+
+## AIMI Event Store and Casebook SQL contract parity — schema-only slice (2026-12-29)
+
+- Added a separate `agent_event_records` shadow table for the current JSON Event Store contract. It retains schema version, event ID, dedupe key, event type, provider/source identity, event/observed/ingested timestamps, symbols/sectors arrays, source URL, full payload, queue status, attempt count, error, processed time, lease owner/expiry, retry time, and created timestamp. Unique indexes protect event ID and dedupe key; bounded queue/status and event-time indexes support worker reads.
+- Added a separate `agent_event_case_records` shadow table for the current AIMI Casebook contract. It retains schema version, case ID, scope type/key, symbols/sectors, anchor event, complete nested evidence JSON, first/last event times, last observed time, update time, assessment status and causal status. Legacy `casebook_entries` remains unchanged and is not used as a lossy substitute.
+- These are schema definitions only. No migrations, table creation in Cloud SQL, backfill, SQL reads/writes, or JSON source-of-truth switch occurred.
+- Commits:
+  - `677cddb702a599203a55b399bb20e33cbc838258` — lossless Event Store and Casebook shadow tables.
+  - `4126500cfba7fb6528125db3b4ebcfc3cf0f533a` — explicit schema-version columns.
+- Exact-head CI and migration review remain pending. Versioned migration history and rollback design must be established before applying these tables to the live database.
