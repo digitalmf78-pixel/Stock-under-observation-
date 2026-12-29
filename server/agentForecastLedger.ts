@@ -214,6 +214,7 @@ function isResolution(value: unknown): value is AgentForecastResolvedPayload {
     Number.isInteger(value.forwardSessionCount) && Number(value.forwardSessionCount) > 0 &&
     Array.isArray(value.forwardSessionDates) && value.forwardSessionDates.length === value.forwardSessionCount &&
     value.forwardSessionDates.every((d) => isValidIsoCalendarDateFast(d)) &&
+    value.forwardSessionDates.every((d) => d > value.baselineSessionDate as string) &&
     value.forwardSessionDates.every((d, i, all) => i === 0 || all[i - 1] < d) &&
     value.forwardSessionDates[value.forwardSessionDates.length - 1] === value.exitSessionDate &&
     value.outcome === ((value.exitClose as number) > (value.baselineClose as number) ? 1 : 0) &&
@@ -251,6 +252,7 @@ function isLedgerDocument(value: unknown, maxEvents: number): value is AgentFore
     recordIds.add(event.recordId);
     if (event.eventType === 'ISSUED') {
       if (issues.has(event.forecastId)) return false;
+      if (Date.parse(event.recordedAtUtc) < Date.parse(event.issue!.issuedAtUtc)) return false;
       issues.set(event.forecastId, event.issue!);
       continue;
     }
@@ -262,7 +264,8 @@ function isLedgerDocument(value: unknown, maxEvents: number): value is AgentFore
           resolution.baselineSessionDate !== issue.asOfSessionDate ||
           Math.abs(resolution.baselineClose - issue.baselineClose) > 0.0001 ||
           resolution.exitSessionDate <= issue.asOfSessionDate ||
-          Date.parse(resolution.resolvedAtUtc) < Date.parse(issue.issuedAtUtc)) return false;
+          Date.parse(resolution.resolvedAtUtc) < Date.parse(issue.issuedAtUtc) ||
+          Date.parse(event.recordedAtUtc) < Date.parse(resolution.resolvedAtUtc)) return false;
     }
     if (event.eventType === 'SUPERSEDED' && !issues.has(event.supersededByForecastId!)) return false;
     terminal.add(event.forecastId);
