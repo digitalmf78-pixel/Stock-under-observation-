@@ -870,3 +870,9 @@ Branch: `audit/aimi-consolidated-remediation`
 - Read-only inspection of the already-open AI Studio app's backend debug log showed the running production-mode server warning that `SESSION_SECRET` is only 6 characters and that it is auto-provisioning a fallback at `/app/applet/data/research/.session_secret`.
 - This confirms the weak runtime environment value and that the fallback path is active. The secret itself was not read, copied, changed, or exposed. The persistence/sharing behavior of that file across cold starts and multiple instances remains unverified, so cross-instance token breakage is a conditional risk rather than a confirmed runtime failure.
 - No settings or files were changed in AI Studio; no publish, pull/sync, merge, SQL query, or migration was performed.
+
+
+### 2026-12-29 — SQL environment contract documentation audit
+
+- Confirmed **AIMI-24-53**: runtime pool requires `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`; Drizzle CLI requires `SQL_HOST`, `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD`, `SQL_DB_NAME`. The checked-in `.env.example` documents none of these SQL variables. The SQL migration baseline doc explains schema adoption but not runtime-vs-admin credentials, connector/SSL setup, or a safe readiness checklist.
+- This is a documentation/config-contract gap; actual AI Studio SQL env values were not inspected, and no conclusion is made that they are missing. No secret values read or changed; no DB query or migration performed.
