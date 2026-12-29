@@ -42,6 +42,7 @@ function fakeStore(events: AgentEventRecord[]) {
       calls.push({ method: 'claim', args: [workerId, options] });
       return remaining.splice(0, options?.limit ?? 20);
     },
+    async renewLease(eventId: string, workerId: string, leaseMs?: number) { calls.push({ method: 'renew', args: [eventId, workerId, leaseMs] }); return true; },
     async acknowledge(eventId: string, workerId: string) {
       calls.push({ method: 'ack', args: [eventId, workerId] });
       return true;
@@ -197,6 +198,36 @@ test('consumer claims sequential events just in time so later items do not lose 
     assert.equal(result.processed, 2);
     assert.equal(result.lostLease, 0);
     assert.equal((await eventStore.getStats()).processed, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('consumer heartbeats a single event lease while casebook persistence exceeds the lease duration', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-consumer-heartbeat-'));
+  try {
+    const eventStore = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const casebook = createAgentEventCasebook({ casebookPath: path.join(dir, 'cases.json') });
+    await eventStore.ingest({
+      eventType: 'NEWS_ITEM', source: 'GNEWS', sourceEventId: 'heartbeat-001',
+      eventTimeUtc: '2026-12-28T09:00:00.000Z', observedAtUtc: '2026-12-28T09:01:00.000Z',
+      symbols: ['ABC'], payload: { headline: 'Slow casebook write' },
+    });
+    const original = casebook.upsertEvent.bind(casebook);
+    (casebook as unknown as { upsertEvent: typeof casebook.upsertEvent }).upsertEvent = async item => {
+      await new Promise(resolve => setTimeout(resolve, 1_500));
+      return original(item);
+    };
+    const consumer = createAgentEventConsumer({
+      eventStore, casebook, workerId: 'heartbeat-worker',
+      batchSize: 1, leaseMs: 1_000,
+    });
+    const result = await consumer.runCycle();
+    assert.equal(result.claimed, 1);
+    assert.equal(result.processed, 1);
+    assert.equal(result.lostLease, 0);
+    assert.equal((await eventStore.getStats()).processed, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
