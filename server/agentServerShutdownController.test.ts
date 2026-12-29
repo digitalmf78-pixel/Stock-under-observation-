@@ -137,3 +137,27 @@ test('synchronous worker and Vite shutdown failures still close HTTP and return 
   assert.equal(exitCode, 1);
   assert.ok(errors.some((message) => message.includes('did not drain before deadline')));
 });
+
+
+test('HTTP server close callback errors produce a non-zero shutdown exit', async () => {
+  const signalSource = new EventEmitter();
+  let exitCode: number | null = null;
+  const errors: string[] = [];
+  const shutdown = registerAgentServerShutdown({
+    signalSource,
+    beginShutdown: () => true,
+    getSchedulers: () => [],
+    closeVite: async () => {},
+    closeHttpServer: (callback) => callback(new Error('HTTP close failed')),
+    exit: (code) => { exitCode = code; },
+    logError: (message) => errors.push(message),
+    drainDeadlineMs: 100,
+    hardStopMs: 500,
+  });
+
+  shutdown();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  assert.equal(exitCode, 1);
+  assert.ok(errors.some((message) => message.includes('HTTP server close failed')));
+});
