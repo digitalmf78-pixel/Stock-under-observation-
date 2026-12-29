@@ -204,7 +204,7 @@ aimiStoreRouter.post('/forecasts', async (req: AuthRequest, res) => {
     const confidencePct = parseOptionalFiniteNumber(body.confidencePct);
     const payload = parseOptionalRecord(body.payloadJson);
     const horizonDays = body.horizonDays === undefined ? 5 : body.horizonDays;
-    if (!confidencePct.valid || !payload.valid || !Number.isInteger(horizonDays) || Number(horizonDays) < 1 || Number(horizonDays) > 365) {
+    if (!confidencePct.valid || !payload.valid || typeof horizonDays !== 'number' || !Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 365) {
       res.status(400).json({ error: 'horizonDays must be an integer from 1 to 365; confidencePct must be finite; payloadJson must be an object.' });
       return;
     }
