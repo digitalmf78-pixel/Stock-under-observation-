@@ -54,6 +54,7 @@ function makeIssue(horizon: 1 | 3 | 5 | 10 | 20 = 1, pPositivePct = 60): AgentFo
     featureSchemaVersion: 'scanner-feature-v1',
     trainingDataCutoffDate: '2026-01-05',
     trainingDatasetHash: crypto.createHash('sha256').update('dataset-v1').digest('hex'),
+    trainingWindowDefinition: 'PREVIOUS_252_VALIDATED_EQ_SESSIONS_ONLY',
     featureSnapshot: { rvol: 1.5, rsi14: 55 },
     evidenceRefs: [],
     sampleCount: 50,
