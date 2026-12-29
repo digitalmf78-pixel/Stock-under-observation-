@@ -66,9 +66,13 @@ export function createAgentHistoricalAnalogueService(
       const forecast = buildHistoricalAnalogueForecast({
         symbol, horizon, asOfSessionDate, histories,
       });
-      if (forecast.status !== 'READY' || forecast.probabilityAboveBaselinePct === null ||
-          !forecast.trainingDatasetHash) {
+      if (forecast.status !== 'READY') {
         results.push({ status: forecast.status, forecast, ledgerEvent: null, duplicate: false });
+        continue;
+      }
+      if (forecast.probabilityAboveBaselinePct === null || !forecast.trainingDatasetHash) {
+        const blocked = { ...forecast, status: 'DATA_QUALITY_BLOCKED' as const, probabilityAboveBaselinePct: null };
+        results.push({ status: 'DATA_QUALITY_BLOCKED', forecast: blocked, ledgerEvent: null, duplicate: false });
         continue;
       }
       if (baselineRows.length !== 1 || typeof baselineRows[0]!.close !== 'number' ||
