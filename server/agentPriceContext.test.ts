@@ -214,21 +214,24 @@ test('rejects impossible event timestamps and invalid as-of dates', () => {
   assert.equal(invalidAsOf.status, 'PRICE_SOURCE_UNAVAILABLE');
 });
 
-test('provider reads existing NSE history and latest validated session without writing to Scanner', () => {
+test('provider uses the validated EOD session rather than a later audit calendar date', () => {
   const calls: string[] = [];
   const source = {
-    getLatestSessionRefIso() {
-      calls.push('latest');
-      return '2026-12-02';
+    getLatestValidatedSessionDate() {
+      calls.push('validated-session');
+      return '2026-12-28';
     },
     getHistoryForSymbol(symbol: string) {
       calls.push(symbol);
-      return [bar('2026-12-01', 100), bar('2026-12-02', 101)];
+      return [bar('2026-12-27', 100), bar('2026-12-28', 101), bar('2026-12-29', 102)];
     },
   };
   const provider = createAgentPriceContextProvider(source);
-  const result = provider.evaluateEventSymbol(event('2026-12-02T03:00:00.000Z'), 'ABC');
-  assert.deepEqual(calls, ['latest', 'ABC']);
+  assert.equal(provider.isReady(), true);
+  const result = provider.evaluateEventSymbol(event('2026-12-28T03:00:00.000Z'), 'ABC');
+  assert.deepEqual(calls, ['validated-session', 'validated-session', 'ABC']);
   assert.equal(result.status, 'PARTIAL');
-  assert.equal(result.eventSessionDate, '2026-12-02');
+  assert.equal(result.asOfSessionDate, '2026-12-28');
+  assert.equal(result.eventSessionDate, '2026-12-28');
+  assert.equal(result.lastObservedSessionDate, '2026-12-28');
 });
