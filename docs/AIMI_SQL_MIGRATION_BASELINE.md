@@ -22,6 +22,19 @@ The repository currently does not contain a complete authoritative base-schema m
 
 A new/empty database is intentionally blocked by the preflight. Do not run the incremental migration there. A separate, complete baseline migration must be authored and reviewed against the full application schema before fresh-database bootstrap can be supported. It must not be inferred from the five prerequisite table names alone.
 
+## Credential and connectivity contract
+
+The runtime application pool in `src/db/index.ts` reads:
+
+- `SQL_HOST`
+- `SQL_USER`
+- `SQL_PASSWORD`
+- `SQL_DB_NAME`
+
+The Drizzle CLI in `src/db/drizzle.config.ts` reads `SQL_HOST`, `SQL_DB_NAME`, `SQL_ADMIN_USER`, and `SQL_ADMIN_PASSWORD`. The runtime identity and migration identity must remain separate: runtime should receive only the least-privilege permissions needed by the AIMI shadow APIs; the migration identity is for reviewed schema changes only.
+
+The runtime pool currently uses the `pg` host/user/password connection path; the Drizzle config currently sets `ssl: false`. The repository does not prove which Cloud SQL connector, private-IP route, or TLS policy is configured in AI Studio. Before enabling SQL, verify the actual network path and instance SSL enforcement out-of-band, then configure both runtime and migration clients consistently. Do not copy real credentials into this repository or log them.
+
 ## Operational safety
 
 - No live database query, migration, backfill, or write was performed as part of this change.
