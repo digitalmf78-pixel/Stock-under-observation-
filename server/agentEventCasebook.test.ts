@@ -315,3 +315,28 @@ test('casebook persists validated macro provenance while keeping exposure unmapp
     fs.rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+
+test('event ingested before forecast but linked into Casebook afterwards is excluded from PIT evidence', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-casebook-late-link-'));
+  try {
+    const casebook = createAgentEventCasebook({
+      casebookPath: path.join(dir, 'cases.json'),
+      now: () => new Date('2026-12-28T10:01:00.000Z'),
+    });
+    await casebook.upsertEvent(event('late-casebook-link', {
+      eventTimeUtc: '2026-12-28T08:00:00.000Z',
+      observedAtUtc: '2026-12-28T08:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T08:02:00.000Z',
+    }));
+    const evidence = await casebook.listSymbolEvidence('ABC', {
+      eventCutoffUtc: '2026-12-28T10:00:00.000Z',
+      observedCutoffUtc: '2026-12-28T10:00:00.000Z',
+      sinceEventUtc: '2026-12-21T10:00:00.000Z',
+      limit: 50,
+    });
+    assert.deepEqual(evidence, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
