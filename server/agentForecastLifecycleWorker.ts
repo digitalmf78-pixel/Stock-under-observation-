@@ -58,6 +58,7 @@ export function createAgentForecastLifecycleWorker(
   let lastError: string | null = null;
   let totalCycles = 0;
   let totalResolved = 0;
+  let lastProcessedForecastId: string | null = null;
 
   async function runCycle(): Promise<AgentForecastLifecycleCycleResult> {
     if (inFlight) return inFlight;
@@ -74,9 +75,15 @@ export function createAgentForecastLifecycleWorker(
         }
       }
 
-      const pending = Array.from(issued.entries())
-        .filter(([forecastId]) => !terminal.has(forecastId))
-        .slice(0, maxPerCycle);
+      const allPending = Array.from(issued.entries())
+        .filter(([forecastId]) => !terminal.has(forecastId));
+      const previousIndex = lastProcessedForecastId
+        ? allPending.findIndex(([forecastId]) => forecastId === lastProcessedForecastId)
+        : -1;
+      const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allPending.length) : 0;
+      const pending = allPending.length <= maxPerCycle
+        ? allPending
+        : Array.from({ length: maxPerCycle }, (_unused, index) => allPending[(startIndex + index) % allPending.length]!);
       let resolved = 0;
       let waitingForMaturity = 0;
       let dataQualityBlocked = 0;
@@ -101,6 +108,7 @@ export function createAgentForecastLifecycleWorker(
         }
       }
 
+      if (pending.length > 0) lastProcessedForecastId = pending[pending.length - 1]![0];
       const completedAtUtc = now().toISOString();
       const result: AgentForecastLifecycleCycleResult = {
         status: errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
@@ -132,6 +140,7 @@ export function createAgentForecastLifecycleWorker(
       totalResolved,
       lastError,
       lastResult,
+      lastProcessedForecastId,
       maxPerCycle,
       limitations: [
         'This worker resolves already-issued forecasts only; it does not generate new forecasts.',
@@ -150,13 +159,15 @@ export interface AgentForecastLifecycleScheduler {
   runNow(): Promise<AgentForecastLifecycleCycleResult | null>;
 }
 
+const defaultWorker = createAgentForecastLifecycleWorker();
+
 export function startAgentForecastLifecycleScheduler(options: {
   worker?: ReturnType<typeof createAgentForecastLifecycleWorker>;
   intervalMs?: number;
   onCycle?: (result: AgentForecastLifecycleCycleResult) => void;
   onError?: (error: unknown) => void;
 } = {}): AgentForecastLifecycleScheduler {
-  const worker = options.worker ?? createAgentForecastLifecycleWorker();
+  const worker = options.worker ?? defaultWorker;
   const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
   if (!Number.isInteger(intervalMs) || intervalMs < 10_000 || intervalMs > 60 * 60_000) {
     throw new Error('Forecast lifecycle interval must be between 10 seconds and 1 hour');
@@ -192,8 +203,6 @@ export function startAgentForecastLifecycleScheduler(options: {
     runNow: tick,
   };
 }
-
-const defaultWorker = createAgentForecastLifecycleWorker();
 
 export function getDefaultAgentForecastLifecycleStatus() {
   return defaultWorker.getStatus();
