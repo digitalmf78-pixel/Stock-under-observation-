@@ -536,3 +536,5 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - Mirror remains disabled by default, fire-and-forget, and non-authoritative. JSON cursor/state remains the sole resume source; no SQL readiness, shared-storage durability, lease fencing, or multi-instance recovery is implied.
 - Regression `server/agentPriceContextRefresh.test.ts` verifies worker identity, PARTIAL status and metrics reach the injected mirror without blocking the cycle.
 - Exact-head CI is required before marking this code change verified. No live SQL operation, migration, merge, AI Studio sync or publish.
+
+- Additional local concurrency hardening: Price Context Refresh serializes complete cycles across separately-created refresher instances sharing the same state path, using a dedicated process-local cycle lock. Regression runs two instances concurrently and proves each evidence item is evaluated/attached once. This is process-local only; it is not a cross-host lease or multi-instance Cloud Run guarantee.
