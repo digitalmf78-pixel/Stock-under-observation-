@@ -60,7 +60,7 @@ Reliability bins must be deterministic and expose forecast count, distinct-symbo
 ## Persistence and API safety
 
 - Separate schema-versioned ledger from current mutable summaries.
-- Append under file lock and atomic write, with duplicate-ID/idempotency protection and bounded page reads.
+- Append under file lock and atomic write, with duplicate-ID/idempotency protection, a 50,000-event cap, a 128 MiB file cap, 16 KiB feature-snapshot cap, and bounded page reads.
 - Validate every persisted nested field; corruption must fail closed and be surfaced, not silently overwritten.
 - Admin-auth protect all issue, resolution, and read endpoints; do not expose private forecast/evidence history publicly.
 - Filesystem locks are process-local in this repository. This ledger is not a multi-host transactional store and does not prove 24/7 durability. A durable cross-process database/queue remains separate infrastructure work.
