@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import express from 'express';
+import type { AddressInfo } from 'node:net';
+import type { AuthRequest, requireAuth } from '../../src/middleware/auth.ts';
+import { adminAuth } from '../adminAuth.ts';
+import { createAimiStoreRouter } from './aimiStoreRoutes.ts';
+
+async function withServer(
+  router: ReturnType<typeof createAimiStoreRouter>,
+  run: (request: (path: string, init?: RequestInit) => Promise<Response>) => Promise<void>,
+) {
+  const app = express();
+  app.use(express.json());
+  app.use(router);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+  const address = server.address() as AddressInfo;
+  const request = (path: string, init: RequestInit = {}) =>
+    fetch(`http://127.0.0.1:${address.port}${path}`, init);
+  try {
+    await run(request);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  }
+}
+
+const authenticated: typeof requireAuth = (req, _res, next) => {
+  (req as AuthRequest).user = { uid: 'test-user', email: 'test@example.com' } as AuthRequest['user'];
+  next();
+};
+
+const adminAllowed: typeof adminAuth.requireAdminAuth = (_req, _res, next) => next();
+
+const adminDenied: typeof adminAuth.requireAdminAuth = (_req, res) => {
+  res.status(401).json({ error: 'Admin authorization required.' });
+};
+
+test('AIMI router requires user authentication before exposing read routes', async () => {
+  const router = createAimiStoreRouter({
+    requireAuth: ((_req, res) => { res.status(401).json({ error: 'Unauthorized' }); }) as typeof requireAuth,
+    listAimiEvents: async () => [],
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/events');
+    assert.equal(response.status, 401);
+  });
+});
+
+test('AIMI write routes require admin authorization before invoking storage', async () => {
+  let userLookups = 0;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminDenied,
+    getOrCreateUser: async () => {
+      userLookups += 1;
+      return { id: 1 } as never;
+    },
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventKey: 'event-1',
+        eventType: 'ANNOUNCEMENT',
+        source: 'NSE',
+        asOfDate: '2026-12-29',
+      }),
+    });
+    assert.equal(response.status, 401);
+    assert.equal(userLookups, 0);
+  });
+});
+
+test('AIMI list routes reject repeated, blank and overlong symbol filters without querying storage', async () => {
+  const queried: string[] = [];
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    listAimiEvents: async () => { queried.push('events'); return []; },
+    listCasebookEntries: async () => { queried.push('casebook'); return []; },
+    listForecastLedgerEntries: async () => { queried.push('forecasts'); return []; },
+  });
+  await withServer(router, async (request) => {
+    for (const route of ['/events', '/casebook', '/forecasts']) {
+      for (const query of ['?symbol=A&symbol=B', '?symbol=%20%20', `?symbol=${'X'.repeat(33)}`]) {
+        const response = await request(`${route}${query}`);
+        assert.equal(response.status, 400, `${route}${query}`);
+      }
+    }
+    assert.deepEqual(queried, []);
+  });
+});
+
+test('AIMI list routes normalize a valid symbol filter before storage queries', async () => {
+  const received: Array<{ route: string; symbol?: string }> = [];
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    listAimiEvents: async (params) => { received.push({ route: 'events', symbol: params.symbol }); return []; },
+    listCasebookEntries: async (params) => { received.push({ route: 'casebook', symbol: params.symbol }); return []; },
+    listForecastLedgerEntries: async (params) => { received.push({ route: 'forecasts', symbol: params.symbol }); return []; },
+  });
+  await withServer(router, async (request) => {
+    for (const route of ['/events', '/casebook', '/forecasts']) {
+      const response = await request(`${route}?symbol= reliance `.replace(' ', '%20'));
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual(received, [
+      { route: 'events', symbol: 'RELIANCE' },
+      { route: 'casebook', symbol: 'RELIANCE' },
+      { route: 'forecasts', symbol: 'RELIANCE' },
+    ]);
+  });
+});
+
+test('AIMI event key conflicts map to HTTP 409 and database errors map to HTTP 500', async () => {
+  let shouldConflict = true;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    getOrCreateUser: async () => ({ id: 7 } as never),
+    appendAimiEvent: async () => {
+      if (shouldConflict) throw new Error('AIMI_EVENT_KEY_CONFLICT');
+      throw new Error('Database query failed. Please try again later.');
+    },
+  });
+  await withServer(router, async (request) => {
+    const init: RequestInit = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventKey: 'event-1',
+        eventType: 'ANNOUNCEMENT',
+        source: 'NSE',
+        asOfDate: '2026-12-29',
+      }),
+    };
+    const conflict = await request('/events', init);
+    assert.equal(conflict.status, 409);
+    shouldConflict = false;
+    const failure = await request('/events', init);
+    assert.equal(failure.status, 500);
+    const payload = await failure.json() as { error: string };
+    assert.equal(payload.error, 'Database query failed. Please try again later.');
+  });
+});
+
+test('AIMI readiness route is admin-only and performs only the read-only SELECT 1 probe', async () => {
+  let queryText = '';
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    createPool: (() => ({
+      query: async (sql: string) => { queryText = sql; return { rows: [{ '?column?': 1 }] }; },
+    })) as never,
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/health');
+    assert.equal(response.status, 200);
+    assert.equal(queryText, 'SELECT 1');
+    const payload = await response.json() as { status: string; database: string };
+    assert.deepEqual(payload, { status: 'READY', database: 'reachable', latencyMs: payload.latencyMs });
+  });
+});
