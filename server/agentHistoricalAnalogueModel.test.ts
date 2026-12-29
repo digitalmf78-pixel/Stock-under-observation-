@@ -35,8 +35,7 @@ function makeHistory(symbol: string, symbolIndex: number, count = 160): Historic
   return { symbol, bars };
 }
 
-describe('AIMI historical analogue estimator', () => {
-  test('builds deterministic PIT-safe estimates from matured EQ-only analogue windows', () => {
+test('builds deterministic PIT-safe estimates from matured EQ-only analogue windows', () => {
     const histories = Array.from({ length: 40 }, (_, i) =>
       makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
     const target = histories[0]!;
@@ -54,9 +53,9 @@ describe('AIMI historical analogue estimator', () => {
     assert.match(first.trainingDatasetHash ?? '', /^[a-f0-9]{64}$/);
     assert.equal(first.trainingDatasetHash, second.trainingDatasetHash);
     assert.equal(first.probabilityAboveBaselinePct, second.probabilityAboveBaselinePct);
-  });
+});
 
-  test('future bars beyond the as-of cutoff cannot change the training dataset', () => {
+test('future bars beyond the as-of cutoff cannot change the training dataset', () => {
     const histories = Array.from({ length: 40 }, (_, i) =>
       makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
     const asOf = histories[0]!.bars.at(-1)!.date;
@@ -114,7 +113,7 @@ describe('AIMI historical analogue estimator', () => {
       histories: [altered, ...histories.slice(1)],
     });
     assert.equal(result.status, 'DATA_QUALITY_BLOCKED');
-    expect(result.probabilityAboveBaselinePct).toBeNull();
+    assert.equal(result.probabilityAboveBaselinePct, null);
   });
 
   test('feature extraction requires a complete 60-session lookback', () => {
@@ -122,4 +121,3 @@ describe('AIMI historical analogue estimator', () => {
     assert.equal(buildHistoricalAnalogueFeatures(history.bars, 59), null);
     assert.ok(buildHistoricalAnalogueFeatures(history.bars, 60));
   });
-});
