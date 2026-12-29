@@ -1153,7 +1153,9 @@ async function runSilentBrainCoordinatorUnlocked(
 
   const apiKey = (deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim();
   const hasGeminiKey = Boolean(apiKey);
-  if (apiKey) {
+  // Six-hour risk-watch refresh is a deterministic data/desk refresh, not a report cycle.
+  // Preserve the agreed two deep Gemini synthesis windows (morning and EOD).
+  if (apiKey && !refreshRiskWatch) {
     try {
       const ai = deps?.geminiClientFactory
         ? deps.geminiClientFactory(apiKey)
