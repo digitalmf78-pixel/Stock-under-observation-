@@ -386,3 +386,77 @@ test('ALL horizon summaries keep T+5/T+10/T+21 clusters separate and use distinc
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+function makePatternBhavRow(symbol: string, series: 'EQ' | 'BE', date: string, close: number): string {
+  const [year, month, day] = date.split('-');
+  const monthName = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][Number(month) - 1];
+  const date1 = `${day}-${monthName}-${year}`;
+  const values = [symbol, series, date1, String(close - 1), String(close - 0.5), String(close + 1), String(close - 1), String(close), String(close), String(close), '100000', '1000', '500', '70000', '70'];
+  return values.join(',');
+}
+
+function createPatternMemoryDiskFixture(rootDir: string, duplicateEqDate: string | null = null): string[] {
+  const researchDir = path.join(rootDir, 'data', 'research');
+  const deliveryDir = path.join(rootDir, 'data', 'cache', 'delivery');
+  fs.mkdirSync(researchDir, { recursive: true });
+  fs.mkdirSync(deliveryDir, { recursive: true });
+  const dates = ['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-12'];
+  const snapshotsByDate = {
+    '2026-01-05': [{
+      symbol: 'EQTEST',
+      sector: 'Industrials',
+      rvol: 1.2,
+      delivPer: 65,
+      rsi14: 50,
+      ema21: 99,
+    }],
+  };
+  fs.writeFileSync(path.join(researchDir, 't1_t2_daily_snapshots.json'), JSON.stringify({ snapshotsByDate }), 'utf-8');
+  fs.writeFileSync(path.join(researchDir, 'nifty50_benchmark_cache.json'), JSON.stringify({ bars: [] }), 'utf-8');
+  const header = 'SYMBOL,SERIES,DATE1,PREVCLOSE,OPEN,HIGH,LOW,LAST,CLOSE,AVG_PRICE,TTL_TRD_QNTY,TURNOVER_LACS,NO_OF_TRADES,DELIV_QTY,DELIV_PER';
+  dates.forEach((date, i) => {
+    const [year, month, day] = date.split('-');
+    const filename = `sec_bhavdata_full_${day}${month}${year}.csv`;
+    const eq = makePatternBhavRow('EQTEST', 'EQ', date, 100 + i);
+    const be = makePatternBhavRow('EQTEST', 'BE', date, 500 + i);
+    const rows = [eq, be];
+    if (duplicateEqDate === date) rows.push(makePatternBhavRow('EQTEST', 'EQ', date, 900 + i));
+    fs.writeFileSync(path.join(deliveryDir, filename), [header, ...rows].join('\n'), 'utf-8');
+  });
+  return dates;
+}
+
+test('resolved Pattern Memory horizons use EQ bars only and ignore same-date BE rows', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-memory-eq-only-'));
+  try {
+    createPatternMemoryDiskFixture(rootDir);
+    const built = buildResolvedPatternMemoryFromDiskReadOnly({
+      rootDir,
+      maxAsOfDate: '2026-01-12',
+      maxEntries: 100,
+    });
+    const t5 = built.candidates.find((row) => row.symbol === 'EQTEST' && row.horizon === 'T+5');
+    assert.ok(t5);
+    assert.equal(t5?.exitDate, '2026-01-12');
+    assert.equal(t5?.forwardReturnPct, 5);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('resolved Pattern Memory skips a horizon containing duplicate EQ symbol-session rows', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-memory-duplicate-eq-'));
+  try {
+    createPatternMemoryDiskFixture(rootDir, '2026-01-08');
+    const built = buildResolvedPatternMemoryFromDiskReadOnly({
+      rootDir,
+      maxAsOfDate: '2026-01-12',
+      maxEntries: 100,
+    });
+    assert.equal(built.candidates.some((row) => row.symbol === 'EQTEST' && row.horizon === 'T+5'), false);
+    assert.ok(built.quarantinedSkippedCount > 0);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
