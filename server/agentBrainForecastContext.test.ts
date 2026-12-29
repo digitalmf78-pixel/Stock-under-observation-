@@ -169,7 +169,7 @@ test('Brain context fails closed when ledger or calibration read fails', () => {
 });
 
 test('Brain context marks bounded ledger scan as partial', () => {
-  const rows = Array.from({ length: 500 }, (_, i) => event('ISSUED', issue({
+  const rows = Array.from({ length: 501 }, (_, i) => event('ISSUED', issue({
     forecastId: i.toString(16).padStart(64, '0'),
     issuedAtUtc: '2026-12-28T10:00:00.000Z',
   })));
