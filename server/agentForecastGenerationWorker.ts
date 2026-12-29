@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { aimiWorkerCheckpointMirror } from './agentWorkerCheckpointMirror.ts';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { agentScannerAdapter, type AgentScannerSnapshot } from './agentScannerAdapter.ts';
@@ -328,6 +329,21 @@ export function startAgentForecastGenerationScheduler(options: {
     tickInFlight = worker.runCycle();
     try {
       const result = await tickInFlight;
+      void aimiWorkerCheckpointMirror.record({
+        workerName: 'aimi-forecast-generation',
+        resultStatus: result.status,
+        completedAtUtc: result.completedAtUtc,
+        lastSessionDate: result.sessionDate,
+        metadata: {
+          scannerSymbols: result.scannerSymbols,
+          symbolsAttempted: result.symbolsAttempted,
+          forecastsRecorded: result.forecastsRecorded,
+          insufficient: result.insufficient,
+          dataQualityBlocked: result.dataQualityBlocked,
+          alreadyIssued: result.alreadyIssued,
+        },
+        errors: result.errors,
+      });
       options.onCycle?.(result);
       return result;
     } catch (error) {
