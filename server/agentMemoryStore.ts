@@ -273,7 +273,7 @@ function buildCompactLessons(params: {
   if (rankedSectors.length > 0) {
     const topSec = rankedSectors[0];
     lessons.push(
-      `Strongest sector cohort (n>=2): ${topSec.sector} (${topSec.winRatePct}% win rate, n=${topSec.evaluatedCount}).`
+      `Strongest sector cohort (n>=5): ${topSec.sector} (${topSec.winRatePct}% win rate, n=${topSec.evaluatedCount}).`
     );
   }
 
