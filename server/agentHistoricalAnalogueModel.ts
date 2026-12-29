@@ -227,12 +227,18 @@ export function buildHistoricalAnalogueForecast(input: {
   if (!targetFeatures) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
 
   const samples: AnalogueSample[] = [];
+  const historySymbolCounts = new Map<string, number>();
+  for (const item of input.histories) {
+    if (typeof item?.symbol !== 'string') continue;
+    const key = item.symbol.trim().toUpperCase();
+    historySymbolCounts.set(key, (historySymbolCounts.get(key) ?? 0) + 1);
+  }
   const seenSymbols = new Set<string>();
   const seenSampleIds = new Set<string>();
   for (const item of input.histories) {
     if (!item || typeof item.symbol !== 'string' || !Array.isArray(item.bars)) continue;
     const sampleSymbol = item.symbol.trim().toUpperCase();
-    if (!/^[A-Z0-9&.-]{1,30}$/.test(sampleSymbol) || seenSymbols.has(sampleSymbol)) continue;
+    if (!/^[A-Z0-9&.-]{1,30}$/.test(sampleSymbol) || historySymbolCounts.get(sampleSymbol) !== 1 || seenSymbols.has(sampleSymbol)) continue;
     seenSymbols.add(sampleSymbol);
     const bars = item.bars.filter(bar => bar && typeof bar.date === 'string' && bar.date <= asOfSessionDate && typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ')
       .slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -243,7 +249,7 @@ export function buildHistoricalAnalogueForecast(input: {
       const forward = bars.slice(index + 1, index + horizon + 1);
       const featureWindow = bars.slice(index - MIN_LOOKBACK, index + 1);
       if (baseline.date >= asOfSessionDate || forward.length !== horizon ||
-          forward.at(-1)!.date > asOfSessionDate ||
+          forward[0]!.date <= baseline.date || forward.at(-1)!.date > asOfSessionDate ||
           featureWindow.length !== MIN_LOOKBACK + 1 ||
           featureWindow.some((bar, i) => !validBar(bar, sampleSymbol) || (i > 0 && featureWindow[i - 1]!.date >= bar.date)) ||
           forward.some((bar, i) => !validBar(bar, sampleSymbol) || (i > 0 && forward[i - 1]!.date >= bar.date))) continue;
