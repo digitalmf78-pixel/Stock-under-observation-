@@ -111,3 +111,23 @@ test('scheduler stop drains its active cycle', async () => {
   assert.equal(drained, true);
   assert.equal(await scheduler.runNow(), null);
 });
+
+test('price context refresher defers without scanning cases until EOD history is ready', async () => {
+  let casesRead = false;
+  const refresher = createAgentPriceContextRefresher({
+    casebook: {
+      async listCases() { casesRead = true; throw new Error('cases must not be read before readiness'); },
+      async attachPriceContext() { throw new Error('must not attach before readiness'); },
+      async getStats() { return { revision: 0, totalCases: 0, evidenceLinks: 0, scopes: 0 }; },
+    },
+    provider: {
+      isReady: () => false,
+      evaluateEventSymbol() { throw new Error('must not evaluate before readiness'); },
+    },
+  });
+  const result = await refresher.runCycle();
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.evaluated, 0);
+  assert.equal(casesRead, false);
+  assert.ok(result.errors.some((error) => error.includes('deferred')));
+});
