@@ -453,3 +453,10 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Both server cache validation and the browser response validator reject malformed confidence intervals, invalid probability/sample values, invalid lifecycle/evidence provenance, invalid date fields, and out-of-range calibration bins.
 - No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View or automated orders. No AI Studio sync/publish.
 - Status: implementation committed on feat/aimi-brain-coordinator-forecast-v1; exact-head CI and review pending. This branch is based on PR #228's head and is dependent on PR #228 merging first.
+
+
+## PR #230 cache regression follow-up — 2026-12-29
+- Full CI run 52454837347 exposed three Silent Brain same-session cache regression tests. Two failures showed changed point-in-time calibration and forecast lifecycle/probability could be detected by the lightweight forecast probe, but the later duplicate-desk fast return still returned the previous brief and discarded the refreshed forecast context.
+- Updated `server/brainCoordinator.ts` so the duplicate-desk early return is permitted only when forecast status, requested symbols, forecasts, calibration, limitations, and truncation state also match the newly built context. Changed forecast evidence now proceeds through the coordinator rebuild rather than returning stale cached forecast data.
+- Corrected the Radar Logbook symbol-change regression fixture: its single probe now returns the changed four-symbol set (the previous fixture returned the unchanged three-symbol set on the only probe, contradicting the test's intended scenario).
+- Regression validation is pending on the new exact PR head; no merge or AI Studio sync/publish has occurred.
