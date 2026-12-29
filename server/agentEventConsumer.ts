@@ -129,7 +129,7 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
 }
 
 export interface AgentEventConsumerScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentEventConsumerCycleResult | null>;
 }
 
@@ -191,10 +191,11 @@ export function startAgentEventConsumerScheduler(options: {
   timer.unref?.();
 
   return {
-    stop() {
+    async stop(): Promise<void> {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      if (tickInFlight) await tickInFlight.then(() => undefined, () => undefined);
     },
     runNow: tick,
   };
