@@ -132,6 +132,20 @@ test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and z
     assert.equal(validFlat.entry.shadowGuard.capPct, 50);
   }
 
+  const wrongMaturityCount = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+    forwardSessionCount: 4,
+    outcome: 'FLAT',
+    forwardReturnPct: -1,
+    maePct: -2,
+    entrySnapshot: {},
+  });
+  assert.equal(wrongMaturityCount.ok, false);
+  if (!wrongMaturityCount.ok) assert.equal(wrongMaturityCount.reason, 'HORIZON_SESSION_COUNT_MISMATCH');
+
   const mismatchedWin = normalizePatternMemoryEntry({
     symbol: '360ONE',
     sessionDate: '2026-11-10',
