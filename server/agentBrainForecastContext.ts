@@ -151,7 +151,7 @@ export function createAgentBrainForecastContextBuilder(
       const latestLifecycle = new Map<string, AgentForecastLedgerEvent>();
       for (const event of events) {
         if (event.eventType === 'ISSUED' && event.issue &&
-            wanted.has(event.issue.symbol) && event.issue.issuedAtUtc <= cutoff) {
+            wanted.has(event.issue.symbol) && event.issue.issuedAtUtc <= cutoff && event.recordedAtUtc <= cutoff) {
           issues.set(event.forecastId, event.issue);
         } else if (event.eventType !== 'ISSUED' && event.recordedAtUtc <= cutoff && latestLifecycle.has(event.forecastId)) {
           const prior = latestLifecycle.get(event.forecastId)!;
