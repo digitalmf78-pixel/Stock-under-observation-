@@ -1,10 +1,35 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it } from 'node:test';
-import { buildAdminRefreshRequest } from './authClient.ts';
+import { describe, it, mock } from 'node:test';
+import { buildAdminRefreshRequest, getAuthHeaders, loginAdminPasscode, logoutAdmin } from './authClient.ts';
 
 describe('buildAdminRefreshRequest & StockDetailView manual refresh gating', () => {
+  it('keeps Firebase Authorization and adds the Admin session in X-Admin-Token', async () => {
+    const fetchMock = mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/login')) {
+        return new Response(JSON.stringify({ token: 'test-admin-session-token' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ authenticated: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    try {
+      await loginAdminPasscode('test-passcode');
+      const headers = getAuthHeaders({ Authorization: 'Bearer firebase-id-token' });
+      assert.equal(headers.get('Authorization'), 'Bearer firebase-id-token');
+      assert.equal(headers.get('X-Admin-Token'), 'test-admin-session-token');
+      await logoutAdmin();
+    } finally {
+      fetchMock.mock.restore();
+    }
+  });
+
   it('never appends ?refresh=1 or requires authFetch when no admin token is present', () => {
     const res = buildAdminRefreshRequest('/api/stock/MSUMI/news', true, false);
     assert.deepEqual(res, {
