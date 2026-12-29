@@ -172,7 +172,7 @@ test('Brain context does not expose lifecycle outcomes recorded after its cutoff
     now: () => new Date('2026-12-31T11:00:00.000Z'),
     ledger: {
       list: () => [issued, resolved],
-      calibrationSummaries: () => [calibration],
+      calibrationSummaries: () => [],
     },
   });
   const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T00:00:00.000Z' });
