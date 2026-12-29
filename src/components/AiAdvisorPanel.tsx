@@ -149,7 +149,7 @@ export const AiAdvisorPanel: React.FC<AiAdvisorPanelProps> = ({ selectedSymbol }
   const fetchMemory = async () => {
     try {
       setMemoryError(null);
-      const res = await fetch('/api/advisor/memory');
+      const res = await authFetch('/api/advisor/memory');
       const json = await parseJsonResponseSafe<AgentMemoryState>(res);
       setMemory(json);
     } catch (err) {
