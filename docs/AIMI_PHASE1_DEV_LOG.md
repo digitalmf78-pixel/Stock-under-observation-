@@ -842,3 +842,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Corrected the earlier register note: `e0087a9` was not the latest code-bearing commit. The latest code-bearing commit is `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`.
 - Verified Full CI run `52537311793` SUCCESS, Dashboard focused run `52537311878` SUCCESS, and EMA21/RSI14 focused run `52537311817` SUCCESS on that code head.
 - Compared `c4c23bce` with current PR head `5522d33f866375eaecfcd9f6400a2a6285c60292`: only `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md` and `docs/AIMI_PHASE1_DEV_LOG.md` changed after the code head. PR remains Draft/unmerged.
+
+
+### 2026-12-29 — Six-hour risk-watch execution and persistence audit
+
+- Confirmed **AIMI-24-49**: the workflow's six-hour command `--refresh-risk-watch --no-telegram` still calls `runSilentBrainCoordinator`. The flag bypasses the fast cache return and forces Sector Watch; the coordinator proceeds to the Gemini synthesis block when the configured API key is present. `--no-telegram` only suppresses Telegram. This is not a data-only refresh and can add four Gemini synthesis runs/day beyond the two agreed reports.
+- Confirmed **AIMI-24-50**: the six-hour run executes in an ephemeral GitHub Actions workspace, does not call the AI Studio app's feed poller/Event Store endpoint, and the workflow's only persistence target is `data/research/brain/*.json`. Refreshed feed observations outside that path are not made durable across workflow runs.
+- Required architecture remains trigger-only GitHub Actions plus authenticated AI Studio ingestion and durable event/checkpoint storage. No code change, no live DB write, no merge, AI Studio sync, or publish.
