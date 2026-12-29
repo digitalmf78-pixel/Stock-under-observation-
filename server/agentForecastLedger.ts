@@ -1,0 +1,474 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DailyBhavRow } from '../src/types/trading.ts';
+import { atomicWriteJsonSync, withFileLock } from './filePersistence.ts';
+import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
+
+export const AGENT_FORECAST_LEDGER_PATH = path.join(
+  process.cwd(), 'data', 'research', 'agent_forecast_ledger.json'
+);
+export const AGENT_FORECAST_LEDGER_SCHEMA_VERSION = 1 as const;
+export const AGENT_FORECAST_LEDGER_MAX_EVENTS = 100_000;
+export const AGENT_FORECAST_MAX_EVIDENCE_REFS = 100;
+export const AGENT_FORECAST_MAX_FEATURE_BYTES = 64 * 1024;
+
+export const AGENT_FORECAST_HORIZONS = [1, 3, 5, 10, 20] as const;
+export type AgentForecastHorizon = (typeof AGENT_FORECAST_HORIZONS)[number];
+export type AgentForecastTarget = 'CLOSE_ABOVE_BASELINE';
+export type AgentForecastOutcome = 0 | 1;
+export type AgentForecastLifecycle = 'ISSUED' | 'RESOLVED' | 'INVALIDATED' | 'SUPERSEDED';
+
+export interface AgentForecastEvidenceRef {
+  refType: 'AGENT_EVENT' | 'SCANNER_SNAPSHOT' | 'MARKET_BENCHMARK' | 'CORPORATE_FILING' | 'OTHER';
+  refId: string;
+  source: string;
+  sourceEventTimeUtc: string | null;
+  observedAtUtc: string;
+  sourceUrl: string | null;
+  contentHash: string | null;
+  verification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' | 'NOT_APPLICABLE';
+  freshness: 'FRESH' | 'STALE' | 'UNAVAILABLE';
+}
+
+export interface AgentForecastIssue {
+  forecastId: string;
+  symbol: string;
+  horizon: AgentForecastHorizon;
+  target: AgentForecastTarget;
+  pPositivePct: number;
+  modelId: string;
+  modelVersion: string;
+  probabilityBasis: 'DETERMINISTIC_MODEL';
+  issuedAtUtc: string;
+  asOfSessionDate: string;
+  baselineClose: number;
+  featureSchemaVersion: string;
+  featureSnapshot: Record<string, unknown>;
+  evidenceRefs: AgentForecastEvidenceRef[];
+  sampleCount: number;
+  distinctSymbolCount: number;
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL' | 'RESEARCH_GRADE';
+  limitations: string[];
+  counterEvidence: string[];
+  invalidationConditions: string[];
+}
+
+export interface AgentForecastResolvedPayload {
+  outcome: AgentForecastOutcome;
+  baselineSessionDate: string;
+  exitSessionDate: string;
+  baselineClose: number;
+  exitClose: number;
+  forwardSessionCount: number;
+  forwardSessionDates: string[];
+  priceSource: 'EXISTING_NSE_BHAVCOPY_EOD';
+  resolvedAtUtc: string;
+}
+
+export interface AgentForecastLedgerEvent {
+  schemaVersion: typeof AGENT_FORECAST_LEDGER_SCHEMA_VERSION;
+  recordId: string;
+  forecastId: string;
+  eventType: AgentForecastLifecycle;
+  recordedAtUtc: string;
+  issue?: AgentForecastIssue;
+  resolution?: AgentForecastResolvedPayload;
+  reason?: string;
+  supersededByForecastId?: string;
+}
+
+export interface AgentForecastLedgerDocument {
+  schemaVersion: typeof AGENT_FORECAST_LEDGER_SCHEMA_VERSION;
+  revision: number;
+  updatedAtUtc: string;
+  events: AgentForecastLedgerEvent[];
+}
+
+export interface AgentForecastLedgerOptions {
+  ledgerPath?: string;
+  now?: () => Date;
+  maxEvents?: number;
+}
+
+export interface AgentForecastCalibrationBin {
+  binStartPct: number;
+  binEndPct: number;
+  forecastCount: number;
+  distinctSymbolCount: number;
+  meanPredictedPct: number | null;
+  observedPositiveRatePct: number | null;
+}
+
+export interface AgentForecastCalibrationSummary {
+  horizon: AgentForecastHorizon;
+  modelId: string;
+  modelVersion: string;
+  resolvedCount: number;
+  distinctSymbolCount: number;
+  brierScore: number | null;
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL' | 'RESEARCH_GRADE';
+  bins: AgentForecastCalibrationBin[];
+}
+
+export type AgentForecastResolveResult =
+  | { status: 'RESOLVED'; event: AgentForecastLedgerEvent }
+  | { status: 'WAITING_FOR_MATURITY'; requiredSessions: number; availableSessions: number }
+  | { status: 'DATA_QUALITY_BLOCKED'; reason: string }
+  | { status: 'ALREADY_TERMINAL'; lifecycle: AgentForecastLifecycle };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isIsoUtc(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value)) return false;
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return false;
+  const canonical = new Date(parsed).toISOString();
+  const normalized = value.replace(/\\.(\\d{1,3})Z$/, (_m, f: string) => '.' + f.padEnd(3, '0') + 'Z');
+  return canonical === normalized || (!normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
+}
+
+function isSafeText(value: unknown, max = 200): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= max;
+}
+
+function isPositiveFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function stableHash(value: unknown): string {
+  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+export function createAgentForecastId(params: {
+  symbol: string;
+  horizon: AgentForecastHorizon;
+  target: AgentForecastTarget;
+  modelId: string;
+  modelVersion: string;
+  issuedAtUtc: string;
+  asOfSessionDate: string;
+}): string {
+  return stableHash({
+    symbol: params.symbol.trim().toUpperCase(),
+    horizon: params.horizon,
+    target: params.target,
+    modelId: params.modelId,
+    modelVersion: params.modelVersion,
+    issuedAtUtc: params.issuedAtUtc,
+    asOfSessionDate: params.asOfSessionDate,
+  });
+}
+
+function isEvidenceRef(value: unknown): value is AgentForecastEvidenceRef {
+  if (!isRecord(value)) return false;
+  return ['AGENT_EVENT', 'SCANNER_SNAPSHOT', 'MARKET_BENCHMARK', 'CORPORATE_FILING', 'OTHER'].includes(String(value.refType)) &&
+    isSafeText(value.refId, 200) && isSafeText(value.source, 100) &&
+    (value.sourceEventTimeUtc === null || isIsoUtc(value.sourceEventTimeUtc)) &&
+    isIsoUtc(value.observedAtUtc) &&
+    (value.sourceUrl === null || (typeof value.sourceUrl === 'string' && value.sourceUrl.length <= 2048)) &&
+    (value.contentHash === null || (typeof value.contentHash === 'string' && /^[a-f0-9]{64}$/i.test(value.contentHash))) &&
+    ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED', 'NOT_APPLICABLE'].includes(String(value.verification)) &&
+    ['FRESH', 'STALE', 'UNAVAILABLE'].includes(String(value.freshness));
+}
+
+function isForecastIssue(value: unknown): value is AgentForecastIssue {
+  if (!isRecord(value) || !isRecord(value.featureSnapshot)) return false;
+  let featureBytes = 0;
+  try { featureBytes = Buffer.byteLength(JSON.stringify(value.featureSnapshot), 'utf8'); } catch { return false; }
+  return typeof value.forecastId === 'string' && /^[a-f0-9]{64}$/i.test(value.forecastId) &&
+    typeof value.symbol === 'string' && /^[A-Z0-9&.-]{1,30}$/.test(value.symbol) &&
+    AGENT_FORECAST_HORIZONS.includes(value.horizon as AgentForecastHorizon) &&
+    value.target === 'CLOSE_ABOVE_BASELINE' &&
+    typeof value.pPositivePct === 'number' && Number.isFinite(value.pPositivePct) && value.pPositivePct >= 0 && value.pPositivePct <= 100 &&
+    isSafeText(value.modelId, 100) && isSafeText(value.modelVersion, 100) &&
+    value.probabilityBasis === 'DETERMINISTIC_MODEL' &&
+    isIsoUtc(value.issuedAtUtc) && isValidIsoCalendarDateFast(value.asOfSessionDate) &&
+    isPositiveFinite(value.baselineClose) && isSafeText(value.featureSchemaVersion, 100) &&
+    featureBytes <= AGENT_FORECAST_MAX_FEATURE_BYTES &&
+    Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS && value.evidenceRefs.every(isEvidenceRef) &&
+    Number.isInteger(value.sampleCount) && Number(value.sampleCount) >= 0 &&
+    Number.isInteger(value.distinctSymbolCount) && Number(value.distinctSymbolCount) >= 0 &&
+    Number(value.distinctSymbolCount) <= Number(value.sampleCount) &&
+    ['LOW_SAMPLE', 'PROVISIONAL', 'RESEARCH_GRADE'].includes(String(value.sampleQuality)) &&
+    Array.isArray(value.limitations) && value.limitations.length <= 50 && value.limitations.every((x) => typeof x === 'string' && x.length <= 500) &&
+    Array.isArray(value.counterEvidence) && value.counterEvidence.length <= 50 && value.counterEvidence.every((x) => typeof x === 'string' && x.length <= 500) &&
+    Array.isArray(value.invalidationConditions) && value.invalidationConditions.length <= 50 && value.invalidationConditions.every((x) => typeof x === 'string' && x.length <= 500);
+}
+
+function isResolution(value: unknown): value is AgentForecastResolvedPayload {
+  if (!isRecord(value)) return false;
+  return (value.outcome === 0 || value.outcome === 1) &&
+    isValidIsoCalendarDateFast(value.baselineSessionDate) &&
+    isValidIsoCalendarDateFast(value.exitSessionDate) &&
+    isPositiveFinite(value.baselineClose) && isPositiveFinite(value.exitClose) &&
+    Number.isInteger(value.forwardSessionCount) && Number(value.forwardSessionCount) > 0 &&
+    Array.isArray(value.forwardSessionDates) && value.forwardSessionDates.length === value.forwardSessionCount &&
+    value.forwardSessionDates.every((d) => isValidIsoCalendarDateFast(d)) &&
+    value.forwardSessionDates.every((d, i, all) => i === 0 || all[i - 1] < d) &&
+    value.forwardSessionDates[value.forwardSessionDates.length - 1] === value.exitSessionDate &&
+    value.priceSource === 'EXISTING_NSE_BHAVCOPY_EOD' && isIsoUtc(value.resolvedAtUtc);
+}
+
+function isLedgerEvent(value: unknown): value is AgentForecastLedgerEvent {
+  if (!isRecord(value) || value.schemaVersion !== AGENT_FORECAST_LEDGER_SCHEMA_VERSION ||
+      typeof value.recordId !== 'string' || !/^[a-f0-9]{64}$/i.test(value.recordId) ||
+      typeof value.forecastId !== 'string' || !/^[a-f0-9]{64}$/i.test(value.forecastId) ||
+      !isIsoUtc(value.recordedAtUtc)) return false;
+  if (value.eventType === 'ISSUED') return isForecastIssue(value.issue) && value.issue.forecastId === value.forecastId &&
+    value.resolution === undefined && value.reason === undefined && value.supersededByForecastId === undefined;
+  if (value.eventType === 'RESOLVED') return isResolution(value.resolution) &&
+    value.issue === undefined && value.reason === undefined && value.supersededByForecastId === undefined;
+  if (value.eventType === 'INVALIDATED') return isSafeText(value.reason, 500) &&
+    value.issue === undefined && value.resolution === undefined && value.supersededByForecastId === undefined;
+  if (value.eventType === 'SUPERSEDED') return typeof value.supersededByForecastId === 'string' &&
+    /^[a-f0-9]{64}$/i.test(value.supersededByForecastId) &&
+    value.issue === undefined && value.resolution === undefined && value.reason === undefined;
+  return false;
+}
+
+function isLedgerDocument(value: unknown, maxEvents: number): value is AgentForecastLedgerDocument {
+  return isRecord(value) && value.schemaVersion === AGENT_FORECAST_LEDGER_SCHEMA_VERSION &&
+    Number.isInteger(value.revision) && Number(value.revision) >= 0 &&
+    isIsoUtc(value.updatedAtUtc) && Array.isArray(value.events) &&
+    value.events.length <= maxEvents && value.events.every(isLedgerEvent);
+}
+
+function emptyDocument(nowUtc: string): AgentForecastLedgerDocument {
+  return { schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION, revision: 0, updatedAtUtc: nowUtc, events: [] };
+}
+
+function loadDocument(filePath: string, maxEvents: number, nowUtc: string): AgentForecastLedgerDocument {
+  if (!fs.existsSync(filePath)) return emptyDocument(nowUtc);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    throw new Error('FORECAST_LEDGER_CORRUPT_JSON');
+  }
+  if (!isLedgerDocument(parsed, maxEvents)) throw new Error('FORECAST_LEDGER_SCHEMA_INVALID');
+  return parsed;
+}
+
+function latestLifecycle(events: AgentForecastLedgerEvent[], forecastId: string): AgentForecastLedgerEvent | null {
+  const rows = events.filter((e) => e.forecastId === forecastId);
+  return rows.length > 0 ? rows[rows.length - 1] : null;
+}
+
+function getIssuedForecast(events: AgentForecastLedgerEvent[], forecastId: string): AgentForecastIssue | null {
+  return events.find((e) => e.forecastId === forecastId && e.eventType === 'ISSUED')?.issue ?? null;
+}
+
+function validateIssue(input: AgentForecastIssue): void {
+  if (!isForecastIssue(input)) throw new Error('INVALID_FORECAST_ISSUE');
+  const expectedId = createAgentForecastId(input);
+  if (expectedId !== input.forecastId) throw new Error('FORECAST_ID_MISMATCH');
+}
+
+export function createAgentForecastLedger(options: AgentForecastLedgerOptions = {}) {
+  const ledgerPath = options.ledgerPath ?? AGENT_FORECAST_LEDGER_PATH;
+  const now = options.now ?? (() => new Date());
+  const maxEvents = Math.min(AGENT_FORECAST_LEDGER_MAX_EVENTS, Math.max(100, Math.floor(options.maxEvents ?? AGENT_FORECAST_LEDGER_MAX_EVENTS)));
+
+  const nowUtc = () => now().toISOString();
+
+  function appendEvent(event: AgentForecastLedgerEvent): AgentForecastLedgerEvent {
+    return withFileLock(ledgerPath, () => {
+      const stamp = nowUtc();
+      const doc = loadDocument(ledgerPath, maxEvents, stamp);
+      if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
+      if (doc.events.some((e) => e.recordId === event.recordId)) return doc.events.find((e) => e.recordId === event.recordId)!;
+      const next: AgentForecastLedgerDocument = {
+        ...doc,
+        revision: doc.revision + 1,
+        updatedAtUtc: stamp,
+        events: [...doc.events, event],
+      };
+      atomicWriteJsonSync(ledgerPath, next, { pretty: true, preserveBackup: true });
+      return event;
+    });
+  }
+
+  function issue(input: AgentForecastIssue): { duplicate: boolean; event: AgentForecastLedgerEvent } {
+    validateIssue(input);
+    const existing = read();
+    const prior = getIssuedForecast(existing.events, input.forecastId);
+    if (prior) {
+      if (stableHash(prior) !== stableHash(input)) throw new Error('FORECAST_ID_CONFLICT');
+      return { duplicate: true, event: existing.events.find((e) => e.eventType === 'ISSUED' && e.forecastId === input.forecastId)! };
+    }
+    const recordedAtUtc = nowUtc();
+    const event: AgentForecastLedgerEvent = {
+      schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+      recordId: stableHash({ forecastId: input.forecastId, eventType: 'ISSUED' }),
+      forecastId: input.forecastId,
+      eventType: 'ISSUED',
+      recordedAtUtc,
+      issue: input,
+    };
+    return { duplicate: false, event: appendEvent(event) };
+  }
+
+  function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>): AgentForecastResolveResult {
+    const doc = read();
+    const issue = getIssuedForecast(doc.events, forecastId);
+    if (!issue) throw new Error('FORECAST_NOT_FOUND');
+    const terminal = latestLifecycle(doc.events, forecastId);
+    if (terminal && terminal.eventType !== 'ISSUED') return { status: 'ALREADY_TERMINAL', lifecycle: terminal.eventType };
+
+    const eqRows = history.filter((b) => b && b.symbol?.trim().toUpperCase() === issue.symbol && b.series?.trim().toUpperCase() === 'EQ' &&
+      typeof b.date === 'string' && isValidIsoCalendarDateFast(b.date));
+    const baselineRows = eqRows.filter((b) => b.date === issue.asOfSessionDate);
+    if (baselineRows.length !== 1 || !isPositiveFinite(baselineRows[0].close)) {
+      return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_EQ_SESSION_MISSING_OR_AMBIGUOUS' };
+    }
+    if (Math.abs((baselineRows[0].close as number) - issue.baselineClose) > 0.0001) {
+      return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_CLOSE_MISMATCH' };
+    }
+
+    const futureRows = eqRows.filter((b) => b.date > issue.asOfSessionDate).sort((a, b) => a.date.localeCompare(b.date));
+    for (let i = 1; i < futureRows.length; i += 1) {
+      if (futureRows[i - 1].date === futureRows[i].date) {
+        return { status: 'DATA_QUALITY_BLOCKED', reason: 'DUPLICATE_EQ_SESSION' };
+      }
+    }
+    const forwardBars = futureRows.slice(0, issue.horizon);
+    if (forwardBars.length < issue.horizon) {
+      return { status: 'WAITING_FOR_MATURITY', requiredSessions: issue.horizon, availableSessions: forwardBars.length };
+    }
+    if (forwardBars.some((b) => !isPositiveFinite(b.open) || !isPositiveFinite(b.high) || !isPositiveFinite(b.low) ||
+      !isPositiveFinite(b.close) || !isPositiveFinite(b.volume) || (b.trades !== null && (!Number.isFinite(b.trades) || b.trades <= 0)))) {
+      return { status: 'DATA_QUALITY_BLOCKED', reason: 'INVALID_FORWARD_EQ_BAR' };
+    }
+    const exitBar = forwardBars[forwardBars.length - 1];
+    const window = [baselineRows[0], ...forwardBars];
+    const seam = detectUnadjustedDiscontinuityQuarantine(window, exitBar.date);
+    if (seam?.quarantined) {
+      return { status: 'DATA_QUALITY_BLOCKED', reason: 'UNVERIFIED_PRICE_DISCONTINUITY' };
+    }
+    const exitClose = exitBar.close as number;
+    const resolution: AgentForecastResolvedPayload = {
+      outcome: exitClose > issue.baselineClose ? 1 : 0,
+      baselineSessionDate: issue.asOfSessionDate,
+      exitSessionDate: exitBar.date,
+      baselineClose: issue.baselineClose,
+      exitClose,
+      forwardSessionCount: issue.horizon,
+      forwardSessionDates: forwardBars.map((b) => b.date),
+      priceSource: 'EXISTING_NSE_BHAVCOPY_EOD',
+      resolvedAtUtc: nowUtc(),
+    };
+    const event: AgentForecastLedgerEvent = {
+      schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+      recordId: stableHash({ forecastId, eventType: 'RESOLVED', resolution }),
+      forecastId,
+      eventType: 'RESOLVED',
+      recordedAtUtc: nowUtc(),
+      resolution,
+    };
+    return { status: 'RESOLVED', event: appendEvent(event) };
+  }
+
+  function invalidate(forecastId: string, reason: string): AgentForecastLedgerEvent {
+    if (!isSafeText(reason, 500)) throw new Error('INVALID_INVALIDATION_REASON');
+    const doc = read();
+    if (!getIssuedForecast(doc.events, forecastId)) throw new Error('FORECAST_NOT_FOUND');
+    const terminal = latestLifecycle(doc.events, forecastId);
+    if (terminal && terminal.eventType !== 'ISSUED') throw new Error('FORECAST_ALREADY_TERMINAL');
+    const event: AgentForecastLedgerEvent = {
+      schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+      recordId: stableHash({ forecastId, eventType: 'INVALIDATED', reason }),
+      forecastId,
+      eventType: 'INVALIDATED',
+      recordedAtUtc: nowUtc(),
+      reason,
+    };
+    return appendEvent(event);
+  }
+
+  function supersede(forecastId: string, supersededByForecastId: string): AgentForecastLedgerEvent {
+    if (!/^[a-f0-9]{64}$/i.test(supersededByForecastId) || forecastId === supersededByForecastId) throw new Error('INVALID_SUPERSESSION_TARGET');
+    const doc = read();
+    if (!getIssuedForecast(doc.events, forecastId) || !getIssuedForecast(doc.events, supersededByForecastId)) throw new Error('FORECAST_NOT_FOUND');
+    const terminal = latestLifecycle(doc.events, forecastId);
+    if (terminal && terminal.eventType !== 'ISSUED') throw new Error('FORECAST_ALREADY_TERMINAL');
+    const event: AgentForecastLedgerEvent = {
+      schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+      recordId: stableHash({ forecastId, eventType: 'SUPERSEDED', supersededByForecastId }),
+      forecastId,
+      eventType: 'SUPERSEDED',
+      recordedAtUtc: nowUtc(),
+      supersededByForecastId,
+    };
+    return appendEvent(event);
+  }
+
+  function read(): AgentForecastLedgerDocument {
+    return loadDocument(ledgerPath, maxEvents, nowUtc());
+  }
+
+  function list(options: { limit?: number; offset?: number } = {}): AgentForecastLedgerEvent[] {
+    const doc = read();
+    const limit = Math.min(500, Math.max(1, Math.floor(options.limit ?? 100)));
+    const offset = Math.max(0, Math.floor(options.offset ?? 0));
+    return doc.events.slice(offset, offset + limit);
+  }
+
+  function calibrationSummaries(): AgentForecastCalibrationSummary[] {
+    const doc = read();
+    const issued = new Map<string, AgentForecastIssue>();
+    const resolved = new Map<string, AgentForecastResolvedPayload>();
+    const terminal = new Map<string, AgentForecastLifecycle>();
+    for (const event of doc.events) {
+      if (event.eventType === 'ISSUED' && event.issue) issued.set(event.forecastId, event.issue);
+      if (event.eventType === 'RESOLVED' && event.resolution) resolved.set(event.forecastId, event.resolution);
+      if (event.eventType === 'INVALIDATED' || event.eventType === 'SUPERSEDED') terminal.set(event.forecastId, event.eventType);
+    }
+    const groups = new Map<string, Array<{ issue: AgentForecastIssue; outcome: number }>>();
+    for (const [forecastId, resolution] of resolved) {
+      if (terminal.has(forecastId)) continue;
+      const issue = issued.get(forecastId);
+      if (!issue) continue;
+      const key = [issue.horizon, issue.modelId, issue.modelVersion].join('|');
+      const rows = groups.get(key) ?? [];
+      rows.push({ issue, outcome: resolution.outcome });
+      groups.set(key, rows);
+    }
+    const summaries: AgentForecastCalibrationSummary[] = [];
+    for (const rows of groups.values()) {
+      const first = rows[0].issue;
+      const probabilities = rows.map((row) => row.issue.pPositivePct / 100);
+      const brierScore = rows.reduce((sum, row) => sum + Math.pow(row.issue.pPositivePct / 100 - row.outcome, 2), 0) / rows.length;
+      const bins = Array.from({ length: 10 }, (_v, i) => {
+        const low = i * 10;
+        const high = (i + 1) * 10;
+        const members = rows.filter((row) => row.issue.pPositivePct >= low && (i === 9 ? row.issue.pPositivePct <= high : row.issue.pPositivePct < high));
+        return {
+          binStartPct: low,
+          binEndPct: high,
+          forecastCount: members.length,
+          distinctSymbolCount: new Set(members.map((m) => m.issue.symbol)).size,
+          meanPredictedPct: members.length ? Number((members.reduce((sum, m) => sum + m.issue.pPositivePct, 0) / members.length).toFixed(2)) : null,
+          observedPositiveRatePct: members.length ? Number((members.reduce((sum, m) => sum + m.outcome, 0) / members.length * 100).toFixed(2)) : null,
+        };
+      });
+      const uniqueSymbols = new Set(rows.map((row) => row.issue.symbol)).size;
+      summaries.push({
+        horizon: first.horizon,
+        modelId: first.modelId,
+        modelVersion: first.modelVersion,
+        resolvedCount: rows.length,
+        distinctSymbolCount: uniqueSymbols,
+        brierScore: Number(brierScore.toFixed(6)),
+        sampleQuality: uniqueSymbols >= 30 && rows.length >= 100 ? 'RESEARCH_GRADE' : uniqueSymbols >= 10 && rows.length >= 30 ? 'PROVISIONAL' : 'LOW_SAMPLE',
+        bins,
+      });
+    }
+    return summaries.sort((a, b) => a.horizon - b.horizon || a.modelId.localeCompare(b.modelId) || a.modelVersion.localeCompare(b.modelVersion));
+  }
+
+  return { issue, resolveFromBars, invalidate, supersede, read, list, calibrationSummaries };
+}
