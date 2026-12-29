@@ -1110,7 +1110,7 @@ export async function createExpressApp(
         status: 'AVAILABLE',
         totalEvents: document.events.length,
         revision: document.revision,
-        events: agentForecastLedger.list({ limit, offset }),
+        events: document.events.slice(offset, offset + limit),
         probabilityGeneration: 'NOT_ENABLED',
         limitations: [
           'Ledger records deterministic probabilities only; no forecast generator is enabled in this stage.',
