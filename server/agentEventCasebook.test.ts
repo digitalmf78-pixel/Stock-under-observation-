@@ -195,6 +195,12 @@ test('forecast evidence query enforces same-symbol event-time and observation-ti
       limit: 50,
     });
     assert.deepEqual(evidence.map(item => item.eventId), ['eligible'.padEnd(64, '0')]);
+    assert.deepEqual(await ctx.casebook.listSymbolEvidence('XYZ', {
+      eventCutoffUtc: '2026-12-28T10:00:00.000Z',
+      observedCutoffUtc: '2026-12-28T10:00:00.000Z',
+      sinceEventUtc: '2026-12-21T10:00:00.000Z',
+      limit: 50,
+    }), []);
   } finally {
     fs.rmSync(ctx.dir, { recursive: true, force: true });
   }
