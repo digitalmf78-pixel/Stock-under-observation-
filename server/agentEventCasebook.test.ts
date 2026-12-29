@@ -183,6 +183,11 @@ test('forecast evidence query enforces same-symbol event-time and observation-ti
       observedAtUtc: '2026-12-28T10:01:00.000Z',
       ingestedAtUtc: '2026-12-28T10:02:01.000Z',
     }));
+    await ctx.casebook.upsertEvent(event('late-ingested', {
+      eventTimeUtc: '2026-12-28T08:00:00.000Z',
+      observedAtUtc: '2026-12-28T08:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T10:01:00.000Z',
+    }));
     await ctx.casebook.upsertEvent(event('too-old', {
       eventTimeUtc: '2026-12-20T09:00:00.000Z',
       observedAtUtc: '2026-12-20T09:01:00.000Z',
