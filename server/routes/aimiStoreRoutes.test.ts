@@ -118,6 +118,49 @@ test('AIMI list routes normalize a valid symbol filter before storage queries', 
   });
 });
 
+test('AIMI event POST rejects malformed optional symbols and normalizes valid symbols', async () => {
+  const received: Array<string | null | undefined> = [];
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    getOrCreateUser: async () => ({ id: 7 } as never),
+    appendAimiEvent: async (input) => {
+      received.push(input.symbol);
+      return { eventKey: input.eventKey } as never;
+    },
+  });
+  await withServer(router, async (request) => {
+    for (const symbol of [42, ['RELIANCE'], '   ', 'X'.repeat(33)]) {
+      const response = await request('/events', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          eventKey: 'event-invalid-symbol',
+          eventType: 'ANNOUNCEMENT',
+          source: 'NSE',
+          asOfDate: '2026-12-29',
+          symbol,
+        }),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.deepEqual(received, []);
+    const valid = await request('/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        eventKey: 'event-valid-symbol',
+        eventType: 'ANNOUNCEMENT',
+        source: 'NSE',
+        asOfDate: '2026-12-29',
+        symbol: ' reliance ',
+      }),
+    });
+    assert.equal(valid.status, 201);
+    assert.deepEqual(received, ['RELIANCE']);
+  });
+});
+
 test('AIMI event key conflicts map to HTTP 409 and database errors map to HTTP 500', async () => {
   let shouldConflict = true;
   const router = createAimiStoreRouter({
