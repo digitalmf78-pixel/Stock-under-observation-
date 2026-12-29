@@ -118,7 +118,8 @@ test('Brain context includes latest eligible forecast, evidence and calibration 
   assert.equal(result.forecasts[0]?.lifecycle, 'RESOLVED');
   assert.equal(result.forecasts[0]?.resolvedOutcome, 1);
   assert.equal(result.forecasts[0]?.evidenceRefs[0]?.refId, 'event-1');
-  assert.equal(result.calibration.length, 1);
+  assert.equal(result.calibration.length, 0);
+  assert.ok(result.limitations.some((item) => item.includes('does not support this point-in-time cutoff')));
   assert.ok(result.limitations.some((item) => item.includes('does not establish causation')));
   assert.equal(listCalls, 1);
 });
@@ -154,7 +155,7 @@ test('Brain context does not expose lifecycle outcomes recorded after its cutoff
   assert.equal(result.forecasts[0]?.resolvedOutcome, null);
 });
 
-test('Brain context fails closed when ledger or calibration read fails', () => {
+test('Brain context fails closed when ledger read fails', () => {
   const build = createAgentBrainForecastContextBuilder({
     now: () => new Date('2026-12-29T11:00:00.000Z'),
     ledger: {
