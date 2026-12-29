@@ -43,7 +43,7 @@ const adminDenied: typeof adminAuth.requireAdminAuth = (_req, res) => {
 
 test('AIMI router requires user authentication before exposing read routes', async () => {
   const router = createAimiStoreRouter({
-    requireAuth: ((_req, res) => { res.status(401).json({ error: 'Unauthorized' }); }) as typeof requireAuth,
+    requireAuth: (async (_req, res) => { res.status(401).json({ error: 'Unauthorized' }); }) as typeof requireAuth,
     listAimiEvents: async () => [],
   });
   await withServer(router, async (request) => {
@@ -163,7 +163,7 @@ test('AIMI readiness route is admin-only and performs only the read-only SELECT 
     const response = await request('/health');
     assert.equal(response.status, 200);
     assert.equal(queryText, 'SELECT 1');
-    const payload = await response.json() as { status: string; database: string };
+    const payload = await response.json() as { status: string; database: string; latencyMs: number };
     assert.deepEqual(payload, { status: 'READY', database: 'reachable', latencyMs: payload.latencyMs });
   });
 });
