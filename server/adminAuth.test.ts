@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { Request, Response } from 'express';
-import { createAdminAuthManager } from './adminAuth.ts';
+import { assertProductionSecurityConfig, createAdminAuthManager, validateSessionSecret } from './adminAuth.ts';
 
 test('Admin auth accepts X-Admin-Token alongside a Firebase Authorization bearer token', (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
@@ -104,4 +104,34 @@ test('Admin auth retains Authorization bearer compatibility for existing Admin c
   } as unknown as Request, response, () => { nextCalled = true; });
 
   assert.equal(nextCalled, true);
+});
+
+
+test('production startup rejects missing or weak SESSION_SECRET without local fallback', () => {
+  assert.equal(validateSessionSecret(undefined, true).valid, false);
+  assert.equal(validateSessionSecret('short-secret', true).valid, false);
+  assert.throws(
+    () => assertProductionSecurityConfig({ NODE_ENV: 'production' } as NodeJS.ProcessEnv),
+    /SESSION_SECRET.*missing in production/
+  );
+  assert.throws(
+    () => assertProductionSecurityConfig({
+      NODE_ENV: 'production',
+      SESSION_SECRET: 'sixchar',
+    } as NodeJS.ProcessEnv),
+    /SESSION_SECRET must be at least 32 characters/
+  );
+});
+
+test('production startup accepts a configured strong SESSION_SECRET', () => {
+  assert.doesNotThrow(() => assertProductionSecurityConfig({
+    NODE_ENV: 'production',
+    SESSION_SECRET: crypto.randomBytes(48).toString('base64url'),
+  } as NodeJS.ProcessEnv));
+});
+
+test('non-production startup does not require SESSION_SECRET', () => {
+  assert.doesNotThrow(() => assertProductionSecurityConfig({
+    NODE_ENV: 'development',
+  } as NodeJS.ProcessEnv));
 });
