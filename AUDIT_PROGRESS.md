@@ -4319,6 +4319,19 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Current-main remediation branch: `fix/scanner-quarantine-snapshot-audit-main`. Exact-head CI, full replay and post-merge verification are pending. Do not sync Google AI Studio until the consolidated PR is green, merged and main SHA verified.
 
 
+## Scanner quarantine and historical T1/T2 snapshot integrity — PR #191 closure (2026-12-26)
+
+- PR #191 (`fix(scanner): preserve quarantine and repair legacy T1/T2 snapshots`) is merged and closed.
+- Final PR head SHA: `5cd945b3e397b51a6c6bce55c9cd77f7d5cd5fc4`.
+- Merge commit: `6fd0f15dd1525e17830f6f9becd2fa27483f9e63`; verified on main at merge time.
+- Post-merge CI run `51970682676` completed SUCCESS on the merge SHA. Both `verify` and `module12-frozen-replay` jobs completed with conclusion `success`.
+- Stale PR #162 was closed as superseded and was not merged. Its IPO two-observation eligibility proposal remains excluded because it would change scanner eligibility.
+- Status: CLOSED — source remediation, regression tests, exact-head CI, merge, main-SHA verification and post-merge CI all complete. Scanner thresholds, T1/T2/T3 selection criteria, Delivery A/B, liquidity thresholds, risk rules and portfolio limits remain unchanged.
+- Next: continue the next pending non-Fundamental audit module after inspecting the current module register. Fundamentals / Quarterly P&L Module 26 remains deferred until all other modules are complete. No Google AI Studio sync has been requested or performed by this closure.
+
+- December 24 EOD replay baseline for the quarantine fix: T3 66, Any Swing 67, T1 0 and T2 1 (RUNWALENTR). In the 37 saved sessions from November 3 through December 24, the isolated as-of review identified 41 stock-date entries. Across 36 consecutive session pairs, repeat/new/dropped totals were 485/791/851 after filtering, versus 502/814/875 before. December 24 remained 0/1/4. Deployed Studio verification after owner sync is pending.
+
+
 ## Catalyst Desk follow-up — fixed 7D news / 30D deals policy (2026-12-26)
 
 - User-approved policy: ordinary company news and announcements are limited to the latest 7 IST calendar dates; Bulk Deals and Block Deals remain available for the latest 30 IST calendar dates. No general 14D/30D news selector.
