@@ -280,7 +280,7 @@ export function buildHistoricalAnalogueForecast(input: {
   }
   const distinctSymbolCount = perSymbol.size;
   if (selected.length < 30 || distinctSymbolCount < 10) {
-    return { ...baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_ANALOGUES'), sampleCount: selected.length, distinctSymbolCount, featureSnapshot: targetFeatures };
+    return { ...baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_ANALOGUES'), sampleCount: selected.length, distinctSymbolCount, featureSnapshot: toFeatureSnapshot(targetFeatures) };
   }
   const weighted = selected.map(item => ({ outcome: item.sample.outcome, weight: 1 / (1 + Math.sqrt(item.distance)) }));
   const weightSum = weighted.reduce((sum, item) => sum + item.weight, 0);
