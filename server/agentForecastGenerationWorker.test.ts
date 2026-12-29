@@ -163,3 +163,60 @@ test('unavailable Scanner snapshot never generates forecasts or advances a sessi
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('automatic generation skips horizons already issued for the same symbol and session', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-dedupe-'));
+  const statePath = path.join(dir, 'state.json');
+  let calls = 0;
+  const events = ([1, 3, 5, 10, 20] as const).map((horizon, index) => ({
+    schemaVersion: 1 as const, recordId: String(index).padStart(64, '0'),
+    forecastId: String(index + 10).padStart(64, '0'), eventType: 'ISSUED' as const,
+    recordedAtUtc: '2026-12-29T01:00:00.000Z',
+    issue: { symbol: 'AAA', horizon, asOfSessionDate: '2026-12-29' },
+  }));
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA']); } },
+    ledger: { read: () => ({ ...emptyLedger(), events } as unknown as AgentForecastLedgerDocument) },
+    generator: { async generateForSymbol() { calls += 1; return []; } },
+  });
+  try {
+    const result = await worker.runCycle();
+    assert.equal(result.status, 'SESSION_COMPLETE');
+    assert.equal(result.alreadyIssued, 5);
+    assert.equal(calls, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('generation failure does not advance the durable cursor past the failed symbol', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-retry-'));
+  const statePath = path.join(dir, 'state.json');
+  let fail = true;
+  const attempts: string[] = [];
+  const worker = createAgentForecastGenerationWorker({
+    statePath, batchSize: 1,
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA', 'BBB']); } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        attempts.push(symbol);
+        if (fail) throw new Error('temporary model failure');
+        return horizons.map(horizon => recorded(symbol, horizon));
+      },
+    },
+  });
+  try {
+    const first = await worker.runCycle();
+    assert.equal(first.status, 'PARTIAL');
+    assert.equal((await worker.getStatus()).lastSymbol, null);
+    fail = false;
+    const second = await worker.runCycle();
+    assert.equal(second.status, 'SUCCESS');
+    assert.deepEqual(attempts, ['AAA', 'AAA']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
