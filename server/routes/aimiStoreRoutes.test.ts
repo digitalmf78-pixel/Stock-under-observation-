@@ -221,3 +221,61 @@ test('Casebook POST accepts explicit false and null as intentional field updates
     assert.deepEqual(captured?.metadataJson, { source: 'NSE' });
   });
 });
+
+
+test('Checkpoint POST rejects malformed, blank, and overlong string fields before storage', async () => {
+  let writes = 0;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    upsertWorkerCheckpoint: async () => { writes += 1; return {} as never; },
+  });
+  await withServer(router, async (request) => {
+    const cases = [
+      { workerName: '   ', lastStatus: 'OK' },
+      { workerName: 'W'.repeat(129), lastStatus: 'OK' },
+      { workerName: 'worker', lastStatus: 'OK', lastRunId: 42 },
+      { workerName: 'worker', lastStatus: 'OK', lastRunId: 'R'.repeat(129) },
+      { workerName: 'worker', lastStatus: 'OK', lastError: false },
+      { workerName: 'worker', lastStatus: 'OK', lastError: 'E'.repeat(501) },
+    ];
+    for (const body of cases) {
+      const response = await request('/checkpoints', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 400);
+    }
+    assert.equal(writes, 0);
+  });
+});
+
+test('Checkpoint POST accepts bounded strings and explicit nullable values without truncation', async () => {
+  let captured: Record<string, unknown> | undefined;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    upsertWorkerCheckpoint: async (input) => {
+      captured = input as unknown as Record<string, unknown>;
+      return {} as never;
+    },
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/checkpoints', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        workerName: 'feed-poller',
+        lastStatus: 'ok',
+        lastRunId: null,
+        lastError: 'temporary upstream timeout',
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(captured?.workerName, 'feed-poller');
+    assert.equal(captured?.lastStatus, 'OK');
+    assert.equal(captured?.lastRunId, null);
+    assert.equal(captured?.lastError, 'temporary upstream timeout');
+  });
+});
