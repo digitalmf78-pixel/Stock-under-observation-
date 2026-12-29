@@ -921,3 +921,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Registered AIMI-24-59. Event Consumer now renews an owned, unexpired lease during slow casebook writes; added owner/expiry fencing and a real-store slow-write heartbeat regression test. Lost lease prevents acknowledgement/failure mutation. Cross-host distributed lease remains open.
 
 - Registered AIMI-24-59. Event Consumer now renews an owned, unexpired lease during slow casebook writes; added owner/expiry fencing and a real-store slow-write heartbeat regression test. Initial CI TypeScript diagnostics also exposed closure-narrowing issues in heartbeat/test assertions; both were corrected using explicit mutable state holders. Latest code awaits a fresh exact-head CI run.
+
+- Worker Recovery audit added AIMI-24-60 (process-local file lock is not distributed atomicity) and AIMI-24-61 (10,000-event store evicts processed/failed records including dedupe keys). Both remain open pending verified transactional shared-store/immutable archive design; no unsafe workaround or history deletion added. PR CI at the then-current code head was still running.
