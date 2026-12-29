@@ -74,7 +74,7 @@ test('consumer writes durable evidence case before acknowledging queue event', a
   assert.equal(result.claimed, 1);
   assert.equal(result.processed, 1);
   assert.deepEqual(casebookCalls, [queued[0]?.eventId]);
-  assert.deepEqual(store.calls.map((item) => item.method), ['claim', 'ack']);
+  assert.deepEqual(store.calls.map((item) => item.method), ['claim', 'ack', 'claim']);
 });
 
 test('consumer retries casebook failures with bounded exponential backoff', async () => {
