@@ -461,7 +461,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc: nowUtc(),
       supersededByForecastId,
     };
-    return appendEvent(event);
+    return (await appendEvent(event)).event;
   }
 
   function read(): AgentForecastLedgerDocument {
@@ -498,7 +498,6 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     const summaries: AgentForecastCalibrationSummary[] = [];
     for (const rows of groups.values()) {
       const first = rows[0].issue;
-      const probabilities = rows.map((row) => row.issue.pPositivePct / 100);
       const brierScore = rows.reduce((sum, row) => sum + Math.pow(row.issue.pPositivePct / 100 - row.outcome, 2), 0) / rows.length;
       const bins = Array.from({ length: 10 }, (_v, i) => {
         const low = i * 10;
