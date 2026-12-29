@@ -105,3 +105,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Fix: `parseOptionalPercentage` accepts only finite numeric values in the inclusive 0–100 range; omitted/null remains null. Forecast POST now uses this parser and returns HTTP 400 for out-of-range values.
 - Regression coverage: boundaries 0 and 100 pass; negative, above-100, string, NaN and infinity values fail.
 - Exact-head CI is pending. No live SQL query or database write was performed.
+
+
+## Forecast query filter validation follow-up (2026-12-29)
+
+- **S0-16 — MEDIUM — CODED / CI pending**: GET /forecasts previously treated a malformed or unknown `status` filter as absent, potentially returning forecasts across all statuses instead of rejecting the request.
+- Fix: normalize a supplied status to uppercase and accept only OPEN, EVALUATED, or VOID. Wrong types, blank strings, and unknown values return HTTP 400; omitted status remains an unfiltered query.
+- Route change committed in `server/routes/aimiStoreRoutes.ts`; exact-head CI and route integration tests remain pending.
+- No live SQL query or database write was performed.
