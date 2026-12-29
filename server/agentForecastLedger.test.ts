@@ -94,7 +94,7 @@ test('forecast resolves only after exactly N subsequent unique EQ sessions', asy
       makeBar('2026-01-08', 102),
       makeBar('2026-01-08', 800, 'BE'),
     ];
-    const result = await ledger.resolveFromBars(issue.forecastId, history);
+    const result = await ledger.resolveFromBars(issue.forecastId, history, '2026-01-12');
     assert.equal(result.status, 'RESOLVED');
     if (result.status === 'RESOLVED') {
       assert.equal(result.event.resolution?.forwardSessionCount, 3);
@@ -117,7 +117,7 @@ test('forecast remains unresolved when horizon is not mature', async () => {
       makeBar('2026-01-05', 100),
       makeBar('2026-01-06', 101),
       makeBar('2026-01-07', 102),
-    ]);
+    ], '2026-01-07');
     assert.deepEqual(result, { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 2 });
     assert.equal(ledger.read().events.length, 1);
   } finally {
@@ -135,7 +135,7 @@ test('duplicate EQ sessions block resolution but BE rows do not enter the horizo
       makeBar('2026-01-05', 100),
       makeBar('2026-01-06', 101),
       makeBar('2026-01-06', 101.5),
-    ]);
+    ], '2026-01-12');
     assert.deepEqual(result, { status: 'DATA_QUALITY_BLOCKED', reason: 'DUPLICATE_EQ_SESSION' });
     assert.equal(ledger.read().events.length, 1);
   } finally {
@@ -152,11 +152,11 @@ test('calibration uses Brier score and keeps horizon/model versions isolated', a
     issue3.forecastId = createAgentForecastId(issue3);
     await ledger.issue(issue1);
     await ledger.issue(issue3);
-    await ledger.resolveFromBars(issue1.forecastId, [makeBar('2026-01-05', 100), makeBar('2026-01-06', 101)]);
+    await ledger.resolveFromBars(issue1.forecastId, [makeBar('2026-01-05', 100), makeBar('2026-01-06', 101)], '2026-01-12');
     await ledger.resolveFromBars(issue3.forecastId, [
       makeBar('2026-01-05', 100), makeBar('2026-01-06', 99),
       makeBar('2026-01-07', 99), makeBar('2026-01-08', 98),
-    ]);
+    ], '2026-01-12');
     const summaries = ledger.calibrationSummaries();
     assert.equal(summaries.length, 2);
     const one = summaries.find((x) => x.horizon === 1);
@@ -196,7 +196,7 @@ test('future-observed evidence is rejected by the issue validator', async () => 
       verification: 'UNVERIFIED',
       freshness: 'FRESH',
     }];
-    assert.throws(() => ledger.issue(issue), /INVALID_FORECAST_ISSUE/);
+    await assert.rejects(() => ledger.issue(issue), /INVALID_FORECAST_ISSUE/);
   } finally {
     fs.rmSync(tmp.dir, { recursive: true, force: true });
   }
