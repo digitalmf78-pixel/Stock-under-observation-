@@ -74,3 +74,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS "forecast_ledger_events_record_id_uidx" ON "fo
 CREATE INDEX IF NOT EXISTS "forecast_ledger_events_forecast_id_idx" ON "forecast_ledger_events" USING btree ("forecast_id", "recorded_at_utc");
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "forecast_ledger_events_type_recorded_idx" ON "forecast_ledger_events" USING btree ("event_type", "recorded_at_utc");
+
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION "reject_forecast_ledger_event_mutation"()
+RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'forecast_ledger_events is append-only; UPDATE and DELETE are forbidden';
+END;
+$$ LANGUAGE plpgsql;
+--> statement-breakpoint
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_trigger
+    WHERE tgname = 'forecast_ledger_events_immutable_trg'
+      AND tgrelid = '"forecast_ledger_events"'::regclass
+  ) THEN
+    CREATE TRIGGER "forecast_ledger_events_immutable_trg"
+    BEFORE UPDATE OR DELETE ON "forecast_ledger_events"
+    FOR EACH ROW EXECUTE FUNCTION "reject_forecast_ledger_event_mutation"();
+  END IF;
+END;
+$$;
