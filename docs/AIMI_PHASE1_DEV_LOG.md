@@ -620,3 +620,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added regression tests for rate-limit budgets, independent identities, expiry, clock rollback, invalid configuration, and payload-size rejection.
 - Commits: `ee2c3960c79de0f8f10e693146c10bec30ba4073` (limiter), `f0a06917606f7332ec144c287f02389586bc4b46` (limiter tests), `b09ad2a2cedcbcadff1b4f467ab6db35beb94ad1` (route wiring), `c9e0af3756c8c85c733466a4423d750b1bdb6068` (payload cap), `88e774e01907ef39e6bdc0bae947af5946a822df` (payload test).
 - Limitation: limiter is per-process memory, not distributed across multiple hosts/restarts. It is a practical free-tier abuse guard, not a distributed quota. Exact-head CI and route integration tests remain pending.
+
+
+## Forecast SQL append-only enforcement (2026-12-29)
+
+- Extended the unexecuted shadow migration with a PostgreSQL trigger that rejects UPDATE and DELETE on `forecast_ledger_events`. The unique `record_id` index remains the event idempotency key; future append writers must compare the stored full `event_json` on duplicate keys and reject conflicting payloads.
+- This trigger applies only to the new shadow lifecycle-event table; the legacy mutable `forecast_ledger` projection remains unchanged.
+- Commit: `1e9eb1788ff7439269650086811695556223f7f1`.
+- Migration remains unexecuted and requires exact-head CI, SQL syntax review, and explicit user approval before any live DB operation.
