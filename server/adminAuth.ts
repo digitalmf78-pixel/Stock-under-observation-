@@ -363,6 +363,12 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
   }
 
   function extractBearerToken(req: Pick<Request, 'headers'>): string | null {
+    // Firebase ID tokens occupy Authorization: Bearer for user-scoped routes.
+    // Admin HMAC sessions use a separate header so both identities can coexist.
+    const adminHeader = req.headers['x-admin-token'];
+    if (typeof adminHeader === 'string' && adminHeader.trim()) {
+      return adminHeader.trim();
+    }
     const raw = req.headers.authorization;
     if (!raw || typeof raw !== 'string') return null;
     const m = raw.match(/^Bearer\s+(.+)$/i);
