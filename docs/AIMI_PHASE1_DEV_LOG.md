@@ -708,3 +708,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - No additional confirmed defect was identified; no speculative finding or code change was introduced.
 - Multi-process/multi-host locking is not established: `withFileLock` serializes only within one Node process. SQL checkpoint mirror is opt-in, non-blocking and write-only; it is not currently read for restart recovery. AIMI-24-13 therefore remains partial. Live PostgreSQL connectivity/concurrency/parity and persistent-host filesystem behavior remain unverified.
 - No live SQL operation, migration, merge, AI Studio sync, or publish.
+
+
+### M2M trigger and scheduled Brain workflow audit — 2026-12-29
+
+- Reviewed the GitHub Actions Brain workflow/CLI, `POST /api/brain/run`, Admin token signing/verification, and coordinator serialization.
+- AIMI-24-01 and AIMI-24-04 / S0-10 remain OPEN: Actions still performs Brain work and commits JSON state; the Brain endpoint is protected by a broad 24-hour Admin bearer session, not machine-to-machine authentication. No OIDC issuer/audience/subject validation or one-use signed-trigger replay protection exists in the reviewed code. No secret or runtime credential was exposed or changed.
+- New confirmed schedule finding AIMI-24-38: morning cron `20 3 * * 1-5` UTC runs at 08:50 IST, 50 minutes later than the agreed 08:00 IST report. EOD `30 10 * * 1-5` UTC correctly maps to 16:00 IST. Fix only after trigger-only architecture is safe; target morning cron 02:30 UTC.
+- Six-hour risk-watch invocation is a separate lightweight refresh path, not a full report and not evidence of continuous monitoring.
+- Audit-only: no code/workflow/secret/database change, no trigger call, no AI Studio sync or publish.
