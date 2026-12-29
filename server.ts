@@ -1121,12 +1121,13 @@ export async function createExpressApp(
         return res.status(400).json({ error: 'Invalid pagination; limit must be 1-500 and offset 0-100000.' });
       }
       const document = agentForecastLedger.read();
+      const generationStatus = await getDefaultAgentForecastGenerationStatus();
       return res.json({
         status: 'AVAILABLE',
         totalEvents: document.events.length,
         revision: document.revision,
         events: document.events.slice(offset, offset + limit),
-        probabilityGeneration: 'ENABLED_SCHEDULED_AND_ON_DEMAND',
+        probabilityGeneration: generationStatus.scheduler.enabled ? 'ENABLED_SCHEDULED_AND_ON_DEMAND' : 'ENABLED_ON_DEMAND',
         limitations: [
           'Forecast generation runs in bounded batches from the existing read-only Scanner universe; an admin-authenticated request endpoint remains available.',
           'The historical-analogue estimator is experimental and price-only; no empirically calibrated-probability claim is made.',
