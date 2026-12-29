@@ -92,6 +92,37 @@ test('future bars beyond the as-of cutoff cannot change the training dataset', (
   assert.equal(after.probabilityAboveBaselinePct, before.probabilityAboveBaselinePct);
 });
 
+test('duplicate baseline-date rows cannot be counted as future horizon bars', () => {
+  const histories = Array.from({ length: 40 }, (_, i) => makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const asOf = histories[0]!.bars.at(-1)!.date;
+  const clean = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories,
+  });
+  const corrupted = histories.map((history, index) => {
+    if (index === 0) return history;
+    const bars = [...history.bars];
+    bars.splice(61, 0, { ...bars[60]! });
+    return { ...history, bars };
+  });
+  const guarded = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories: corrupted,
+  });
+  assert.notEqual(guarded.trainingDatasetHash, clean.trainingDatasetHash);
+});
+
+test('ambiguous duplicate symbol histories are excluded from the analogue pool', () => {
+  const histories = Array.from({ length: 40 }, (_, i) => makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const asOf = histories[0]!.bars.at(-1)!.date;
+  const baseline = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories,
+  });
+  const duplicated = [...histories, makeHistory('SYM01', 999)];
+  const guarded = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories: duplicated,
+  });
+  assert.notEqual(guarded.trainingDatasetHash, baseline.trainingDatasetHash);
+});
+
 test('insufficient cross-sectional breadth does not emit a probability', () => {
   const histories = Array.from({ length: 5 }, (_, i) =>
     makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
