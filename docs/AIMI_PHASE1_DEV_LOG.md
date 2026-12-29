@@ -400,3 +400,14 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Limitations: only the existing Scanner universe is auto-generated; historical symbols outside the current Scanner universe are not automatically forecast. The scheduler runs inside the Node server process and does not establish 24/7 uptime, cross-host queue durability, or calibrated model quality. The estimator remains experimental and price-only; calibration diagnostics are not proof of empirical calibration.
 - Forecast evidence references remain empty until a separate verified event-to-forecast evidence attachment contract is implemented. No LLM-generated probabilities, trade signals, automatic order/portfolio actions, Scanner-rule changes, or AI Studio sync/publish.
 - Verification: pending exact-head typecheck, lint, full unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows.
+
+
+## Forecast-to-event evidence linkage v1 (2026-12-29)
+- Forecast issuance now snapshots up to 50 same-symbol event evidence references from the existing Event Casebook into the immutable forecast issue record.
+- The lookup is point-in-time constrained: event time must fall within the seven calendar days before the forecast baseline session close (15:30 IST / 10:00 UTC), and observation time must be no later than the forecast issue timestamp. Evidence first observed after forecast issuance and events after the baseline close are excluded.
+- Evidence references preserve event ID, source, source-event timestamp, observed timestamp, safe stored source URL, source verification tier, and stale/fresh status. Raw article content hashes are not claimed; contentHash remains null.
+- Macro/global/sector records are not promoted into single-company exposure evidence. Only an existing SYMBOL-scoped Casebook record for the exact symbol is eligible. This is evidence association, not proof of event impact or causality; event impact direction and cause assessments remain independent/fail-closed.
+- If the Casebook cannot be read, forecast generation remains price-model based and records an explicit limitation instead of silently claiming that event evidence was checked. If no qualifying records exist, the issue records that no same-symbol event evidence was available.
+- Added regression coverage for symbol scoping, event-time close cutoff, observation-time cutoff, lookback window, and issue-time evidence provenance.
+- No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or automated trading. No AI Studio sync/publish.
+- Verification: pending exact-head typecheck, lint, unit/regression suite, production build, Module 12 Frozen Replay, and focused workflows.
