@@ -204,3 +204,28 @@ test('lifecycle cursor advances past a forecast that becomes terminal without st
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('scheduler stop drains its active cycle', async () => {
+  let release: (() => void) | undefined;
+  let started: (() => void) | undefined;
+  const startedPromise = new Promise<void>((resolve) => { started = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const worker = {
+    async runCycle() { started?.(); await gate; return { status: 'SUCCESS' as const, scanned: 0, resolved: 0, waitingForMaturity: 0, dataQualityBlocked: 0, alreadyTerminal: 0, errors: [], asOfSessionDate: '2026-12-28', completedAtUtc: '2026-12-28T10:05:00.000Z' }; },
+    getStatus() { return {}; },
+  };
+  const { startAgentForecastLifecycleScheduler } = await import('./agentForecastLifecycleWorker.ts');
+  const scheduler = startAgentForecastLifecycleScheduler({
+    worker: worker as unknown as ReturnType<typeof import('./agentForecastLifecycleWorker.ts').createAgentForecastLifecycleWorker>,
+    intervalMs: 60_000,
+  });
+  await startedPromise;
+  let drained = false;
+  const stopping = scheduler.stop().then(() => { drained = true; });
+  await Promise.resolve();
+  assert.equal(drained, false);
+  release?.();
+  await stopping;
+  assert.equal(drained, true);
+  assert.equal(await scheduler.runNow(), null);
+});
