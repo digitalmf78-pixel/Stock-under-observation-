@@ -4549,11 +4549,15 @@ export async function startServer() {
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
+  let shuttingDown = false;
+  let startupTimer: ReturnType<typeof setTimeout> | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
     // Single sequential background queue after port 3000 binds so heavy tasks never overlap and spike VmHWM
-    setTimeout(() => {
+    startupTimer = setTimeout(() => {
+      startupTimer = null;
+      if (shuttingDown) return;
       void (async () => {
         const rootDir = process.cwd();
         const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -4737,6 +4741,8 @@ export async function startServer() {
           console.error('Startup background sync warning:', (err as Error).message);
         }
 
+        if (shuttingDown) return;
+
         const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (schedulerEnabled && !agentFeedScheduler) {
           try {
@@ -4896,24 +4902,52 @@ export async function startServer() {
     console.error('HTTP server bind/runtime error:', err);
   });
 
+  let shutdownStarted = false;
   const shutdown = () => {
-    agentFeedScheduler?.stop();
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    shuttingDown = true;
+    if (startupTimer) clearTimeout(startupTimer);
+    startupTimer = null;
+
+    const schedulers = [
+      agentFeedScheduler,
+      agentEventConsumerScheduler,
+      agentForecastLifecycleScheduler,
+      agentForecastGenerationScheduler,
+      agentPriceContextRefreshScheduler,
+    ].filter((scheduler) => scheduler !== null);
     agentFeedScheduler = null;
-    agentEventConsumerScheduler?.stop();
     agentEventConsumerScheduler = null;
-    agentForecastLifecycleScheduler?.stop();
     agentForecastLifecycleScheduler = null;
-    agentForecastGenerationScheduler?.stop();
     agentForecastGenerationScheduler = null;
-    agentPriceContextRefreshScheduler?.stop();
     agentPriceContextRefreshScheduler = null;
-    const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
-    void Promise.resolve(vite ? vite.close() : undefined)
-      .catch(() => undefined)
-      .finally(() => {
-        httpServer.close(() => process.exit(0));
-        setTimeout(() => process.exit(0), 1500).unref();
+
+    const hardStop = setTimeout(() => {
+      console.error('[AIMI shutdown] worker drain deadline exceeded; forcing process exit.');
+      process.exit(1);
+    }, 10_000);
+    hardStop.unref();
+
+    void (async () => {
+      const drain = Promise.allSettled(schedulers.map((scheduler) => scheduler.stop()));
+      let drainTimedOut = false;
+      await Promise.race([
+        drain,
+        new Promise<void>((resolve) => setTimeout(() => { drainTimedOut = true; resolve(); }, 9_000)),
+      ]);
+      if (drainTimedOut) {
+        console.error('[AIMI shutdown] one or more workers did not drain before deadline.');
+      }
+      const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
+      await Promise.resolve(vite ? vite.close() : undefined).catch(() => undefined);
+      httpServer.close(() => {
+        clearTimeout(hardStop);
+        process.exit(drainTimedOut ? 1 : 0);
       });
+    })().catch((error) => {
+      console.error('[shutdown] cleanup failed:', error instanceof Error ? error.message : String(error));
+    });
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
