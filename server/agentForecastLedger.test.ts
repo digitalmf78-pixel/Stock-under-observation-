@@ -249,6 +249,10 @@ test('calibration uses Brier score and keeps horizon/model versions isolated', a
     const one = summaries.find((x) => x.horizon === 1);
     assert.equal(one?.brierScore, 0.16);
     assert.equal(one?.resolvedCount, 1);
+    assert.equal(one?.independentResolvedCount, 1);
+    assert.equal(one?.overlappingForecastCount, 0);
+    assert.equal(one?.expectedCalibrationErrorPct, 40);
+    assert.ok((one?.bins.find((bin) => bin.forecastCount === 1)?.observedPositiveRate95Pct?.lowerPct ?? 101) < 100);
     assert.equal(one?.overlappingWindowCorrelationWarning, true);
     assert.equal(summaries.find((x) => x.horizon === 3)?.brierScore, 0.49);
   } finally {
@@ -370,6 +374,48 @@ test('future-observed evidence is rejected by the issue validator', async () => 
       freshness: 'FRESH',
     }];
     await assert.rejects(() => ledger.issue(issue), /INVALID_FORECAST_ISSUE/);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+
+test('overlapping same-symbol forecast outcome windows do not inflate independent calibration sample count', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({
+      ledgerPath: tmp.file,
+      now: () => new Date('2026-01-12T12:00:00.000Z'),
+    });
+    const first = makeIssue(3, 60);
+    const second = {
+      ...makeIssue(3, 60),
+      issuedAtUtc: '2026-01-06T11:00:00.000Z',
+      asOfSessionDate: '2026-01-06',
+    };
+    second.forecastId = createAgentForecastId(second);
+    await ledger.issue(first);
+    await ledger.issue(second);
+    const history = [
+      makeBar('2026-01-05', 100),
+      makeBar('2026-01-06', 101),
+      makeBar('2026-01-07', 99),
+      makeBar('2026-01-08', 102),
+      makeBar('2026-01-09', 103),
+    ];
+    assert.equal((await ledger.resolveFromBars(first.forecastId, history, '2026-01-12')).status, 'RESOLVED');
+    assert.equal((await ledger.resolveFromBars(second.forecastId, history, '2026-01-12')).status, 'RESOLVED');
+    const summary = ledger.calibrationSummaries().find((item) => item.horizon === 3);
+    assert.equal(summary?.resolvedCount, 2);
+    assert.equal(summary?.distinctSymbolCount, 1);
+    assert.equal(summary?.independentResolvedCount, 1);
+    assert.equal(summary?.overlappingForecastCount, 1);
+    assert.equal(summary?.sampleQuality, 'LOW_SAMPLE');
+    assert.equal(summary?.expectedCalibrationErrorPct, 40);
+    const populatedBin = summary?.bins.find((bin) => bin.forecastCount === 2);
+    assert.equal(populatedBin?.observedPositiveRatePct, 100);
+    assert.ok((populatedBin?.observedPositiveRate95Pct?.lowerPct ?? 0) < 100);
+    assert.equal(populatedBin?.observedPositiveRate95Pct?.upperPct, 100);
   } finally {
     fs.rmSync(tmp.dir, { recursive: true, force: true });
   }
