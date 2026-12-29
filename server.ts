@@ -99,6 +99,7 @@ import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, t
 import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefreshScheduler, type AgentPriceContextRefreshScheduler } from './server/agentPriceContextRefresh.ts';
 import { agentCauseAssessmentService } from './server/agentCauseAssessmentService.ts';
 import { agentForecastLedger } from './server/agentForecastLedger.ts';
+import { agentHistoricalAnalogueService } from './server/agentHistoricalAnalogueService.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1134,6 +1135,29 @@ export async function createExpressApp(
           'Forecast horizons and model versions are never pooled.',
         ],
       });
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.post('/api/agent/forecast-generate', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const horizon = body?.horizon;
+      if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol) ||
+          ![1, 3, 5, 10, 20].includes(Number(horizon)) ||
+          !Number.isInteger(Number(horizon))) {
+        return res.status(400).json({ error: 'Provide a valid symbol and horizon (1, 3, 5, 10, or 20).' });
+      }
+      const result = await agentHistoricalAnalogueService.generateAndRecord(
+        symbol,
+        Number(horizon) as 1 | 3 | 5 | 10 | 20,
+      );
+      if (result.status !== 'RECORDED') {
+        return res.status(422).json(result);
+      }
+      return res.json(result);
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }
