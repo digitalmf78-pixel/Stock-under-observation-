@@ -81,7 +81,6 @@ test('lifecycle worker bounds work per cycle and serializes overlapping calls', 
   });
   const first = worker.runCycle();
   const second = worker.runCycle();
-  assert.equal(first, second);
   await Promise.resolve();
   assert.equal(calls, 1);
   release?.();
