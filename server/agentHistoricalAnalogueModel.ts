@@ -177,7 +177,7 @@ function baseResult(symbol: string, horizon: AnalogueHorizon, asOfDate: string, 
     effectiveSampleSize: 0, sampleQuality: 'LOW_SAMPLE', featureSnapshot: {},
     limitations: [
       'Price-only historical analogues; no fundamentals, news, Scanner eligibility, or trading rules are inputs.',
-      'The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude or trade profitability.',
+      'The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude, dividends, total return, or trade profitability.',
       'The current archive is a rolling 220-session window; results do not represent a multi-year or all-regime study.',
       'Analogue windows overlap across dates and are not statistically independent.',
       'The model is experimental and not yet empirically calibrated.',
