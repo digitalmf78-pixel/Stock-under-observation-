@@ -49,6 +49,7 @@ export interface AgentEventPriceContext {
 }
 
 export interface AgentPriceHistorySource {
+  isLoaded?(): boolean;
   getLatestSessionRefIso(): string;
   getHistoryForSymbol(symbol: string): DailyBhavRow[];
 }
@@ -296,6 +297,9 @@ export function createAgentPriceContextProvider(
   source: AgentPriceHistorySource = nsePipeline
 ) {
   return {
+    isReady(): boolean {
+      return source.isLoaded?.() !== false && validIsoDate(source.getLatestSessionRefIso());
+    },
     evaluateEventSymbol(
       event: Pick<AgentEventRecord, 'eventId' | 'eventTimeUtc'>,
       symbol: string
