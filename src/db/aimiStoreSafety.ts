@@ -6,9 +6,16 @@ export interface CasebookOutcomeFields {
   lowSample: boolean;
 }
 
+function isIsoCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00.000Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 /**
  * Hide forward-looking results until their maturity date is inside the
  * caller's point-in-time cutoff. Case metadata remains available for analogs.
+ * Invalid or absent cutoffs/maturity dates fail closed.
  */
 export function maskImmatureCasebookOutcomes<T extends CasebookOutcomeFields>(
   row: T,
@@ -16,7 +23,7 @@ export function maskImmatureCasebookOutcomes<T extends CasebookOutcomeFields>(
 ): T {
   if (!cutoffDate) return row;
   const maturityDate = row.forwardOutcomeMaturityDate;
-  if (maturityDate && /^\d{4}-\d{2}-\d{2}$/.test(maturityDate) && maturityDate <= cutoffDate) {
+  if (isIsoCalendarDate(cutoffDate) && isIsoCalendarDate(maturityDate) && maturityDate <= cutoffDate) {
     return row;
   }
   return {
