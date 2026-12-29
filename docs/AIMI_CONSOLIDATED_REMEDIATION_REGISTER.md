@@ -159,3 +159,12 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Route now validates `workerName` (1-128 chars), `lastRunId` (nullable, max 128 chars), and `lastError` (nullable, max 500 chars) with strict types. Invalid values return HTTP 400 before storage; valid error text is no longer silently truncated.
 - Added HTTP regressions for blank/overlong worker names, wrong-type and overlong run IDs, wrong-type and overlong errors, plus valid normalized status and explicit nullable fields.
 - Exact-head CI must verify typecheck, lint, full tests, build, production runner and Module12 frozen replay. No live SQL query or write was performed.
+
+
+## Event symbol validation follow-up (2026-12-29)
+
+- **S0-19 — MEDIUM — CODED / exact-head CI pending**: `POST /api/aimi-store/events` in `server/routes/aimiStoreRoutes.ts`.
+- Root cause: a supplied non-string `symbol` (for example a number or array) was silently converted to `null`; blank and overlong symbols were not rejected. The event could be accepted with its company linkage discarded.
+- Fix: omitted/null symbols remain explicitly optional; when supplied, the symbol must be a non-empty string of at most 32 characters and is normalized to uppercase. Invalid values return HTTP 400 before user lookup or storage.
+- Regression coverage: HTTP tests reject wrong-type, array, blank and overlong values without invoking storage, and confirm valid symbols are normalized.
+- No live SQL query, migration, database write, merge, AI Studio sync or publish was performed.
