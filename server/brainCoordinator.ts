@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import { buildAgentBrainForecastContext, type AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import { buildRadarLogbook } from './radarLogbook.ts';
 import { syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
@@ -156,6 +157,7 @@ export interface BrainBriefSnapshot {
   sectorRotationSidecar?: SectorRotationSidecarReport | null;
   catalystShadowEvaluations?: CatalystShadowEvaluationReport | null;
   catalystShadowEvaluation?: CatalystShadowEvaluationReport | null;
+  forecastContext?: AgentBrainForecastContext | null;
   departments: {
     radarLogbookDesk: RadarLogbookDeskSnapshot | null;
     institutionalDesk: InstitutionalDeskSnapshot | null;
@@ -182,6 +184,8 @@ export interface BrainCoordinatorDeps {
   telegramSender?: typeof sendBrainDailyDigestTelegramAlert;
   loadInputs?: () => Promise<BrainDeskInputs & { marketRegime: string }>;
   brokerCallCandidatesBySymbol?: ReadonlyMap<string, ReadonlyArray<BrokerCallCandidateInput>>;
+  forecastContextBuilder?: (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => AgentBrainForecastContext;
+  getForecastSymbols?: () => Promise<ReadonlyArray<string> | null>;
 }
 
 function getBriefFilePath(brainDir: string = DEFAULT_BRAIN_DIR): string {
@@ -275,6 +279,74 @@ function isValidCachedShortlistDebate(value: unknown): value is ShortlistDebateR
   });
 }
 
+function isValidCachedAgentBrainForecastContext(value: unknown): value is AgentBrainForecastContext {
+  const validDate = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v));
+  const validDateOrNull = (v: unknown) => v === null || validDate(v);
+  const strings = (v: unknown) => Array.isArray(v) && v.every((item) => typeof item === 'string');
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const nonNegativeInt = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
+  if (!isBrainRecord(value) || value.schemaVersion !== 1 ||
+      !['AVAILABLE', 'PARTIAL', 'UNAVAILABLE'].includes(String(value.status)) ||
+      !validDate(value.generatedAtUtc) || !validDate(value.asOfCutoffUtc) ||
+      !Array.isArray(value.requestedSymbols) || !value.requestedSymbols.every((v) => typeof v === 'string') ||
+      !Array.isArray(value.forecasts) || !Array.isArray(value.calibration) ||
+      typeof value.truncated !== 'boolean' || !strings(value.limitations)) return false;
+  const forecastsValid = value.forecasts.every((item) => isBrainRecord(item) &&
+    typeof item.forecastId === 'string' && typeof item.symbol === 'string' &&
+    [1, 3, 5, 10, 20].includes(Number(item.horizon)) &&
+    item.target === 'CLOSE_ABOVE_BASELINE' &&
+    finite(item.probabilityPct) && item.probabilityPct >= 0 && item.probabilityPct <= 100 &&
+    (item.confidenceInterval95Pct === null || (isBrainRecord(item.confidenceInterval95Pct) &&
+      finite(item.confidenceInterval95Pct.lowerPct) && finite(item.confidenceInterval95Pct.upperPct) &&
+      item.confidenceInterval95Pct.lowerPct >= 0 && item.confidenceInterval95Pct.upperPct <= 100 &&
+      item.confidenceInterval95Pct.lowerPct <= item.confidenceInterval95Pct.upperPct)) &&
+    (item.effectiveSampleSize === null || (finite(item.effectiveSampleSize) && item.effectiveSampleSize >= 0)) &&
+    nonNegativeInt(item.sampleCount) && nonNegativeInt(item.distinctSymbolCount) &&
+    ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(item.sampleQuality)) &&
+    typeof item.modelId === 'string' && typeof item.modelVersion === 'string' &&
+    validDate(item.issuedAtUtc) && validDate(item.asOfSessionDate) &&
+    validDate(item.trainingDataCutoffDate) && typeof item.trainingDatasetHash === 'string' && item.trainingDatasetHash.length > 0 &&
+    ['ISSUED', 'RESOLVED', 'INVALIDATED', 'SUPERSEDED'].includes(String(item.lifecycle)) &&
+    (item.resolvedOutcome === null || item.resolvedOutcome === 0 || item.resolvedOutcome === 1) &&
+    validDateOrNull(item.resolvedAtUtc) && (item.exitSessionDate === null || validDate(item.exitSessionDate)) &&
+    Array.isArray(item.evidenceRefs) && item.evidenceRefs.every((ref) => isBrainRecord(ref) &&
+      ['AGENT_EVENT', 'SCANNER_SNAPSHOT', 'MARKET_BENCHMARK', 'CORPORATE_FILING', 'OTHER'].includes(String(ref.refType)) &&
+      typeof ref.refId === 'string' && typeof ref.source === 'string' &&
+      validDateOrNull(ref.sourceEventTimeUtc) && validDate(ref.observedAtUtc) &&
+      (ref.ingestedAtUtc === undefined || validDate(ref.ingestedAtUtc)) &&
+      (ref.casebookLinkedAtUtc === undefined || validDate(ref.casebookLinkedAtUtc)) &&
+      (ref.sourceUrl === null || typeof ref.sourceUrl === 'string') &&
+      (ref.contentHash === null || typeof ref.contentHash === 'string') &&
+      ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED', 'NOT_APPLICABLE'].includes(String(ref.verification)) &&
+      ['FRESH', 'STALE', 'UNAVAILABLE'].includes(String(ref.freshness))) &&
+    strings(item.limitations) && strings(item.counterEvidence) && strings(item.invalidationConditions));
+  const isValidCalibrationBin = (bin: unknown): boolean => {
+    if (!isBrainRecord(bin)) return false;
+    const interval = bin.observedPositiveRate95Pct;
+    const intervalValid = interval === null || (isBrainRecord(interval) &&
+      finite(interval.lowerPct) && finite(interval.upperPct) &&
+      interval.lowerPct >= 0 && interval.upperPct <= 100 &&
+      interval.lowerPct <= interval.upperPct);
+    return finite(bin.binStartPct) && finite(bin.binEndPct) &&
+      bin.binStartPct >= 0 && bin.binEndPct <= 100 && bin.binStartPct <= bin.binEndPct &&
+      nonNegativeInt(bin.forecastCount) && nonNegativeInt(bin.distinctSymbolCount) &&
+      (bin.meanPredictedPct === null || (finite(bin.meanPredictedPct) && bin.meanPredictedPct >= 0 && bin.meanPredictedPct <= 100)) &&
+      (bin.observedPositiveRatePct === null || (finite(bin.observedPositiveRatePct) && bin.observedPositiveRatePct >= 0 && bin.observedPositiveRatePct <= 100)) &&
+      intervalValid;
+  };
+  const calibrationValid = value.calibration.every((item) => isBrainRecord(item) &&
+    [1, 3, 5, 10, 20].includes(Number(item.horizon)) &&
+    typeof item.modelId === 'string' && typeof item.modelVersion === 'string' &&
+    nonNegativeInt(item.resolvedCount) && nonNegativeInt(item.independentResolvedCount) &&
+    nonNegativeInt(item.overlappingForecastCount) && nonNegativeInt(item.distinctSymbolCount) &&
+    (item.brierScore === null || (finite(item.brierScore) && item.brierScore >= 0 && item.brierScore <= 1)) &&
+    (item.expectedCalibrationErrorPct === null || (finite(item.expectedCalibrationErrorPct) && item.expectedCalibrationErrorPct >= 0 && item.expectedCalibrationErrorPct <= 100)) &&
+    ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(item.sampleQuality)) &&
+    item.overlappingWindowCorrelationWarning === true && Array.isArray(item.bins) &&
+    item.bins.every(isValidCalibrationBin));
+  return forecastsValid && calibrationValid;
+}
+
 function isValidCachedDeskSnapshot(value: unknown, department: string): boolean {
   const nullableNumber = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v));
   const stringArray = (v: unknown) => Array.isArray(v) && v.every((item) => typeof item === 'string');
@@ -340,6 +412,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           catalystShadowEvaluation:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
+          forecastContext: isValidCachedAgentBrainForecastContext(parsed.forecastContext) ? parsed.forecastContext : null,
           departments: {
             radarLogbookDesk: isValidCachedDeskSnapshot(cachedDepartments.radarLogbookDesk, 'radarLogbookDesk')
               ? cachedDepartments.radarLogbookDesk as RadarLogbookDeskSnapshot
@@ -385,6 +458,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
     sectorRotationSidecar: null,
     catalystShadowEvaluations: null,
     catalystShadowEvaluation: null,
+    forecastContext: null,
     departments: {
       radarLogbookDesk: loadRadarLogbookDesk(brainDir),
       institutionalDesk: loadInstitutionalDesk(brainDir),
@@ -502,6 +576,7 @@ function buildDeterministicExecutiveBrief(params: {
   trendTemplateSummary?: UniverseTrendTemplateSummary | null;
   catalystSidecarSummary?: CatalystSidecarSnapshot | null;
   sectorRotationSidecar?: SectorRotationSidecarReport | null;
+  forecastContext?: AgentBrainForecastContext | null;
 }): string {
   const winTxt =
     params.radar.triggeredWinRatePct === null
@@ -527,6 +602,18 @@ function buildDeterministicExecutiveBrief(params: {
     `• सेक्टर वॉच (${params.sector.feedSource}): लीडर ${topSector}, डैम्प्ड ${params.sector.heavyweightDampedCount}, फ़ाइलिंग जोखिम ${params.sector.announcementRiskCount}`,
     `• स्ट्रैटेजी डिस्कवरी (${params.strategyDiscovery.activated ? 'सक्रिय' : 'निष्क्रिय'}): ${readyCount} तैयार, ${shadowCount} शैडो टेस्टिंग`,
     ...(params.trendTemplateSummary ? [`• ट्रेंड टेम्पलेट: ${params.trendTemplateSummary.hinglishOverview}`] : []),
+    ...(params.forecastContext
+      ? [
+          `• AIMI Forecast (${params.forecastContext.status}): ${params.forecastContext.forecasts.length} symbol-horizon estimates; target P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions (not trade profitability or a trade signal).`,
+          ...params.forecastContext.forecasts.slice(0, 5).map((f) =>
+            `  - ${f.symbol} T+${f.horizon}: ${f.probabilityPct}% [${f.confidenceInterval95Pct ? `${f.confidenceInterval95Pct.lowerPct}-${f.confidenceInterval95Pct.upperPct}%` : 'CI UNAVAILABLE'}], ${f.sampleQuality}, n=${f.sampleCount}/${f.distinctSymbolCount} symbols, ${f.lifecycle}${f.resolvedOutcome === null ? '' : `, outcome=${f.resolvedOutcome}`}`,
+          ),
+          ...params.forecastContext.calibration.slice(0, 5).map((c) =>
+            `  - Calibration T+${c.horizon} ${c.modelId}/${c.modelVersion}: Brier=${c.brierScore ?? 'UNAVAILABLE'}, ECE=${c.expectedCalibrationErrorPct ?? 'UNAVAILABLE'}%, independent=${c.independentResolvedCount}/${c.resolvedCount} (overlap ${c.overlappingForecastCount}), ${c.sampleQuality}; descriptive only, not proof of calibration.`,
+          ),
+          ...params.forecastContext.limitations.slice(0, 2).map((limitation) => `  - Limitation: ${limitation}`),
+        ]
+      : ['• AIMI Forecast: UNAVAILABLE; no probability supplied.']),
     ...(params.anomalies.length > 0
       ? params.anomalies.slice(0, 3).map((a) => `  - चेतावनी: ${a.title}`)
       : ['• इस सत्र में कोई बड़ी असंगति नहीं मिली']),
@@ -633,6 +720,36 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   };
 }
 
+async function loadCurrentBrainForecastSymbols(expectedSessionDate: string): Promise<string[] | null> {
+  try {
+    const snapshotsStore = syncT1T2DailySnapshots();
+    const swingRadar = await nsePipeline.getSwingRadarSummary({
+      maxItems: 60,
+      enrichNews: false,
+    });
+    const ctx = nsePipeline.getRadarLogbookContext();
+    const sessionDate = (ctx.latestDate || swingRadar.refDateIso || '').trim();
+    if (!sessionDate || sessionDate !== expectedSessionDate) return null;
+    const logbook = buildRadarLogbook({
+      snapshotsByDate: snapshotsStore.snapshotsByDate,
+      swingRadarItems: swingRadar.items,
+      historyBySymbol: ctx.historyBySymbol,
+      screenerBySymbol: ctx.screenerBySymbol,
+      fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+      sessionDates: ctx.sessionDates,
+      latestDate: ctx.latestDate,
+      niftyBars: loadNiftyBenchmarkCache()?.bars,
+      windowDays: 21,
+      maxWaitSessions: 5,
+    });
+    return Array.from(new Set(
+      (logbook.rows ?? []).map((row) => (row.symbol || '').trim().toUpperCase()).filter(Boolean),
+    )).slice(0, 60);
+  } catch {
+    return null;
+  }
+}
+
 async function runSilentBrainCoordinatorUnlocked(
   options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
   deps?: BrainCoordinatorDeps
@@ -658,10 +775,42 @@ async function runSilentBrainCoordinatorUnlocked(
         strategyDiscoveryDesk: loadStrategyDiscoveryDesk(brainDir),
       };
       if (doesRawBriefMatchDesks(preRawBrief, lightweightSessionDate, sidecarDesks)) {
-        return {
-          ...previousBrief,
-          hasGeminiKey: Boolean((deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim()),
-        };
+        const liveSymbols = deps?.getForecastSymbols
+          ? await deps.getForecastSymbols()
+          : deps?.loadInputs
+            ? previousBrief.forecastContext?.requestedSymbols ?? null
+            : await loadCurrentBrainForecastSymbols(lightweightSessionDate);
+        const currentSymbols = liveSymbols
+          ? Array.from(new Set(liveSymbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))).slice(0, 60).sort()
+          : [];
+        const cachedSymbols = [...(previousBrief.forecastContext?.requestedSymbols ?? [])].sort();
+        const sameScannerSymbols = currentSymbols.length > 0 &&
+          JSON.stringify(currentSymbols) === JSON.stringify(cachedSymbols);
+        if (sameScannerSymbols && cachedSymbols.length > 0) {
+          const refreshedForecastContext = (deps?.forecastContextBuilder ?? buildAgentBrainForecastContext)(
+            currentSymbols,
+            { asOfCutoffUtc: new Date().toISOString() },
+          );
+          const sameForecastContent =
+            previousBrief.forecastContext?.status === refreshedForecastContext.status &&
+            JSON.stringify(previousBrief.forecastContext?.requestedSymbols ?? []) === JSON.stringify(refreshedForecastContext.requestedSymbols) &&
+            JSON.stringify(previousBrief.forecastContext?.forecasts ?? []) === JSON.stringify(refreshedForecastContext.forecasts) &&
+            JSON.stringify(previousBrief.forecastContext?.calibration ?? []) === JSON.stringify(refreshedForecastContext.calibration) &&
+            JSON.stringify(previousBrief.forecastContext?.limitations ?? []) === JSON.stringify(refreshedForecastContext.limitations) &&
+            previousBrief.forecastContext?.truncated === refreshedForecastContext.truncated;
+          if (sameForecastContent) {
+            const refreshedBrief = {
+              ...previousBrief,
+              forecastContext: refreshedForecastContext,
+              hasGeminiKey: Boolean((deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim()),
+            };
+            atomicWriteJsonSync(getBriefFilePath(brainDir), refreshedBrief, {
+              pretty: true,
+              preserveBackup: true,
+            });
+            return refreshedBrief;
+          }
+        }
       }
     }
   }
@@ -669,6 +818,15 @@ async function runSilentBrainCoordinatorUnlocked(
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
+  const forecastSymbols = Array.from(new Set(
+    (inputs.logbook?.rows ?? [])
+      .map((row) => (row?.symbol || '').trim().toUpperCase())
+      .filter(Boolean),
+  ));
+  const forecastContext = (deps?.forecastContextBuilder ?? buildAgentBrainForecastContext)(
+    forecastSymbols,
+    { asOfCutoffUtc: new Date().toISOString() },
+  );
 
   const radarRes = runRadarLogbookDesk({
     sessionDate,
@@ -736,7 +894,13 @@ async function runSilentBrainCoordinatorUnlocked(
     instRes.skippedAsDuplicate &&
     volRes.skippedAsDuplicate &&
     secRes.skippedAsDuplicate &&
-    stratRes.skippedAsDuplicate
+    stratRes.skippedAsDuplicate &&
+    previousBrief.forecastContext?.status === forecastContext.status &&
+    JSON.stringify(previousBrief.forecastContext?.requestedSymbols ?? []) === JSON.stringify(forecastContext.requestedSymbols) &&
+    JSON.stringify(previousBrief.forecastContext?.forecasts ?? []) === JSON.stringify(forecastContext.forecasts) &&
+    JSON.stringify(previousBrief.forecastContext?.calibration ?? []) === JSON.stringify(forecastContext.calibration) &&
+    JSON.stringify(previousBrief.forecastContext?.limitations ?? []) === JSON.stringify(forecastContext.limitations) &&
+    previousBrief.forecastContext?.truncated === forecastContext.truncated
   ) {
     return {
       ...previousBrief,
@@ -984,6 +1148,7 @@ async function runSilentBrainCoordinatorUnlocked(
     trendTemplateSummary: trendTemplateUniverse?.summary ?? null,
     catalystSidecarSummary: sidecarSnap,
     sectorRotationSidecar,
+    forecastContext,
   });
 
   const apiKey = (deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim();
@@ -1030,6 +1195,47 @@ async function runSilentBrainCoordinatorUnlocked(
         sessionDate,
         marketRegime: inputs.marketRegime,
         regimeShifted,
+        aimiforecast: {
+          status: forecastContext.status,
+          asOfCutoffUtc: forecastContext.asOfCutoffUtc,
+          totalForecastCount: forecastContext.forecasts.length,
+          forecasts: forecastContext.forecasts.slice(0, 10).map((f) => ({
+            symbol: f.symbol,
+            horizonSessions: f.horizon,
+            target: f.target,
+            probabilityPct: f.probabilityPct,
+            confidenceInterval95Pct: f.confidenceInterval95Pct,
+            sampleQuality: f.sampleQuality,
+            sampleCount: f.sampleCount,
+            distinctSymbolCount: f.distinctSymbolCount,
+            lifecycle: f.lifecycle,
+            resolvedOutcome: f.resolvedOutcome,
+            evidenceRefs: f.evidenceRefs.slice(0, 2).map((ref) => ({
+              refId: ref.refId,
+              source: ref.source,
+              verification: ref.verification,
+              freshness: ref.freshness,
+              sourceEventTimeUtc: ref.sourceEventTimeUtc,
+            })),
+            counterEvidence: f.counterEvidence.slice(0, 1),
+            limitations: f.limitations.slice(0, 1),
+          })),
+          totalCalibrationSummaryCount: forecastContext.calibration.length,
+          calibration: forecastContext.calibration.slice(0, 5).map((c) => ({
+            horizonSessions: c.horizon,
+            modelId: c.modelId,
+            modelVersion: c.modelVersion,
+            resolvedCount: c.resolvedCount,
+            independentResolvedCount: c.independentResolvedCount,
+            overlappingForecastCount: c.overlappingForecastCount,
+            distinctSymbolCount: c.distinctSymbolCount,
+            brierScore: c.brierScore,
+            expectedCalibrationErrorPct: c.expectedCalibrationErrorPct,
+            sampleQuality: c.sampleQuality,
+          })),
+          limitations: forecastContext.limitations,
+          instruction: 'Copy numeric probabilities, lifecycle and point-in-time calibration diagnostics exactly. Never create, interpolate, update or infer probabilities or metrics. Calibration is descriptive only, not proof of model skill. Event references are association only, not causality.',
+        },
         radarLogbook: {
           observingCount: radarRes.snapshot.observingCount,
           triggeredCount: radarRes.snapshot.triggeredCount,
@@ -1173,7 +1379,7 @@ async function runSilentBrainCoordinatorUnlocked(
               model: BRAIN_MODEL,
               input: `Write a crisp 3-4 sentence EOD Multi-Department AI Brain brief strictly grounded in this compact JSON summary. Preserve UNAVAILABLE for missing values; never fabricate numbers.\n${JSON.stringify(compactSummary)}`,
               system_instruction:
-                'You are an institutional EOD research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags.',
+                'You are an institutional EOD research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality.',
               generation_config: { thinking_level: 'minimal' },
               store: false,
             },
@@ -1284,6 +1490,7 @@ async function runSilentBrainCoordinatorUnlocked(
     sectorRotationSidecar,
     catalystShadowEvaluations: catalystShadowEvaluation,
     catalystShadowEvaluation,
+    forecastContext,
     departments: {
       radarLogbookDesk: radarRes.snapshot,
       institutionalDesk: instRes.snapshot,

@@ -115,6 +115,76 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Validate nested contracts before Brain panels dereference response properties. */
+function isValidBrainForecastContext(value: unknown): boolean {
+  const validDate = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v));
+  const validDateOrNull = (v: unknown) => v === null || validDate(v);
+  const validStringArray = (v: unknown) => Array.isArray(v) && v.every((item) => typeof item === 'string');
+  const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  const nonNegativeInt = (v: unknown) => Number.isInteger(v) && Number(v) >= 0;
+  if (!isPlainRecord(value) ||
+      value.schemaVersion !== 1 ||
+      !['AVAILABLE', 'PARTIAL', 'UNAVAILABLE'].includes(String(value.status)) ||
+      !validDate(value.generatedAtUtc) || !validDate(value.asOfCutoffUtc) ||
+      !Array.isArray(value.requestedSymbols) || !value.requestedSymbols.every((s) => typeof s === 'string') ||
+      !Array.isArray(value.forecasts) || !Array.isArray(value.calibration) ||
+      typeof value.truncated !== 'boolean' || !validStringArray(value.limitations)) return false;
+  const forecastsValid = value.forecasts.every((f) => isPlainRecord(f) &&
+    typeof f.forecastId === 'string' && typeof f.symbol === 'string' &&
+    [1, 3, 5, 10, 20].includes(Number(f.horizon)) &&
+    f.target === 'CLOSE_ABOVE_BASELINE' &&
+    finite(f.probabilityPct) && f.probabilityPct >= 0 && f.probabilityPct <= 100 &&
+    (f.confidenceInterval95Pct === null || (isPlainRecord(f.confidenceInterval95Pct) &&
+      finite(f.confidenceInterval95Pct.lowerPct) && finite(f.confidenceInterval95Pct.upperPct) &&
+      f.confidenceInterval95Pct.lowerPct >= 0 && f.confidenceInterval95Pct.upperPct <= 100 &&
+      f.confidenceInterval95Pct.lowerPct <= f.confidenceInterval95Pct.upperPct)) &&
+    (f.effectiveSampleSize === null || (finite(f.effectiveSampleSize) && f.effectiveSampleSize >= 0)) &&
+    nonNegativeInt(f.sampleCount) && nonNegativeInt(f.distinctSymbolCount) &&
+    ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(f.sampleQuality)) &&
+    typeof f.modelId === 'string' && typeof f.modelVersion === 'string' &&
+    validDate(f.issuedAtUtc) && validDate(f.asOfSessionDate) &&
+    validDate(f.trainingDataCutoffDate) && typeof f.trainingDatasetHash === 'string' && f.trainingDatasetHash.length > 0 &&
+    ['ISSUED', 'RESOLVED', 'INVALIDATED', 'SUPERSEDED'].includes(String(f.lifecycle)) &&
+    (f.resolvedOutcome === null || f.resolvedOutcome === 0 || f.resolvedOutcome === 1) &&
+    validDateOrNull(f.resolvedAtUtc) && (f.exitSessionDate === null || validDate(f.exitSessionDate)) &&
+    Array.isArray(f.evidenceRefs) && f.evidenceRefs.every((ref) => isPlainRecord(ref) &&
+      ['AGENT_EVENT', 'SCANNER_SNAPSHOT', 'MARKET_BENCHMARK', 'CORPORATE_FILING', 'OTHER'].includes(String(ref.refType)) &&
+      typeof ref.refId === 'string' && typeof ref.source === 'string' &&
+      validDateOrNull(ref.sourceEventTimeUtc) && validDate(ref.observedAtUtc) &&
+      (ref.ingestedAtUtc === undefined || validDate(ref.ingestedAtUtc)) &&
+      (ref.casebookLinkedAtUtc === undefined || validDate(ref.casebookLinkedAtUtc)) &&
+      (ref.sourceUrl === null || typeof ref.sourceUrl === 'string') &&
+      (ref.contentHash === null || typeof ref.contentHash === 'string') &&
+      ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED', 'NOT_APPLICABLE'].includes(String(ref.verification)) &&
+      ['FRESH', 'STALE', 'UNAVAILABLE'].includes(String(ref.freshness))) &&
+    validStringArray(f.limitations) && validStringArray(f.counterEvidence) &&
+    validStringArray(f.invalidationConditions));
+  const isValidCalibrationBin = (bin: unknown): boolean => {
+    if (!isPlainRecord(bin)) return false;
+    const interval = bin.observedPositiveRate95Pct;
+    const intervalValid = interval === null || (isPlainRecord(interval) &&
+      finite(interval.lowerPct) && finite(interval.upperPct) &&
+      interval.lowerPct >= 0 && interval.upperPct <= 100 &&
+      interval.lowerPct <= interval.upperPct);
+    return finite(bin.binStartPct) && finite(bin.binEndPct) &&
+      bin.binStartPct >= 0 && bin.binEndPct <= 100 && bin.binStartPct <= bin.binEndPct &&
+      nonNegativeInt(bin.forecastCount) && nonNegativeInt(bin.distinctSymbolCount) &&
+      (bin.meanPredictedPct === null || (finite(bin.meanPredictedPct) && bin.meanPredictedPct >= 0 && bin.meanPredictedPct <= 100)) &&
+      (bin.observedPositiveRatePct === null || (finite(bin.observedPositiveRatePct) && bin.observedPositiveRatePct >= 0 && bin.observedPositiveRatePct <= 100)) &&
+      intervalValid;
+  };
+  const calibrationValid = value.calibration.every((c) => isPlainRecord(c) &&
+    [1, 3, 5, 10, 20].includes(Number(c.horizon)) &&
+    typeof c.modelId === 'string' && typeof c.modelVersion === 'string' &&
+    nonNegativeInt(c.resolvedCount) && nonNegativeInt(c.independentResolvedCount) &&
+    nonNegativeInt(c.overlappingForecastCount) && nonNegativeInt(c.distinctSymbolCount) &&
+    (c.brierScore === null || (finite(c.brierScore) && c.brierScore >= 0 && c.brierScore <= 1)) &&
+    (c.expectedCalibrationErrorPct === null || (finite(c.expectedCalibrationErrorPct) && c.expectedCalibrationErrorPct >= 0 && c.expectedCalibrationErrorPct <= 100)) &&
+    ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(c.sampleQuality)) &&
+    c.overlappingWindowCorrelationWarning === true && Array.isArray(c.bins) &&
+    c.bins.every(isValidCalibrationBin));
+  return forecastsValid && calibrationValid;
+}
+
 export function isValidBrainBriefResponse(value: unknown): boolean {
   if (!isPlainRecord(value)) return false;
   const departments = value.departments;
@@ -134,7 +204,9 @@ export function isValidBrainBriefResponse(value: unknown): boolean {
   };
   const anomalies = value.anomalies;
   const validAnomalies = Array.isArray(anomalies) && anomalies.every((a) => isPlainRecord(a) && ['HIGH', 'MEDIUM', 'INFO'].includes(String(a.severity)) && ['radarLogbookDesk', 'institutionalDesk', 'volatilityBreakoutDesk', 'sectorWatchDesk', 'strategyDiscoveryDesk', 'coordinator'].includes(String(a.sourceDesk)) && typeof a.title === 'string' && typeof a.detail === 'string');
-  return requiredDesksValid && optionalStrategyValid &&
+  const optionalForecastContextValid = !Object.prototype.hasOwnProperty.call(value, 'forecastContext') ||
+    value.forecastContext === null || isValidBrainForecastContext(value.forecastContext);
+  return requiredDesksValid && optionalStrategyValid && optionalForecastContextValid &&
     validDateOrNull(value.lastProcessedSessionDate) && typeof value.lastUpdatedUtc === 'string' &&
     typeof value.marketRegime === 'string' && typeof value.executiveBrief === 'string' &&
     ['GEMINI_AI', 'DETERMINISTIC_FALLBACK'].includes(String(value.synthesisMode)) &&
