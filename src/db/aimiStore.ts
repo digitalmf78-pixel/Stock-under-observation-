@@ -1,6 +1,6 @@
 import { and, desc, eq, lte, type SQL } from 'drizzle-orm';
 import { db } from './index.ts';
-import { maskImmatureCasebookOutcomes } from './aimiStoreSafety.ts';
+import { createCanonicalContentHash, maskImmatureCasebookOutcomes } from './aimiStoreSafety.ts';
 import {
   aimiEvents,
   casebookEntries,
@@ -39,24 +39,41 @@ export async function appendAimiEvent(input: {
   createdByUserId: number;
 }) {
   try {
+    const normalized = {
+      eventKey: input.eventKey,
+      eventType: input.eventType,
+      symbol: input.symbol ? input.symbol.toUpperCase() : null,
+      asOfDate: input.asOfDate,
+      source: input.source,
+      severity: input.severity ?? 'INFO',
+      payloadJson: input.payloadJson ?? {},
+    };
+    const contentHash = createCanonicalContentHash(normalized);
     const rows = await db
       .insert(aimiEvents)
       .values({
-        eventKey: input.eventKey,
-        eventType: input.eventType,
-        symbol: input.symbol ? input.symbol.toUpperCase() : null,
-        asOfDate: input.asOfDate,
-        source: input.source,
-        severity: input.severity ?? 'INFO',
-        payloadJson: input.payloadJson ?? {},
+        ...normalized,
+        contentHash,
         createdByUserId: input.createdByUserId,
       })
       .onConflictDoNothing({ target: aimiEvents.eventKey })
       .returning();
-    return rows[0] ?? null;
+    if (rows[0]) return rows[0];
+
+    const existing = await db
+      .select({ contentHash: aimiEvents.contentHash })
+      .from(aimiEvents)
+      .where(eq(aimiEvents.eventKey, input.eventKey))
+      .limit(1);
+    if (!existing[0] || !existing[0].contentHash || existing[0].contentHash !== contentHash) {
+      throw new Error('AIMI_EVENT_KEY_CONFLICT');
+    }
+    return null;
   } catch (error) {
     console.error('Database aimi_events insert failed:', error);
-    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+    throw new Error(error instanceof Error && error.message === 'AIMI_EVENT_KEY_CONFLICT'
+      ? 'AIMI_EVENT_KEY_CONFLICT'
+      : DB_ERROR_MESSAGE, { cause: error });
   }
 }
 
