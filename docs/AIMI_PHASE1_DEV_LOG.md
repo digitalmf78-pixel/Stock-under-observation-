@@ -637,3 +637,19 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added regression tests for missing PIT cutoff and for a terminal forecast followed by later waiting forecasts across bounded cycles.
 - Commits: `c04c841614253f1b487bd5d39594dc02b612070b`, `bbaeff5b4c7ace63606a813eec323c559cd586f5`, `b12b14dc53036ee8a3df56dd808ef4c5c530062e`, `37e548f67239766671fbe72d6204c17291b25d56`, `1067519a84e54a5e822ef6e3d2095e1d4c532d480`.
 - All checks for this newer head remain pending. No merge, migration, DB operation, AI Studio sync or publish.
+
+
+## AIMI worker reliability and repeated-signal shutdown remediation (2026-12-29)
+
+- Decoupled the five AIMI scheduler bootstraps from the long sequential NSE startup catch-up queue. Scanner/EOD-dependent Forecast Lifecycle and Price Context Refresh now defer state mutation until their validated dependencies are ready; Forecast Generation continues to require a READY validated Scanner adapter. Independent announcements and macro feeds continue when Scanner symbol loading fails.
+- Isolated Scanner symbol-loader exceptions in the Feed Poller so they no longer suppress independent market-wide announcement and macro fetches. Added a regression for thrown Scanner loading with successful independent feeds.
+- Changed all five worker scheduler `stop()` methods to return awaitable promises, prevent new ticks, clear intervals, and await in-flight work. Server shutdown is idempotent, drains workers with a 9-second deadline, retains a 10-second hard-stop fallback, then closes Vite/HTTP.
+- Added deferred-cycle drain regressions for Feed Poller, Event Consumer, Forecast Lifecycle, Forecast Generation, and Price Context Refresh; added readiness-gate tests and isolated bounded-deadline tests.
+- Expired Event Consumer leases now use the same capped exponential retry policy as normal failures; immediate reclaim is blocked until the retry boundary, and max-attempt terminal behavior is covered.
+- Added a shared server lifecycle helper to retain/cancel the delayed startup timer and prevent worker bootstrap/post-warmup continuation after shutdown begins. This does not forcibly abort already-running upstream warmup operations.
+- Final review found that `process.once('SIGTERM'/'SIGINT')` removed handlers after the first signal. Replaced them with persistent signal registration plus the existing idempotent shutdown guard. Added an EventEmitter regression that emits SIGTERM twice followed by SIGINT and proves shutdown starts once while both listeners remain installed.
+- Audit IDs are unique: worker findings are AIMI-24-27 through AIMI-24-32. The older AIMI-24-14/15/16 identifiers remain reserved for SQL route authorization/validation/mount findings.
+- Code commits: `c7d6d3eb146329fc3417b09b05b88841fde15dfa` (signal registration helper), `e04c8a8b9d7d6e93d4b61a7d6c5c40dc9af5b60d` (repeated-signal regression), `6071e86c93ac5998a1b6999eb6b7dc5535b0f3d5` (server integration).
+- Latest observed code-head workflows: main CI `52509102856`, focused Dashboard `52509102834`, and focused EMA21/RSI14 `52509102818`; all jobs were still QUEUED at the latest poll. No PASS or local test execution is claimed. The later register/dev-log commits are documentation-only.
+- Remaining gates: full child-process SIGTERM/SIGINT and forced-deadline integration, exact-head CI completion, PostgreSQL upsert/parity/outage tests, runtime Cloud SQL connection verification, and durable external orchestration/M2M trigger architecture.
+- No SQL migration, live DB query/backfill/write, merge, AI Studio sync, or publish was performed. Scanner selection rules, trading formulas, portfolio limits, Deep View, and automated-order behavior remain unchanged.
