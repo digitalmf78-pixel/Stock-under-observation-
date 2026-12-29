@@ -10,9 +10,10 @@ export const AGENT_FORECAST_LEDGER_PATH = path.join(
   process.cwd(), 'data', 'research', 'agent_forecast_ledger.json'
 );
 export const AGENT_FORECAST_LEDGER_SCHEMA_VERSION = 1 as const;
-export const AGENT_FORECAST_LEDGER_MAX_EVENTS = 100_000;
-export const AGENT_FORECAST_MAX_EVIDENCE_REFS = 100;
-export const AGENT_FORECAST_MAX_FEATURE_BYTES = 64 * 1024;
+export const AGENT_FORECAST_LEDGER_MAX_EVENTS = 50_000;
+export const AGENT_FORECAST_LEDGER_MAX_BYTES = 128 * 1024 * 1024;
+export const AGENT_FORECAST_MAX_EVIDENCE_REFS = 50;
+export const AGENT_FORECAST_MAX_FEATURE_BYTES = 16 * 1024;
 
 export const AGENT_FORECAST_HORIZONS = [1, 3, 5, 10, 20] as const;
 export type AgentForecastHorizon = (typeof AGENT_FORECAST_HORIZONS)[number];
@@ -300,6 +301,7 @@ function emptyDocument(nowUtc: string): AgentForecastLedgerDocument {
 
 function loadDocument(filePath: string, maxEvents: number, nowUtc: string): AgentForecastLedgerDocument {
   if (!fs.existsSync(filePath)) return emptyDocument(nowUtc);
+  if (fs.statSync(filePath).size > AGENT_FORECAST_LEDGER_MAX_BYTES) throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
   let parsed: unknown;
   try {
     parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -358,6 +360,9 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         updatedAtUtc: stamp,
         events: [...doc.events, event],
       };
+      if (Buffer.byteLength(JSON.stringify(next), 'utf8') > AGENT_FORECAST_LEDGER_MAX_BYTES) {
+        throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
+      }
       atomicWriteJsonSync(ledgerPath, next, { pretty: true, preserveBackup: true });
       return { event, duplicate: false };
     });
