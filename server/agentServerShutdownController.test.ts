@@ -161,3 +161,32 @@ test('HTTP server close callback errors produce a non-zero shutdown exit', async
   assert.equal(exitCode, 1);
   assert.ok(errors.some((message) => message.includes('HTTP server close failed')));
 });
+
+test('Vite close failure still closes HTTP and produces a non-zero shutdown exit', async () => {
+  const signalSource = new EventEmitter();
+  let httpClosed = false;
+  let exitCode: number | null = null;
+  const errors: string[] = [];
+  const shutdown = registerAgentServerShutdown({
+    signalSource,
+    beginShutdown: () => true,
+    getSchedulers: () => [],
+    closeVite: () => { throw new Error('Vite close failed'); },
+    closeHttpServer: (callback) => {
+      httpClosed = true;
+      callback();
+    },
+    exit: (code) => { exitCode = code; },
+    logError: (message) => errors.push(message),
+    drainDeadlineMs: 100,
+    hardStopMs: 500,
+  });
+
+  shutdown();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  assert.equal(httpClosed, true);
+  assert.equal(exitCode, 1);
+  assert.ok(errors.some((message) => message.includes('Vite close failed')));
+});
+
