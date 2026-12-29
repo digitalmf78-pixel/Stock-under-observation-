@@ -323,15 +323,18 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     return { duplicate: false, event: await appendEvent(event) };
   }
 
-  async function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>): Promise<AgentForecastResolveResult> {
+  async function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>, resolutionAsOfDate: string): Promise<AgentForecastResolveResult> {
     const doc = read();
     const issue = getIssuedForecast(doc.events, forecastId);
     if (!issue) throw new Error('FORECAST_NOT_FOUND');
     const terminal = latestLifecycle(doc.events, forecastId);
     if (terminal && terminal.eventType !== 'ISSUED') return { status: 'ALREADY_TERMINAL', lifecycle: terminal.eventType };
 
+    if (!isValidIsoCalendarDateFast(resolutionAsOfDate) || resolutionAsOfDate < issue.asOfSessionDate) {
+      return { status: 'DATA_QUALITY_BLOCKED', reason: 'INVALID_RESOLUTION_AS_OF_DATE' };
+    }
     const eqRows = history.filter((b) => b && b.symbol?.trim().toUpperCase() === issue.symbol && b.series?.trim().toUpperCase() === 'EQ' &&
-      typeof b.date === 'string' && isValidIsoCalendarDateFast(b.date));
+      typeof b.date === 'string' && isValidIsoCalendarDateFast(b.date) && b.date <= resolutionAsOfDate);
     const baselineRows = eqRows.filter((b) => b.date === issue.asOfSessionDate);
     if (baselineRows.length !== 1 || !isPositiveFinite(baselineRows[0].close)) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_EQ_SESSION_MISSING_OR_AMBIGUOUS' };
