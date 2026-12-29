@@ -761,3 +761,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Commits: `1ca50c62`, `d32f6800`, `fc00beab`, `57b3fb34`, `73faf615`, `3aa2c00e`.
 - Exact-head CI is not yet visible/verified. Test outcome remains PENDING.
 - PR #232 remains Draft/unmerged; no AI Studio sync or publish.
+
+
+## AIMI-24-42 — Price Context validated-session alignment — 2026-12-29
+
+- Found the event price-context provider still used the calendar audit reference date for its as-of session.
+- Changed readiness/evaluation to use the explicit validated NSE EOD session date.
+- Added regression coverage with validated session 2026-12-28 and a later 2026-12-29 row; asserts no as-of or observed-session leakage beyond validated EOD.
+- Commits: `065b98fd`, `d7595307`.
+- Exact-head CI pending/not visible; test outcome remains unverified.
+- PR #232 remains Draft/unmerged; no AI Studio sync/publish.
