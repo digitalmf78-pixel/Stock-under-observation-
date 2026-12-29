@@ -856,3 +856,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **AIMI-24-51**: `agentForecastLedger.ts` caps the append-only ledger at 50,000 events and 128 MiB; append throws at either limit. The reviewed module has no archive/segment rollover path. Once the cap is reached, new forecast issue and lifecycle events cannot be appended. Each atomic write also preserves a full `.bak` copy. Existing Forecast Ledger tests do not cover capacity rollover/recovery.
 - Lifecycle worker catches append errors and reports PARTIAL, but the underlying capacity condition remains permanent until an archive/rotation path exists; forecast resolutions cannot be persisted while at cap.
 - No code change; no live DB write, migration, merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Production Admin signing-key durability audit
+
+- Confirmed **AIMI-24-52** source-level risk: `assertProductionSecurityConfig()` in production warns and auto-provisions `data/research/.session_secret` when `SESSION_SECRET` is missing/weak; if filesystem persistence is unavailable, it keeps an in-memory random key. `getSigningKey()` also falls back to the same file/runtime key. On an ephemeral or per-instance filesystem, Admin HMAC tokens may fail verification after cold starts or when requests land on another instance.
+- Actual AI Studio `SESSION_SECRET` configuration and whether any shared persistent mount exists were not observable from repository source; runtime impact is therefore not claimed as proven. Required gate: confirm a valid strong deployment secret exists without exposing its value, then make missing/invalid production configuration fail closed.
+- No secret value was read or changed; no code change, live DB operation, merge, AI Studio sync, or publish.
