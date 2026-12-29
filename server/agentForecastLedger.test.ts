@@ -392,6 +392,7 @@ test('overlapping same-symbol forecast outcome windows do not inflate independen
       ...makeIssue(3, 60),
       issuedAtUtc: '2026-01-06T11:00:00.000Z',
       asOfSessionDate: '2026-01-06',
+      baselineClose: 101,
     };
     second.forecastId = createAgentForecastId(second);
     await ledger.issue(first);
