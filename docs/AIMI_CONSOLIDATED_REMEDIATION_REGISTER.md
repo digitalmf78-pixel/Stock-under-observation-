@@ -203,3 +203,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Required resolution: explicitly document and verify the existing-database baseline/adoption procedure, or add a separately reviewed baseline migration for new environments without recreating/altering existing tables. Never run a baseline or migration against the live database without explicit user approval.
 - Regression test: migration contract test validates the declared prerequisites and proves fresh-database setup is either supported by a baseline or explicitly blocked with a clear preflight error.
 - No migration, SQL query, database write, or live schema inspection was performed.
+
+
+## AIMI required identifier/text field bounds follow-up (2026-12-29)
+
+- **S0-23 — MEDIUM — CONFIRMED / OPEN**: `POST /events`, `POST /casebook`, and `POST /forecasts` in `server/routes/aimiStoreRoutes.ts`.
+- Root cause: required text fields are checked for non-empty trimmed strings but do not have maximum lengths. This includes eventKey/eventType/source, Casebook symbol, and forecastKey/symbol/modelVersion/thesis. The database schema uses unbounded PostgreSQL text columns, so the route currently permits arbitrarily large identifiers and thesis text (within the upstream HTTP body limit) into indexed keys and persistent records. Casebook symbol also bypasses the bounded symbol parser used by the other routes.
+- Impact: oversized indexed keys and text can waste storage/index space, increase query and log costs, and create inconsistent symbol identities across routes. This is a data-integrity and resource-abuse risk, not a claim of SQL injection.
+- Required fix: define documented per-field maximum lengths consistent with symbol/provider formats and legitimate thesis content; use shared required-string parsers, normalize symbols consistently, and reject overlong input with HTTP 400 before user lookup/storage. Do not truncate values silently.
+- Required HTTP regressions: exact maximum accepted, one character over rejected for each field, whitespace rejected, valid symbol normalized, and storage/user lookup not called on invalid input.
+- No code behavior changed in this audit step. No SQL migration, live query, or database write was performed.
