@@ -95,7 +95,7 @@ export function createAgentForecastLifecycleWorker(
         asOfSessionDate: '', completedAtUtc: now().toISOString(),
       };
     }
-    inFlight = withFileLock(cursorPath, async () => {
+    const cyclePromise = withFileLock<AgentForecastLifecycleCycleResult>(cursorPath, async (): Promise<AgentForecastLifecycleCycleResult> => {
       const cursor = readJsonSafe(cursorPath, emptyCursor(), { validate: isCursor, throwOnCorruptWithoutBackup: true });
       lastProcessedForecastId = cursor.lastProcessedForecastId;
       const asOfSessionDate = priceSource.getLatestValidatedSessionDate();
@@ -179,10 +179,13 @@ export function createAgentForecastLifecycleWorker(
       lastResult = result;
       lastError = errors.length ? errors.join('; ').slice(0, 2000) : null;
       return result;
-    }).finally(() => {
-      inFlight = null;
     });
-    return inFlight;
+    let trackedPromise: Promise<AgentForecastLifecycleCycleResult>;
+    trackedPromise = cyclePromise.finally(() => {
+      if (inFlight === trackedPromise) inFlight = null;
+    });
+    inFlight = trackedPromise;
+    return trackedPromise;
   }
 
   function getStatus() {
