@@ -477,3 +477,16 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - **Code commits:** `1ca50c62`, `d32f6800`, `fc00beab`, `57b3fb34`, with guard correction commits `73faf615` and `3aa2c00e`.
 - **Verification:** CI/status lookup for the latest code commit has not returned a run/status yet. Do not mark tests PASS until exact-head CI is available.
 - **Activation:** PR #232 remains Draft/unmerged; this fix is not active in AI Studio main. No merge, sync, publish, or live DB operation.
+
+
+## AIMI-24-42 — Price Context uses audit reference date instead of validated EOD session
+
+- **Status:** CONFIRMED IN SOURCE; FIX CODED IN DRAFT PR; CI NOT VERIFIED; NOT LIVE.
+- **Affected files:** `server/agentPriceContext.ts`, `server/agentPriceContext.test.ts`.
+- **Root cause:** The price-context provider used `getLatestSessionRefIso()` as its as-of date. That is an audit/calendar reference and can be later than the latest validated Bhavcopy EOD session.
+- **Impact:** Event price context could label an as-of date for which no validated Bhavcopy exists. Although individual bars are bounded by the date and may still end at the prior session, the context's declared as-of session is inaccurate and can mislead downstream PIT analysis and case/forecast explanations.
+- **Fix implemented on branch:** Provider readiness and evaluation now require `getLatestValidatedSessionDate()`; unavailable/invalid session remains fail-closed. No price formulas, Scanner rules, event alignment policy, or forecast probabilities changed.
+- **Regression:** Replaced the old calendar-reference fixture with a newer-calendar-date / validated-2026-12-28 fixture. Test asserts provider readiness and that `asOfSessionDate`, event session and last observed session do not advance beyond the validated EOD session even when a 2026-12-29 history row exists.
+- **Code commits:** `065b98fd`, `d7595307`.
+- **Verification:** Exact-head CI is not yet visible/verified; do not mark tests PASS until the workflow executes against the final code head.
+- **Activation:** PR #232 remains Draft/unmerged; fix is not active in AI Studio main. No merge, sync, publish, or live DB operation.
