@@ -385,3 +385,5 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Targeted review correction: lifecycle status initially reported the worker as enabled even when the server-process scheduler had not started (for example, when disabled by environment configuration). Status now separately reports actual default scheduler enabled/running state and configured interval; added regression coverage for the pre-start disabled state and scheduler interval bounds.
 - Exact-head CI before this correction passed; the corrected head is undergoing a fresh full CI and focused regression run.
 - No AI Studio sync or publish.
+
+- CI follow-up: the full suite exposed two pre-existing pullback lifecycle tests that depended on the wall-clock time and failed during the 09:15–09:45 IST opening-noise window. Made those test fixtures deterministic with a fixed post-window timestamp; production pullback behavior and Scanner rules are unchanged. Re-run full exact-head CI before merge.
