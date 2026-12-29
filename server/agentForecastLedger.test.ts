@@ -1,0 +1,203 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { DailyBhavRow } from '../src/types/trading.ts';
+import {
+  createAgentForecastId,
+  createAgentForecastLedger,
+  type AgentForecastIssue,
+} from './agentForecastLedger.ts';
+
+function makeTmpLedger(): { dir: string; file: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-ledger-'));
+  return { dir, file: path.join(dir, 'ledger.json') };
+}
+
+function makeBar(date: string, close: number, series: 'EQ' | 'BE' = 'EQ'): DailyBhavRow {
+  return {
+    symbol: 'TESTCO',
+    series,
+    date,
+    open: close,
+    high: close + 1,
+    low: close - 1,
+    close,
+    prevClose: close - 0.25,
+    avgPrice: close,
+    volume: 100_000,
+    turnoverLacs: 100,
+    trades: 1000,
+    delivQty: 60_000,
+    delivPer: 60,
+  } as DailyBhavRow;
+}
+
+function makeIssue(horizon: 1 | 3 | 5 | 10 | 20 = 1, pPositivePct = 60): AgentForecastIssue {
+  const base = {
+    symbol: 'TESTCO',
+    horizon,
+    target: 'CLOSE_ABOVE_BASELINE' as const,
+    modelId: 'deterministic-analogue',
+    modelVersion: 'v1.0.0',
+    issuedAtUtc: '2026-01-05T11:00:00.000Z',
+    asOfSessionDate: '2026-01-05',
+  };
+  return {
+    forecastId: createAgentForecastId(base),
+    ...base,
+    pPositivePct,
+    probabilityBasis: 'DETERMINISTIC_MODEL',
+    baselineClose: 100,
+    featureSchemaVersion: 'scanner-feature-v1',
+    trainingDataCutoffDate: '2026-01-05',
+    trainingDatasetHash: crypto.createHash('sha256').update('dataset-v1').digest('hex'),
+    featureSnapshot: { rvol: 1.5, rsi14: 55 },
+    evidenceRefs: [],
+    sampleCount: 50,
+    distinctSymbolCount: 25,
+    sampleQuality: 'PROVISIONAL',
+    limitations: ['Research-only probability'],
+    counterEvidence: ['Market benchmark may reverse'],
+    invalidationConditions: ['Unverified price discontinuity'],
+  };
+}
+
+test('forecast issue is append-only and duplicate issue is idempotent', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const issue = makeIssue();
+    const first = await ledger.issue(issue);
+    const second = await ledger.issue(issue);
+    assert.equal(first.duplicate, false);
+    assert.equal(second.duplicate, true);
+    assert.equal(ledger.read().events.length, 1);
+    assert.equal(ledger.read().events[0].eventType, 'ISSUED');
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('forecast resolves only after exactly N subsequent unique EQ sessions', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-12T12:00:00.000Z') });
+    const issue = makeIssue(3);
+    await ledger.issue(issue);
+    const history = [
+      makeBar('2026-01-05', 100),
+      makeBar('2026-01-06', 101),
+      makeBar('2026-01-07', 99),
+      makeBar('2026-01-08', 102),
+      makeBar('2026-01-08', 800, 'BE'),
+    ];
+    const result = await ledger.resolveFromBars(issue.forecastId, history);
+    assert.equal(result.status, 'RESOLVED');
+    if (result.status === 'RESOLVED') {
+      assert.equal(result.event.resolution?.forwardSessionCount, 3);
+      assert.deepEqual(result.event.resolution?.forwardSessionDates, ['2026-01-06', '2026-01-07', '2026-01-08']);
+      assert.equal(result.event.resolution?.outcome, 1);
+    }
+    assert.equal(ledger.read().events.length, 2);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('forecast remains unresolved when horizon is not mature', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const issue = makeIssue(5);
+    await ledger.issue(issue);
+    const result = await ledger.resolveFromBars(issue.forecastId, [
+      makeBar('2026-01-05', 100),
+      makeBar('2026-01-06', 101),
+      makeBar('2026-01-07', 102),
+    ]);
+    assert.deepEqual(result, { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 2 });
+    assert.equal(ledger.read().events.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('duplicate EQ sessions block resolution but BE rows do not enter the horizon', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const issue = makeIssue(1);
+    await ledger.issue(issue);
+    const result = await ledger.resolveFromBars(issue.forecastId, [
+      makeBar('2026-01-05', 100),
+      makeBar('2026-01-06', 101),
+      makeBar('2026-01-06', 101.5),
+    ]);
+    assert.deepEqual(result, { status: 'DATA_QUALITY_BLOCKED', reason: 'DUPLICATE_EQ_SESSION' });
+    assert.equal(ledger.read().events.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('calibration uses Brier score and keeps horizon/model versions isolated', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-12T12:00:00.000Z') });
+    const issue1 = makeIssue(1, 60);
+    const issue3 = { ...makeIssue(3, 70), issuedAtUtc: '2026-01-05T11:01:00.000Z' };
+    issue3.forecastId = createAgentForecastId(issue3);
+    await ledger.issue(issue1);
+    await ledger.issue(issue3);
+    await ledger.resolveFromBars(issue1.forecastId, [makeBar('2026-01-05', 100), makeBar('2026-01-06', 101)]);
+    await ledger.resolveFromBars(issue3.forecastId, [
+      makeBar('2026-01-05', 100), makeBar('2026-01-06', 99),
+      makeBar('2026-01-07', 99), makeBar('2026-01-08', 98),
+    ]);
+    const summaries = ledger.calibrationSummaries();
+    assert.equal(summaries.length, 2);
+    const one = summaries.find((x) => x.horizon === 1);
+    assert.equal(one?.brierScore, 0.16);
+    assert.equal(one?.resolvedCount, 1);
+    assert.equal(summaries.find((x) => x.horizon === 3)?.brierScore, 0.49);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('corrupt persisted ledger fails closed and is not overwritten', () => {
+  const tmp = makeTmpLedger();
+  try {
+    fs.writeFileSync(tmp.file, '{bad json', 'utf8');
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    assert.throws(() => ledger.read(), /FORECAST_LEDGER_CORRUPT_JSON/);
+    assert.equal(fs.readFileSync(tmp.file, 'utf8'), '{bad json');
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('future-observed evidence is rejected by the issue validator', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const issue = makeIssue();
+    issue.evidenceRefs = [{
+      refType: 'OTHER',
+      refId: 'source-1',
+      source: 'TEST_SOURCE',
+      sourceEventTimeUtc: null,
+      observedAtUtc: '2026-01-05T12:00:00.000Z',
+      sourceUrl: null,
+      contentHash: null,
+      verification: 'UNVERIFIED',
+      freshness: 'FRESH',
+    }];
+    assert.throws(() => ledger.issue(issue), /INVALID_FORECAST_ISSUE/);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
