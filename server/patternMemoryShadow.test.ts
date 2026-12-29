@@ -140,6 +140,21 @@ test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and z
   });
   assert.equal(mismatchedWin.ok, false);
   if (!mismatchedWin.ok) assert.equal(mismatchedWin.reason, 'OUTCOME_METRICS_MISMATCH');
+
+  const fixedMaeBreach = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+    outcome: 'SL_HIT',
+    forwardReturnPct: 4,
+    maePct: -8,
+    entrySnapshot: {},
+  });
+  assert.equal(fixedMaeBreach.ok, true);
+  if (fixedMaeBreach.ok) {
+    assert.equal(fixedMaeBreach.entry.outcomeBasis, 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD');
+  }
 });
 
 test('appendPatternMemoryEntries is strictly append-only and idempotent by symbol|sessionDate|horizon', async () => {
