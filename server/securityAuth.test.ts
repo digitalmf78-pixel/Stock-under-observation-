@@ -316,6 +316,9 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       });
       assert.equal(chatBlocked.status, 401);
 
+      const memoryBlocked = await fetch(`${baseUrl}/api/advisor/memory`);
+      assert.equal(memoryBlocked.status, 401);
+
       const annRefreshBlocked = await fetch(`${baseUrl}/api/market-announcements?refresh=1`);
       assert.equal(annRefreshBlocked.status, 401);
 
@@ -335,6 +338,11 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       assert.equal(loginRes.status, 200);
       const loginJson = (await loginRes.json()) as { token?: string };
       assert.ok(loginJson.token);
+
+      const memoryAuthed = await fetch(`${baseUrl}/api/advisor/memory`, {
+        headers: { Authorization: `Bearer ${loginJson.token}` },
+      });
+      assert.equal(memoryAuthed.status, 200);
 
       const invalidThresholds = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`, {
         headers: { Authorization: `Bearer ${loginJson.token}` },

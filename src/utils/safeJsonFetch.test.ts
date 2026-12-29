@@ -134,7 +134,7 @@ test('Brain Brief and Pattern Memory response validators reject malformed nested
   assert.equal(isValidPatternMemorySummaryResponse({}), false);
   assert.equal(isValidPatternMemorySummaryResponse({ clusters: {}, byHorizon: {} }), false);
   assert.equal(isValidPatternMemorySummaryResponse({ clusters: [{}], byHorizon: { 'T+5': {}, 'T+10': {}, 'T+21': {} } }), false);
-  const validHorizon = { n: 0, winRatePct: null, slHitRatePct: null, avgReturnPct: null, sampleFlag: 'LOW_SAMPLE' };
+  const validHorizon = { n: 0, uniqueSymbolCount: 0, winRatePct: null, slHitRatePct: null, avgReturnPct: null, sampleFlag: 'LOW_SAMPLE' };
   const validPattern = { readOnly: true, shadowOnly: true, autoBoostBlocked: true, neverAutoPromote: true, capPct: 50, horizonFilter: 'ALL', totalEntries: 0, filteredEntries: 0, lastUpdatedUtc: null, recentEntries: [], byHorizon: { 'T+5': validHorizon, 'T+10': validHorizon, 'T+21': validHorizon }, clusters: [] };
   assert.equal(isValidPatternMemorySummaryResponse(validPattern), true);
 });

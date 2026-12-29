@@ -121,10 +121,10 @@ import {
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import {
-  PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
   PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST,
   appendPatternMemoryEntries,
   buildResolvedPatternMemoryFromDiskReadOnly,
+  resolvePatternMemoryIngestCutoff,
   getPatternMemorySummaryReadOnly,
   type PatternMemoryEntryInput,
   type PatternMemoryHorizon,
@@ -2535,10 +2535,9 @@ export async function createExpressApp(
       res.json(result);
       void dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate).catch(() => undefined);
       if (sourceFilter === 'ALL' && !q?.trim() && (!Number.isFinite(windowDays) || windowDays === 21)) {
-        try {
-          updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
-        } catch {
-          // Non-fatal EOD episodic memory update
+        const memoryUpdate = updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
+        if (memoryUpdate.persistenceStatus !== 'PERSISTED') {
+          console.warn('[AgentMemory] EOD update was not persisted:', memoryUpdate.persistenceError ?? 'unknown error');
         }
       }
     } catch (err) {
@@ -2563,7 +2562,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/advisor/memory', async (_req, res) => {
+  app.get('/api/advisor/memory', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       const memory = loadAgentMemory();
       res.json({
@@ -3083,15 +3082,23 @@ export async function createExpressApp(
       try {
         const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
         const mode = typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : 'FROM_DISK';
-        const loaded = nsePipeline.isLoaded();
-        const latestAllowed =
-          (loaded ? nsePipeline.getOverview()?.latestSessionDate : null) ||
-          PATTERN_MEMORY_DEFAULT_MAX_AS_OF;
-        const requestedAsOf =
-          typeof body.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOfDate.trim())
-            ? body.asOfDate.trim()
-            : latestAllowed;
-        const maxAsOfDate = requestedAsOf <= latestAllowed ? requestedAsOf : latestAllowed;
+        if (!nsePipeline.isLoaded()) {
+          try {
+            await nsePipeline.ensureLoadedAsync();
+          } catch {
+            res.status(503).json({ error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' });
+            return;
+          }
+        }
+        const cutoff = resolvePatternMemoryIngestCutoff(
+          nsePipeline.getOverview()?.latestSessionDate,
+          body.asOfDate
+        );
+        if (!cutoff.ok) {
+          res.status(cutoff.status).json({ error: cutoff.error });
+          return;
+        }
+        const maxAsOfDate = cutoff.maxAsOfDate;
 
         if (mode === 'FROM_DISK') {
           const rawMax =

@@ -179,6 +179,8 @@ test('agentMemoryStore aggregates 21-day logbook outcomes by setup, sector, regi
       memoryPath: tmpFile,
     });
 
+    assert.equal(updated.persistenceStatus, 'PERSISTED');
+    assert.equal(updated.persistenceError, null);
     assert.equal(updated.totalLogbookEntriesAnalyzed, 4);
     assert.equal(updated.triggeredCount, 3);
     assert.equal(updated.evaluatedCount, 3);
@@ -228,6 +230,25 @@ test('agentMemoryStore never fabricates 50% or 62.5% win rates when no trades ar
   assert.equal(memory.setupStats.PULLBACK_ENTRY.winRatePct, null);
   assert.equal(memory.setupStats.PULLBACK_ENTRY.avgReturnPct, null);
   assert.ok(memory.keyLessons.some((l) => l.includes('UNAVAILABLE')));
+  assert.equal(memory.keyLessons.some((l) => l.includes('Top observed setup:')), false);
+});
+
+test('agentMemoryStore labels a single resolved setup as low-sample instead of top-ranked', () => {
+  const oneResolved = makeEmptyLogbook([
+    makeSampleEntry({
+      symbol: 'ONECO',
+      entrySetupType: 'PULLBACK_ENTRY',
+      observationState: 'ENTRY_TRIGGERED',
+      t1Hit: true,
+      t2Hit: false,
+      slHit: false,
+      cumulativeReturnPct: 2,
+      outcomeBadge: 'T1_HIT',
+    }),
+  ]);
+  const memory = aggregateMemoryFromLogbook(oneResolved);
+  assert.ok(memory.keyLessons.some((l) => l.includes('Low-sample setup observation only')));
+  assert.equal(memory.keyLessons.some((l) => l.includes('Top observed setup:')), false);
 });
 
 test('buildZeroFabricationContext preserves missing metrics explicitly as UNAVAILABLE', () => {
@@ -1080,3 +1101,30 @@ test('computeEodAtr14 and formatRiskPlanSnippet handle ATR floors, 30/70 splits,
   assert.match(planQuarantined, /QUARANTINED \/ UNAVAILABLE — no tranche sizing or analog credit/);
 });
 
+
+
+test('agentMemoryStore rejects parseable but malformed nested memory records', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mem-schema-'));
+  const tmpFile = path.join(tmpDir, 'agent_memory.json');
+  try {
+    updateMemoryFromLogbook(makeEmptyLogbook([]), { memoryPath: tmpFile });
+    const valid = JSON.parse(fs.readFileSync(tmpFile, 'utf-8')) as Record<string, unknown>;
+    fs.writeFileSync(tmpFile, JSON.stringify({ ...valid, setupStats: [] }), 'utf-8');
+    const reloaded = loadAgentMemory(tmpFile);
+    assert.deepEqual(reloaded.setupStats, {});
+    assert.equal(reloaded.totalLogbookEntriesAnalyzed, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('agentMemoryStore reports when computed memory could not be persisted', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mem-write-failure-'));
+  try {
+    const result = updateMemoryFromLogbook(makeEmptyLogbook([]), { memoryPath: tmpDir });
+    assert.equal(result.persistenceStatus, 'NOT_PERSISTED');
+    assert.equal(typeof result.persistenceError, 'string');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

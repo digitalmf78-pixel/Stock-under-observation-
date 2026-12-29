@@ -15,6 +15,7 @@ import {
   derivePatternFlags,
   loadPatternMemoryStore,
   normalizePatternMemoryEntry,
+  resolvePatternMemoryIngestCutoff,
   summarizePatternMemoryClusters,
   type PatternMemoryEntryInput,
 } from './patternMemoryShadow.ts';
@@ -59,6 +60,7 @@ test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and z
       symbol: 'BEL',
       sessionDate: '2026-12-23',
       horizon: 'T+21',
+        forwardSessionCount: 21,
       outcome: 'WIN',
       forwardReturnPct: 5,
       maePct: -1,
@@ -73,6 +75,7 @@ test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and z
     symbol: 'BEL',
     sessionDate: '2026-11-10',
     horizon: 'T+21',
+        forwardSessionCount: 21,
     outcome: 'WIN',
     forwardReturnPct: 5,
     maePct: -1,
@@ -94,26 +97,84 @@ test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and z
   assert.equal(brokerHorizon.ok, false);
 
   // Missing metrics stay null (never coerced to 0)
-  const validNulls = normalizePatternMemoryEntry({
+  const incompleteResolved = normalizePatternMemoryEntry({
     symbol: '360ONE',
     sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
     horizon: 'T+5',
+        forwardSessionCount: 5,
     outcome: 'FLAT',
     forwardReturnPct: null,
     maePct: null,
     entrySnapshot: { rvol: null, delivPer: null, rsi14: null, distFromEma21Pct: null },
   });
-  assert.equal(validNulls.ok, true);
-  if (validNulls.ok) {
-    assert.equal(validNulls.entry.forwardReturnPct, null);
-    assert.equal(validNulls.entry.maePct, null);
-    assert.equal(validNulls.entry.entrySnapshot.rvol, null);
-    assert.equal(validNulls.entry.entrySnapshot.delivPer, null);
-    assert.equal(validNulls.entry.entrySnapshot.overextensionFlag, 'UNAVAILABLE');
-    assert.equal(validNulls.entry.quietAccumulation, false);
-    assert.equal(validNulls.entry.climaxRvolFlag, false);
-    assert.equal(validNulls.entry.shadowGuard.autoBoostBlocked, true);
-    assert.equal(validNulls.entry.shadowGuard.capPct, 50);
+  assert.equal(incompleteResolved.ok, false);
+  if (!incompleteResolved.ok) assert.equal(incompleteResolved.reason, 'INCOMPLETE_RESOLVED_OUTCOME_METRICS');
+
+  const validFlat = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+        forwardSessionCount: 5,
+    outcome: 'FLAT',
+    forwardReturnPct: -1,
+    maePct: -2,
+    entrySnapshot: { rvol: null, delivPer: null, rsi14: null, distFromEma21Pct: null },
+  });
+  assert.equal(validFlat.ok, true);
+  if (validFlat.ok) {
+    assert.equal(validFlat.entry.entrySnapshot.rvol, null);
+    assert.equal(validFlat.entry.entrySnapshot.delivPer, null);
+    assert.equal(validFlat.entry.entrySnapshot.overextensionFlag, 'UNAVAILABLE');
+    assert.equal(validFlat.entry.quietAccumulation, false);
+    assert.equal(validFlat.entry.climaxRvolFlag, false);
+    assert.equal(validFlat.entry.shadowGuard.autoBoostBlocked, true);
+    assert.equal(validFlat.entry.shadowGuard.capPct, 50);
+  }
+
+  const wrongMaturityCount = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+    forwardSessionCount: 4,
+    outcome: 'FLAT',
+    forwardReturnPct: -1,
+    maePct: -2,
+    entrySnapshot: {},
+  });
+  assert.equal(wrongMaturityCount.ok, false);
+  if (!wrongMaturityCount.ok) assert.equal(wrongMaturityCount.reason, 'HORIZON_SESSION_COUNT_MISMATCH');
+
+  const mismatchedWin = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+        forwardSessionCount: 5,
+    outcome: 'WIN',
+    forwardReturnPct: -1,
+    maePct: -2,
+    entrySnapshot: {},
+  });
+  assert.equal(mismatchedWin.ok, false);
+  if (!mismatchedWin.ok) assert.equal(mismatchedWin.reason, 'OUTCOME_METRICS_MISMATCH');
+
+  const fixedMaeBreach = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+        forwardSessionCount: 5,
+    outcome: 'SL_HIT',
+    forwardReturnPct: 4,
+    maePct: -8,
+    entrySnapshot: {},
+  });
+  assert.equal(fixedMaeBreach.ok, true);
+  if (fixedMaeBreach.ok) {
+    assert.equal(fixedMaeBreach.entry.outcomeBasis, 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD');
   }
 });
 
@@ -124,7 +185,9 @@ test('appendPatternMemoryEntries is strictly append-only and idempotent by symbo
       {
         symbol: 'MAXHEALTH',
         sessionDate: '2026-11-03',
+        exitDate: '2026-12-02',
         horizon: 'T+21',
+        forwardSessionCount: 21,
         outcome: 'WIN',
         forwardReturnPct: 23.95,
         maePct: -0.51,
@@ -141,7 +204,9 @@ test('appendPatternMemoryEntries is strictly append-only and idempotent by symbo
       {
         symbol: 'MAXHEALTH',
         sessionDate: '2026-11-03',
+        exitDate: '2026-12-02',
         horizon: 'T+21',
+        forwardSessionCount: 21,
         outcome: 'SL_HIT',
         forwardReturnPct: -9.9,
         maePct: -10.5,
@@ -151,7 +216,9 @@ test('appendPatternMemoryEntries is strictly append-only and idempotent by symbo
       {
         symbol: 'SAFARI',
         sessionDate: '2026-11-19',
+        exitDate: '2026-12-18',
         horizon: 'T+21',
+        forwardSessionCount: 21,
         outcome: 'WIN',
         forwardReturnPct: 24.03,
         maePct: -1.78,
@@ -192,7 +259,9 @@ test('summarizePatternMemoryClusters marks n<20 LOW_SAMPLE, 20<=n<30 INSUFFICIEN
       inputs.push({
         symbol: `QSYM${i}`,
         sessionDate: '2026-11-05',
+        exitDate: '2026-12-05',
         horizon: 'T+21',
+        forwardSessionCount: 21,
         outcome: i < 18 ? 'WIN' : 'FLAT',
         forwardReturnPct: i < 18 ? 4 : -1,
         maePct: -2,
@@ -204,7 +273,9 @@ test('summarizePatternMemoryClusters marks n<20 LOW_SAMPLE, 20<=n<30 INSUFFICIEN
       inputs.push({
         symbol: `BSYM${i}`,
         sessionDate: '2026-11-05',
+        exitDate: '2026-12-05',
         horizon: 'T+21',
+        forwardSessionCount: 21,
         outcome: 'WIN',
         forwardReturnPct: 8,
         maePct: -1,
@@ -277,7 +348,8 @@ test('Pattern Memory store rejects malformed individual entries and nested entry
   const { file } = makeTmpStorePath();
   try {
     const normalized = normalizePatternMemoryEntry({
-      symbol: 'INFY', sessionDate: '2026-12-18', horizon: 'T+5', outcome: 'WIN',
+      symbol: 'INFY', sessionDate: '2026-12-18', exitDate: '2026-12-22', horizon: 'T+5',
+        forwardSessionCount: 5, outcome: 'WIN',
       forwardReturnPct: 2, maePct: -1, entrySnapshot: {},
     }, { maxAsOfDate: '2026-12-31', nowUtc: '2026-12-28T00:00:00.000Z' });
     assert.equal(normalized.ok, true);
@@ -300,4 +372,155 @@ test('Pattern Memory store rejects malformed individual entries and nested entry
   } finally {
     fs.rmSync(path.dirname(file), { recursive: true, force: true });
   }
+});
+
+test('ALL horizon summaries keep T+5/T+10/T+21 clusters separate and use distinct symbols for sample quality', async () => {
+  const { dir, file } = makeTmpStorePath();
+  try {
+    const inputs: PatternMemoryEntryInput[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      const sessionDate = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      const exitDate = new Date(Date.UTC(2026, 0, 8 + i)).toISOString().slice(0, 10);
+      inputs.push({
+        symbol: 'REPEAT',
+        sessionDate,
+        exitDate,
+        horizon: 'T+5',
+        forwardSessionCount: 5,
+        outcome: 'WIN',
+        forwardReturnPct: 3,
+        maePct: -1,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 1.2, delivPer: 65, rsi14: 52, distFromEma21Pct: 2 },
+      });
+    }
+    for (const [symbol, horizon, exitDate] of [
+      ['H5', 'T+5', '2026-06-08'],
+      ['H10', 'T+10', '2026-06-15'],
+      ['H21', 'T+21', '2026-07-01'],
+    ] as const) {
+      inputs.push({
+        symbol,
+        sessionDate: '2026-06-01',
+        exitDate,
+        horizon,
+        forwardSessionCount: horizon === 'T+5' ? 5 : horizon === 'T+10' ? 10 : 21,
+        outcome: 'WIN',
+        forwardReturnPct: 3,
+        maePct: -1,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 1.2, delivPer: 65, rsi14: 52, distFromEma21Pct: 2 },
+      });
+    }
+    const ingested = await appendPatternMemoryEntries(inputs, {
+      storePath: file,
+      maxAsOfDate: '2026-12-22',
+    });
+    assert.equal(ingested.appendedCount, 33);
+
+    const summary = summarizePatternMemoryClusters(loadPatternMemoryStore(file).entries, { horizon: 'ALL' });
+    assert.equal(summary.clusters.length, 3);
+    assert.deepEqual(new Set(summary.clusters.map((row) => row.horizon)), new Set(['T+5', 'T+10', 'T+21']));
+
+    const t5 = summary.clusters.find((row) => row.horizon === 'T+5');
+    assert.equal(t5?.n, 31);
+    assert.equal(t5?.uniqueSymbolCount, 2);
+    assert.equal(t5?.sampleFlag, 'LOW_SAMPLE');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+function makePatternBhavRow(symbol: string, series: 'EQ' | 'BE', date: string, close: number): string {
+  const [year, month, day] = date.split('-');
+  const monthName = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][Number(month) - 1];
+  const date1 = `${day}-${monthName}-${year}`;
+  const values = [symbol, series, date1, String(close - 1), String(close - 0.5), String(close + 1), String(close - 1), String(close), String(close), String(close), '100000', '1000', '500', '70000', '70'];
+  return values.join(',');
+}
+
+function createPatternMemoryDiskFixture(rootDir: string, duplicateEqDate: string | null = null): string[] {
+  const researchDir = path.join(rootDir, 'data', 'research');
+  const deliveryDir = path.join(rootDir, 'data', 'cache', 'delivery');
+  fs.mkdirSync(researchDir, { recursive: true });
+  fs.mkdirSync(deliveryDir, { recursive: true });
+  const dates = ['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-12'];
+  const snapshotsByDate = {
+    '2026-01-05': [{
+      symbol: 'EQTEST',
+      sector: 'Industrials',
+      rvol: 1.2,
+      delivPer: 65,
+      rsi14: 50,
+      ema21: 99,
+    }],
+  };
+  fs.writeFileSync(path.join(researchDir, 't1_t2_daily_snapshots.json'), JSON.stringify({ snapshotsByDate }), 'utf-8');
+  fs.writeFileSync(path.join(researchDir, 'nifty50_benchmark_cache.json'), JSON.stringify({ bars: [] }), 'utf-8');
+  const header = 'SYMBOL,SERIES,DATE1,PREVCLOSE,OPEN,HIGH,LOW,LAST,CLOSE,AVG_PRICE,TTL_TRD_QNTY,TURNOVER_LACS,NO_OF_TRADES,DELIV_QTY,DELIV_PER';
+  dates.forEach((date, i) => {
+    const [year, month, day] = date.split('-');
+    const filename = `sec_bhavdata_full_${day}${month}${year}.csv`;
+    const eq = makePatternBhavRow('EQTEST', 'EQ', date, 100 + i);
+    const be = makePatternBhavRow('EQTEST', 'BE', date, 500 + i);
+    const rows = [eq, be];
+    if (duplicateEqDate === date) rows.push(makePatternBhavRow('EQTEST', 'EQ', date, 900 + i));
+    fs.writeFileSync(path.join(deliveryDir, filename), [header, ...rows].join('\n'), 'utf-8');
+  });
+  return dates;
+}
+
+test('resolved Pattern Memory horizons use EQ bars only and ignore same-date BE rows', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-memory-eq-only-'));
+  try {
+    createPatternMemoryDiskFixture(rootDir);
+    const built = buildResolvedPatternMemoryFromDiskReadOnly({
+      rootDir,
+      maxAsOfDate: '2026-01-12',
+      maxEntries: 100,
+    });
+    const t5 = built.candidates.find((row) => row.symbol === 'EQTEST' && row.horizon === 'T+5');
+    assert.ok(t5);
+    assert.equal(t5?.exitDate, '2026-01-12');
+    assert.equal(t5?.forwardReturnPct, 5);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('resolved Pattern Memory skips a horizon containing duplicate EQ symbol-session rows', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-memory-duplicate-eq-'));
+  try {
+    createPatternMemoryDiskFixture(rootDir, '2026-01-08');
+    const built = buildResolvedPatternMemoryFromDiskReadOnly({
+      rootDir,
+      maxAsOfDate: '2026-01-12',
+      maxEntries: 100,
+    });
+    assert.equal(built.candidates.some((row) => row.symbol === 'EQTEST' && row.horizon === 'T+5'), false);
+    assert.ok(built.quarantinedSkippedCount > 0);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Pattern Memory ingest cutoff fails closed on unavailable Scanner session and invalid requested dates', () => {
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff(null),
+    { ok: false, status: 503, error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' }
+  );
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff('2026-12-22', '2026-02-30'),
+    { ok: false, status: 400, error: 'INVALID_AS_OF_DATE' }
+  );
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff('2026-12-22', '2026-12-29'),
+    { ok: true, maxAsOfDate: '2026-12-22' }
+  );
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff('2026-12-22'),
+    { ok: true, maxAsOfDate: '2026-12-22' }
+  );
 });
