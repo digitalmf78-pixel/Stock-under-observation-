@@ -44,6 +44,7 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 | AIMI-24-31 | MEDIUM | PARTIAL — CODED / CI PENDING | `server.ts`, `server/agentServerLifecycle.ts` | Delayed startup could continue through shutdown and reach later startup work. | A shared lifecycle owns/cancels the delayed startup timer and blocks worker bootstrap/post-warmup continuation after shutdown. Helper tests added; already-running warmup operations are not forcibly aborted, and process-level SIGTERM/SIGINT integration remains. |
 | AIMI-24-32 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerLifecycle.ts`, lifecycle tests | `process.once` removed a signal listener after the first SIGTERM/SIGINT; a repeated same signal could fall through to Node's default immediate termination during graceful drain. | Persistent signal handlers now remain installed until process exit; the shared shutdown guard keeps cleanup idempotent. EventEmitter regression emits SIGTERM twice and then SIGINT, asserting one shutdown start and retained listeners. Exact-head CI pending. |
 | AIMI-24-33 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerShutdownController.ts`, shutdown controller tests | Server shutdown's signal/drain/close/exit sequence was embedded in `startServer()` and lacked real process-level verification of graceful and forced-deadline behavior. | Extracted the exact production shutdown sequence into an injectable controller used by `server.ts`; added child-process tests that send real SIGTERM, verify successful worker drain and clean exit, and verify a hung worker triggers bounded drain timeout, HTTP close, and non-zero exit. CI pending. |
+| AIMI-24-34 | MEDIUM | CODED — CI PENDING | `server/agentWorkerShutdown.ts`, `server/agentServerShutdownController.ts`, shutdown tests | `Promise.allSettled` treated rejected scheduler stops as a successful drain; synchronous stop/Vite-close throws could also bypass orderly HTTP close. | Drain succeeds only when every stop fulfills; scheduler stops are promise-wrapped to capture synchronous throws, and Vite close is wrapped so HTTP close still runs. Added rejected-stop and synchronous stop/Vite failure regressions. |
 
 ## Additional integrity findings
 
@@ -357,4 +358,14 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - The helper/controller and tests are included by the existing `server/*.test.ts` test glob.
 - Code commits: `fc0490bdcbedb0efad77e2fbfa48c574f955a9b6` (controller source), `76cd68ccad792fe31a6e88a67858d99536151eef` (child-process tests), `2fc53fc50023a63095413c1b2cbdf9c90cc63a40` (server wiring), `559559254412684a48ecca593bb2dc50402914fe` (controller added to remediation branch after branch-ref reconciliation).
 - Exact-head checks for `559559254412684a48ecca593bb2dc50402914fe` were created and observed QUEUED. No PASS is claimed; no local test execution is claimed.
+- No merge, live SQL operation, AI Studio sync, or publish.
+
+
+## Worker drain rejection and synchronous shutdown-failure handling (2026-12-29)
+
+- **AIMI-24-34 — MEDIUM — CODED / exact-head CI pending**: `server/agentWorkerShutdown.ts` and `server/agentServerShutdownController.ts`.
+- Root cause: `Promise.allSettled(drains).then(() => true)` returned success even if one or more scheduler stop promises rejected. Additionally, a synchronous throw from `scheduler.stop()` occurred while building the drain array, and a synchronous throw from Vite close could skip HTTP close and leave only the hard-stop timer.
+- Fix: drain is successful only when every scheduler stop fulfilled. Each stop is invoked inside `Promise.resolve().then(...)` so synchronous throws become rejected drain results. Vite close is likewise invoked through a promise continuation and its failure is isolated, allowing HTTP close to proceed; unsuccessful worker drain exits non-zero.
+- Regression tests: rejected scheduler stop returns false; synchronous worker stop plus synchronous Vite close still reaches HTTP close and exits non-zero. Existing real child-process SIGTERM/drain and forced-deadline tests exercise the production controller.
+- Latest code-bearing commit is the current branch head at the time of final verification; exact-head CI must be checked after the final code change.
 - No merge, live SQL operation, AI Studio sync, or publish.
