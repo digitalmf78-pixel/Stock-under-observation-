@@ -87,17 +87,16 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
         const event = nextClaim[0];
         if (!event) break;
         claimedCount += 1;
-        let leaseLost = false;
-        let heartbeatError: string | null = null;
+        const heartbeatState: { leaseLost: boolean; error: string | null } = { leaseLost: false, error: null };
         let heartbeatWork = Promise.resolve();
         const heartbeatTimer = setInterval(() => {
           heartbeatWork = heartbeatWork.then(async () => {
-            if (leaseLost) return;
+            if (heartbeatState.leaseLost) return;
             const renewed = await eventStore.renewLease(event.eventId, workerId, leaseMs);
-            if (!renewed) leaseLost = true;
+            if (!renewed) heartbeatState.leaseLost = true;
           }).catch((error) => {
-            leaseLost = true;
-            heartbeatError = error instanceof Error ? error.message : String(error);
+            heartbeatState.leaseLost = true;
+            heartbeatState.error = error instanceof Error ? error.message : String(error);
           });
         }, Math.max(250, Math.floor(leaseMs / 3)));
         heartbeatTimer.unref?.();
@@ -107,9 +106,9 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
           await casebook.upsertEvent(event);
           clearInterval(heartbeatTimer);
           await heartbeatWork;
-          if (leaseLost) {
+          if (heartbeatState.leaseLost) {
             lostLease += 1;
-            if (heartbeatError && errors.length < 20) errors.push(`${event.eventId}: lease heartbeat failed: ${heartbeatError.slice(0, 250)}`);
+            if (heartbeatState.error && errors.length < 20) errors.push(`${event.eventId}: lease heartbeat failed: ${heartbeatState.error.slice(0, 250)}`);
             continue;
           }
           const acknowledged = await eventStore.acknowledge(event.eventId, workerId);
@@ -119,7 +118,7 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
           clearInterval(heartbeatTimer);
           await heartbeatWork;
           const message = error instanceof Error ? error.message : String(error);
-          if (leaseLost) {
+          if (heartbeatState.leaseLost) {
             lostLease += 1;
           } else {
             const retryDelayMs = retryDelayFor(event.attemptCount, retryBaseMs);
