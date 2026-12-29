@@ -3,7 +3,7 @@
 Updated: 2026-12-29  
 Branch: `audit/aimi-consolidated-remediation`  
 Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
-Current recorded HEAD before latest strict-field validation batch: `b5bd60d62900b8191f25da0142277898eb7b955a`
+Current recorded HEAD: see PR #232 branch head; exact-head CI must be rerun after the latest forecast idempotency fix.
 
 Status meanings:
 - **CODED — CI pending:** source change committed, but exact-head CI has not run.
@@ -88,3 +88,12 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Added pure validator tests for wrong types, blank/overlong strings, and unknown enum values.
 - Note: Event and Forecast POST asOfDate were already required to pass real ISO calendar-date validation; they were not part of this new defect batch.
 - Latest route wiring commit: `85826032315e43aa368fcda92267fc5e2d1a9dd2`. Exact-head CI must be rerun for the final branch head.
+
+
+## Forecast key idempotency correction (2026-12-29)
+
+- **S0-14 — HIGH — CODED / CI pending**: `recordForecastEntry` previously used `ON CONFLICT DO NOTHING` and returned `null` for every duplicate forecast key, even when the new request carried a different symbol, date, horizon, model version, thesis, confidence or payload. This could silently treat conflicting forecast content as an idempotent retry.
+- Fix: normalize immutable forecast fields, compare canonical content hashes against the existing row on key conflict, and raise `AIMI_FORECAST_KEY_CONFLICT` when content differs. The route returns HTTP 409 for this conflict. Exact duplicate content remains idempotent.
+- Regression coverage: canonical forecast hashes are stable for identical content and differ when thesis or confidence changes. Database-level concurrent insert/conflict behavior still requires a route/DB integration test.
+- Commits: `ecbd0573cdc59a1aaae88465df6d846bec378982`, `4410a3a62209e15a532e131528c654c771d2c09a`, `2cc7e01f10d2b4bc43deb42f6135c9f0e25b75a0`.
+- This is source/test coverage only; no live SQL query, migration, or database write was performed. New exact-head CI is pending.
