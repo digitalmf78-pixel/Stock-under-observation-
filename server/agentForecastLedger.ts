@@ -142,7 +142,9 @@ function isPositiveFinite(value: unknown): value is number {
 }
 
 function stableHash(value: unknown): string {
-  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new Error('FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE');
+  return crypto.createHash('sha256').update(serialized).digest('hex');
 }
 
 export function createAgentForecastId(params: {
@@ -214,7 +216,7 @@ function isResolution(value: unknown): value is AgentForecastResolvedPayload {
     Number.isInteger(value.forwardSessionCount) && Number(value.forwardSessionCount) > 0 &&
     Array.isArray(value.forwardSessionDates) && value.forwardSessionDates.length === value.forwardSessionCount &&
     value.forwardSessionDates.every((d) => isValidIsoCalendarDateFast(d)) &&
-    value.forwardSessionDates.every((d) => d > value.baselineSessionDate as string) &&
+    value.forwardSessionDates.every((d) => d > (value.baselineSessionDate as string)) &&
     value.forwardSessionDates.every((d, i, all) => i === 0 || all[i - 1] < d) &&
     value.forwardSessionDates[value.forwardSessionDates.length - 1] === value.exitSessionDate &&
     value.outcome === ((value.exitClose as number) > (value.baselineClose as number) ? 1 : 0) &&
@@ -380,7 +382,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     if (baselineRows.length !== 1 || !isPositiveFinite(baselineRows[0].close)) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_EQ_SESSION_MISSING_OR_AMBIGUOUS' };
     }
-    if (issue.horizon !== AGENT_FORECAST_HORIZONS.find((h) => h === issue.horizon) || Math.abs((baselineRows[0].close as number) - issue.baselineClose) > 0.0001) {
+    if (Math.abs((baselineRows[0].close as number) - issue.baselineClose) > 0.0001) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_CLOSE_MISMATCH' };
     }
 
