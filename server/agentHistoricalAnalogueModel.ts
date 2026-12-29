@@ -223,6 +223,9 @@ export function buildHistoricalAnalogueForecast(input: {
       targetWindow.some((bar, i) => !validBar(bar, symbol) || (i > 0 && targetWindow[i - 1]!.date >= bar.date))) {
     return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
   }
+  if (detectUnadjustedDiscontinuityQuarantine(targetWindow, asOfSessionDate)?.quarantined) {
+    return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
+  }
   const targetFeatures = buildHistoricalAnalogueFeatures(targetBars, targetIndex);
   if (!targetFeatures) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
 
