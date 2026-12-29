@@ -698,3 +698,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added a Vite-only failure regression asserting HTTP close is attempted and exit code is 1.
 - Code commit: `3a28c18dbd8c6089d70f8782307f2ff0315641b2`; regression test commit: `e0087a9d96dc32e37d5f1d8fa18045bcbc2ca682`; register commit: `0bdbc3e48c9bfb612cb057ada1cfc900f02c51af`.
 - Exact-head CI for the updated branch must pass before this item is considered verified. No merge, live SQL operation, AI Studio sync, or publish.
+
+
+## 2026-12-29 — worker restart, cursor and concurrency review
+
+- Exact PR #232 head `adfb296ce84dd50e78e89c4436d1a55319bd7664` passed all six exact-head CI jobs: main verification, Module 12 frozen replay, Dashboard focused refresh tests and independent build, EMA21/RSI14 focused tests and independent build.
+- Reviewed Event Store lease recovery and retry backoff, consumer acknowledgement ordering, Forecast Lifecycle persisted cursor, Forecast Generation per-symbol cursor, Feed Poller round-robin cursor, Price Context Refresh page/evidence cursor, SQL checkpoint mirror, and filesystem lock semantics.
+- Restart review: Feed Poller, Forecast Generation, Forecast Lifecycle and Price Context Refresh persist JSON progress. Event Consumer reclaims expired leases after capped exponential backoff; the consumer persists Casebook evidence before acknowledgement, and replay uses idempotent case upserts. Forecast Lifecycle cursor advances after a bounded batch; a crash before cursor write replays that batch through the idempotent Forecast Ledger lifecycle resolver. Forecast Generation persists after each completed symbol and retries a failed symbol without advancing past it.
+- No additional confirmed defect was identified; no speculative finding or code change was introduced.
+- Multi-process/multi-host locking is not established: `withFileLock` serializes only within one Node process. SQL checkpoint mirror is opt-in, non-blocking and write-only; it is not currently read for restart recovery. AIMI-24-13 therefore remains partial. Live PostgreSQL connectivity/concurrency/parity and persistent-host filesystem behavior remain unverified.
+- No live SQL operation, migration, merge, AI Studio sync, or publish.
