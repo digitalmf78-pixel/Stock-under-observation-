@@ -460,3 +460,63 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Updated `server/brainCoordinator.ts` so the duplicate-desk early return is permitted only when forecast status, requested symbols, forecasts, calibration, limitations, and truncation state also match the newly built context. Changed forecast evidence now proceeds through the coordinator rebuild rather than returning stale cached forecast data.
 - Corrected the Radar Logbook symbol-change regression fixture: its single probe now returns the changed four-symbol set (the previous fixture returned the unchanged three-symbol set on the only probe, contradicting the test's intended scenario).
 - Regression validation is pending on the new exact PR head; no merge or AI Studio sync/publish has occurred.
+
+
+
+## AIMI consolidated architecture audit — final reconciliation checkpoint (2026-12-29)
+
+Audit scope: Scanner adapter, feed polling, event consumer, forecast generation/lifecycle, scheduler/orchestration, Cloud SQL schema/store/routes, Firebase authorization, GitHub Actions trigger model, migration and runtime readiness. This is an audit record only; no runtime code or database schema was changed in this checkpoint.
+
+### Reconciled defect register
+
+- AIMI-24-01 — HIGH: `.github/workflows/brain-watch.yml` runs Brain work inside GitHub Actions and commits Brain JSON state to `main`, contrary to the agreed AI Studio primary-runtime / GitHub-trigger-only architecture. Replace with a narrowly authenticated trigger only after M2M authentication and durable orchestration are proven.
+- AIMI-24-02 — HIGH: feed polling is driven by an in-process Node timer and local JSON state; process sleep/restart stops polling. Use a reliable external trigger/runtime and persistent checkpointing; do not claim 24/7 until runtime uptime is demonstrated.
+- AIMI-24-03 — HIGH: Scanner adapter's current-session lookup uses the audit reference date while Scanner rows are keyed to the latest completed EOD session. On non-EOD/pre-close dates this can produce zero symbols despite valid prior EOD rows. Add a dedicated validated-EOD-session accessor without changing `getLatestSessionRefIso()` semantics.
+- AIMI-24-04 — HIGH: existing Brain trigger authentication is an in-memory/admin flow, not a suitable headless GitHub Actions machine-to-machine credential. Design OIDC/WIF or narrowly scoped signed trigger authentication before enabling automation; do not put SQL credentials in GitHub.
+- AIMI-24-05 — HIGH: Brain trigger does not orchestrate feed poll, event consumer, forecast generation, lifecycle and Brain report as one ordered, resumable cycle.
+- AIMI-24-06 — HIGH: forecast-generation progress remains local JSON state; durable cross-instance/restart guarantees are not established. Shadow persistence must remain non-blocking and JSON-authoritative.
+- AIMI-24-07 / 24-21 — HIGH, consolidated duplicate: Scanner adapter swallows load exceptions in a bare catch and returns only a generic unavailable reason. Preserve safe diagnostics and distinguish load failure from invalid session and empty rows; no sensitive data in logs.
+- AIMI-24-08 — HIGH: forecast lifecycle processing cursor is in-memory only; restart can rescan the ledger from the beginning and delay progress. Persist a bounded, restart-safe cursor/checkpoint.
+- AIMI-24-09 — HIGH: feed poller, event consumer, forecast generation and lifecycle use independent schedulers with no durable stage dependency, missed-run recovery or single cycle checkpoint.
+- AIMI-24-10 — HIGH: SQL `aimi_events` does not represent the complete Event Store contract (event/observed/ingested times, symbols/sectors, source URL, queue status, attempts, leases, retry schedule, content hash).
+- AIMI-24-11 — HIGH: SQL `casebook_entries` represents the legacy spike-case shape, not the newer AIMI Casebook scope/evidence/causal-status contract; direct backfill would be lossy.
+- AIMI-24-12 / 24-19 — HIGH, related but distinct migration requirements: SQL forecast row is mutable while JSON Forecast Ledger is append-only lifecycle events. SQL must preserve every `ISSUED`, `RESOLVED`, `INVALIDATED`, and `SUPERSEDED` record, including record ID, forecast ID, recorded timestamp and payload; do not switch reads/writes to a lossy projection.
+- AIMI-24-13 — HIGH: worker checkpoint table/API exists but current workers do not consistently use durable SQL checkpoints for cursor and recovery.
+- AIMI-24-14 — HIGH: Firebase authentication alone is not worker/admin authorization; authenticated users can reach shared checkpoint operations. Keep public/free app access where safe, but restrict privileged worker mutations separately.
+- AIMI-24-15 — HIGH: API validation permits invalid calendar dates, coercion/defaulting of malformed values and incomplete range/enum validation. Reject invalid supplied values with 400 responses.
+- AIMI-24-16 / 24-24 — HIGH, duplicate consolidated: `/api/aimi-store` is mounted behind Scanner warmup middleware, coupling the independent SQL API to Scanner initialization. Mount it outside that dependency and test startup behavior.
+- AIMI-24-17 — MEDIUM: repository has no tracked Drizzle migration history at the inspected migration paths; introduce versioned, auditable migration and rollback procedures before schema evolution.
+- AIMI-24-18 — HIGH / UNVERIFIED: source does not establish the actual Cloud SQL connector/SSL path. Runtime platform injection may exist; verify the real connection path before classifying it insecure.
+- AIMI-24-20 — HIGH: dedicated SQL route/store regression tests were not found at the inspected expected paths. Add tests for public vs privileged access, validation, ownership, DB errors, timeout and write isolation.
+- AIMI-24-22 — HIGH: Feed Poller aggregate status can report UNAVAILABLE when Scanner symbols are zero even though another feed (e.g. market announcements) succeeded. Report per-feed state and PARTIAL aggregate coverage accurately; do not attempt stock-news fetch without symbols.
+- AIMI-24-23 — CLOSED: source-parity concern closed based on user's explicit confirmation that Google AI Studio and GitHub are fully synced. No sync action performed by assistant.
+- AIMI-24-25 — HIGH / UNVERIFIED: lazy PostgreSQL pool has no demonstrated live readiness probe or successful SQL query in available runtime logs. Add bounded read-only readiness verification and clearly distinguish DB unavailable, timeout and healthy states.
+
+### Additional Cloud SQL integrity findings
+
+- Duplicate event keys must compare canonical content hashes: same key/same hash is idempotent; same key/different hash must return a conflict rather than silently appearing as a duplicate.
+- Shared casebook upsert can overwrite an existing global entry; define immutable/merge semantics and actor provenance before dual-write.
+- Query limit parsing can pass NaN; calendar-date regex alone accepts impossible dates; invalid optional cutoff fields may be silently ignored.
+- Silent boolean/numeric/date coercion can turn malformed caller input into valid-looking stored data. Validate supplied values strictly and default only omitted fields.
+- Request payload and string-field size limits, enum/range checks and modest shared-write rate limits are required to protect the free public service and shared database without imposing sign-in on ordinary safe reads.
+- Runtime SQL environment variable names differ from Drizzle configuration names; document and verify the deployment mapping.
+- No live DB connectivity, SQL dual-write, concurrency, restart-recovery or backfill parity test has been executed in this audit. These remain unverified, not assumed failures.
+
+### Consolidated remediation order
+
+1. Scanner EOD session correctness, safe diagnostics and per-feed status.
+2. Durable worker cursors, leases/checkpoints, ordered orchestration and missed-run recovery.
+3. Cloud SQL read-only readiness probe, verified connector path and versioned migrations.
+4. Lossless event/casebook/append-only forecast schema contract; canonical hashes and PIT-safe backfill.
+5. Strict API validation, public/privileged route separation, write limits and JSON-primary shadow-write isolation.
+6. Trigger-only GitHub Actions design with independently verified M2M authentication; schedule two research/report cycles at 08:00 and 16:00 IST.
+7. Exact-head typecheck, lint, full regression, build, restart/concurrency/DB-failure tests and post-merge verification.
+
+### Guardrails and status
+
+- JSON remains authoritative throughout shadow migration; SQL failures must never block or corrupt JSON writes.
+- Preserve the four user-protected ledger files and their previously verified hashes; do not rewrite, delete or backfill-overwrite the originals.
+- No Scanner selection/ranking, T1/T2/T3, Delivery A/B, Entry/SL/Target/R:R, portfolio limit, Deep View or automated-order changes.
+- No paid services, billing enablement, new app, AI Studio sync or publish.
+- Branch `audit/aimi-consolidated-remediation` created from main commit `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`.
+- This checkpoint records audit findings only. Runtime code changes, tests, PR creation, merge and live Cloud SQL verification are still pending; no defect is marked FIXED.
