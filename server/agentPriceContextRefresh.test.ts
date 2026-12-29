@@ -87,6 +87,55 @@ test('refreshes symbol evidence in bounded batches and resumes its cursor after 
   }
 });
 
+
+test('separate refresher instances serialize cursor reads and avoid duplicate evidence evaluation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-price-refresh-concurrent-'));
+  const statePath = path.join(dir, 'state.json');
+  const ids = ['a'.repeat(64), 'b'.repeat(64)];
+  const evidence = ids.map((eventId) => ({
+    eventId, eventType: 'NEWS_ITEM', source: 'GNEWS',
+    eventTimeUtc: '2026-12-25T03:00:00.000Z',
+    observedAtUtc: '2026-12-25T03:01:00.000Z',
+    sourceUrl: null, headline: 'Concurrent test event',
+  }));
+  const record = {
+    schemaVersion: 1, caseId: 'e'.repeat(64), scopeType: 'SYMBOL', scopeKey: 'ABC',
+    symbols: ['ABC'], sectors: [], anchorEventId: ids[0], evidence,
+    firstEventTimeUtc: '2026-12-25T03:00:00.000Z',
+    lastEventTimeUtc: '2026-12-25T03:00:00.000Z',
+    lastObservedAtUtc: '2026-12-25T03:01:00.000Z',
+    updatedAtUtc: '2026-12-25T03:02:00.000Z',
+    assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
+  } as unknown as AgentEventCaseRecord;
+  const evaluated: string[] = [];
+  const attached: string[] = [];
+  const casebook = {
+    async listCases() { return [record]; },
+    async attachPriceContext(_caseId: string, eventId: string) { attached.push(eventId); return true; },
+    async getStats() { return { revision: 0, totalCases: 1, evidenceLinks: 2, scopes: 1 }; },
+  };
+  const provider = {
+    evaluateEventSymbol(input: { eventId: string; eventTimeUtc: string }) {
+      evaluated.push(input.eventId);
+      return makeContext(input.eventId, input.eventTimeUtc);
+    },
+  };
+  const deps = {
+    casebook, provider, statePath, pageSize: 10, maxEvaluations: 1,
+    now: () => new Date('2026-12-31T12:00:00.000Z'),
+  };
+  try {
+    const first = createAgentPriceContextRefresher(deps);
+    const second = createAgentPriceContextRefresher(deps);
+    const results = await Promise.all([first.runCycle(), second.runCycle()]);
+    assert.deepEqual(evaluated, ids);
+    assert.deepEqual(attached, ids);
+    assert.deepEqual(results.map((result) => result.evaluated), [1, 1]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('scheduler stop drains its active cycle', async () => {
   let release: (() => void) | undefined;
   let started: (() => void) | undefined;
