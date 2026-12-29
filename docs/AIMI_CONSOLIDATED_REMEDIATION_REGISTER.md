@@ -185,3 +185,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - GitHub Advisory `GHSA-67mh-4wv8-2f99` affects esbuild versions <=0.24.2 and identifies 0.25.0 as patched. The reported impact is the development server's permissive CORS behavior; this is a moderate, development-tooling exposure, not evidence of a production runtime exploit.
 - Required remediation: replace/override the legacy loader dependency or remove that obsolete loader path, regenerate the Bun lockfile with the supported package manager, then verify `drizzle-kit` migration tooling and the full CI suite. Do not hand-edit lockfile package resolution or force an override without compatibility verification.
 - No dependency or lockfile change was made in this audit step.
+
+
+## Checkpoint omission-path final correction (2026-12-29)
+
+- Follow-up review found the route still converted omitted `lastRunId` and `lastError` values to explicit `null` immediately before calling the store, despite the earlier parser preserving `undefined`.
+- Corrected in `server/routes/aimiStoreRoutes.ts`: the route now forwards both values unchanged. This allows the patch-safe store upsert to omit those columns from `ON CONFLICT DO UPDATE`; explicit JSON null remains an intentional clear.
+- Existing HTTP regression test `Checkpoint POST preserves omitted cursor and run metadata for patch-safe upserts` asserts all six optional fields, including `lastRunId` and `lastError`, remain undefined for a status-only update.
+- S0-20 remains CODED / exact-head CI pending. PostgreSQL upsert integration remains a separate verification gate.
