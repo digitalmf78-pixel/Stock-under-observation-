@@ -311,7 +311,7 @@ export async function getDefaultAgentFeedPollerStatus(): Promise<AgentFeedPoller
 }
 
 export interface AgentFeedScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentFeedPollCycleResult | null>;
 }
 
@@ -370,10 +370,11 @@ export function startAgentFeedScheduler(options: {
   timer.unref?.();
 
   return {
-    stop() {
+    async stop(): Promise<void> {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      if (tickInFlight) await tickInFlight.then(() => undefined, () => undefined);
     },
     runNow: tick,
   };
