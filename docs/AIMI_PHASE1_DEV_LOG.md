@@ -359,3 +359,15 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Added regression tests for issue idempotency, 1/3/5/10/20 schema support, EQ-only horizon resolution, duplicate rows, immature horizon, future-data cutoff, Brier score, horizon separation, corrupt persistence, and PIT evidence timestamps.
 - Filesystem locking remains process-local; no claim of multi-host transactional safety or 24/7 durability.
 - Verification pending: typecheck, lint, unit/regression, production build, Module 12 Frozen Replay, focused workflows, and review.
+
+## Historical-Analogue Probability Engine v1 (2026-12-29)
+- Added deterministic price-only historical analogue estimator for 1/3/5/10/20 subsequent valid EQ-bar close-above-baseline outcomes.
+- Data audit: retained validated NSE Bhavcopy archive contains 220 dated files from 2026-02-05 to 2026-12-28. Historical signal snapshots were excluded as a PIT training source because stored updatedAtUtc values can be substantially later than their represented EOD date.
+- Added read-only NsePipeline enumeration of all symbols represented in retained validated Bhavcopy history, including historical symbols outside today's Scanner universe. No Scanner filters/ranks/eligibility are changed.
+- Features use only a 60-EQ-session lookback: 5/20/60 returns, EMA21/EMA44 gaps, 20-session realized volatility, and recent-vs-prior volume ratio. Historical labels are included only when the complete horizon has matured by the requested as-of date.
+- Analogue samples are horizon-spaced per symbol, robust-scaled by median absolute deviation, capped at three selected analogues per symbol, and distance-weighted with a 50% shrinkage prior. Returns a Wilson-style interval, effective sample size, sample quality, counter-evidence, and deterministic dataset hash.
+- Fails closed for insufficient breadth, invalid/duplicate target-window bars, or unverified corporate-action discontinuities. Does not generate a probability below 30 samples / 10 distinct symbols.
+- Added admin-authenticated POST /api/agent/forecast-generate, writing only to the existing immutable Forecast Ledger. It is request-driven, not a scheduler.
+- Limitations: 220-session rolling history only; price-only, no dividends/total-return, no Scanner/fundamental/news/geopolitical features; overlapping samples and common market shocks remain correlated; model is experimental and not empirically calibrated; no 24/7 worker claim.
+- Regression tests cover deterministic hash/output, as-of future-bar exclusion, insufficient cross-sectional breadth, discontinuity quarantine, feature lookback, and ledger integration.
+- Status: implementation branch opened; exact-head CI/review pending. No AI Studio sync or publish.
