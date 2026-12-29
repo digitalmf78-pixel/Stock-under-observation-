@@ -4771,16 +4771,21 @@ export async function startServer() {
             agentEventConsumerScheduler = startAgentEventConsumerScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
               onCycle: (result) => {
-                if (result.claimed > 0 || result.errors.length > 0) {
-                  console.log('[AIMI event consumer]', JSON.stringify({
+                if (result.claimed > 0 || result.errors.length > 0 || result.terminalFailed > 0) {
+                  const summary: Record<string, unknown> = {
                     claimed: result.claimed,
                     processed: result.processed,
                     retried: result.retried,
-                    terminalFailed: result.terminalFailed,
-                    lostLease: result.lostLease,
-                    errors: result.errors.length,
                     completedAtUtc: result.completedAtUtc,
-                  }));
+                  };
+                  if (result.terminalFailed > 0) summary.terminalFailed = result.terminalFailed;
+                  if (result.lostLease > 0) summary.lostLease = result.lostLease;
+                  if (result.errors.length > 0) summary.errors = result.errors.length;
+                  const logFn =
+                    result.errors.length > 0 || result.terminalFailed > 0
+                      ? console.error
+                      : console.log;
+                  logFn('[AIMI event consumer]', JSON.stringify(summary));
                 }
               },
               onError: (error) => {
