@@ -104,12 +104,16 @@ export function createAgentHistoricalAnalogueService(
 
       const issuedAtUtc = now().toISOString();
       const sessionCloseCutoffUtc = new Date(Date.parse(asOfSessionDate + 'T10:00:00.000Z')).toISOString();
-      const evidenceSinceUtc = new Date(Date.parse(sessionCloseCutoffUtc) - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const pointInTimeEventCutoffUtc = new Date(Math.min(
+        Date.parse(sessionCloseCutoffUtc),
+        Date.parse(issuedAtUtc),
+      )).toISOString();
+      const evidenceSinceUtc = new Date(Date.parse(pointInTimeEventCutoffUtc) - 7 * 24 * 60 * 60 * 1000).toISOString();
       let evidenceRefs: AgentForecastIssue['evidenceRefs'] = [];
       let evidenceCaptureWarning: string | null = null;
       try {
         const captured = await casebook.listSymbolEvidence(symbol, {
-          eventCutoffUtc: sessionCloseCutoffUtc,
+          eventCutoffUtc: pointInTimeEventCutoffUtc,
           observedCutoffUtc: issuedAtUtc,
           sinceEventUtc: evidenceSinceUtc,
           limit: 50,
