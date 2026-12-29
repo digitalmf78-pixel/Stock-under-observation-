@@ -172,6 +172,12 @@ export function startAgentEventConsumerScheduler(options: {
       options.onCycle?.(result);
       return result;
     } catch (error) {
+      void aimiWorkerCheckpointMirror.record({
+        workerName: 'aimi-event-consumer',
+        resultStatus: 'FAILED',
+        completedAtUtc: new Date().toISOString(),
+        errors: [error instanceof Error ? error.message : String(error)],
+      });
       options.onError?.(error);
       return null;
     } finally {
