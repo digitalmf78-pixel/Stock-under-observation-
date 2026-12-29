@@ -212,6 +212,7 @@ export function buildHistoricalAnalogueForecast(input: {
   const targetMatches = input.histories.filter(item => typeof item?.symbol === 'string' && item.symbol.trim().toUpperCase() === symbol);
   if (targetMatches.length !== 1) return baseResult(symbol, horizon, asOfSessionDate, targetMatches.length ? 'DATA_QUALITY_BLOCKED' : 'INSUFFICIENT_HISTORY');
   const targetHistory = targetMatches[0]!.bars;
+  if (!Array.isArray(targetHistory)) return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
   const targetBars = targetHistory.filter(bar => bar && typeof bar.date === 'string' && bar.date <= asOfSessionDate && typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ')
     .slice().sort((a, b) => a.date.localeCompare(b.date));
   if (targetBars.length < MIN_LOOKBACK + 1) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
