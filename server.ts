@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
+import { aimiStoreRouter } from './server/routes/aimiStoreRoutes.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
 import {
   runEcmsGeminiResearch,
@@ -3478,6 +3479,9 @@ export async function createExpressApp(
       res.status(400).json({ error: (err as Error).message });
     }
   });
+
+  // Isolated Cloud SQL AIMI Store (Event Store, Casebook, Forecast Ledger, Worker Checkpoints)
+  app.use('/api/aimi-store', aimiStoreRouter);
 
   // Automatic & Explicit Fundamental Save-to-Cache (Restricted Strictly to Tier 1-3 Selected Stocks)
   app.post('/api/fundamentals/save-to-cache', adminAuth.requireAdminAuth, async (req, res) => {
