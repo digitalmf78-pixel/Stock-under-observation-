@@ -135,25 +135,14 @@ export function validateSessionSecret(
 
 export function assertProductionSecurityConfig(
   env: NodeJS.ProcessEnv = process.env,
-  secretFilePath: string = defaultSessionSecretPath()
+  _secretFilePath: string = defaultSessionSecretPath()
 ): void {
-  const isProduction = env.NODE_ENV === 'production';
-  if (!isProduction) return;
+  if (env.NODE_ENV !== 'production') return;
 
   const check = validateSessionSecret(env.SESSION_SECRET, true);
   if (!check.valid) {
-    if (env === process.env) {
-      if (!warnedInvalidProductionSecret) {
-        console.warn(
-          `[Security Warning] ${check.error}. Auto-provisioning secure persistent session secret at ${secretFilePath}.`
-        );
-        warnedInvalidProductionSecret = true;
-      }
-      getOrCreateFallbackSigningKey(secretFilePath);
-      return;
-    }
     throw new Error(
-      `[Security Fatal] Production security configuration error: ${check.error}. SESSION_SECRET environment variable is missing, too short, or uses a weak placeholder.`
+      `[Security Fatal] Production security configuration error: ${check.error}. Configure a strong shared SESSION_SECRET (at least 32 characters) before starting the server.`
     );
   }
 }
@@ -272,17 +261,8 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     if (isProduction) {
       const check = validateSessionSecret(raw, true);
       if (!check.valid) {
-        if (!options?.getSessionSecret) {
-          if (!warnedInvalidProductionSecret) {
-            console.warn(
-              `[Security Warning] ${check.error}. Falling back to secure local persistent session key.`
-            );
-            warnedInvalidProductionSecret = true;
-          }
-          return getOrCreateFallbackSigningKey(sessionSecretPath);
-        }
         throw new Error(
-          `[Security Fatal] Production security configuration error: ${check.error}. SESSION_SECRET environment variable is missing or invalid.`
+          `[Security Fatal] Production security configuration error: ${check.error}. Configure a strong shared SESSION_SECRET before issuing or validating Admin sessions.`
         );
       }
       return crypto.createHash('sha256').update(raw).digest();
