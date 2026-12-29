@@ -372,6 +372,11 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     return withFileLock(ledgerPath, () => {
       const stamp = nowUtc();
       const doc = loadDocument(ledgerPath, maxEvents, stamp);
+      const prior = doc.events.find((e) => e.recordId === event.recordId);
+      if (prior) {
+        if (lifecyclePayloadHash(prior) !== lifecyclePayloadHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
+        return { event: prior, duplicate: true };
+      }
       if (event.eventType === 'ISSUED' && event.issue) {
         const sameSessionIssue = doc.events.find((existing) =>
           existing.eventType === 'ISSUED' && existing.issue &&
@@ -383,11 +388,6 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
           existing.issue.asOfSessionDate === event.issue!.asOfSessionDate
         );
         if (sameSessionIssue) return { event: sameSessionIssue, duplicate: true };
-      }
-      const prior = doc.events.find((e) => e.recordId === event.recordId);
-      if (prior) {
-        if (lifecyclePayloadHash(prior) !== lifecyclePayloadHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
-        return { event: prior, duplicate: true };
       }
       if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
       const next: AgentForecastLedgerDocument = {
