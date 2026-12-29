@@ -849,3 +849,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **AIMI-24-49**: the workflow's six-hour command `--refresh-risk-watch --no-telegram` still calls `runSilentBrainCoordinator`. The flag bypasses the fast cache return and forces Sector Watch; the coordinator proceeds to the Gemini synthesis block when the configured API key is present. `--no-telegram` only suppresses Telegram. This is not a data-only refresh and can add four Gemini synthesis runs/day beyond the two agreed reports.
 - Confirmed **AIMI-24-50**: the six-hour run executes in an ephemeral GitHub Actions workspace, does not call the AI Studio app's feed poller/Event Store endpoint, and the workflow's only persistence target is `data/research/brain/*.json`. Refreshed feed observations outside that path are not made durable across workflow runs.
 - Required architecture remains trigger-only GitHub Actions plus authenticated AI Studio ingestion and durable event/checkpoint storage. No code change, no live DB write, no merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Forecast Ledger capacity and archive audit
+
+- Confirmed **AIMI-24-51**: `agentForecastLedger.ts` caps the append-only ledger at 50,000 events and 128 MiB; append throws at either limit. The reviewed module has no archive/segment rollover path. Once the cap is reached, new forecast issue and lifecycle events cannot be appended. Each atomic write also preserves a full `.bak` copy. Existing Forecast Ledger tests do not cover capacity rollover/recovery.
+- Lifecycle worker catches append errors and reports PARTIAL, but the underlying capacity condition remains permanent until an archive/rotation path exists; forecast resolutions cannot be persisted while at cap.
+- No code change; no live DB write, migration, merge, AI Studio sync, or publish.
