@@ -33,14 +33,14 @@ export function registerAgentServerShutdown(options: AgentServerShutdownOptions)
 
     void (async () => {
       const drainCompleted = await drainAgentWorkersWithinDeadline(
-        schedulers.map((scheduler) => scheduler.stop()),
+        schedulers.map((scheduler) => Promise.resolve().then(() => scheduler.stop())),
         drainDeadlineMs,
       );
       if (!drainCompleted) {
         options.logError('[AIMI shutdown] one or more workers did not drain before deadline.');
       }
 
-      await Promise.resolve(options.closeVite()).catch(() => undefined);
+      await Promise.resolve().then(() => options.closeVite()).catch(() => undefined);
       options.closeHttpServer(() => {
         clearTimeout(hardStop);
         options.exit(drainCompleted ? 0 : 1);
