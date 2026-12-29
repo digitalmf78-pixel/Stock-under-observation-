@@ -66,6 +66,10 @@ export function getAuthHeaders(extra?: HeadersInit): Headers {
   if (adminToken) {
     // Keep Firebase Authorization intact; Admin HMAC uses its own header.
     headers.set('X-Admin-Token', adminToken);
+    // Preserve legacy Admin-only requests that still expect a Bearer token.
+    if (!headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${adminToken}`);
+    }
   }
   return headers;
 }
