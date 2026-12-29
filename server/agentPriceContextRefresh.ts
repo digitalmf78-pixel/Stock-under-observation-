@@ -8,6 +8,7 @@ import {
   agentPriceContextProvider,
   type AgentEventPriceContext,
 } from './agentPriceContext.ts';
+import { aimiWorkerCheckpointMirror } from './agentWorkerCheckpointMirror.ts';
 
 const DEFAULT_STATE_PATH = path.join(process.cwd(), 'data', 'research', 'agent_price_context_refresh_state.json');
 const DEFAULT_PAGE_SIZE = 100;
@@ -253,6 +254,7 @@ export function startAgentPriceContextRefreshScheduler(options: {
   intervalMs?: number;
   onCycle?: (result: AgentPriceContextRefreshResult) => void;
   onError?: (error: unknown) => void;
+  checkpointMirror?: Pick<typeof aimiWorkerCheckpointMirror, 'record'>;
 } = {}): AgentPriceContextRefreshScheduler {
   const refresher = options.refresher ?? createAgentPriceContextRefresher();
   const intervalMs = options.intervalMs ?? 5 * 60_000;
@@ -268,6 +270,21 @@ export function startAgentPriceContextRefreshScheduler(options: {
     tickInFlight = refresher.runCycle();
     try {
       const result = await tickInFlight;
+      // Optional SQL diagnostics only; JSON cursor state remains authoritative.
+      // The mirror is disabled by default and never blocks the refresh cycle.
+      void (options.checkpointMirror ?? aimiWorkerCheckpointMirror).record({
+        workerName: 'aimi-price-context-refresh',
+        resultStatus: result.status,
+        completedAtUtc: result.completedAtUtc,
+        metadata: {
+          casesScanned: result.casesScanned,
+          evaluated: result.evaluated,
+          attached: result.attached,
+          skippedNonSymbolCases: result.skippedNonSymbolCases,
+          errors: result.errors,
+        },
+        errors: result.errors,
+      });
       options.onCycle?.(result);
       return result;
     } catch (error) {
