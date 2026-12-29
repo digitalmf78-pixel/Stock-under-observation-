@@ -151,3 +151,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Route behavior now preserves omission as `undefined`, validates optional text fields with explicit length limits, and distinguishes omitted values from intentional `null` / `false`.
 - Store upsert now updates only supplied fields. Metadata is merged as JSONB rather than replaced. Existing forward outcome, MAE and maturity date are write-once via SQL `coalesce(existing, excluded)`; `createdByUserId` is never overwritten on conflict.
 - Added HTTP regressions proving partial requests keep omitted fields absent and explicit false/null/metadata values are passed intentionally. Database concurrency and actual SQL behavior still require a non-production integration test; no live database query or write was performed.
+
+
+## Checkpoint route string validation follow-up (2026-12-29)
+
+- **S0-06 — MEDIUM — CODED / exact-head CI pending**: `POST /api/aimi-store/checkpoints` previously treated malformed `lastRunId` and `lastError` values as null and silently truncated overlong errors; `workerName` accepted unbounded strings.
+- Route now validates `workerName` (1-128 chars), `lastRunId` (nullable, max 128 chars), and `lastError` (nullable, max 500 chars) with strict types. Invalid values return HTTP 400 before storage; valid error text is no longer silently truncated.
+- Added HTTP regressions for blank/overlong worker names, wrong-type and overlong run IDs, wrong-type and overlong errors, plus valid normalized status and explicit nullable fields.
+- Exact-head CI must verify typecheck, lint, full tests, build, production runner and Module12 frozen replay. No live SQL query or write was performed.
