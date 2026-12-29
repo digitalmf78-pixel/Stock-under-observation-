@@ -43,6 +43,75 @@ export const aimiEvents = pgTable(
   ],
 );
 
+
+/**
+ * Full AIMI Event Store shadow contract. The legacy aimi_events table remains
+ * unchanged; this table mirrors the durable queue record without dropping lease,
+ * retry, provenance, or payload fields.
+ */
+export const agentEventRecords = pgTable(
+  'agent_event_records',
+  {
+    id: serial('id').primaryKey(),
+    eventId: text('event_id').notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    eventType: text('event_type').notNull(),
+    source: text('source').notNull(),
+    sourceEventId: text('source_event_id').notNull(),
+    eventTimeUtc: text('event_time_utc').notNull(),
+    observedAtUtc: text('observed_at_utc').notNull(),
+    ingestedAtUtc: text('ingested_at_utc').notNull(),
+    symbols: text('symbols').array().notNull().default([]),
+    sectors: text('sectors').array().notNull().default([]),
+    sourceUrl: text('source_url'),
+    payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
+    status: text('status').notNull(),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    lastError: text('last_error'),
+    processedAtUtc: text('processed_at_utc'),
+    leaseOwner: text('lease_owner'),
+    leaseExpiresAtUtc: text('lease_expires_at_utc'),
+    nextAttemptAtUtc: text('next_attempt_at_utc'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('agent_event_records_event_id_uidx').on(table.eventId),
+    uniqueIndex('agent_event_records_dedupe_key_uidx').on(table.dedupeKey),
+    index('agent_event_records_status_retry_idx').on(table.status, table.nextAttemptAtUtc),
+    index('agent_event_records_event_time_idx').on(table.eventTimeUtc),
+  ],
+);
+
+/**
+ * Lossless shadow projection of the current AIMI Event Casebook contract.
+ * Nested evidence is retained as JSONB; legacy spike casebook rows stay separate.
+ */
+export const agentEventCaseRecords = pgTable(
+  'agent_event_case_records',
+  {
+    id: serial('id').primaryKey(),
+    caseId: text('case_id').notNull(),
+    scopeType: text('scope_type').notNull(),
+    scopeKey: text('scope_key').notNull(),
+    symbols: text('symbols').array().notNull().default([]),
+    sectors: text('sectors').array().notNull().default([]),
+    anchorEventId: text('anchor_event_id').notNull(),
+    evidenceJson: jsonb('evidence_json').$type<Record<string, unknown>[]>().notNull().default([]),
+    firstEventTimeUtc: text('first_event_time_utc').notNull(),
+    lastEventTimeUtc: text('last_event_time_utc').notNull(),
+    lastObservedAtUtc: text('last_observed_at_utc').notNull(),
+    updatedAtUtc: text('updated_at_utc').notNull(),
+    assessmentStatus: text('assessment_status').notNull(),
+    causalStatus: text('causal_status').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('agent_event_case_records_case_id_uidx').on(table.caseId),
+    index('agent_event_case_records_scope_time_idx').on(table.scopeType, table.scopeKey, table.lastEventTimeUtc),
+    index('agent_event_case_records_anchor_idx').on(table.anchorEventId),
+  ],
+);
+
 /** Casebook: PIT-safe analog cases mirroring SpikeCaseEntry without altering existing JSON files. */
 export const casebookEntries = pgTable(
   'casebook_entries',
