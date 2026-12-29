@@ -521,6 +521,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         distinctSymbolCount: uniqueSymbols,
         brierScore: Number(brierScore.toFixed(6)),
         sampleQuality: uniqueSymbols >= 10 && rows.length >= 30 ? 'PROVISIONAL' : 'LOW_SAMPLE',
+        overlappingWindowCorrelationWarning: true,
         bins,
       });
     }
