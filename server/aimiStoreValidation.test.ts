@@ -44,6 +44,7 @@ test('optional JSON payloads reject arrays and primitives', () => {
   assert.deepEqual(parseOptionalRecord({ ok: true }), { valid: true, value: { ok: true } });
   assert.equal(parseOptionalRecord([]).valid, false);
   assert.equal(parseOptionalRecord('bad').valid, false);
+  assert.equal(parseOptionalRecord({ data: 'x'.repeat(64 * 1024) }).valid, false);
 });
 
 
