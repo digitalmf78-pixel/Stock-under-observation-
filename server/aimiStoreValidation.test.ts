@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  isIsoCalendarDate,
+  parseLimit,
+  parseOptionalBoolean,
+  parseOptionalFiniteNumber,
+  parseOptionalIsoDate,
+  parseOptionalRecord,
+} from './aimiStoreValidation.ts';
+
+test('SQL limit parser accepts digits and rejects malformed, unsafe, zero and excessive values', () => {
+  assert.equal(parseLimit('1', 200), 1);
+  assert.equal(parseLimit('200', 200), 200);
+  for (const value of ['abc', '1.5', '-1', '0', '201', '9007199254740992', '\\d']) {
+    assert.equal(parseLimit(value, 200), null);
+  }
+  assert.equal(parseLimit(undefined, 200), undefined);
+});
+
+test('optional numeric fields reject strings, NaN and infinities instead of silently coercing', () => {
+  assert.deepEqual(parseOptionalFiniteNumber(12.5), { valid: true, value: 12.5 });
+  assert.deepEqual(parseOptionalFiniteNumber(undefined), { valid: true, value: null });
+  assert.equal(parseOptionalFiniteNumber('12.5').valid, false);
+  assert.equal(parseOptionalFiniteNumber(Number.NaN).valid, false);
+  assert.equal(parseOptionalFiniteNumber(Number.POSITIVE_INFINITY).valid, false);
+});
+
+test('optional booleans accept only actual booleans', () => {
+  assert.deepEqual(parseOptionalBoolean(false), { valid: true, value: false });
+  assert.equal(parseOptionalBoolean('false').valid, false);
+  assert.equal(parseOptionalBoolean(0).valid, false);
+});
+
+test('optional maturity dates require real ISO calendar dates', () => {
+  assert.equal(isIsoCalendarDate('2026-12-29'), true);
+  assert.equal(isIsoCalendarDate('2026-02-29'), false);
+  assert.deepEqual(parseOptionalIsoDate(null), { valid: true, value: null });
+  assert.equal(parseOptionalIsoDate('2026-99-99').valid, false);
+});
+
+test('optional JSON payloads reject arrays and primitives', () => {
+  assert.deepEqual(parseOptionalRecord({ ok: true }), { valid: true, value: { ok: true } });
+  assert.equal(parseOptionalRecord([]).valid, false);
+  assert.equal(parseOptionalRecord('bad').valid, false);
+});
