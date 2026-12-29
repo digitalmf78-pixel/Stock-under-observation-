@@ -82,7 +82,7 @@ export function createAgentHistoricalAnalogueService(
       featureSchemaVersion: 'AIMI_PRICE_ANALOGUE_FEATURES_V1',
       trainingDataCutoffDate: forecast.trainingDataCutoffDate,
       trainingDatasetHash: forecast.trainingDatasetHash,
-      trainingWindowDefinition: `Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; horizon-spaced samples.`,
+      trainingWindowDefinition: `Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.`,
       featureSnapshot: forecast.featureSnapshot,
       evidenceRefs: [],
       sampleCount: forecast.sampleCount,
