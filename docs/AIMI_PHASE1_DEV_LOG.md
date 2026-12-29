@@ -915,3 +915,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Worker Recovery audit follow-up: added concurrent separate-instance regression tests for Forecast Lifecycle cursor serialization and Event Consumer queue claiming. These verify the existing same-process file-lock/lease behavior; they do not prove cross-host safety. No new defect is claimed from these two paths at this stage.
 
 - Registered AIMI-24-57 and fixed consumer batch lease starvation by claiming events just-in-time, one at a time, while preserving the configured maximum work per cycle. Added slow-batch real-store regression coverage. Single-operation lease heartbeat and cross-host coordination remain open.
+
+- Registered AIMI-24-58 and replaced the Price Context Refresh numeric-only resume position with a backward-compatible stable case/evidence identity cursor. Added insertion-order regression test; older newly inserted evidence is deferred to the next cursor wrap rather than permanently skipped.
