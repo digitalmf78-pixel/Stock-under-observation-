@@ -1,0 +1,66 @@
+# AIMI Consolidated Remediation Register
+
+Updated: 2026-12-29  
+Branch: `audit/aimi-consolidated-remediation`  
+Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
+Current recorded HEAD at register creation: `97a1c262b42b3bc5fb827e97bef1bb377a2088f9`
+
+Status meanings:
+- **CODED — CI pending:** source change committed, but exact-head CI has not run.
+- **PARTIAL:** only the stated portion is addressed; additional work remains.
+- **OPEN:** no verified remediation yet.
+- **CLOSED:** explicitly resolved with evidence/confirmation.
+
+No item is marked CI-verified in this register. GitHub CI only triggers on pushes to main/master or pull requests targeting main/master; no PR is open yet.
+
+| ID | Severity | Status | Affected files / call-sites | Root cause and impact | Required remaining fix / regression evidence |
+|---|---|---|---|---|---|
+| AIMI-24-01 | HIGH | OPEN | `.github/workflows/brain-watch.yml`, `scripts/run-brain-watch.mjs` | Workflow runs Brain work in GitHub Actions and commits research JSON to main, contrary to AI Studio primary runtime. | Replace with trigger-only workflow after safe M2M auth and durable cycle endpoint; test no GitHub state commits and no secrets. |
+| AIMI-24-02 | HIGH | OPEN | `server/agentFeedPoller.ts`, server scheduler startup | Poller is an in-process timer; sleeps/restarts stop collection. | Prove a free-tier external trigger/runtime, heartbeat and missed-run recovery; do not claim 24/7 before uptime proof. |
+| AIMI-24-03 | HIGH | CODED — CI pending | `server/nsePipeline.ts`, `server/agentScannerAdapter.ts`, adapter tests | Scanner used a current reference date rather than the latest validated EOD date. | Exact-head test proves calendar date 2026-12-29 still reads validated 2026-12-28 EOD rows; run CI. |
+| AIMI-24-04 | HIGH | OPEN | `server.ts` Brain run route, `server/adminAuth.ts` | In-memory Admin passcode token is not headless machine-to-machine authentication. | Implement narrowly scoped OIDC/WIF or signed trigger with replay protection; never put SQL credentials in Actions. |
+| AIMI-24-05 | HIGH | OPEN | Brain route, feed poller, event consumer, forecast workers | No single ordered, resumable research cycle orchestrates all stages. | Add idempotent cycle coordinator, durable stage checkpoints, retries and partial-run recovery; test interruption/restart. |
+| AIMI-24-06 | HIGH | OPEN | Forecast generation worker/state file | Progress is local JSON and lacks demonstrated cross-host durability. | Retain JSON authority; later add non-blocking shadow persistence and restart/DB-outage tests. |
+| AIMI-24-07 / 24-21 | HIGH | CODED — CI pending | `server/agentScannerAdapter.ts`, adapter tests | Scanner adapter hid load failures without useful safe diagnostics. | Safe error-name diagnostic committed; run exact-head CI and ensure no sensitive exception text leaks. |
+| AIMI-24-08 | HIGH | PARTIAL | `server/agentForecastLifecycleWorker.ts`, lifecycle tests | In-memory lifecycle cursor resets after restart. | Cursor now persists in validated atomic JSON with restart regression; still process-local/filesystem only, not distributed durability. |
+| AIMI-24-09 | HIGH | OPEN | Feed/event/forecast worker schedulers | Independent timers lack ordered orchestration and missed-run recovery. | Covered by cycle coordinator and external trigger; test idempotency and every restart boundary. |
+| AIMI-24-10 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Legacy `aimi_events` cannot represent full Event Store queue/provenance/lease contract. | Separate `agent_event_records` shadow table and migration added; no live migration/dual-write or parity test yet. |
+| AIMI-24-11 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Legacy `casebook_entries` is not the newer scoped evidence Casebook contract. | Separate `agent_event_case_records` table retains full evidence JSON; migration and parity remain unexecuted. |
+| AIMI-24-12 / 24-19 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Mutable SQL forecast row cannot preserve append-only JSON lifecycle history. | Separate `forecast_ledger_events` stores record ID, forecast ID, type, timestamp, schema version and full event JSON; migration and parity remain unexecuted. |
+| AIMI-24-13 | HIGH | OPEN | `src/db/aimiStore.ts`, worker checkpoint routes/workers | Checkpoint CRUD exists but workers do not consistently use it. | Keep SQL shadow-only; later add non-blocking checkpoint mirror and DB failure isolation tests. |
+| AIMI-24-14 | HIGH | PARTIAL | `server/routes/aimiStoreRoutes.ts` | Firebase authentication alone allowed ordinary authenticated users to mutate shared checkpoint/event/casebook/forecast state. | Checkpoint and shared POST routes now require Admin passcode; route integration tests and ownership policy still needed. |
+| AIMI-24-15 | HIGH | PARTIAL | `server/routes/aimiStoreValidation.ts`, `server/routes/aimiStoreRoutes.ts` | Invalid dates, limits, coercions and malformed values could become valid-looking queries/writes. | Strict limit/date/number/boolean/object/timestamp/status/horizon validation committed with parser tests; string-size, enum completeness, request-body bounds and integration tests remain. |
+| AIMI-24-16 / 24-24 | HIGH | CODED — CI pending | `server.ts` route mounting | SQL router was mounted after generic Scanner warmup middleware and was unnecessarily blocked by Scanner readiness. | Router now mounts before warmup; exact-head route/startup test and CI remain. |
+| AIMI-24-17 | MEDIUM | CODED — CI pending | `drizzle/`, `src/db/drizzle.config.ts` | No tracked migration history existed. | Additive versioned SQL migration, Drizzle journal and safety README committed; validate with CI/Drizzle tooling, but do not apply live without explicit approval. |
+| AIMI-24-18 | HIGH | OPEN / UNVERIFIED | `src/db/index.ts`, `src/db/drizzle.config.ts`, AI Studio runtime config | Repository source does not prove the actual Cloud SQL connector/SSL path. | Verify runtime connection path and certificate/connector behavior from the actual host; do not infer insecurity from `ssl: false` in Drizzle CLI config alone. |
+| AIMI-24-20 | HIGH | PARTIAL | `server/aimiStoreValidation.test.ts`, SQL routes/store | Dedicated SQL route integration tests were absent. | Pure validation and PIT helper tests added; still add route tests for auth, validation, conflicts, ownership, DB errors/timeouts and JSON-primary isolation. |
+| AIMI-24-22 | HIGH | CODED — CI pending | `server/agentFeedPoller.ts`, poller tests | Aggregate status could report UNAVAILABLE even when non-Scanner feeds succeeded. | PARTIAL aggregate status correction committed with regression test; exact-head CI remains. |
+| AIMI-24-23 | — | CLOSED | User-confirmed AI Studio/GitHub parity | User explicitly confirmed full sync. | No sync action needed or performed. |
+| AIMI-24-25 | HIGH | PARTIAL / UNVERIFIED | `server/routes/aimiStoreRoutes.ts`, `src/db/index.ts` | Lazy SQL pool had no demonstrated readiness query. | Admin-only read-only SELECT 1 endpoint added; no live query executed, so DB reachability remains unverified. |
+
+## Additional integrity findings
+
+| ID | Severity | Status | Affected files | Root cause / impact | Remaining fix / test |
+|---|---|---|---|---|---|
+| S0-01 | HIGH | PARTIAL | SQL routes | Firebase auth was not sufficient authorization for shared writes. | Admin auth added to checkpoint and shared POST routes; verify integration and preserve read access. |
+| S0-02 | HIGH | PARTIAL | `src/db/aimiStore.ts` Casebook upsert | Case-key upsert can overwrite a shared case record. | Writes now Admin-only; define immutable/merge semantics and audit actor provenance before dual-write. |
+| S0-03 | MEDIUM | OPEN | Firebase auth middleware | Revoked-token handling not demonstrated for sensitive operations. | Verify token revocation checks and add auth regression tests if Firebase remains the write identity. |
+| S0-04 | HIGH | PARTIAL | SQL route validators | NaN limits and impossible dates could pass weak validation. | Strict digit-only limits and real calendar date roundtrip added; exact-head CI pending. |
+| S0-05 | HIGH | PARTIAL | SQL routes | Enum, range and size validation was incomplete. | Status/horizon and several field types now validated; full field limits/enums/body cap remain. |
+| S0-06 | HIGH | PARTIAL | SQL routes | Boolean/numeric/date coercion could silently alter values. | Strict parsers added for selected fields; remaining string and checkpoint optional fields need strict contracts. |
+| S0-07 | MEDIUM | OPEN | SQL write routes | No modest shared-write rate limit was established. | Add bounded per-user/IP rate limits without adding sign-in friction to ordinary reads; test limits and reset behavior. |
+| S0-08 | HIGH | PARTIAL | `src/db/schema.ts`, `src/db/aimiStore.ts` | Same event key with different payload could silently appear as duplicate. | Canonical SHA-256 hash and HTTP 409 conflict behavior added; DB integration/concurrency test remains. |
+| S0-09 | HIGH | OPEN | JSON/SQL dual-write boundary | SQL failure isolation from authoritative JSON writes is not implemented/proven. | Implement async outbox/shadow writes only after approval; prove SQL timeout/outage never blocks or corrupts JSON. |
+| S0-10 | HIGH | OPEN | GitHub Actions trigger | No safe M2M trigger authentication exists. | Resolve with OIDC/WIF or signed one-use HMAC, expiry and replay protection. |
+| S0-11 | HIGH | PARTIAL | SQL schema and JSON stores | Legacy SQL tables did not match Event Store, Casebook and Forecast Ledger contracts. | Separate lossless shadow schemas and versioned migration committed; migration/parity tests pending. |
+| S0-12 | HIGH | CODED — CI pending | `src/db/aimiStore.ts`, `src/db/aimiStoreSafety.ts` | PIT casebook query could expose outcomes before maturity cutoff. | Forward outcome and MAE now masked unless valid maturity date is <= cutoff; regression tests added. |
+| S0-13 | MEDIUM | OPEN | `package.json`, lockfile dependency graph | Drizzle toolchain dependency advisory/maintenance needs review. | Recheck current dependency tree and advisory applicability; upgrade only with compatibility tests. |
+
+## Global guardrails
+
+- JSON remains authoritative. No SQL worker reads/writes or dual-write is enabled by this schema work.
+- No migration, live DB query, backfill, destructive rollback, merge, AI Studio sync, or publish has been performed.
+- Protected ledger files and their hashes have not been intentionally changed.
+- No Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trade formulas, portfolio limits, Deep View, or automated-order behavior changes.
+- No paid service or billing enablement.
+- Before one consolidated PR: reconcile every row, run exact-head typecheck/lint/full regression/build/Module12 replay, add route/DB-failure tests, and verify all changed files at the final head.
