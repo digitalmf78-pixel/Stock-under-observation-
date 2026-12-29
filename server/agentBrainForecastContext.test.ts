@@ -139,7 +139,7 @@ test('Brain context excludes forecasts issued after its point-in-time cutoff', (
     now: () => new Date('2026-12-29T11:00:00.000Z'),
     ledger: {
       list: () => [event('ISSUED', future)],
-      calibrationSummaries: () => [calibration],
+      calibrationSummaries: (options) => options?.asOfCutoffUtc === '2026-12-29T09:00:00.000Z' ? [] : [calibration],
     },
   });
   const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T09:00:00.000Z' });
