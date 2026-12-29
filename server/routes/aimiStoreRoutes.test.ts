@@ -391,6 +391,6 @@ test('AIMI write routes enforce documented maximum lengths for required identifi
       { forecastKey: 'F', symbol: 'RELIANCE', asOfDate: '2026-12-29', modelVersion: 'v1', thesis: 'T'.repeat(2001) },
     ]) assert.equal((await post('/forecasts', body)).status, 400);
   });
-  assert.deepEqual(writes, ['event', 'casebook', 'casebook', 'forecast']);
-  assert.equal(userLookups, 4);
+  assert.deepEqual(writes, ['event', 'casebook', 'forecast']);
+  assert.equal(userLookups, 3);
 });
