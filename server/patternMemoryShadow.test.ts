@@ -376,6 +376,7 @@ test('ALL horizon summaries keep T+5/T+10/T+21 clusters separate and use distinc
         sessionDate: '2026-06-01',
         exitDate,
         horizon,
+        forwardSessionCount: horizon === 'T+5' ? 5 : horizon === 'T+10' ? 10 : 21,
         outcome: 'WIN',
         forwardReturnPct: 3,
         maePct: -1,
