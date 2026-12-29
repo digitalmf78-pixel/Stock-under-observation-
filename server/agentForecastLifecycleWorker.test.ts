@@ -229,3 +229,23 @@ test('scheduler stop drains its active cycle', async () => {
   assert.equal(drained, true);
   assert.equal(await scheduler.runNow(), null);
 });
+
+test('lifecycle worker defers without reading ledger until NSE history is loaded', async () => {
+  let ledgerRead = false;
+  const worker = createAgentForecastLifecycleWorker({
+    ledger: {
+      read() { ledgerRead = true; throw new Error('ledger must not be read before EOD readiness'); },
+      async resolveFromBars() { throw new Error('must not resolve before EOD readiness'); },
+    },
+    priceSource: {
+      isLoaded: () => false,
+      getLatestSessionRefIso: () => '',
+      getHistoryForSymbol: () => [],
+    },
+  });
+  const result = await worker.runCycle();
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.scanned, 0);
+  assert.equal(ledgerRead, false);
+  assert.ok(result.errors.some((error) => error.includes('deferred')));
+});
