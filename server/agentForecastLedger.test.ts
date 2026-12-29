@@ -132,6 +132,23 @@ test('concurrent issue attempts for the same symbol, horizon, model version and 
   }
 });
 
+test('concurrent conflicting payloads for one forecast ID are rejected rather than deduplicated', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const issue = makeIssue();
+    const conflicting = { ...issue, pPositivePct: 61 };
+    const results = await Promise.allSettled([ledger.issue(issue), ledger.issue(conflicting)]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter(result => result.status === 'rejected').length, 1);
+    const rejected = results.find(result => result.status === 'rejected');
+    assert.equal(rejected?.status === 'rejected' ? String(rejected.reason) : '', 'Error: FORECAST_LEDGER_EVENT_CONFLICT');
+    assert.equal(ledger.read().events.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('forecast resolves only after exactly N subsequent unique EQ sessions', async () => {
   const tmp = makeTmpLedger();
   try {
