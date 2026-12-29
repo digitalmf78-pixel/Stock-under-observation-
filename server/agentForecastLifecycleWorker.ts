@@ -134,7 +134,6 @@ export function createAgentForecastLifecycleWorker(
 
   function getStatus() {
     return {
-      enabled: true,
       running: inFlight !== null,
       totalCycles,
       totalResolved,
@@ -210,6 +209,7 @@ export function startAgentForecastLifecycleScheduler(options: {
       if (timer) clearInterval(timer);
       timer = null;
       if (worker === defaultWorker) {
+        defaultSchedulerState.enabled = false;
         defaultSchedulerState.running = false;
       }
     },
