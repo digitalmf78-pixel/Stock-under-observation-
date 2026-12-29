@@ -1883,7 +1883,6 @@ Rules:
   const compactPromptContext = {
     latestSessionDate: scannerData.latestSessionDate,
     marketRegime: scannerData.marketRegime,
-    agentForecastContext: scannerData.forecastContext ?? { status: 'UNAVAILABLE', forecasts: [], calibration: [], limitations: ['Forecast context unavailable.'] },
     announcementsMeta: scannerData.announcementsMeta ?? {
       nseAnnouncementsStatus: 'UNAVAILABLE',
       filingsFlag: 'FILINGS_UNAVAILABLE',
@@ -1951,8 +1950,11 @@ Rules:
     unavailableFields: scannerData.unavailableFields.slice(0, 12),
   };
 
-  const contextMessage = `[SCANNER DATA & LOGBOOK MEMORY & AIMI FORECAST CONTEXT]:
+  const contextMessage = `[SCANNER DATA & LOGBOOK MEMORY]:
 ${JSON.stringify(compactPromptContext)}
+
+[AIMI FORECAST CONTEXT]:
+${JSON.stringify(scannerData.forecastContext ?? { status: 'UNAVAILABLE', forecasts: [], calibration: [], limitations: ['Forecast context unavailable.'] })}
 
 User Question: ${userPrompt}`;
 
