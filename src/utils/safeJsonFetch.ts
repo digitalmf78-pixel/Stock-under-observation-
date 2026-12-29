@@ -158,6 +158,20 @@ function isValidBrainForecastContext(value: unknown): boolean {
       ['FRESH', 'STALE', 'UNAVAILABLE'].includes(String(ref.freshness))) &&
     validStringArray(f.limitations) && validStringArray(f.counterEvidence) &&
     validStringArray(f.invalidationConditions));
+  const isValidCalibrationBin = (bin: unknown): boolean => {
+    if (!isPlainRecord(bin)) return false;
+    const interval = bin.observedPositiveRate95Pct;
+    const intervalValid = interval === null || (isPlainRecord(interval) &&
+      finite(interval.lowerPct) && finite(interval.upperPct) &&
+      interval.lowerPct >= 0 && interval.upperPct <= 100 &&
+      interval.lowerPct <= interval.upperPct);
+    return finite(bin.binStartPct) && finite(bin.binEndPct) &&
+      bin.binStartPct >= 0 && bin.binEndPct <= 100 && bin.binStartPct <= bin.binEndPct &&
+      nonNegativeInt(bin.forecastCount) && nonNegativeInt(bin.distinctSymbolCount) &&
+      (bin.meanPredictedPct === null || (finite(bin.meanPredictedPct) && bin.meanPredictedPct >= 0 && bin.meanPredictedPct <= 100)) &&
+      (bin.observedPositiveRatePct === null || (finite(bin.observedPositiveRatePct) && bin.observedPositiveRatePct >= 0 && bin.observedPositiveRatePct <= 100)) &&
+      intervalValid;
+  };
   const calibrationValid = value.calibration.every((c) => isPlainRecord(c) &&
     [1, 3, 5, 10, 20].includes(Number(c.horizon)) &&
     typeof c.modelId === 'string' && typeof c.modelVersion === 'string' &&
@@ -167,15 +181,7 @@ function isValidBrainForecastContext(value: unknown): boolean {
     (c.expectedCalibrationErrorPct === null || (finite(c.expectedCalibrationErrorPct) && c.expectedCalibrationErrorPct >= 0 && c.expectedCalibrationErrorPct <= 100)) &&
     ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(c.sampleQuality)) &&
     c.overlappingWindowCorrelationWarning === true && Array.isArray(c.bins) &&
-    c.bins.every((bin) => isPlainRecord(bin) && finite(bin.binStartPct) && finite(bin.binEndPct) &&
-      bin.binStartPct >= 0 && bin.binEndPct <= 100 && bin.binStartPct <= bin.binEndPct &&
-      nonNegativeInt(bin.forecastCount) && nonNegativeInt(bin.distinctSymbolCount) &&
-      (bin.meanPredictedPct === null || (finite(bin.meanPredictedPct) && bin.meanPredictedPct >= 0 && bin.meanPredictedPct <= 100)) &&
-      (bin.observedPositiveRatePct === null || (finite(bin.observedPositiveRatePct) && bin.observedPositiveRatePct >= 0 && bin.observedPositiveRatePct <= 100)) &&
-      (bin.observedPositiveRate95Pct === null || (isPlainRecord(bin.observedPositiveRate95Pct) &&
-        finite(bin.observedPositiveRate95Pct.lowerPct) && finite(bin.observedPositiveRate95Pct.upperPct) &&
-        bin.observedPositiveRate95Pct.lowerPct >= 0 && bin.observedPositiveRate95Pct.upperPct <= 100 &&
-        bin.observedPositiveRate95Pct.lowerPct <= bin.observedPositiveRate95Pct.upperPct)));
+    c.bins.every(isValidCalibrationBin));
   return forecastsValid && calibrationValid;
 }
 
