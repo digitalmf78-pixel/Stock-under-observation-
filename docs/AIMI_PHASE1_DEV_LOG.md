@@ -891,3 +891,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - **AIMI-24-53:** Added runtime SQL and migration-admin variable documentation to `.env.example` and `AIMI_SQL_MIGRATION_BASELINE.md`, including least-privilege separation and the unverified Cloud SQL connector/TLS contract. Runtime env values and DB reachability remain unverified.
 - **AIMI-24-13:** Clarified that local JSON state/cursors are read by the stateful workers for same-filesystem resume; the optional SQL mirror is write-only. Cross-instance/host recovery remains open and requires a verified shared durable store.
 - Exact-head CI for the latest code is running; no merge, AI Studio sync/publish, live SQL query, migration, or secret change performed.
+
+
+### 2026-12-29 — Production signing-key fail-closed remediation
+
+- **AIMI-24-52:** Removed production auto-provision/local-file/process-random signing-key fallback. `assertProductionSecurityConfig()` now fails server startup when `SESSION_SECRET` is absent, shorter than 32 characters, or a known placeholder. Admin token signing independently fails closed as defense in depth. Added tests for missing, weak, valid production secrets and development behavior.
+- **Operational consequence:** The current AI Studio runtime debug log previously showed a 6-character `SESSION_SECRET`. If this PR is later synced without first configuring a strong shared deployment secret, production startup will intentionally fail. Set/rotate the secret in AI Studio's deployment secret configuration before sync; do not disclose it in chat, commit it, or log it.
+- This code is Draft PR only; no AI Studio secret was read/changed, no sync/publish, no live SQL operations.
