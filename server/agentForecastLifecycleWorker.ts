@@ -192,7 +192,7 @@ export function createAgentForecastLifecycleWorker(
 }
 
 export interface AgentForecastLifecycleScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentForecastLifecycleCycleResult | null>;
 }
 
@@ -262,7 +262,7 @@ export function startAgentForecastLifecycleScheduler(options: {
     defaultSchedulerState.intervalMs = intervalMs;
   }
   return {
-    stop() {
+    async stop(): Promise<void> {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
@@ -270,6 +270,7 @@ export function startAgentForecastLifecycleScheduler(options: {
         defaultSchedulerState.enabled = false;
         defaultSchedulerState.running = false;
       }
+      if (tickInFlight) await tickInFlight.then(() => undefined, () => undefined);
     },
     runNow: tick,
   };
