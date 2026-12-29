@@ -2,7 +2,7 @@ import { Router, type NextFunction } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
 import { createPool } from '../../src/db/index.ts';
-import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord, parseOptionalBoundedString, parseOptionalEnum } from './aimiStoreValidation.ts';
+import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalPercentage, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord, parseOptionalBoundedString, parseOptionalEnum } from './aimiStoreValidation.ts';
 import { createFixedWindowRateLimiter } from './aimiStoreRateLimit.ts';
 import {
   appendAimiEvent,
@@ -223,11 +223,11 @@ aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, aimiWriteRateLimi
       return;
     }
 
-    const confidencePct = parseOptionalFiniteNumber(body.confidencePct);
+    const confidencePct = parseOptionalPercentage(body.confidencePct);
     const payload = parseOptionalRecord(body.payloadJson);
     const horizonDays = body.horizonDays === undefined ? 5 : body.horizonDays;
     if (!confidencePct.valid || !payload.valid || typeof horizonDays !== 'number' || !Number.isInteger(horizonDays) || horizonDays < 1 || horizonDays > 365) {
-      res.status(400).json({ error: 'horizonDays must be an integer from 1 to 365; confidencePct must be finite; payloadJson must be an object.' });
+      res.status(400).json({ error: 'horizonDays must be an integer from 1 to 365; confidencePct must be between 0 and 100; payloadJson must be an object.' });
       return;
     }
     const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
