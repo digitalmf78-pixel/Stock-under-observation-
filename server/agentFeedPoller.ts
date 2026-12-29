@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { aimiWorkerCheckpointMirror } from './agentWorkerCheckpointMirror.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import { getOpenMacroAndNewsDashboard } from './openMacroNewsEngine.ts';
 import { getMarketAnnouncementsDashboard } from './services/marketAnnouncementFeed.ts';
@@ -329,6 +330,20 @@ export function startAgentFeedScheduler(options: {
     tickInFlight = poller.runCycle();
     try {
       const result = await tickInFlight;
+      void aimiWorkerCheckpointMirror.record({
+        workerName: 'aimi-feed-poller',
+        resultStatus: result.status,
+        completedAtUtc: result.completedAtUtc,
+        metadata: {
+          scannerSymbols: result.scannerSymbols,
+          stockSymbolsAttempted: result.stockSymbolsAttempted,
+          announcementsAccepted: result.marketAnnouncements?.accepted ?? 0,
+          macroNewsAccepted: result.macroNews?.accepted ?? 0,
+          stockNewsAccepted: result.stockNews.accepted,
+          stockNewsRejected: result.stockNews.rejected,
+        },
+        errors: result.errors,
+      });
       options.onCycle?.(result);
       return result;
     } catch (error) {
