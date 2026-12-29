@@ -199,7 +199,9 @@ test('event store recovers expired worker leases after restart', async () => {
     currentTime = new Date('2026-12-28T10:00:01.001Z');
     assert.equal(await firstStore.acknowledge(ingested.event.eventId, 'worker-one'), false);
     const restartedStore = createAgentEventStore({ storePath, now: () => currentTime });
-    const recovered = await restartedStore.claimPending('worker-two', { leaseMs: 1_000 });
+    assert.equal((await restartedStore.claimPending('worker-two', { leaseMs: 1_000, retryBaseMs: 5_000 })).length, 0);
+    currentTime = new Date('2026-12-28T10:00:06.001Z');
+    const recovered = await restartedStore.claimPending('worker-two', { leaseMs: 1_000, retryBaseMs: 5_000 });
     assert.equal(recovered.length, 1);
     assert.equal(recovered[0]?.eventId, ingested.event.eventId);
     assert.equal(recovered[0]?.attemptCount, 2);
