@@ -135,7 +135,8 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
 
   async function runCycle(): Promise<AgentForecastGenerationCycleResult> {
     if (inFlight) return inFlight;
-    inFlight = (async () => {
+    // Serialize full cycles across separate worker instances sharing this state file (single process only).
+    inFlight = withFileLock(statePath + '.cycle', async () => {
       const startedAtUtc = now().toISOString();
       let state = await withFileLock(statePath, () => {
         const current = readState();
@@ -295,7 +296,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         forecastsRecorded, insufficient, dataQualityBlocked, alreadyIssued, errors,
         completedAtUtc,
       };
-    })().finally(() => { inFlight = null; });
+    }).finally(() => { inFlight = null; });
     return inFlight;
   }
 
