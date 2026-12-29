@@ -22,6 +22,7 @@ import {
   type BrainDeskInputs,
 } from './brainDepartments.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
   resetTelegramAlertsDedupForTesting,
@@ -137,6 +138,45 @@ function makeLogbook(rows: RadarLogbookEntry[], endDate = '2026-12-18'): RadarLo
       },
     },
     rows,
+  };
+}
+
+function makeForecastContext(probabilityPct: number, symbols: string[] = ['SYM1']): AgentBrainForecastContext {
+  return {
+    schemaVersion: 1,
+    status: 'AVAILABLE',
+    generatedAtUtc: new Date().toISOString(),
+    asOfCutoffUtc: new Date().toISOString(),
+    requestedSymbols: symbols,
+    forecasts: [{
+      forecastId: 'fc-sym1-h1',
+      symbol: symbols[0] ?? 'SYM1',
+      horizon: 1,
+      target: 'CLOSE_ABOVE_BASELINE',
+      probabilityPct,
+      confidenceInterval95Pct: { lowerPct: 45, upperPct: 75 },
+      effectiveSampleSize: 42,
+      sampleCount: 80,
+      distinctSymbolCount: 24,
+      sampleQuality: 'PROVISIONAL',
+      modelId: 'historical-analogue-v1',
+      modelVersion: '1',
+      issuedAtUtc: new Date().toISOString(),
+      asOfSessionDate: '2026-12-18',
+      trainingDataCutoffDate: '2026-12-18',
+      trainingDatasetHash: 'test-hash',
+      lifecycle: 'ISSUED',
+      resolvedOutcome: null,
+      resolvedAtUtc: null,
+      exitSessionDate: null,
+      evidenceRefs: [],
+      limitations: ['Experimental price-only estimate.'],
+      counterEvidence: ['Recent volatility is elevated.'],
+      invalidationConditions: ['Invalid EQ price history.'],
+    }],
+    calibration: [],
+    truncated: false,
+    limitations: ['Not a trade signal.'],
   };
 }
 
@@ -2061,3 +2101,85 @@ test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and emb
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+test('Silent Brain Coordinator includes exact immutable forecast context in brief and Gemini evidence payload', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-context-'));
+  let suppliedSymbols: string[] = [];
+  let capturedPrompt = '';
+  try {
+    const brief = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-forecast-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        forecastContextBuilder: (symbols, options) => {
+          suppliedSymbols = [...symbols];
+          const context = makeForecastContext(63, [...symbols]);
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              return { output_text: 'Forecast evidence reviewed.' };
+            },
+          },
+        }),
+      },
+    );
+    assert.deepEqual(suppliedSymbols.sort(), ['SYM1', 'SYM2', 'SYM3']);
+    assert.equal(brief.forecastContext?.forecasts[0]?.probabilityPct, 63);
+    assert.match(brief.executiveBrief, /SYM1 T\+1: 63%/);
+    const cached = loadCachedBrainBrief(tmpDir);
+    assert.equal(cached.forecastContext?.forecasts[0]?.probabilityPct, 63);
+    const jsonStart = capturedPrompt.indexOf('{');
+    assert.ok(jsonStart >= 0);
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+    assert.equal(payload.aimiforecast.forecasts[0].probabilityPct, 63);
+    assert.equal(payload.aimiforecast.forecasts[0].target, 'CLOSE_ABOVE_BASELINE');
+    assert.match(payload.aimiforecast.instruction, /Never create/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('same-session Silent Brain cache refreshes when forecast lifecycle or probability changes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-cache-refresh-'));
+  let loadCalls = 0;
+  let builderCalls = 0;
+  try {
+    const build = (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
+      builderCalls += 1;
+      const context = makeForecastContext(builderCalls === 1 ? 61 : 72, [...symbols]);
+      if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+      return context;
+    };
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    const refreshed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    assert.equal(builderCalls, 3, 'fast-cache probe detects the change, then the full coordinator rebuilds current context');
+    assert.equal(loadCalls, 2, 'changed forecast context must bypass the stale same-session brief');
+    assert.equal(refreshed.forecastContext?.forecasts[0]?.probabilityPct, 72);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
