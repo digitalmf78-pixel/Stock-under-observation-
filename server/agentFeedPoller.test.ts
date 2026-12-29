@@ -265,6 +265,32 @@ test('poller exposes unavailable status when Scanner and all market-wide feeds a
 });
 
 
+
+test('separate feed pollers sharing a cursor serialize concurrent cycles', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-concurrent-'));
+  try {
+    const statePath = path.join(dir, 'poll-state.json');
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const seen: string[] = [];
+    const makePoller = () => createAgentFeedPoller({
+      statePath, eventStore: store, batchSize: 1, concurrency: 1,
+      async loadScannerSymbols() { return ['AAA', 'BBB', 'CCC'].map(symbol => ({ symbol, companyName: symbol })); },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews(symbol) {
+        seen.push(symbol);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return makeResponses(symbol);
+      },
+    });
+    await Promise.all([makePoller().runCycle(), makePoller().runCycle()]);
+    assert.deepEqual(seen, ['AAA', 'BBB']);
+    assert.equal((await makePoller().getStatus()).nextSymbolIndex, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('scheduler runs an immediate cycle and stops future ticks cleanly', async () => {
   const result = {
     status: 'SUCCESS' as const,
