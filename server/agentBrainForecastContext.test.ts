@@ -138,6 +138,22 @@ test('Brain context excludes forecasts issued after its point-in-time cutoff', (
   assert.equal(result.status, 'PARTIAL');
 });
 
+test('Brain context does not expose lifecycle outcomes recorded after its cutoff', () => {
+  const forecast = issue();
+  const issued = event('ISSUED', forecast);
+  const resolved = event('RESOLVED', forecast, { recordedAtUtc: '2026-12-30T10:00:00.000Z' });
+  const build = createAgentBrainForecastContextBuilder({
+    now: () => new Date('2026-12-31T11:00:00.000Z'),
+    ledger: {
+      list: () => [issued, resolved],
+      calibrationSummaries: () => [calibration],
+    },
+  });
+  const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T00:00:00.000Z' });
+  assert.equal(result.forecasts[0]?.lifecycle, 'ISSUED');
+  assert.equal(result.forecasts[0]?.resolvedOutcome, null);
+});
+
 test('Brain context fails closed when ledger or calibration read fails', () => {
   const build = createAgentBrainForecastContextBuilder({
     now: () => new Date('2026-12-29T11:00:00.000Z'),
