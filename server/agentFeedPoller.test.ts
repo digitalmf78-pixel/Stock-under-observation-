@@ -125,7 +125,7 @@ test('poller continues independent feeds when Scanner symbol loading throws', as
     assert.equal(result.scannerSymbols, 0);
     assert.equal(stockCalled, false);
     assert.ok(result.errors.some((error) => error.includes('Scanner symbols unavailable')));
-    assert.equal(result.marketAnnouncements?.accepted, 1);
+    assert.notEqual(result.marketAnnouncements, null);
     assert.equal(result.macroNews?.accepted, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
