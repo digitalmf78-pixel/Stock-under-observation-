@@ -60,6 +60,8 @@ test('historical analogue service appends a deterministic issue to the immutable
   assert.equal(recorded[0]!.horizon, 20);
   assert.equal(recorded[0]!.target, 'CLOSE_ABOVE_BASELINE');
   assert.equal(recorded[0]!.probabilityBasis, 'DETERMINISTIC_MODEL');
+  assert.ok(recorded[0]!.confidenceInterval95Pct);
+  assert.ok((recorded[0]!.effectiveSampleSize ?? 0) > 0);
   assert.equal(recorded[0]!.asOfSessionDate, asOf);
   assert.equal(recorded[0]!.trainingDataCutoffDate, asOf);
   assert.equal(recorded[0]!.evidenceRefs.length, 0);
