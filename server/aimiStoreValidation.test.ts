@@ -5,6 +5,7 @@ import {
   parseLimit,
   parseOptionalBoolean,
   parseOptionalFiniteNumber,
+  parseOptionalPercentage,
   parseOptionalIsoDate,
   parseOptionalRecord,
   parseOptionalIsoUtcTimestamp,
@@ -27,6 +28,15 @@ test('optional numeric fields reject strings, NaN and infinities instead of sile
   assert.equal(parseOptionalFiniteNumber('12.5').valid, false);
   assert.equal(parseOptionalFiniteNumber(Number.NaN).valid, false);
   assert.equal(parseOptionalFiniteNumber(Number.POSITIVE_INFINITY).valid, false);
+});
+
+test('forecast confidence percentage accepts only finite values from 0 through 100', () => {
+  assert.deepEqual(parseOptionalPercentage(0), { valid: true, value: 0 });
+  assert.deepEqual(parseOptionalPercentage(100), { valid: true, value: 100 });
+  assert.deepEqual(parseOptionalPercentage(undefined), { valid: true, value: null });
+  for (const value of [-0.01, 100.01, '75', Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(parseOptionalPercentage(value).valid, false);
+  }
 });
 
 test('optional booleans accept only actual booleans', () => {
