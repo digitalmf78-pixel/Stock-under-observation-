@@ -798,3 +798,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **S0-17**: `saveRevocationStore` swallows persistence errors and the logout route still returns success. If persistence fails, an in-memory revocation is lost after restart.
 - Confirmed **S0-18**: Casebook outcome values can be written without a maturity date, then become write-once via SQL `COALESCE`; a later corrected outcome is ignored even though the premature value was masked while immature.
 - These are audit findings only; no code was changed. No live DB operation, migration, merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Event Casebook capacity and Event Store size review
+
+- Confirmed **S0-19**: `AgentEventCasebook.upsertEvent` creates one case per event/scope and appends each new event to every nearby same-scope case in a seven-day window. The 250-evidence cap is therefore reached for the oldest case at the 251st same-scope event in-window; the upsert throws, and Event Consumer retries then can terminal-fail the event. Existing Casebook tests do not cover the 250/251 boundary.
+- Confirmed **S0-20**: Casebook adds new event/scope case records up to 20,000, then throws; no archival or compaction path exists in the reviewed module. This becomes a hard stop for new Casebook linking once capacity is reached.
+- Confirmed **S0-21**: Event Store allows up to 10,000 records with payloads up to 64 KiB each, but has no aggregate document byte cap. Payload bytes alone can approach 625 MiB; each mutation rewrites the full JSON document. This is a bounded-count but excessive aggregate-size risk for the lightweight runtime.
+- Audit-only: no code change, no live DB operation, migration, merge, AI Studio sync, or publish.
