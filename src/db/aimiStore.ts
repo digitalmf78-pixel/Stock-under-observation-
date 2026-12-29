@@ -1,4 +1,4 @@
-import { and, desc, eq, lte, type SQL } from 'drizzle-orm';
+import { and, desc, eq, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from './index.ts';
 import { createCanonicalContentHash, maskImmatureCasebookOutcomes } from './aimiStoreSafety.ts';
 import {
@@ -120,44 +120,55 @@ export async function upsertCasebookEntry(input: {
   try {
     const symbol = input.symbol.toUpperCase();
     const caseKey = `${symbol}|${input.spikeDate}`;
+    const now = new Date();
+    // Omitted fields are enrichment no-ops. Explicit null clears only ordinary
+    // optional evidence; matured outcome fields are write-once once populated.
+    const insertValues = {
+      caseKey,
+      symbol,
+      spikeDate: input.spikeDate,
+      rvol: input.rvol ?? null,
+      deliveryPct: input.deliveryPct ?? null,
+      sectorRank: input.sectorRank ?? null,
+      catalystTag: input.catalystTag ?? null,
+      catalystVerified: input.catalystVerified ?? false,
+      preSpikeEmaStructure: input.preSpikeEmaStructure ?? null,
+      forwardOutcome5dPct: input.forwardOutcome5dPct ?? null,
+      maxAdverseExcursionPct: input.maxAdverseExcursionPct ?? null,
+      forwardOutcomeMaturityDate: input.forwardOutcomeMaturityDate ?? null,
+      sampleFlag: input.sampleFlag ?? 'LOW_SAMPLE',
+      lowSample: input.lowSample ?? true,
+      metadataJson: input.metadataJson ?? {},
+      createdByUserId: input.createdByUserId,
+      updatedAt: now,
+    };
+    const updateValues: Record<string, unknown> = { updatedAt: now };
+    if (input.rvol !== undefined) updateValues.rvol = input.rvol;
+    if (input.deliveryPct !== undefined) updateValues.deliveryPct = input.deliveryPct;
+    if (input.sectorRank !== undefined) updateValues.sectorRank = input.sectorRank;
+    if (input.catalystTag !== undefined) updateValues.catalystTag = input.catalystTag;
+    if (input.catalystVerified !== undefined) updateValues.catalystVerified = input.catalystVerified;
+    if (input.preSpikeEmaStructure !== undefined) updateValues.preSpikeEmaStructure = input.preSpikeEmaStructure;
+    if (input.forwardOutcome5dPct !== undefined) {
+      updateValues.forwardOutcome5dPct = sql`coalesce(${casebookEntries.forwardOutcome5dPct}, excluded.forward_outcome_5d_pct)`;
+    }
+    if (input.maxAdverseExcursionPct !== undefined) {
+      updateValues.maxAdverseExcursionPct = sql`coalesce(${casebookEntries.maxAdverseExcursionPct}, excluded.max_adverse_excursion_pct)`;
+    }
+    if (input.forwardOutcomeMaturityDate !== undefined) {
+      updateValues.forwardOutcomeMaturityDate = sql`coalesce(${casebookEntries.forwardOutcomeMaturityDate}, excluded.forward_outcome_maturity_date)`;
+    }
+    if (input.sampleFlag !== undefined) updateValues.sampleFlag = input.sampleFlag;
+    if (input.lowSample !== undefined) updateValues.lowSample = input.lowSample;
+    if (input.metadataJson !== undefined) {
+      updateValues.metadataJson = sql`${casebookEntries.metadataJson} || excluded.metadata_json`;
+    }
     const rows = await db
       .insert(casebookEntries)
-      .values({
-        caseKey,
-        symbol,
-        spikeDate: input.spikeDate,
-        rvol: input.rvol ?? null,
-        deliveryPct: input.deliveryPct ?? null,
-        sectorRank: input.sectorRank ?? null,
-        catalystTag: input.catalystTag ?? null,
-        catalystVerified: Boolean(input.catalystVerified),
-        preSpikeEmaStructure: input.preSpikeEmaStructure ?? null,
-        forwardOutcome5dPct: input.forwardOutcome5dPct ?? null,
-        maxAdverseExcursionPct: input.maxAdverseExcursionPct ?? null,
-        forwardOutcomeMaturityDate: input.forwardOutcomeMaturityDate ?? null,
-        sampleFlag: input.sampleFlag === 'OK' ? 'OK' : 'LOW_SAMPLE',
-        lowSample: input.lowSample ?? true,
-        metadataJson: input.metadataJson ?? {},
-        createdByUserId: input.createdByUserId,
-        updatedAt: new Date(),
-      })
+      .values(insertValues)
       .onConflictDoUpdate({
         target: casebookEntries.caseKey,
-        set: {
-          rvol: input.rvol ?? null,
-          deliveryPct: input.deliveryPct ?? null,
-          sectorRank: input.sectorRank ?? null,
-          catalystTag: input.catalystTag ?? null,
-          catalystVerified: Boolean(input.catalystVerified),
-          preSpikeEmaStructure: input.preSpikeEmaStructure ?? null,
-          forwardOutcome5dPct: input.forwardOutcome5dPct ?? null,
-          maxAdverseExcursionPct: input.maxAdverseExcursionPct ?? null,
-          forwardOutcomeMaturityDate: input.forwardOutcomeMaturityDate ?? null,
-          sampleFlag: input.sampleFlag === 'OK' ? 'OK' : 'LOW_SAMPLE',
-          lowSample: input.lowSample ?? true,
-          metadataJson: input.metadataJson ?? {},
-          updatedAt: new Date(),
-        },
+        set: updateValues,
       })
       .returning();
     return rows[0];
