@@ -101,15 +101,19 @@ export function createAgentForecastLifecycleWorker(
         }
       }
 
-      const allPending = Array.from(issued.entries())
-        .filter(([forecastId]) => !terminal.has(forecastId));
+      // Rotate over the append-only ISSUED sequence, not only currently pending
+      // forecasts. A resolved cursor ID must remain findable or later pending
+      // forecasts can be starved by repeatedly restarting at index zero.
+      const allIssued = Array.from(issued.entries());
       const previousIndex = lastProcessedForecastId
-        ? allPending.findIndex(([forecastId]) => forecastId === lastProcessedForecastId)
+        ? allIssued.findIndex(([forecastId]) => forecastId === lastProcessedForecastId)
         : -1;
-      const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allPending.length) : 0;
-      const pending = allPending.length <= maxPerCycle
-        ? allPending
-        : Array.from({ length: maxPerCycle }, (_unused, index) => allPending[(startIndex + index) % allPending.length]!);
+      const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allIssued.length) : 0;
+      const orderedPending = allIssued.length
+        ? Array.from({ length: allIssued.length }, (_unused, index) => allIssued[(startIndex + index) % allIssued.length]!)
+          .filter(([forecastId]) => !terminal.has(forecastId))
+        : [];
+      const pending = orderedPending.slice(0, maxPerCycle);
       let resolved = 0;
       let waitingForMaturity = 0;
       let dataQualityBlocked = 0;
