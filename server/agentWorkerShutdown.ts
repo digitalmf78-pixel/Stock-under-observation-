@@ -6,7 +6,7 @@ export async function drainAgentWorkersWithinDeadline(
     throw new Error('Worker drain deadline must be between 1 and 60000 milliseconds');
   }
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const settled = Promise.allSettled(drains).then(() => true);
+  const settled = Promise.allSettled(drains).then((results) => results.every((result) => result.status === 'fulfilled'));
   const deadline = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(false), deadlineMs);
   });
