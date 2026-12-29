@@ -383,8 +383,8 @@ export function normalizePatternMemoryEntry(
   }
 
   const exitDateRaw = input.exitDate ? extractIsoDatePrefix(input.exitDate) : null;
-  if (exitDateRaw && (exitDateRaw < sessionDate || exitDateRaw > maxAsOfDate)) {
-    return { ok: false, reason: 'INVALID_EXIT_DATE' };
+  if (!exitDateRaw || exitDateRaw <= sessionDate || exitDateRaw > maxAsOfDate) {
+    return { ok: false, reason: 'INVALID_OR_IMMATURE_EXIT_DATE' };
   }
 
   const rawSnap = input.entrySnapshot ?? {};
@@ -419,6 +419,18 @@ export function normalizePatternMemoryEntry(
 
   const forwardReturnPct = finiteOrNull(input.forwardReturnPct);
   const maePct = finiteOrNull(input.maePct);
+  if (forwardReturnPct === null || maePct === null) {
+    return { ok: false, reason: 'INCOMPLETE_RESOLVED_OUTCOME_METRICS' };
+  }
+  const outcomeMetricsConsistent =
+    outcome === 'SL_HIT'
+      ? maePct <= -7
+      : outcome === 'WIN'
+        ? forwardReturnPct > 0 && maePct > -7
+        : forwardReturnPct <= 0 && maePct > -7;
+  if (!outcomeMetricsConsistent) {
+    return { ok: false, reason: 'OUTCOME_METRICS_MISMATCH' };
+  }
   const slTag =
     typeof input.slTag === 'string' && input.slTag.trim()
       ? input.slTag.trim().toUpperCase().slice(0, 40)
