@@ -139,6 +139,21 @@ test('Brain context excludes forecasts issued after its point-in-time cutoff', (
   assert.equal(result.status, 'PARTIAL');
 });
 
+test('Brain context excludes forecasts ingested into the ledger after the requested cutoff', () => {
+  const forecast = issue({ issuedAtUtc: '2026-12-28T10:00:00.000Z' });
+  const lateLedgerIssue = event('ISSUED', forecast, { recordedAtUtc: '2026-12-30T10:00:00.000Z' });
+  const build = createAgentBrainForecastContextBuilder({
+    now: () => new Date('2026-12-31T11:00:00.000Z'),
+    ledger: {
+      list: () => [lateLedgerIssue],
+      calibrationSummaries: () => [calibration],
+    },
+  });
+  const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T00:00:00.000Z' });
+  assert.equal(result.forecasts.length, 0);
+  assert.equal(result.status, 'PARTIAL');
+});
+
 test('Brain context does not expose lifecycle outcomes recorded after its cutoff', () => {
   const forecast = issue();
   const issued = event('ISSUED', forecast);
