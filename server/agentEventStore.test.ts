@@ -206,6 +206,11 @@ test('event store recovers expired worker leases after restart', async () => {
     assert.equal(recovered[0]?.eventId, ingested.event.eventId);
     assert.equal(recovered[0]?.attemptCount, 2);
     assert.equal(await restartedStore.acknowledge(ingested.event.eventId, 'worker-one'), false);
+    currentTime = new Date('2026-12-28T10:00:07.002Z');
+    assert.equal((await restartedStore.claimPending('worker-three', {
+      leaseMs: 1_000, retryBaseMs: 5_000, maxAttempts: 2,
+    })).length, 0);
+    assert.equal((await restartedStore.getStats()).failed, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
