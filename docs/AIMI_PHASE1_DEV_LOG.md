@@ -717,3 +717,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - New confirmed schedule finding AIMI-24-38: morning cron `20 3 * * 1-5` UTC runs at 08:50 IST, 50 minutes later than the agreed 08:00 IST report. EOD `30 10 * * 1-5` UTC correctly maps to 16:00 IST. Fix only after trigger-only architecture is safe; target morning cron 02:30 UTC.
 - Six-hour risk-watch invocation is a separate lightweight refresh path, not a full report and not evidence of continuous monitoring.
 - Audit-only: no code/workflow/secret/database change, no trigger call, no AI Studio sync or publish.
+
+
+### Free-tier scheduling / trigger feasibility audit — 2026-12-29
+
+- Reviewed the actual open AI Studio app tab/runtime log and official Google/GitHub platform documentation. The app tab reports the existing app and GitHub sync; visible backend logs show AIMI schedulers starting and the backend restarting. This confirms restart exposure, not continuous background uptime.
+- Google Starter Tier documentation: AI Studio publishes a Cloud Run service; it scales to zero when idle and Starter Tier exposes a curated service bundle, not arbitrary Cloud products. Cloud Scheduler availability in this tier is not established. Its three-job free allowance is per billing account, so it is not a viable assumed solution under the no-billing constraint.
+- GitHub public-repository Actions standard runners are free, but scheduled events can be delayed/dropped, run only from the default branch, and are disabled after 60 days without repository activity. New confirmed finding AIMI-24-39 added to register.
+- Candidate design only: keep execution in AI Studio; make GitHub Actions a trigger-only public-repo workflow requesting a short-lived GitHub OIDC JWT; verify signature/JWKS plus issuer, fixed audience, repository, ref, exact workflow, event, exp/nbf server-side. This does not assume Firebase tokens or Google WIF are available. Require durable unique-JTI replay receipts and stable run-id idempotency in verified shared storage, then an idempotent due-cycle planner with catch-up, checkpoints, heartbeat and alerts. If durable receipt storage cannot be proven, do not activate.
+- No code/workflow/secret/runtime/DB change, no new app, no billing, no SQL operation, no migration/backfill, no trigger call, no merge, no AI Studio sync or publish.
