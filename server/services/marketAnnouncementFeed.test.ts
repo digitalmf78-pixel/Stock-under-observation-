@@ -10,6 +10,7 @@ import {
   isTimestampWeekendOrOffMarketIst,
   parseBseOfficialAnnouncementsRssXml,
   normalizeBseAttachmentReference,
+  resolveMarketAnnouncementClassificationBasis,
 } from './marketAnnouncementFeed.ts';
 import { AnnouncementCircuitBreaker } from '../shortlistCatalystNormalizer.ts';
 import type { MarketAnnouncementItem, ScreenerRow } from '../../src/types/trading.ts';
@@ -437,4 +438,26 @@ test('BSE JSON fallback retrieves every available page when official RSS is unav
   assert.deepEqual(calls, [1, 2, 3]);
   assert.equal(result.status, 'OK');
   assert.equal(result.rawItems.length, 45);
+});
+
+
+test('announcement classifier provenance is retained only for verified NSE/BSE non-bulk filings', () => {
+  assert.equal(resolveMarketAnnouncementClassificationBasis({
+    verified: true, sourceTier: 'NSE_ANNOUNCEMENTS', catalystType: 'ORDER_WIN',
+  }), 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES');
+  assert.equal(resolveMarketAnnouncementClassificationBasis({
+    verified: true, sourceTier: 'BSE_ANNOUNCEMENTS', catalystType: 'NEGATIVE_RISK',
+  }), 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES');
+  assert.equal(resolveMarketAnnouncementClassificationBasis({
+    verified: false, sourceTier: 'NSE_ANNOUNCEMENTS', catalystType: 'ORDER_WIN',
+  }), 'UNAVAILABLE');
+  assert.equal(resolveMarketAnnouncementClassificationBasis({
+    verified: true, sourceTier: 'CURATED_RSS', catalystType: 'ORDER_WIN',
+  }), 'UNAVAILABLE');
+  assert.equal(resolveMarketAnnouncementClassificationBasis({
+    verified: true, sourceTier: 'BULK_BLOCK_CACHE', catalystType: 'BULK_BLOCK_DEAL',
+  }), 'UNAVAILABLE');
+  assert.equal(resolveMarketAnnouncementClassificationBasis({
+    verified: true, sourceTier: 'NSE_ANNOUNCEMENTS', catalystType: 'BULK_BLOCK_DEAL',
+  }), 'UNAVAILABLE');
 });

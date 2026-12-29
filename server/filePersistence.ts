@@ -196,6 +196,7 @@ export function readJsonSafe<T>(
   options?: {
     validate?: (parsed: unknown) => parsed is T;
     throwOnCorruptWithoutBackup?: boolean;
+    onBackupRecovered?: (primaryPath: string) => void;
   }
 ): T {
   const tryParse = (
@@ -231,7 +232,14 @@ export function readJsonSafe<T>(
   if (primary.ok) return primary.value;
 
   const backup = tryParse(`${filePath}.bak`);
-  if (backup.ok) return backup.value;
+  if (backup.ok) {
+    try {
+      options?.onBackupRecovered?.(filePath);
+    } catch {
+      // Recovery telemetry must never prevent returning a valid backup.
+    }
+    return backup.value;
+  }
 
   if (primary.existsNonEmpty && options?.throwOnCorruptWithoutBackup) {
     throw new Error(

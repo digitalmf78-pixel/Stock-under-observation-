@@ -60,14 +60,16 @@ export class MacroDashboardCacheStore {
   private inFlight: InFlightMacroDashboard | null = null;
 
   getCached(cacheKey: string, now: number, ttlMs: number): MacroNewsDashboardResponse | null {
-    if (!this.cached || this.cached.cacheKey !== cacheKey || now - this.cached.fetchedAt >= ttlMs) {
+    if (!this.cached || this.cached.cacheKey !== cacheKey || now < this.cached.fetchedAt || now - this.cached.fetchedAt >= ttlMs) {
       return null;
     }
     return this.cached.data;
   }
 
-  getLatest(): MacroNewsDashboardResponse | null {
-    return this.cached?.data ?? null;
+  getLatest(cacheKey: string, now: number = Date.now(), ttlMs: number = MACRO_CACHE_TTL_MS): MacroNewsDashboardResponse | null {
+    if (!this.cached || this.cached.cacheKey !== cacheKey) return null;
+    if (now - this.cached.fetchedAt < 0 || now - this.cached.fetchedAt >= ttlMs) return null;
+    return this.cached.data;
   }
 
   getInFlight(cacheKey: string): Promise<MacroNewsDashboardResponse> | null {
@@ -230,26 +232,7 @@ export function getCachedNifty50Return1mPct(
     });
     if (matched !== null) return matched;
 
-    if (rootDir === process.cwd()) {
-      const nifty = macroDashboardCache.getLatest()?.regime?.nifty50;
-      if (
-        nifty &&
-        nifty.available &&
-        nifty.asOfDate === cleanTargetDate &&
-        typeof nifty.return1mPct === 'number' &&
-        Number.isFinite(nifty.return1mPct)
-      ) {
-        return nifty.return1mPct;
-      }
-    }
     return null;
-  }
-
-  if (rootDir === process.cwd()) {
-    const nifty = macroDashboardCache.getLatest()?.regime?.nifty50;
-    if (nifty && nifty.available && typeof nifty.return1mPct === 'number' && Number.isFinite(nifty.return1mPct)) {
-      return nifty.return1mPct;
-    }
   }
 
   if (bars.length > 0) {
@@ -826,7 +809,7 @@ interface NewsRule {
 
 const NEWS_IMPACT_RULES: NewsRule[] = [
   {
-    pattern: /\b(india[- ]pakistan|loc|border tension|airstrike|surgical strike|indo[- ]pak)\b/i,
+    pattern: /(?=.*\b(?:india[- ]pakistan|indo[- ]pak|loc|border)\b)(?=.*\b(?:attack|airstrike|strike|shelling|clash(?:es)?|incursion|escalat(?:e|es|ed|ion)|surgical strike)\b)/i,
     category: 'GEOPOLITICAL',
     horizon: 'STRUCTURAL',
     matchedRule: 'India-Pak Tension Matrix',
@@ -835,7 +818,7 @@ const NEWS_IMPACT_RULES: NewsRule[] = [
     sentiment: 'NEGATIVE',
   },
   {
-    pattern: /\b(middle east|iran|israel|red sea|hormuz|gaza|houthi|oil war)\b/i,
+    pattern: /(?=.*\b(?:middle east|iran|israel|red sea|hormuz|gaza|houthi)\b)(?=.*\b(?:attack|strike|missile|drone|blockade|seized|seizure|intercept(?:ed|ion)?|escalat(?:e|es|ed|ion)|clash(?:es)?|bomb(?:ing|ed)?|warfare)\b)/i,
     category: 'GEOPOLITICAL',
     horizon: 'STRUCTURAL',
     matchedRule: 'Middle East Conflict Matrix',
@@ -934,6 +917,15 @@ export function classifyMacroHeadline(
           negativeSectors: rule.negativeSectors,
           positiveSectors: rule.positiveSectors,
           sentiment: rule.sentiment,
+          classificationProvenance: {
+            schemaVersion: 1,
+            ruleId: rule.matchedRule.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, ''),
+            ruleVersion: '1.0.0',
+            basis: 'EXPLICIT_EVENT_STATE_RULE',
+            rationale: `${rule.matchedRule} matched its explicit directional trigger pattern; sector tags remain hypotheses, not company impact direction.`,
+            impactDirection: 'UNKNOWN',
+            exposureMappingStatus: 'UNMAPPED',
+          },
         };
       }
     }
@@ -941,7 +933,7 @@ export function classifyMacroHeadline(
 
   let category: NewsImpactCategory = 'GENERAL';
   if (/\b(rbi|mpc|repo|inflation|cpi|gdp)\b/i.test(title)) category = 'RBI_POLICY';
-  else if (/\b(war|tension|sanction|election|geopolit|missile)\b/i.test(title)) category = 'GEOPOLITICAL';
+  else if (/\b(war|tension|sanction|election|geopolit|missile|iran|israel|middle east|red sea|hormuz|gaza|houthi|india[- ]pakistan|indo[- ]pak)\b/i.test(title)) category = 'GEOPOLITICAL';
   else if (/\b(crude|brent|gold|silver|copper|steel|coal)\b/i.test(title)) category = 'COMMODITY';
   else if (/\b(rupee|dollar|dxy|forex|inr)\b/i.test(title)) category = 'CURRENCY';
   else if (/\b(fed|us |fomc|china|europe|ecb|nasdaq)\b/i.test(title)) category = 'GLOBAL_MACRO';
@@ -970,7 +962,74 @@ export function classifyMacroHeadline(
     negativeSectors: [],
     positiveSectors: [],
     sentiment,
+    classificationProvenance: {
+      schemaVersion: 1,
+      ruleId: null,
+      ruleVersion: '1.0.0',
+      basis: 'KEYWORD_FALLBACK',
+      rationale: 'Topic and provider sentiment keywords are descriptive only; no directional sector or company exposure is asserted.',
+      impactDirection: 'UNKNOWN',
+      exposureMappingStatus: 'UNMAPPED',
+    },
   };
+}
+
+export function buildFreshMacroSectorImpacts(
+  newsItems: MacroNewsItem[],
+  nowMs: number
+): { sectorImpacts: SectorNewsImpactSummary[]; geopoliticalAlerts: string[] } {
+  const sectorAgg = new Map<string, { pos: number; neg: number; reasons: Set<string> }>();
+  const geoAlerts = new Set<string>();
+
+  for (const item of newsItems) {
+    if (!isMacroItemFreshForSectorImpact(item, nowMs)) continue;
+    if (item.category === 'GEOPOLITICAL' && item.matchedRule !== 'Keyword Sentiment Scan') {
+      geoAlerts.add(`${item.matchedRule}: ${item.title}`);
+    }
+    for (const sector of item.negativeSectors) {
+      const current = sectorAgg.get(sector) || { pos: 0, neg: 0, reasons: new Set<string>() };
+      current.neg += 1;
+      current.reasons.add(`[-] ${item.matchedRule}`);
+      sectorAgg.set(sector, current);
+    }
+    for (const sector of item.positiveSectors) {
+      const current = sectorAgg.get(sector) || { pos: 0, neg: 0, reasons: new Set<string>() };
+      current.pos += 1;
+      current.reasons.add(`[+] ${item.matchedRule}`);
+      sectorAgg.set(sector, current);
+    }
+  }
+
+  const sectorImpacts = Array.from(sectorAgg.entries())
+    .map(([sector, value]) => {
+      const netScore = value.pos - value.neg;
+      const bias: SectorNewsImpactSummary['bias'] =
+        netScore <= -1 ? 'AVOID' : netScore >= 1 ? 'BOOST' : 'NEUTRAL';
+      return {
+        sector,
+        positiveHits: value.pos,
+        negativeHits: value.neg,
+        netScore,
+        bias,
+        reasons: Array.from(value.reasons).slice(0, 4),
+      };
+    })
+    .sort((a, b) => Math.abs(b.netScore) - Math.abs(a.netScore));
+
+  return { sectorImpacts, geopoliticalAlerts: Array.from(geoAlerts).slice(0, 5) };
+}
+
+export function getMacroFreshnessStatus(publishedAtUtc: string, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): MacroNewsItem['freshnessStatus'] {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(maxAgeMs) || maxAgeMs <= 0) return 'UNAVAILABLE';
+  if (typeof publishedAtUtc !== 'string' || !publishedAtUtc.trim()) return 'UNDATED';
+  const publishedMs = Date.parse(publishedAtUtc);
+  if (!Number.isFinite(publishedMs)) return 'UNDATED';
+  if (publishedMs > nowMs) return 'FUTURE';
+  return nowMs - publishedMs <= maxAgeMs ? 'FRESH' : 'STALE';
+}
+
+export function isMacroItemFreshForSectorImpact(item: Pick<MacroNewsItem, 'publishedAtUtc'>, nowMs: number, maxAgeMs = 7 * 24 * 60 * 60 * 1000): boolean {
+  return getMacroFreshnessStatus(item.publishedAtUtc, nowMs, maxAgeMs) === 'FRESH';
 }
 
 const RSS_FEEDS = [
@@ -1019,6 +1078,7 @@ async function fetchRssFeed(
         source: feedName,
         publishedAtUtc,
         ...cls,
+        freshnessStatus: getMacroFreshnessStatus(publishedAtUtc, Date.now()),
       });
     }
     return { status: items.length > 0 ? 'OK' : 'UNAVAILABLE', items };
@@ -1444,45 +1504,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
   }
   allNews.sort((a, b) => (b.publishedAtUtc || '').localeCompare(a.publishedAtUtc || ''));
 
-  const sectorAgg = new Map<
-    string,
-    { pos: number; neg: number; reasons: Set<string> }
-  >();
-  const geoAlerts = new Set<string>();
-
-  for (const n of allNews) {
-    if (n.category === 'GEOPOLITICAL' && n.matchedRule !== 'Keyword Sentiment Scan') {
-      geoAlerts.add(`${n.matchedRule}: ${n.title}`);
-    }
-    for (const s of n.negativeSectors) {
-      const cur = sectorAgg.get(s) || { pos: 0, neg: 0, reasons: new Set<string>() };
-      cur.neg += 1;
-      cur.reasons.add(`[-] ${n.matchedRule}`);
-      sectorAgg.set(s, cur);
-    }
-    for (const s of n.positiveSectors) {
-      const cur = sectorAgg.get(s) || { pos: 0, neg: 0, reasons: new Set<string>() };
-      cur.pos += 1;
-      cur.reasons.add(`[+] ${n.matchedRule}`);
-      sectorAgg.set(s, cur);
-    }
-  }
-
-  const sectorImpacts: SectorNewsImpactSummary[] = Array.from(sectorAgg.entries())
-    .map(([sector, v]) => {
-      const netScore = v.pos - v.neg;
-      const bias: SectorNewsImpactSummary['bias'] =
-        netScore <= -1 ? 'AVOID' : netScore >= 1 ? 'BOOST' : 'NEUTRAL';
-      return {
-        sector,
-        positiveHits: v.pos,
-        negativeHits: v.neg,
-        netScore,
-        bias,
-        reasons: Array.from(v.reasons).slice(0, 4),
-      };
-    })
-    .sort((a, b) => Math.abs(b.netScore) - Math.abs(a.netScore));
+  const { sectorImpacts, geopoliticalAlerts } = buildFreshMacroSectorImpacts(allNews, Date.now());
 
   const dxyAvoidSectors = dxyStrong
     ? ['Financial Services', 'Banks', 'NBFC', 'Industrials', 'Energy', 'Aviation']
@@ -1492,7 +1514,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
   const result: MacroNewsDashboardResponse = {
     regime,
     feeds,
-    geopoliticalAlerts: Array.from(geoAlerts).slice(0, 5),
+    geopoliticalAlerts,
     dxyAvoidSectors,
     dxyDefensiveSectors,
     newsItems: allNews.slice(0, 30),
@@ -1520,20 +1542,15 @@ export async function getOpenMacroAndNewsDashboard(params: {
     }
   };
 
-  const latestInMemory = macroDashboardCache.getLatest();
-  if (latestInMemory) {
-    startBackgroundRefresh();
-    return latestInMemory;
-  }
+  const latestInMemory = macroDashboardCache.getLatest(cacheKey, now, MACRO_CACHE_TTL_MS);
+  if (latestInMemory) return latestInMemory;
 
   const diskCached = loadMacroDashboardDiskCache();
   if (diskCached?.data) {
-    if (diskCached.cacheKey === cacheKey && now - diskCached.fetchedAt < MACRO_CACHE_TTL_MS) {
+    if (diskCached.cacheKey === cacheKey && now >= diskCached.fetchedAt && now - diskCached.fetchedAt < MACRO_CACHE_TTL_MS) {
       macroDashboardCache.setCached(cacheKey, diskCached.data, diskCached.fetchedAt);
       return diskCached.data;
     }
-    startBackgroundRefresh();
-    return diskCached.data;
   }
 
   startBackgroundRefresh();

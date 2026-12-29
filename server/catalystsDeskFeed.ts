@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { areHeadlinesDuplicate } from './newsIntelligence.ts';
+import { areHeadlinesDuplicate, classifyNewsHeadline } from './newsIntelligence.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
@@ -31,6 +31,31 @@ export interface CatalystDeskGroupSummary {
   byCompany: Array<{ symbol: string; companyName: string | null; count: number; latestPublishedAt: string }>;
   byDate: Array<{ date: string; count: number }>;
   byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
+}
+
+export interface CatalystTrendingCompanySummary {
+  symbol: string;
+  companyName: string | null;
+  today: number;
+  previousSix: number;
+  newsToday: number;
+  previousSixNews: number;
+  bullish: number;
+  bearish: number;
+  bulk: number;
+  block: number;
+  headlines: string[];
+  bullishHeadlines: string[];
+  bearishHeadlines: string[];
+  bulkHeadlines: string[];
+  blockHeadlines: string[];
+}
+
+export interface CatalystTrendingSummary {
+  asOfDate: string;
+  previousSixStartDate: string;
+  sourceItemCount: number;
+  companies: CatalystTrendingCompanySummary[];
 }
 
 export type CatalystDeskFreshness =
@@ -94,6 +119,8 @@ export interface CatalystDeskResponse {
   asOfDate: string;
   windowDays: number;
   cutoffDate: string;
+  dealWindowDays: number;
+  dealCutoffDate: string;
   selectedType: CatalystDeskFilterType;
   freshness: CatalystDeskFreshness;
   freshnessReason: string;
@@ -123,11 +150,18 @@ export interface CatalystDeskResponse {
     notInScanner: number;
   };
   groupSummary: CatalystDeskGroupSummary;
+  trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
+    newsCacheSymbols: number;
     marketAnnouncementItems: number;
+    marketCacheSymbols: number;
+    marketAnnouncementShortlistCount: number | null;
+    marketAnnouncementScope: string;
+    marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
+    bulkBlockDealSymbols: number;
     bridgeItems: number;
     bridgeStatus: 'UNCONFIGURED' | 'OK' | 'CACHE_HIT' | 'STALE_PAYLOAD' | 'NETWORK_BLOCKED_502' | 'FETCH_FAILED';
     cacheLatestUtc: string | null;
@@ -155,6 +189,9 @@ export interface RawCatalystCandidate {
   categoryHint?: string | null;
   newsGroupTypeHint?: CatalystDeskNewsGroupType | null;
   sentimentHint?: string | null;
+  classificationHint?: string | null;
+  isRiskAlertHint?: boolean;
+  negatedRiskClearedHint?: boolean;
   freshnessHint?: CatalystDeskFreshness;
 }
 
@@ -165,6 +202,7 @@ export interface BuildCatalystsFeedOptions {
   nowMs?: number;
   rootDir?: string;
   scannerPassSymbols?: ReadonlySet<string>;
+  companyNameBySymbol?: ReadonlyMap<string, string>;
   bridgeUrl?: string | null;
   fetchFn?: typeof fetch;
   maxReturnedItems?: number;
@@ -514,6 +552,29 @@ export function classifyCatalystCandidate(
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
   }
 
+  // Stock news already carries the negation-aware classification produced by
+  // newsIntelligence.ts. Reuse that evidence instead of reclassifying it with
+  // the Catalyst Desk's broader keyword rules (e.g. "no fraud" must not become BEARISH).
+  const cachedClassification = candidate.sourceKind === 'NEWS_CACHE'
+    ? String(candidate.classificationHint || '').trim().toUpperCase()
+    : '';
+  if (cachedClassification === 'NEGATIVE') {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+  if (cachedClassification === 'POSITIVE') {
+    if (ORDER_WIN_RE.test(combinedText)) return { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' };
+    if (EARNINGS_RE.test(combinedText)) return { catalystType: 'EARNINGS', sentiment: 'BULLISH' };
+    return { catalystType: 'NEWS_POS', sentiment: 'BULLISH' };
+  }
+  if (cachedClassification === 'MIXED') {
+    return candidate.isRiskAlertHint
+      ? { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+      : { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
+  }
+  if (cachedClassification === 'UNVERIFIED' || cachedClassification === 'NEUTRAL') {
+    return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
+  }
+
   // Regulatory/legal orders carrying adverse-risk language are not commercial order wins,
   // even if an upstream classifier incorrectly labels them ORDER_WIN.
   if (/\b(?:order|ordered|orders)\b/i.test(combinedText) && BEARISH_RE.test(combinedText)) {
@@ -645,7 +706,7 @@ export function resolveCatalystSourceVerification(
 }
 
 export function matchesFilterType(
-  item: Pick<CatalystDeskItem, 'catalystType' | 'sentiment'>,
+  item: Pick<CatalystDeskItem, 'catalystType' | 'sentiment' | 'newsType'>,
   filterType: CatalystDeskFilterType
 ): boolean {
   switch (filterType) {
@@ -660,21 +721,30 @@ export function matchesFilterType(
     case 'EARNINGS':
       return item.catalystType === 'EARNINGS';
     case 'BULLISH_NEWS':
-      return item.sentiment === 'BULLISH';
+      return item.sentiment === 'BULLISH' &&
+        item.newsType !== 'BULK_DEAL' &&
+        item.newsType !== 'BLOCK_DEAL';
     case 'BEARISH_NEWS':
-      return item.sentiment === 'BEARISH' || item.catalystType === 'NEWS_NEG';
+      return item.newsType !== 'BULK_DEAL' &&
+        item.newsType !== 'BLOCK_DEAL' &&
+        (item.sentiment === 'BEARISH' || item.catalystType === 'NEWS_NEG');
     default:
       return true;
   }
 }
 
 function readJsonSafe(filePath: string): unknown | null {
-  try {
-    if (!fs.existsSync(filePath)) return null;
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return null;
+  // These snapshots are written with atomic backups. If the primary is corrupt,
+  // keep the last known-good feed instead of silently dropping the entire source.
+  for (const candidatePath of [filePath, `${filePath}.bak`]) {
+    try {
+      if (!fs.existsSync(candidatePath)) continue;
+      return JSON.parse(fs.readFileSync(candidatePath, 'utf8'));
+    } catch {
+      // Try the backup after a corrupt primary; fail closed only when both fail.
+    }
   }
+  return null;
 }
 
 function pickLatestIso(a: string | null, b: string | null): string | null {
@@ -854,6 +924,153 @@ function resolveNewsGroupType(candidate: RawCatalystCandidate): CatalystDeskNews
   return 'OTHER_NEWS';
 }
 
+function clusterCatalystItemsByStory(items: CatalystDeskItem[]): CatalystDeskItem[][] {
+  const bySymbol = new Map<string, CatalystDeskItem[]>();
+  for (const item of items) {
+    const group = bySymbol.get(item.symbol) ?? [];
+    group.push(item);
+    bySymbol.set(item.symbol, group);
+  }
+  const clusters: CatalystDeskItem[][] = [];
+  for (const symbolItems of bySymbol.values()) {
+    const ordered = [...symbolItems].sort((a, b) =>
+      a.publishedAt.localeCompare(b.publishedAt) || String(a.id ?? '').localeCompare(String(b.id ?? ''))
+    );
+    const parent = ordered.map((_, index) => index);
+    const find = (value: number): number => {
+      let current = value;
+      while (parent[current] !== current) {
+        parent[current] = parent[parent[current]];
+        current = parent[current];
+      }
+      return current;
+    };
+    const unite = (left: number, right: number) => {
+      const rootLeft = find(left);
+      const rootRight = find(right);
+      if (rootLeft !== rootRight) parent[rootRight] = rootLeft;
+    };
+    // Compare only nearby publication dates; union-find preserves transitive A~B~C stories.
+    for (let i = 0; i < ordered.length; i++) {
+      const leftMs = Date.parse(`${ordered[i].publishedAt}T00:00:00Z`);
+      for (let j = i + 1; j < ordered.length; j++) {
+        const rightMs = Date.parse(`${ordered[j].publishedAt}T00:00:00Z`);
+        if (Number.isFinite(leftMs) && Number.isFinite(rightMs) && rightMs - leftMs > 2 * 86_400_000) break;
+        if (areHeadlinesDuplicate(ordered[i].headline, ordered[j].headline, ordered[i].publishedAt, ordered[j].publishedAt, 2)) {
+          unite(i, j);
+        }
+      }
+    }
+    const grouped = new Map<number, CatalystDeskItem[]>();
+    ordered.forEach((item, index) => {
+      const root = find(index);
+      const cluster = grouped.get(root) ?? [];
+      cluster.push(item);
+      grouped.set(root, cluster);
+    });
+    clusters.push(...grouped.values());
+  }
+  return clusters;
+}
+
+function compareTrendingRepresentative(a: CatalystDeskItem, b: CatalystDeskItem): number {
+  const verificationRank: Record<CatalystDeskSourceVerification, number> = {
+    EXCHANGE_VERIFIED: 5, DEAL_DATA: 4, MEDIA_REPORT: 3,
+    STAGING_HASH_VERIFIED: 2, BRIDGE_UNVERIFIED: 1, UNVERIFIED: 0,
+  };
+  const freshnessRank: Record<CatalystDeskFreshness, number> = {
+    LIVE: 6, MIXED_LIVE_EOD: 5, CACHED_BRIDGE: 4, MIXED_CACHED: 3,
+    EOD_FALLBACK: 2, NETWORK_BLOCKED_502_CACHED_FALLBACK: 1, CACHED_STALE: 0,
+  };
+  return verificationRank[b.sourceVerification] - verificationRank[a.sourceVerification]
+    || freshnessRank[b.freshness] - freshnessRank[a.freshness]
+    || b.publishedAt.localeCompare(a.publishedAt)
+    || (b.publishedAtDateTime || '').localeCompare(a.publishedAtDateTime || '')
+    || (b.detail?.length ?? 0) - (a.detail?.length ?? 0)
+    || String(a.id ?? '').localeCompare(String(b.id ?? ''));
+}
+
+function getTrendingRankingItems(items: CatalystDeskItem[]): CatalystDeskItem[] {
+  const newsItems = items.filter((item) => item.newsType !== 'BULK_DEAL' && item.newsType !== 'BLOCK_DEAL');
+  const dealItems = items.filter((item) => item.newsType === 'BULK_DEAL' || item.newsType === 'BLOCK_DEAL');
+  const representatives = clusterCatalystItemsByStory(newsItems).map((cluster) =>
+    [...cluster].sort(compareTrendingRepresentative)[0]
+  );
+  return [...dealItems, ...representatives];
+}
+
+export function buildCatalystTrendingSummary(
+  items: CatalystDeskItem[],
+  asOfDate: string
+): CatalystTrendingSummary {
+  const previousSixStartDate = subtractCalendarDaysIso(asOfDate, 6);
+  const companies = new Map<string, CatalystTrendingCompanySummary>();
+  const eligibleItems = items.filter((item) =>
+    item.publishedAt >= previousSixStartDate
+    && item.publishedAt <= asOfDate
+    && item.freshness !== 'CACHED_STALE'
+  );
+  const sourceItemCount = eligibleItems.length;
+  const rankingItems = getTrendingRankingItems(eligibleItems);
+  for (const item of rankingItems) {
+    const isDeal = item.newsType === 'BULK_DEAL' || item.newsType === 'BLOCK_DEAL';
+    const row = companies.get(item.symbol) ?? {
+      symbol: item.symbol,
+      companyName: item.companyName,
+      today: 0,
+      previousSix: 0,
+      newsToday: 0,
+      previousSixNews: 0,
+      bullish: 0,
+      bearish: 0,
+      bulk: 0,
+      block: 0,
+      headlines: [],
+      bullishHeadlines: [],
+      bearishHeadlines: [],
+      bulkHeadlines: [],
+      blockHeadlines: [],
+    };
+    if (item.companyName && !row.companyName) row.companyName = item.companyName;
+    if (item.publishedAt === asOfDate) {
+      row.today += 1;
+      if (isDeal) {
+        if (item.newsType === 'BULK_DEAL') {
+          row.bulk += 1;
+          if (row.bulkHeadlines.length < 2) row.bulkHeadlines.push(item.headline);
+        }
+        if (item.newsType === 'BLOCK_DEAL') {
+          row.block += 1;
+          if (row.blockHeadlines.length < 2) row.blockHeadlines.push(item.headline);
+        }
+      } else {
+        row.newsToday += 1;
+        if (row.headlines.length < 2) row.headlines.push(item.headline);
+        if (item.sentiment === 'BULLISH') {
+          row.bullish += 1;
+          if (row.bullishHeadlines.length < 2) row.bullishHeadlines.push(item.headline);
+        }
+        if (item.sentiment === 'BEARISH') {
+          row.bearish += 1;
+          if (row.bearishHeadlines.length < 2) row.bearishHeadlines.push(item.headline);
+        }
+      }
+    } else {
+      row.previousSix += 1;
+      if (!isDeal) row.previousSixNews += 1;
+    }
+    companies.set(item.symbol, row);
+  }
+  return {
+    asOfDate,
+    previousSixStartDate,
+    sourceItemCount,
+    companies: Array.from(companies.values())
+      .filter((row) => row.today > 0)
+      .sort((a, b) => b.today - a.today || a.symbol.localeCompare(b.symbol)),
+  };
+}
+
 function buildCatalystDeskGroupSummary(items: CatalystDeskItem[]): CatalystDeskGroupSummary {
   const companies = new Map<string, CatalystDeskGroupSummary['byCompany'][number]>();
   const dates = new Map<string, number>();
@@ -893,7 +1110,9 @@ export async function buildCatalystsDeskFeed(
 ): Promise<CatalystDeskResponse> {
   const rootDir = options.rootDir ?? process.cwd();
   const nowMs = options.nowMs ?? Date.now();
-  const windowDays = normalizeWindowDays(options.days);
+  // Fixed mixed windows: 7 IST calendar dates for news/announcements and 30 for bulk/block deals.
+  const windowDays = 7;
+  const dealWindowDays = 30;
   const selectedType = normalizeFilterType(options.type);
   const maxReturnedItems = Math.max(20, Math.min(1000, Math.floor(options.maxReturnedItems ?? 400)));
   const requestedOffset = Number(options.offset ?? 0);
@@ -907,8 +1126,15 @@ export async function buildCatalystsDeskFeed(
     extractStrictIsoDate(options.asOfDate) ??
     (isValidIsoCalendarDateFast(defaultTodayIso) ? defaultTodayIso : defaultTodayIso);
   const cutoffDate = subtractCalendarDaysIso(asOfDate, windowDays - 1);
+  const dealCutoffDate = subtractCalendarDaysIso(asOfDate, dealWindowDays - 1);
 
   const candidates: RawCatalystCandidate[] = [];
+  const newsCacheSymbolSet = new Set<string>();
+  const marketCacheSymbolSet = new Set<string>();
+  const bulkBlockDealSymbolSet = new Set<string>();
+  let marketAnnouncementShortlistCount: number | null = null;
+  let marketAnnouncementScope = 'UNKNOWN';
+  let marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }> = [];
   let newsCacheItems = 0;
   let marketAnnouncementItems = 0;
   let offlineAnnouncementItems = 0;
@@ -929,13 +1155,23 @@ export async function buildCatalystsDeskFeed(
         typeof entry.fetchedAtUtc === 'string' ? entry.fetchedAtUtc : null
       );
       const companyName = typeof entry.companyName === 'string' ? entry.companyName.trim() : null;
-      const entryFreshness = resolveLocalSnapshotFreshness(entry.fetchedAtUtc, nowMs);
+      newsCacheSymbolSet.add(sym);
       const entryItems = Array.isArray(entry.items) ? entry.items : [];
       for (const ni of entryItems) {
         if (!ni || typeof ni !== 'object') continue;
         const nObj = ni as Record<string, unknown>;
         const headline = String(nObj.headline || '').trim();
         if (!headline) continue;
+        const detail = typeof nObj.summary === 'string' ? nObj.summary.trim() : '';
+        const source = typeof nObj.source === 'string' && nObj.source.trim()
+          ? nObj.source.trim()
+          : 'Cached Stock News';
+        const cachedAssessment = typeof nObj.classification === 'string'
+          ? null
+          : classifyNewsHeadline(`${headline} ${detail}`, {
+              source,
+              kind: String(nObj.kind || '').toUpperCase() === 'ANNOUNCEMENT' ? 'ANNOUNCEMENT' : 'NEWS',
+            });
         candidates.push({
           symbol: sym,
           companyName,
@@ -948,14 +1184,17 @@ export async function buildCatalystsDeskFeed(
                   ? nObj.dateIso
                   : null,
           headline,
-          detail: typeof nObj.summary === 'string' ? nObj.summary.trim() : null,
-          source:
-            typeof nObj.source === 'string' && nObj.source.trim()
-              ? nObj.source.trim()
-              : 'Cached Stock News',
+          detail: detail || null,
+          source,
           sourceKind: 'NEWS_CACHE',
-          freshnessHint: entryFreshness,
+          freshnessHint: resolveLocalSnapshotFreshness(
+            typeof nObj.fetchedAtUtc === 'string' ? nObj.fetchedAtUtc : entry.fetchedAtUtc,
+            nowMs
+          ),
           sourceVerificationHint: resolveCachedNewsSourceVerification(nObj),
+          classificationHint: typeof nObj.classification === 'string' ? nObj.classification : cachedAssessment?.classification,
+          isRiskAlertHint: nObj.isRiskAlert === true || cachedAssessment?.isRiskAlert === true,
+          negatedRiskClearedHint: nObj.negatedRiskCleared === true || cachedAssessment?.negatedRiskCleared === true,
           exchange: String(nObj.source || '').toUpperCase().includes('BSE')
             ? 'BSE'
             : String(nObj.source || '').toUpperCase().includes('NSE')
@@ -973,6 +1212,21 @@ export async function buildCatalystsDeskFeed(
   const annJson = readJsonSafe(path.join(rootDir, 'data', 'research', 'market_announcements_cache.json'));
   if (annJson && typeof annJson === 'object') {
     const annObj = annJson as Record<string, unknown>;
+    const sourceMeta = annObj.sourceMeta && typeof annObj.sourceMeta === 'object'
+      ? annObj.sourceMeta as Record<string, unknown>
+      : null;
+    const rawSourceStatuses = Array.isArray(annObj.sources) ? annObj.sources : [];
+    marketAnnouncementSourceStatuses = rawSourceStatuses
+      .filter((source): source is Record<string, unknown> => Boolean(source && typeof source === 'object'))
+      .map((source) => ({
+        name: String(source.name || 'Unknown source'),
+        status: String(source.status || 'UNKNOWN'),
+        count: Number.isFinite(Number(source.count)) ? Number(source.count) : 0,
+      }));
+    marketAnnouncementShortlistCount = Number.isFinite(Number(sourceMeta?.shortlistCount))
+      ? Number(sourceMeta?.shortlistCount)
+      : null;
+    marketAnnouncementScope = String(sourceMeta?.scope || 'UNKNOWN');
     cacheLatestUtc = pickLatestIso(
       cacheLatestUtc,
       typeof annObj.fetchedAtUtc === 'string' ? annObj.fetchedAtUtc : null
@@ -985,12 +1239,17 @@ export async function buildCatalystsDeskFeed(
       const sym = String(a.symbol || '').trim().toUpperCase();
       const headline = String(a.headline || '').trim();
       if (!sym || !headline) continue;
-      const isBulkBlockCacheRow = String(a.source || '').trim().toUpperCase() === 'BULK_BLOCK_CACHE';
+      const rawSource = String(a.source || '').trim().toUpperCase();
+      const isBulkBlockCacheRow = rawSource === 'BULK_BLOCK_CACHE';
+      const isMediaRssRow = rawSource === 'RSS_NEWS';
+      if (!isBulkBlockCacheRow) marketCacheSymbolSet.add(sym);
       const dealSideMatch = /^(?:BULK|BLOCK)\s+(BUY|SELL|UNVERIFIED)\s*:/i.exec(headline);
       const dealTypeMatch = /\b(BULK|BLOCK)\b/i.exec(headline);
-      const dealExchangeMatch = /\b(NSE|BSE)\s+(?:BULK|BLOCK)\s+deal\b/i.exec(
-        typeof a.detail === 'string' ? a.detail : ''
-      );
+      const detail = typeof a.detail === 'string' ? a.detail.trim() : '';
+      const mediaAssessment = isMediaRssRow
+        ? classifyNewsHeadline(`${headline} ${detail}`, { source: 'Financial RSS', kind: 'NEWS' })
+        : null;
+      const dealExchangeMatch = /\b(NSE|BSE)\s+(?:BULK|BLOCK)\s+deal\b/i.exec(detail);
       const dealClientMatch = /^(?:BULK|BLOCK)\s+(?:BUY|SELL|UNVERIFIED)\s*:\s*(.*?)\s+₹/i.exec(headline);
       const dealValueMatch = /₹\s*([\d,]+(?:\.\d+)?)\s*Cr\b/i.exec(headline);
       const dealTapeMatch = /\(([\d,]+)\s*@\s*([\d,.]+)\)/.exec(
@@ -1008,7 +1267,7 @@ export async function buildCatalystsDeskFeed(
                 ? a.publishedAt
                 : null,
         headline,
-        detail: typeof a.detail === 'string' ? a.detail.trim() : null,
+        detail: detail || null,
         source: isBulkBlockCacheRow
           ? [dealExchangeMatch?.[1]?.toUpperCase() ?? 'Exchange', dealTypeMatch?.[1]?.toUpperCase() ?? 'BULK', 'Deal'].join(' ')
           : typeof a.source === 'string' && a.source.trim()
@@ -1016,7 +1275,12 @@ export async function buildCatalystsDeskFeed(
             : typeof a.exchange === 'string'
               ? a.exchange.toUpperCase() + ' Filing'
               : 'Exchange Filing',
-        sourceKind: isBulkBlockCacheRow ? 'BULK_BLOCK_DEAL' : 'MARKET_ANNOUNCEMENT',
+        // Curated RSS rows in this snapshot are media reports, not exchange announcements.
+        sourceKind: isBulkBlockCacheRow
+          ? 'BULK_BLOCK_DEAL'
+          : isMediaRssRow
+            ? 'NEWS_CACHE'
+            : 'MARKET_ANNOUNCEMENT',
         freshnessHint: announcementFreshness,
         sourceVerificationHint: isBulkBlockCacheRow
           ? 'DEAL_DATA'
@@ -1050,8 +1314,11 @@ export async function buildCatalystsDeskFeed(
         tradePrice: isBulkBlockCacheRow && dealTapeMatch
           ? Number(dealTapeMatch[2].replace(/,/g, ''))
           : null,
-        categoryHint: isBulkBlockCacheRow ? null : typeof a.category === 'string' ? a.category : null,
+        categoryHint: isBulkBlockCacheRow || isMediaRssRow ? null : typeof a.category === 'string' ? a.category : null,
         sentimentHint: isBulkBlockCacheRow ? null : typeof a.sentiment === 'string' ? a.sentiment : null,
+        classificationHint: mediaAssessment?.classification ?? (typeof a.classification === 'string' ? a.classification : null),
+        isRiskAlertHint: mediaAssessment?.isRiskAlert ?? (a.isRiskAlert === true),
+        negatedRiskClearedHint: mediaAssessment?.negatedRiskCleared ?? (a.negatedRiskCleared === true),
       });
       marketAnnouncementItems++;
     }
@@ -1104,6 +1371,7 @@ export async function buildCatalystsDeskFeed(
       const deal = d as Record<string, unknown>;
       const sym = String(deal.symbol || '').trim().toUpperCase();
       if (!sym) continue;
+      bulkBlockDealSymbolSet.add(sym);
       const dealType = typeof deal.dealType === 'string' ? deal.dealType.toUpperCase() : 'BULK';
       const buySell = typeof deal.buySell === 'string' ? deal.buySell.toUpperCase() : '';
       const clientName = typeof deal.clientName === 'string' ? deal.clientName.trim() : 'Unknown Client';
@@ -1221,7 +1489,8 @@ export async function buildCatalystsDeskFeed(
       pitExcludedCount++;
       continue;
     }
-    if (publishedAt < cutoffDate) {
+    const candidateCutoffDate = cand.sourceKind === 'BULK_BLOCK_DEAL' ? dealCutoffDate : cutoffDate;
+    if (publishedAt < candidateCutoffDate) {
       continue;
     }
     const dedupeKey = buildDedupeKey(symbol, publishedAt, headline);
@@ -1246,7 +1515,7 @@ export async function buildCatalystsDeskFeed(
     allItems.push({
       id: uniqueItemId,
       symbol,
-      companyName: cand.companyName ?? null,
+      companyName: cand.companyName ?? options.companyNameBySymbol?.get(symbol) ?? null,
       publishedAt,
       publishedAtDateTime,
       similarNews: false,
@@ -1276,24 +1545,9 @@ export async function buildCatalystsDeskFeed(
     });
   }
 
-  // Keep every source row visible. Compare within each symbol only, to avoid cross-company false matches.
-  const itemsBySymbol = new Map<string, CatalystDeskItem[]>();
-  for (const item of allItems) {
-    const symbolItems = itemsBySymbol.get(item.symbol) ?? [];
-    symbolItems.push(item);
-    itemsBySymbol.set(item.symbol, symbolItems);
-  }
-  for (const symbolItems of itemsBySymbol.values()) {
-    for (let i = 0; i < symbolItems.length; i++) {
-      for (let j = i + 1; j < symbolItems.length; j++) {
-        const a = symbolItems[i];
-        const b = symbolItems[j];
-        if (areHeadlinesDuplicate(a.headline, b.headline, a.publishedAt, b.publishedAt, 2)) {
-          a.similarNews = true;
-          b.similarNews = true;
-        }
-      }
-    }
+  // Keep every source row visible. Mark every item in a connected story cluster.
+  for (const cluster of clusterCatalystItemsByStory(allItems)) {
+    if (cluster.length > 1) cluster.forEach((item) => { item.similarNews = true; });
   }
   const similarNewsCount = allItems.filter((item) => item.similarNews).length;
 
@@ -1317,12 +1571,20 @@ export async function buildCatalystsDeskFeed(
     if (aTime === null && bTime !== null) return 1;
     const pDiff = typePriority[a.catalystType] - typePriority[b.catalystType];
     if (pDiff !== 0) return pDiff;
-    return a.symbol.localeCompare(b.symbol);
+    const symbolDiff = a.symbol.localeCompare(b.symbol);
+    if (symbolDiff !== 0) return symbolDiff;
+    // Stable final ordering for same-symbol items sharing the same publication instant/type.
+    const headlineDiff = a.headline.localeCompare(b.headline);
+    if (headlineDiff !== 0) return headlineDiff;
+    return String(a.id ?? '').localeCompare(String(b.id ?? ''));
   });
 
   const groupSummary = buildCatalystDeskGroupSummary(allItems);
+  // Compute discovery rankings from all available PIT-valid feed rows before pagination.
+  // Similar rows remain visible and are counted as source rows; they are not silently removed.
+  const trendingSummary = buildCatalystTrendingSummary(allItems, asOfDate);
 
-  // Summary counts across the full PIT-valid, deduped window (never hides NOT_IN_SCANNER)
+  // Summary counts across the full PIT-valid source-row window (never hides NOT_IN_SCANNER).
   const counts: CatalystDeskResponse['counts'] = {
     all: allItems.length,
     orderWin: 0,
@@ -1347,9 +1609,12 @@ export async function buildCatalystsDeskFeed(
     else if (it.catalystType === 'NEWS_NEG') counts.newsNeg++;
     else counts.announcement++;
 
-    if (it.sentiment === 'BULLISH') counts.bullish++;
-    else if (it.sentiment === 'BEARISH') counts.bearish++;
-    else counts.neutral++;
+    const isDealRow = it.newsType === 'BULK_DEAL' || it.newsType === 'BLOCK_DEAL';
+    if (!isDealRow) {
+      if (it.sentiment === 'BULLISH') counts.bullish++;
+      else if (it.sentiment === 'BEARISH') counts.bearish++;
+      else counts.neutral++;
+    }
 
     if (it.scannerStatus === 'SCANNER_PASS') counts.scannerPass++;
     else counts.notInScanner++;
@@ -1372,6 +1637,8 @@ export async function buildCatalystsDeskFeed(
     asOfDate,
     windowDays,
     cutoffDate,
+    dealWindowDays,
+    dealCutoffDate,
     selectedType,
     freshness: overallFreshness,
     freshnessReason,
@@ -1387,11 +1654,18 @@ export async function buildCatalystsDeskFeed(
     pitExcludedCount,
     counts,
     groupSummary,
+    trendingSummary,
     sources: {
       newsCacheItems,
+      newsCacheSymbols: newsCacheSymbolSet.size,
       marketAnnouncementItems,
+      marketCacheSymbols: marketCacheSymbolSet.size,
+      marketAnnouncementShortlistCount,
+      marketAnnouncementScope,
+      marketAnnouncementSourceStatuses,
       offlineAnnouncementItems,
       bulkBlockDealItems,
+      bulkBlockDealSymbols: bulkBlockDealSymbolSet.size,
       bridgeItems: bridgeResult.items.length,
       bridgeStatus: bridgeResult.status,
       cacheLatestUtc,

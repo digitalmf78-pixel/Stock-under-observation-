@@ -68,6 +68,8 @@ test('same-day stock news cache is current only after complete provider coverage
   assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 1, coverageComplete: true }, '2026-12-26'), false);
   assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 2, coverageComplete: true }, '2026-12-26'), false);
   assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 3, coverageComplete: false }, '2026-12-26'), false);
-  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 3, coverageComplete: true }, '2026-12-26'), true);
-  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-25', coverageVersion: 3, coverageComplete: true }, '2026-12-26'), false);
+  // Version 3 entries predate the apostrophe/company-name matcher fix and must be refetched.
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 3, coverageComplete: true }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 4, coverageComplete: true }, '2026-12-26'), true);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-25', coverageVersion: 4, coverageComplete: true }, '2026-12-26'), false);
 });

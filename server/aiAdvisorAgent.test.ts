@@ -179,6 +179,8 @@ test('agentMemoryStore aggregates 21-day logbook outcomes by setup, sector, regi
       memoryPath: tmpFile,
     });
 
+    assert.equal(updated.persistenceStatus, 'PERSISTED');
+    assert.equal(updated.persistenceError, null);
     assert.equal(updated.totalLogbookEntriesAnalyzed, 4);
     assert.equal(updated.triggeredCount, 3);
     assert.equal(updated.evaluatedCount, 3);
@@ -228,6 +230,25 @@ test('agentMemoryStore never fabricates 50% or 62.5% win rates when no trades ar
   assert.equal(memory.setupStats.PULLBACK_ENTRY.winRatePct, null);
   assert.equal(memory.setupStats.PULLBACK_ENTRY.avgReturnPct, null);
   assert.ok(memory.keyLessons.some((l) => l.includes('UNAVAILABLE')));
+  assert.equal(memory.keyLessons.some((l) => l.includes('Top observed setup:')), false);
+});
+
+test('agentMemoryStore labels a single resolved setup as low-sample instead of top-ranked', () => {
+  const oneResolved = makeEmptyLogbook([
+    makeSampleEntry({
+      symbol: 'ONECO',
+      entrySetupType: 'PULLBACK_ENTRY',
+      observationState: 'ENTRY_TRIGGERED',
+      t1Hit: true,
+      t2Hit: false,
+      slHit: false,
+      cumulativeReturnPct: 2,
+      outcomeBadge: 'T1_HIT',
+    }),
+  ]);
+  const memory = aggregateMemoryFromLogbook(oneResolved);
+  assert.ok(memory.keyLessons.some((l) => l.includes('Low-sample setup observation only')));
+  assert.equal(memory.keyLessons.some((l) => l.includes('Top observed setup:')), false);
 });
 
 test('buildZeroFabricationContext preserves missing metrics explicitly as UNAVAILABLE', () => {
@@ -363,6 +384,42 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
     },
     memory: aggregateMemoryFromLogbook(makeEmptyLogbook([])),
     recentBulkDeals: [],
+    forecastContext: {
+      schemaVersion: 1,
+      status: 'AVAILABLE',
+      generatedAtUtc: '2026-12-18T11:00:00.000Z',
+      asOfCutoffUtc: '2026-12-18T11:00:00.000Z',
+      requestedSymbols: ['RELIANCE'],
+      forecasts: [{
+        forecastId: 'f'.repeat(64),
+        symbol: 'RELIANCE',
+        horizon: 3,
+        target: 'CLOSE_ABOVE_BASELINE',
+        probabilityPct: 62,
+        confidenceInterval95Pct: { lowerPct: 48, upperPct: 74 },
+        effectiveSampleSize: 54,
+        sampleCount: 120,
+        distinctSymbolCount: 30,
+        sampleQuality: 'PROVISIONAL',
+        modelId: 'price-analogue',
+        modelVersion: 'v1',
+        issuedAtUtc: '2026-12-18T10:00:00.000Z',
+        asOfSessionDate: '2026-12-18',
+        trainingDataCutoffDate: '2026-12-18',
+        trainingDatasetHash: 'a'.repeat(64),
+        lifecycle: 'ISSUED',
+        resolvedOutcome: null,
+        resolvedAtUtc: null,
+        exitSessionDate: null,
+        evidenceRefs: [],
+        limitations: ['price-only model'],
+        counterEvidence: ['mixed market breadth'],
+        invalidationConditions: ['data quality failure'],
+      }],
+      calibration: [],
+      truncated: false,
+      limitations: ['Calibration diagnostics are descriptive only.'],
+    },
   });
 
   // 1) Missing GEMINI_API_KEY -> graceful deterministic fallback
@@ -381,6 +438,10 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
   assert.match(fallbackRes.answer, /RELIANCE/);
   assert.match(fallbackRes.answer, /UNAVAILABLE/);
   assert.match(fallbackRes.answer, /heavyweight-damped/);
+  assert.match(fallbackRes.answer, /AIMI Forecast Context/);
+  assert.match(fallbackRes.answer, /RELIANCE 3 sessions: 62%/);
+  assert.match(fallbackRes.answer, /CLOSE_ABOVE_BASELINE/);
+  assert.match(fallbackRes.answer, /Calibration diagnostics are descriptive only/);
 
   // 2) Configured GEMINI_API_KEY + web grounding -> Interactions API url_citation separation
   const aiRes = await handleAdvisorChat(
@@ -394,6 +455,8 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
             assert.equal(params.model, 'gemini-3.5-flash-lite');
             assert.deepEqual(params.tools, [{ type: 'google_search' }]);
             assert.equal(params.store, false);
+            assert.match(JSON.stringify(params.input), /CLOSE_ABOVE_BASELINE/);
+            assert.match(JSON.stringify(params.input), /62/);
             return {
               output_text:
                 '[SCANNER DATA] Energy is +1.1% (heavyweight-damped).\n[LIVE WEB] Crude oil eased modestly.',
@@ -1080,3 +1143,30 @@ test('computeEodAtr14 and formatRiskPlanSnippet handle ATR floors, 30/70 splits,
   assert.match(planQuarantined, /QUARANTINED \/ UNAVAILABLE — no tranche sizing or analog credit/);
 });
 
+
+
+test('agentMemoryStore rejects parseable but malformed nested memory records', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mem-schema-'));
+  const tmpFile = path.join(tmpDir, 'agent_memory.json');
+  try {
+    updateMemoryFromLogbook(makeEmptyLogbook([]), { memoryPath: tmpFile });
+    const valid = JSON.parse(fs.readFileSync(tmpFile, 'utf-8')) as Record<string, unknown>;
+    fs.writeFileSync(tmpFile, JSON.stringify({ ...valid, setupStats: [] }), 'utf-8');
+    const reloaded = loadAgentMemory(tmpFile);
+    assert.deepEqual(reloaded.setupStats, {});
+    assert.equal(reloaded.totalLogbookEntriesAnalyzed, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('agentMemoryStore reports when computed memory could not be persisted', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-mem-write-failure-'));
+  try {
+    const result = updateMemoryFromLogbook(makeEmptyLogbook([]), { memoryPath: tmpDir });
+    assert.equal(result.persistenceStatus, 'NOT_PERSISTED');
+    assert.equal(typeof result.persistenceError, 'string');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,462 @@
+# AIMI Phase 1 Development Log — PR #203
+
+Date: 2026-12-28
+Branch: feat/aimi-phase1-scanner-adapter
+PR: https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/203
+
+## Scope delivered in this slice
+- Typed, versioned, read-only projection of validated existing NSE Scanner rows.
+- Schema-validated event persistence with source-event deduplication and source timestamp provenance.
+- Queue lifecycle primitives: worker leases, owner-only acknowledgement/failure, retry backoff, expired-lease recovery.
+- Normalization adapters for stock news, exchange announcements, and macro/geopolitical news.
+- No Scanner eligibility, ranking, thresholds, trading formulas, or portfolio behavior changed.
+
+## Confirmed CI defect and correction
+Prior exact tested head: 5dbe89bbc9d86fa68ba5a7b08f39f3ecefa8e426.
+- Typecheck: PASS
+- Lint: PASS
+- Module 12 frozen replay: PASS
+- EMA21/RSI14 focused audit: PASS
+- Unit/regression: FAIL — 1,057 passed, 18 failed, 1 skipped.
+
+Root cause: three new production files contained double-escaped digit patterns in regular-expression literals, so valid ISO dates/timestamps were rejected. This cascaded into event-store, ingestion, and Scanner adapter tests. Corrected the regex literals in:
+- server/agentEventStore.ts
+- server/agentEventIngestion.ts
+- server/agentScannerAdapter.ts
+
+Correction commits:
+- 69d5dce6e5b971c8193a8792ddd0e357aecba6c9
+- b74ba065c25765e820a4c502dca2e8a3e77eb6b8
+- 1947a730a750ae54619f615a093dae41b8c03840
+
+New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was queued at the time of this log. Do not merge until its required checks complete successfully and touched-code review is complete.
+
+## Remaining boundaries
+- Feed adapters are not yet connected to a scheduler/poller.
+- Filesystem queue/lease primitives are not a distributed shared queue; host filesystem persistence and cross-process/host guarantees are not yet proven.
+- Worker orchestration, heartbeat, restart/missed-run recovery proof, and always-on hosting remain open.
+- No 24/7 monitoring claim, AI Studio sync, or publish.
+
+## Targeted code-review finding
+- AIMI-DEV-005: macro event identity originally hashed only provider, URL, and publication timestamp. When a feed item had no usable URL, two distinct headlines from the same provider at the same timestamp collided and one event was suppressed by store deduplication. Identity now falls back to a normalized headline when URL is unavailable; a regression test verifies two distinct same-time, URL-less stories are both retained.
+
+## Phase 1 — feed polling scheduler (development in progress)
+- Added `server/agentFeedPoller.ts` with bounded stock-news polling, round-robin Scanner symbol coverage, persistent cursor/heartbeat state, and independent market-announcement, macro/geopolitical, and stock-news ingestion.
+- Default poll cycle interval: 10 minutes; stock-news batch: 10 symbols; per-cycle stock-news concurrency: 2. Bounds are configurable and validated. This does not change Scanner eligibility or ranking.
+- Uses existing feed fetchers and their existing caches; no new provider or paid API was introduced.
+- Added an admin-protected `GET /api/agent/feed-status` operational status endpoint.
+- Server lifecycle starts the scheduler after startup catch-up and stops its timer on SIGTERM/SIGINT. Set `AIMI_FEED_SCHEDULER_ENABLED=false` to disable; `AIMI_FEED_POLL_INTERVAL_MS` can override the interval within 1 minute–1 hour.
+- Cursor/heartbeat persisted in `data/research/agent_feed_poll_state.json`; event records continue in `data/research/agent_event_store.json`.
+- Regression coverage added for round-robin coverage, restart cursor persistence, partial feed failures, corrupt cursor refusal, and continuing other feeds after one ingestion failure.
+
+### Operational boundaries — do not overstate
+- This scheduler runs inside the Node server process. It only polls while that process is alive and the host keeps it running; it is not proof of 24/7 uptime or an always-on cloud worker.
+- The filesystem queue and poll cursor are durable only when the deployment host provides persistent storage. Existing `withFileLock` is process-local, not a distributed lease.
+- This slice ingests events into the queue; it does not yet perform full event correlation, causal investigation, forecast generation, alert delivery, or queue-consumer AI reasoning. Those remain separate implementation work.
+- Post-merge CI for PR #203: Full `verify` PASS; Module 12 Frozen Replay was still running at the time of this log update.
+
+- AIMI-DEV-006 (poller review): the existing stock-news fetcher treats a complete same-day cache as current, so scheduled calls without `forceRefresh` would repeatedly ingest the same snapshot and miss intraday updates. The scheduler now explicitly requests a refresh for its bounded rotating batch; provider concurrency remains capped at 2 and batch size at 10 per cycle. Regression test asserts the force-refresh flag.
+
+- AIMI-DEV-007 (poller status review): an empty/unavailable validated Scanner snapshot was being persisted as PARTIAL. The state schema now preserves UNAVAILABLE distinctly, with regression coverage.
+
+- AIMI-DEV-008 (CI fixture correction): first CI typecheck caught a test fixture using unsupported `CLOSED` for `MarketSessionWindow`; corrected it to the existing `POST_MARKET` enum. No production behavior change.
+
+- AIMI-DEV-009 (status telemetry review): the poller status endpoint initially exposed a fixed 10-minute interval even when the runtime scheduler interval was overridden by configuration. Removed the inferred interval field; status now reports only persisted facts rather than an assumed setting.
+
+- Added scheduler lifecycle regression tests: immediate first cycle, duplicate-tick guard behavior through `runNow`, clean stop, and interval-bound validation.
+
+
+## Phase 1 — durable event consumer and evidence casebook (merged in PR #206)
+
+Branch: `feat/aimi-phase1-event-consumer`
+
+- Added `server/agentEventCasebook.ts`: schema-validated, atomically persisted evidence cases in `data/research/agent_event_casebook.json`.
+- Each incoming event creates deterministic symbol/sector/global evidence-case records. Events sharing the same scope are linked only when their event timestamps are within a direct seven-day window. Each case retains its own anchor event, preventing transitive correlation chains from silently widening the time window.
+- Evidence references retain event ID, type, source, publication time, observation time, source URL, and a bounded headline. The complete original payload remains in the Event Store.
+- Case assessment is explicitly `EVIDENCE_LINKED`; causal status remains `NOT_ESTABLISHED`. This stage does not claim that a news item caused a price move and does not manufacture confidence or forecasts.
+- Added `server/agentEventConsumer.ts`: claims bounded queue batches, persists evidence links before acknowledgement, and uses idempotent case upserts so lease-expiry replay is safe. Failed writes use bounded exponential retry; final attempts transition through the existing queue failure lifecycle.
+- Added an in-process consumer scheduler (default 15-second tick, bounded 1-second–5-minute configuration) and admin-protected `GET /api/agent/consumer-status`. Server shutdown stops both feed and consumer timers.
+- Environment controls: `AIMI_EVENT_CONSUMER_ENABLED=false` disables the consumer; `AIMI_EVENT_CONSUMER_INTERVAL_MS` overrides its tick interval.
+- No Scanner rules, trading formulas, portfolio state, or existing Deep View behavior are changed.
+
+### Targeted implementation review corrections
+- Case correlation initially risked transitive links through an already-linked case. Corrected it to compare each case's anchor event directly with the incoming event and retain a case-local seven-day evidence window. Added a three-event bridge regression test.
+- Casebook persisted-evidence validation now checks event types against the existing event-type enum.
+- AIMI-DEV-010: targeted source review caught double-escaped digit/dot/whitespace regexes in the new casebook validator and headline normalizer. Corrected them before merge; exact-head CI must confirm the regression tests.
+- Consumer writes the durable casebook before acknowledging the queue item. If acknowledgement loses an expired lease, the event remains recoverable and replay is idempotent.
+
+### Operational boundaries
+- This consumer is still in the same Node process as the feed scheduler. It does not prove 24/7 uptime or cross-host queue safety.
+- Filesystem casebook/event persistence still depends on the deployment host retaining its filesystem. Existing locks are process-local.
+- The current casebook correlates source evidence by symbol/sector/time; it is not yet a price/news causal attribution engine. Confirmed cause, plausible contributor, counter-evidence, and unknown-cause investigation require subsequent price-context and evidence-analysis work.
+- Do not sync to AI Studio or publish until the user validates the completed development and runtime hosting design.
+
+
+### PR #206 merge verification
+- PR #206 merged into `main` as squash commit `6ccde231e0be3b2c132cf1eabce8fb6baf406bf8`.
+- Exact-head Full CI, Module 12 Frozen Replay, focused EMA21/RSI14, and focused Dashboard Refresh checks all passed before merge.
+- The `main` branch ref was verified to point to the merge commit.
+- No AI Studio sync or publish was performed.
+- Operational limitations remain: the feed poller and event consumer run inside the Node server process; 24/7 uptime and persistent-host storage are not proven.
+
+## Phase 1 — event-aligned EOD price reaction context (development in progress)
+Branch: `feat/aimi-phase1-price-reaction-context`
+
+- Added `server/agentPriceContext.ts`, a deterministic read-only evaluator over existing NSE Pipeline `getHistoryForSymbol()` and `getLatestSessionRefIso()` data. It does not modify Scanner rows, ranking, eligibility, formulas, or portfolio state.
+- Converts the source event UTC timestamp to IST and aligns it to the same-date EQ Bhavcopy bar, next available bar for a non-matching date, or next available bar when the event was published at/after 15:30 IST.
+- Computes event-session close return, 1/3/5 available-EQ-bar close returns, and five-bar maximum favorable/adverse excursions only when the required bars exist.
+- Applies a strict as-of session cutoff and records the exact price source/cutoff; excludes future bars, non-EQ bars, zero-volume bars, invalid OHLC bars, and non-traded rows. Duplicate EQ rows for a date fail closed as ambiguous rather than selecting one arbitrarily. Reuses the existing unverified corporate-action discontinuity quarantine over the baseline/reaction window so a split-sized gap is not misreported as an event reaction.
+- Explicit statuses distinguish ready, partial, awaiting session, insufficient baseline, no valid EQ bars, ambiguous bars, invalid event time, and unavailable price source.
+- All outputs explicitly state `causalStatus: NOT_ESTABLISHED` and `DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED`. This is price-reaction context, not cause attribution, forecast, or trade signal.
+- Added `server/agentPriceContext.test.ts` for pre-open/in-session alignment, after-close alignment, non-trading calendar dates, PIT cutoff provenance, incomplete horizons, invalid/duplicate bars, unverified split-sized discontinuities, insufficient baseline, and provider read-only integration.
+- Next verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused indicator/dashboard workflows. Do not merge until all exact-head checks pass and any review findings are resolved.
+- This initial slice provides the reusable calculation/provider layer. Durable periodic refresh of pending 1/3/5-session windows and attachment to evidence-case UI are not claimed complete yet.
+- No AI Studio sync or publish.
+
+
+## Phase 1 — price-context refresh and Event Casebook attachment (PR #208, checks pending)
+
+Branch: `feat/aimi-phase1-price-context-refresh`
+PR: https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/208
+
+- PR #207 was merged to `main` as `f42b34e68499e3074b2772962591643645afdf45`. Its exact-head Full CI and Module 12 Frozen Replay both passed before merge. The main branch ref was verified at the merge commit. A post-merge push CI run was queued separately and must be checked before treating post-merge verification as complete.
+- PR #208 attaches validated price context to the matching SYMBOL case evidence item. Sector/global cases are deliberately excluded because they do not identify one stock price series.
+- Casebook evidence validation accepts only structurally valid price-context records. Attachments must match the case symbol, evidence event ID, and original event timestamp; an older or missing as-of date cannot overwrite a newer stored context.
+- Casebook pagination preserves the existing newest-first default. The refresher explicitly requests oldest-first pages so it can walk the append-only casebook without losing older records when new cases arrive.
+- The refresher processes a bounded batch (default 20 evidence items), checkpoints its page/evidence cursor after each item, and replays safely because attachment is idempotent. State is persisted in `data/research/agent_price_context_refresh_state.json`.
+- Server lifecycle starts/stops the refresher with the existing feed poller and event consumer. Admin-protected status endpoint: `GET /api/agent/price-context-status`.
+- Default interval: 5 minutes; controls: `AIMI_PRICE_CONTEXT_REFRESH_ENABLED=false`, `AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS`.
+- Added tests for casebook attachment/idempotency, pagination, and bounded cursor recovery across refresher recreation.
+- Targeted source review caught and corrected double-escaped regex literals in the new price-context schema validator and refresh-state validator. Checkpoint telemetry was also corrected to keep an in-progress cycle marked RUNNING until its final checkpoint.
+- A further review correction preserves legacy casebook list ordering and rejects context whose source timestamp does not match the evidence timestamp.
+
+### PR #208 verification gate
+- PR #208 is open. Do not merge until exact-head Typecheck, Lint, Unit/Regression, Production Build, Module 12 Frozen Replay, focused EMA21/RSI14, and Dashboard Refresh checks pass; resolve all review findings first.
+- CI was queued for earlier intermediate heads while subsequent source-review corrections were committed. The final exact head is `43ebff4b45b6c33f753efdd80dd0bacd06171b52`; only checks for this exact SHA count toward the merge gate.
+- No AI Studio sync or publish.
+
+### Operational boundaries
+- The refresher is bounded and cursor-resumable across process restarts only if the deployment filesystem persists. It remains an in-process scheduler and is not evidence of 24/7 uptime or a cross-host distributed worker.
+- Price context remains daily-close temporal association. `causalStatus: NOT_ESTABLISHED` is retained; cause attribution, counter-evidence, confounder analysis, and unknown-cause assessment are subsequent work.
+
+
+## Phase 1 — conservative Event Cause Attribution evaluator (development in progress)
+
+Branch: `feat/aimi-phase1-event-cause-attribution`
+
+- Added `server/agentEventCauseAttribution.ts` as a deterministic, fail-closed evaluator over a symbol-scoped primary event, related source evidence, validated existing EOD price context, and explicitly supplied confounder observations.
+- Assessment states are `PLAUSIBLE_CONTRIBUTOR`, `CORRELATED_ONLY`, and `UNKNOWN_CAUSE`. The evaluator never emits a confirmed-cause result; every result preserves `causalStatus: NOT_ESTABLISHED`.
+- Plausible contribution requires a validated event-to-price provenance match, usable EOD reaction, directionally aligned explicit event-impact classification, a verified primary source, pre-session/after-close temporal alignment, and no supplied material confounder or data-quality warning.
+- Same-session events after the pre-open cutoff remain `CORRELATED_ONLY` because daily EOD bars cannot order intraday event and price movement. A `NEXT_AVAILABLE_SESSION` mapping is not assumed to mean a market holiday or pre-session event when the missing-date cause is unknown. Conflicting related evidence is retained as counter-evidence and blocks a plausible-contributor label. Market, sector, corporate-action, and competing-news observations remain explicit confounders.
+- Input validation checks event type/source/timestamps, the complete price-context schema, exact event ID/symbol/timestamp linkage, and event-local date/time consistency. Related evidence is restricted to the seven-day event window.
+- Added `server/agentEventCauseAttribution.test.ts` for pre-session alignment, intraday ambiguity, after-close alignment, unverified source, counter-directional move, unknown/mixed impact, confounders, independent corroboration, conflicting evidence, unavailable price data, provenance mismatch, non-symbol scopes, and data-quality warnings.
+- This is the deterministic evaluator foundation only. It does not yet populate event-impact direction or verification metadata from providers, gather benchmark/sector/corporate-action controls automatically, persist assessments into Casebook, or expose the assessment in the app UI. Those integration tasks remain open and must not be represented as complete.
+- It does not change Scanner rules, trading formulas, portfolio state, or existing Deep View behavior. No AI Studio sync or publish.
+- Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — evidence provenance and first-pass confounder wiring (development in progress)
+
+Branch: `feat/aimi-phase1-evidence-provenance-controls`
+
+- Stock-news evidence is promoted to `OFFICIAL_PRIMARY` only when its explicit `OFFICIAL_FILING` status is present and its safe URL resolves over HTTPS to an NSE or BSE exchange domain. A spoofed lookalike host, secondary-media story, missing URL, or non-HTTPS link remains `UNVERIFIED`.
+- Market-announcement evidence is promoted to `OFFICIAL_PRIMARY` only when the source is explicitly `NSE_FILING` or `BSE_FILING`, the source's `verified` flag is true, and the attachment host matches that exchange over HTTPS. RSS and bulk/block cache items remain unverified.
+- Existing classifier sentiment is not treated as verified event-impact direction. Current ingestion writes `impactDirection: UNKNOWN` until a source-backed direction contract exists; this avoids manufacturing positive/negative evidence from headlines or rule-based sentiment.
+- Casebook evidence now carries optional, schema-validated provenance, verification rationale, event category, stale flag, and unsafe/missing-URL flag. Existing v1 records remain readable; absent legacy metadata defaults to `UNVERIFIED` / `UNKNOWN`.
+- Cause-assessment service now consumes the persisted source-verification field and supplies related corporate-action, stale/missing-source data-quality, and competing-news controls to the deterministic evaluator.
+- Added regression coverage for official exchange-domain matching, spoofed lookalike URLs, secondary-media fail-closed behavior, macro sentiment not becoming impact direction, casebook provenance persistence, and related corporate-action confounders.
+- Explicit remaining gap: benchmark/market and sector-index reaction controls are not yet available from this service and are not claimed integrated. The current slice also does not infer a positive/negative direction. The service now injects explicit MARKET_MOVE and SECTOR_MOVE unavailable controls, which hold every assessment at CORRELATED_ONLY until time-aligned benchmark evidence is integrated. Next work must add time-aligned Nifty/sector benchmark evidence and an explicit, auditable direction-classification contract before any event can be considered for `PLAUSIBLE_CONTRIBUTOR`.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+
+
+## Phase 1 — point-in-time event benchmark alignment foundation (in progress)
+
+Branch: `feat/aimi-phase1-event-benchmark-context`
+
+- Added `server/agentBenchmarkContext.ts`, a pure read-only alignment layer that compares an event-linked stock EOD return with a benchmark return over the exact same baseline and event sessions.
+- Supports broad-market and sector benchmark series through one typed contract. Sector evidence requires an explicit verified mapping flag; an unmapped/uncertain sector returns `UNVERIFIED_SECTOR_MAPPING`.
+- Fails closed for missing baseline/event bars, duplicate session rows (even identical duplicates), invalid closes/dates, non-ready stock price context, and future bars beyond the stock price-context as-of cutoff. It never substitutes a nearest session, live quote, or zero return.
+- Reports benchmark return and stock excess return as descriptive control context only; interpretation is fixed to `BENCHMARK_CONTROL_ONLY_NOT_CAUSAL`.
+- Added `server/agentBenchmarkContext.test.ts` covering exact-session alignment, missing sessions, duplicate bars, future-data exclusion, unverified sector mapping, verified sector mapping, invalid dates/status, and invalid closes.
+- **Not yet integrated into `agentCauseAssessmentService` or a production historical-sector feed.** Existing NIFTY cache has persisted daily bars, but the existing sector feed currently fetches only live index snapshots (5-minute/1-day quote endpoint), not historical daily bars. Do not remove the unavailable benchmark controls or claim market/sector controls are production-wired until durable historical sector series ingestion and service integration are implemented and tested.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+- Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — NIFTY 50 event benchmark wired into Cause Assessment (development in progress)
+
+Branch: `feat/aimi-phase1-nifty-cause-context`
+
+- Cause Assessment now reads one validated snapshot of the existing persisted NIFTY 50 daily benchmark cache per API request and aligns its bars to each stock event's exact baseline/event sessions using `buildAgentBenchmarkContext`.
+- The read-only benchmark context is included with each assessment, including source, fetch timestamp, exact session closes, market return, stock excess return, and explicit status. It is descriptive context only; it does not infer event direction or causal impact.
+- Missing cache or missing/ambiguous exact-session data remains an explicit MARKET_MOVE control and keeps the assessment at `CORRELATED_ONLY`. A READY NIFTY context removes only the unavailable-market control; the historical sector benchmark control remains unavailable and continues to block elevation.
+- Added service tests for exact-session NIFTY integration, excess-return calculation, missing event bars, and continued sector-control gating.
+- No historical sector feed is claimed complete. Existing sector live snapshots are not substituted for historical daily bars.
+- No Scanner/trading rules, formulas, portfolio state, or Deep View behavior changed. No AI Studio sync or publish.
+
+
+## Phase 1 — historical NSE sector benchmark integration (development in progress)
+
+Branch: `feat/aimi-phase1-historical-sector-benchmarks`
+
+- Added an exact-label AIMI sector-to-index registry (`NSE_SECTOR_MAP_V1`). It does not reuse the existing regex-based dashboard proxy mapping. Unmapped, broad, compound, or ambiguous labels fail closed instead of being assigned to a narrower index.
+- The registry points only to named indices present in the official NSE Indices historical-data catalogue, including NIFTY IT, BANK, PRIVATE BANK, PSU BANK, CAPITAL GOODS, TELECOMMUNICATIONS, PHARMA, REALTY, and other explicit sector indices. Mapping version and official catalogue URL are carried into the benchmark assessment.
+- Added `server/agentSectorBenchmarkStore.ts`. It uses the repository's existing `nse-bse-api` `NSEClient.indicesBhavcopy(date)` method to obtain the NSE daily all-indices archive. The archive is parsed as a daily source; 5-minute live quotes are never substituted.
+- Parser requires index name/date/close columns, validates every row's date against the requested session, rejects HTML/unsupported/wrong-date payloads, normalizes known index-name aliases, and preserves duplicate index rows so exact-session alignment marks them ambiguous rather than selecting one.
+- The persistent cache is `data/research/agent_sector_index_benchmark_cache.json`, atomically written with schema validation and bounded to 500 sessions. Archive requests are serialized and limited to four missing dates per assessment request; failed fetches do not create fake bars or cached zero values.
+- Cause Assessment selects a sector benchmark only when the existing read-only Scanner has exactly one row for the same symbol on the stock price-context baseline session (the last session before the event reaction), the provider-sector label maps through the exact registry, any source-linked sector label agrees with that Scanner row, and the row's sourceUpdatedAtUtc is no later than the event timestamp. A later Scanner snapshot is never backdated. The service aligns only the stock price-context baseline/event sessions and carries mapping plus classification-snapshot provenance into the returned context.
+- Missing source-sector metadata, ambiguous labels, missing exact index sessions, invalid provenance, and duplicate index rows retain an explicit SECTOR_MOVE control. A READY sector benchmark removes only that unavailable-sector control; it does not establish causality by itself.
+- Added tests for exact sector mappings, rejection of broad/unmapped labels, CSV date/header/HTML validation, duplicate index rows, persistent cache replay, bounded fetches, exact-session sector return/excess-return, provenance, and missing event bars.
+- `AIMI-DEV-011`: the legacy dashboard `mapSectorToNseIndex` uses broad pattern proxies (for example, telecom and some financial sub-sectors can resolve to a different broad index). AIMI attribution must not treat those proxies as verified exact sector mappings. This branch uses a separate explicit allowlist and does not alter existing dashboard behavior.
+- Remaining coverage limitation: the Scanner adapter currently exposes only the latest validated session, not historical provider-sector snapshots. Therefore older events (even when their casebook has a sector label) cannot use a later Scanner classification; they retain the sector control. Stock-news-only records may also lack sector labels. This implementation deliberately does not infer a sector from a headline or backdate a later classification.
+- Operational limitation: historical index cache persistence depends on the deployment host retaining its filesystem. The bounded on-demand archive fetch is not a 24/7 background worker and does not prove always-on uptime.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+- Verification gate: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows. Do not merge before all required checks pass and touched-code review is clean.
+
+
+## Phase 1 — conservative event impact direction contract (PR preparation)
+
+Branch: `feat/aimi-phase1-impact-direction-contract-v2`
+
+- Added `server/agentEventImpactDirection.ts` as a deterministic, fail-closed contract.
+- Only the existing explicit stock-news `classification` values POSITIVE, NEGATIVE, and MIXED are eligible to populate event-impact direction. NEUTRAL, UNVERIFIED, and missing classifications remain UNKNOWN.
+- A NEGATIVE classification with `negatedRiskCleared=true` remains UNKNOWN rather than preserving a negated risk as adverse impact.
+- Provider `sentiment`, macro RSS sentiment, sector positive/negative tags, and headline text are not converted into single-company event-impact direction.
+- Stock-news Event Store payloads now retain the direction, basis, and rationale. Event Casebook evidence persists and validates the same direction provenance; legacy records remain readable with a conservative UNAVAILABLE basis and explanatory fallback.
+- Added focused resolver tests, ingestion tests, and casebook persistence tests.
+- Existing market-announcement and macro ingestion remain UNKNOWN until a separate event-specific, auditable classification contract exists for those sources.
+- Source verification remains an independent gate. This direction contract does not promote an unverified story to official-primary evidence and does not itself permit causal attribution.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changed. No AI Studio sync or publish.
+
+
+## Phase 1 — official exchange announcement impact direction (PR preparation)
+
+Branch: `feat/aimi-phase1-official-announcement-impact-direction`
+
+### Targeted module audit findings
+- AIMI-ANN-001: official NSE/BSE market-announcement ingestion hard-coded every event's impact direction to UNKNOWN even though the existing announcement producer already emits a local category/polarity classification. This left official order-win, adverse-risk, and regulatory outcome evidence unusable for the cause-assessment direction field.
+- AIMI-ANN-002: `MarketAnnouncementItem` did not retain whether its category/polarity came from the local corporate-announcement rules or an unverified fallback/provider classification. Without that provenance, the ingestion layer could not safely distinguish official local classification from fallback sentiment.
+- AIMI-ANN-003: Event Casebook accepted only the stock-news direction basis and would discard a separate official-exchange classification basis. Legacy records must remain readable while new basis values are schema-validated.
+- AIMI-ANN-004: broad announcement categories (earnings, M&A/capex, dividends/buybacks, policy, bulk/block, general) can be mixed or context-dependent; assigning their sentiment directly as company impact would overstate certainty. They must remain UNKNOWN until category-specific evidence rules are added.
+
+### Remediation in this slice
+- Added an explicit classification-basis marker to MarketAnnouncementItem. It is set only for verified NSE/BSE announcement items classified by the local corporate-announcement rules; RSS, stock-news fallback, bulk/block, and unverified items remain UNAVAILABLE.
+- Added a fail-closed resolver that requires OFFICIAL_PRIMARY source verification plus the local classifier basis. It currently maps only ORDER_WIN + POSITIVE, RISK_ALERT + NEGATIVE, and REGULATORY_FDA with POSITIVE/NEGATIVE polarity. Unsupported categories, neutral outcomes, cleared-risk polarity, missing basis, and unverified sources remain UNKNOWN.
+- Market-announcement ingestion now persists direction, basis, and rationale. Event Casebook validates and persists the new basis while retaining compatibility with old records.
+- Added resolver, ingestion, and casebook regression tests.
+- This is evidence classification only: it does not establish causality, infer a trading signal, change Scanner rules, or alter trading/portfolio/Deep View behavior.
+- No AI Studio sync or publish.
+
+
+## Phase 1 — Macro / geopolitical event-to-company impact contract (targeted audit)
+
+Branch: `feat/aimi-phase1-macro-geopolitical-exposure`
+Base: `5b62f73083c1506459251c07a9433a2f284aecb4`
+
+### Targeted audit findings (confirmed; remediation not yet applied)
+- **AIMI-MACRO-001 — Keyword-only macro rules assign directional sector impacts without event-state validation.** File: `server/openMacroNewsEngine.ts`, `NEWS_IMPACT_RULES`, `classifyMacroHeadline`, and the `sectorAgg` projection. Broad patterns such as the Middle East rule match a place/country mention (for example Iran or Israel) and immediately attach fixed positive/negative sector arrays and a fixed sentiment. The rule does not require evidence that the event actually escalated or that the direction is current; the dashboard then aggregates those tags into BOOST/AVOID. Impact: neutral, background, changing, or differently directed events can produce misleading sector-impact labels. Required fix: separate event/topic detection from event-state and impact-direction assessment; keep direction and sector impact UNKNOWN unless a narrow, explicit rule supports it. Regression tests: country/place mention without an event; escalation vs ceasefire/de-escalation; contradictory and negated wording; ambiguous event remains UNKNOWN and produces no BOOST/AVOID.
+- **AIMI-MACRO-002 — Macro classifier output has no typed, versioned rule provenance.** Files: `src/types/trading.ts` (`MacroNewsItem`) and `server/openMacroNewsEngine.ts`. The item carries a free-form `matchedRule` string plus sector arrays and sentiment, but no stable rule ID/version, classification basis, or rationale/evidence fields. Impact: persisted/replayed AIMI records cannot reliably distinguish a rule-derived hypothesis from fallback keyword sentiment or explain which rule version produced a sector label. Required fix: introduce a backward-compatible typed provenance contract; preserve legacy rows as UNAVAILABLE/UNKNOWN. Regression tests: valid rule provenance round-trip; missing/unknown version and malformed basis fail closed; legacy cache compatibility.
+- **AIMI-MACRO-003 — Macro events are not mapped to individual companies.** File: `server/agentEventIngestion.ts`, `ingestMacroNewsResponse`; `server/agentEventCasebook.ts`, `scopeKeys`. Macro ingestion creates no symbols and only copies broad heuristic sector labels. Casebook therefore creates SECTOR or GLOBAL scopes, never a SYMBOL scope from a macro event. Impact: the approved geopolitical-to-company impact requirement is not implemented; sector mentions cannot prove a listed company's actual exposure or beneficiary/risk status. Required fix: add a separately auditable, versioned company-exposure mapping based on explicit company evidence (not name/sector guessing); retain UNMAPPED/UNKNOWN when no validated exposure exists. Regression tests: exact verified exposure maps to the correct company; unrelated companies and broad sector-only matches do not; stale/missing/ambiguous mapping stays UNMAPPED.
+- **AIMI-MACRO-004 — Macro event classification provenance is not preserved in Casebook evidence.** Files: `server/agentEventIngestion.ts`, `server/agentEventCasebook.ts`, and `server/agentCauseAssessmentService.ts`. Macro payload contains category, horizon, matchedRule, sector arrays and sentiment, but Casebook evidence projects only the generic event category, source verification and single-company impact direction; the sector arrays/rule rationale are not represented as a validated macro-impact assessment. Impact: downstream case review cannot reconstruct the macro-to-sector reasoning or distinguish a raw keyword hypothesis from verified exposure evidence. Required fix: persist a typed, bounded macro classification/provenance object through Casebook and cause-assessment output without promoting it to company impact or causality. Regression tests: persistence/reload, malformed nested values rejected, legacy records remain readable with UNKNOWN.
+- **AIMI-MACRO-005 — Macro classification and ingestion have no focused regression coverage.** File: `server/openMacroNewsEngine.test.ts`. Existing tests exercise cache keys, TTL, and in-flight request behavior only; they do not test `classifyMacroHeadline`, rule precedence/negation, sector aggregation, RSS timestamp handling, or `ingestMacroNewsResponse` safety/provenance. Impact: the central macro classification and ingestion contracts can regress while the current macro test suite remains green. Required fix: add deterministic table-driven classifier, aggregation, timestamp, and ingestion tests covering the above findings and existing UNKNOWN/source-verification gates.
+
+### Safety constraints for remediation
+- Macro RSS remains UNVERIFIED; sentiment is not company impact direction and does not establish causality.
+- No company or sector beneficiary/risk label may be inferred from headline keywords alone. Exposure requires an explicit, versioned, auditable company-exposure record; otherwise retain UNKNOWN/UNMAPPED.
+- Preserve macro news visibility and source provenance; do not silently drop otherwise valid feed items as a substitute for safer classification.
+- No Scanner eligibility/ranking, trading formulas, portfolio state, or existing Deep View behavior changes. No AI Studio sync or publish.
+- Consolidate remediation for all AIMI-MACRO findings in one PR after implementation and regression coverage are complete.
+
+- **AIMI-MACRO-006 — Sector impact aggregation includes stale and undated RSS items.** File: `server/openMacroNewsEngine.ts`, `fetchRssFeed` and the `sectorAgg` loop. Missing/invalid `pubDate` is converted to an empty timestamp but the item is still appended; the sector aggregation then iterates every item in `allNews` without a freshness cutoff, timestamp validity gate, or stale marker. Impact: an old/undated feed item can continue contributing to current BOOST/AVOID counts and geopolitical alerts. Required fix: preserve the item in news visibility with explicit timestamp/freshness status, but exclude undated/stale items from directional aggregation and label freshness. Regression tests: missing/invalid date remains visible but cannot affect sector counts; stale item excluded; fresh valid item counted.
+- **AIMI-MACRO-007 — In-memory stale-while-revalidate path returns a cache entry for the wrong scanner-input key and without a TTL check.** File: `server/openMacroNewsEngine.ts`, `MacroDashboardCacheStore.getLatest` and `getOpenMacroAndNewsDashboard`. The caller checks `getLatest()` without verifying the cached `cacheKey` or age, starts a refresh, then immediately returns that entry even when current marketSentimentScore/EMA21 breadth differs or the cached result has expired. Impact: the dashboard can display a stale regime/news snapshot as if it belongs to the current scanner inputs; existing cache tests cover `getCached` but not this production fallback path. Required fix: permit stale-while-revalidate only when explicitly marked stale and never reuse a regime calculation across a different input key; otherwise return the correct cold/degraded response while refresh runs. Regression tests: changed input key cannot receive prior regime; expired cache is explicitly stale or not reused; matching fresh cache remains reusable.
+
+
+## Phase 1 — Macro / geopolitical remediation progress (not yet verified)
+
+Branch: `feat/aimi-phase1-macro-geopolitical-exposure`
+
+- Narrowed the India-Pakistan and Middle-East sector-impact rules so a place/country/border mention alone no longer matches the directional rule; an explicit conflict action/state trigger is required.
+- Added a typed, backward-compatible macro classification provenance contract (`schemaVersion`, stable rule ID, rule version, basis, rationale, and explicit `impactDirection: UNKNOWN` / `exposureMappingStatus: UNMAPPED`). Keyword fallback remains descriptive and cannot create company direction.
+- Added explicit RSS freshness status. News items with missing, invalid, stale, or future timestamps remain in the visible news list, but only valid items within the seven-day freshness window contribute to sector impact aggregation and geopolitical alerts.
+- Fixed in-memory and disk stale-cache fallback: dashboard data is reused only for the same Scanner-input cache key and within TTL; future-dated cache timestamps are also rejected. Otherwise the caller receives the cold/degraded response while refresh runs.
+- Macro ingestion now carries the typed classification provenance, freshness status, and explicit UNMAPPED company-exposure status. Event Casebook validates and persists the bounded provenance object while preserving macro source verification as UNVERIFIED and impact direction as UNKNOWN.
+- Added regression tests for country-only mentions, India-Pakistan non-event mentions, explicit escalation triggers, ceasefire/de-escalation, timestamp freshness, fresh-only sector aggregation/geopolitical alerts, wrong-key/expired/future-dated in-memory cache, ingestion provenance, and Casebook persistence.
+- **AIMI-MACRO-003 remains partially open:** no verified, versioned company-exposure evidence registry or trustworthy issuer-to-event exposure dataset is present in the repository. No company symbols or beneficiary/risk labels are fabricated; all macro events remain UNMAPPED until such evidence is explicitly supplied and validated.
+- **Merge verified:** PR #218 merged to `main` as `00d8794ca25acc55af7621d1f6127a042fdadd20`. Exact PR-head CI (`c601145df7b574da7c70b3ade1b3288a4b6d5c50`) passed Full Unit/Regression, Typecheck, Lint, Production Build, Module 12 Frozen Replay, and focused workflows. No separate post-merge `push` workflow run was returned when checked. No AI Studio sync or publish.
+
+
+## Phase 1 — Forecast & Learning Accountability integrity audit (targeted audit)
+
+Branch: `feat/aimi-forecast-accountability-integrity`
+Base: `00d8794ca25acc55af7621d1f6127a042fdadd20`
+
+### Scope inspected
+- `server/patternMemoryShadow.ts` and `server/patternMemoryShadow.test.ts`
+- `server/agentMemoryStore.ts` and its memory tests in `server/aiAdvisorAgent.test.ts`
+- `server/brainDepartments.ts` strategy discovery and `server/brainCoordinator.ts` daily synthesis
+- `server/aiAdvisorAgent.ts` spike analog summaries and advisor context
+- `server.ts` memory and Pattern Memory routes
+- `server/securityAuth.test.ts`
+- `src/components/AiAdvisorPanel.tsx` and `src/components/PatternMemoryClusterCard.tsx`
+
+### Confirmed findings — remediation pending
+- **AIMI-LEARN-001 — No immutable probabilistic forecast ledger or calibration lifecycle.** Files: `server/patternMemoryShadow.ts`, `server/agentMemoryStore.ts`, `server/brainDepartments.ts`, `server/brainCoordinator.ts`. Existing Pattern Memory stores retrospective forward outcomes; Episodic Memory stores aggregated logbook win rates; Strategy Discovery evaluates historical logbook rows. None records a forecast as issued (probability, exact as-of time, horizon, model/rule version, point-in-time evidence references, and later linked outcome). There is no forecast-level Brier score/reliability calibration or resolved/expired/invalidated lifecycle. Impact: a future numeric probability cannot be audited or calibrated against what the system actually knew when it made the forecast. Required fix: introduce a separate append-only forecast ledger and deterministic resolution/calibration service for approved 1/3/5/10/20-session horizons; never derive probability from LLM prose or backfill future evidence. Tests: immutable issue snapshot, PIT cutoff, each horizon maturity, missing/ambiguous bars, corrections/supersession, Brier/reliability calculations, and no future-data leakage.
+- **AIMI-LEARN-002 — Pattern Memory clusters mix different forward horizons when the default filter is ALL.** File: `server/patternMemoryShadow.ts`, `summarizePatternMemoryClusters`. The cluster key includes regime and pattern flags but omits `horizon`; with `horizon='ALL'` (the API default), T+5, T+10, and T+21 outcomes enter the same cluster and denominator. Impact: a displayed cluster can combine materially different outcome windows and appear statistically stronger/weaker for no valid common horizon. Required fix: include horizon in cluster identity and return it explicitly; retain per-horizon isolation. Tests: same signature across all three horizons yields three distinct clusters and no cross-horizon aggregation.
+- **AIMI-LEARN-003 — Pattern Memory forward bars admit BE series and do not enforce one EQ row per symbol/session.** File: `server/patternMemoryShadow.ts`, `buildResolvedPatternMemoryFromDiskReadOnly` (bhavcopy row ingestion and `fullHist[eIdx + days]`). The builder accepts both `EQ` and `BE` into one per-symbol history, then calculates T+5/T+10/T+21 by array index and finds the entry row by date only. It does not reject duplicate symbol/date rows. Impact: a BE row or duplicate same-date row can shift the selected exit bar and MAE window, so the recorded horizon may not represent the intended EQ sessions. Required fix: use only canonical EQ bars for this research horizon and fail closed on duplicate/ambiguous symbol-date rows. Tests: BE-only rows excluded, duplicate EQ dates quarantined, and T+N uses exact unique EQ sessions.
+- **AIMI-LEARN-004 — Manual resolved-outcome ingestion accepts incomplete and internally inconsistent outcomes.** File: `server/patternMemoryShadow.ts`, `normalizePatternMemoryEntry`; `server.ts`, `POST /api/brain/pattern-memory/ingest` mode `ENTRIES`. The normalizer accepts WIN/SL_HIT/FLAT with a missing exit date and null forward return/MAE; it also does not reconcile the outcome against the supplied metrics or ensure the exit date represents a matured horizon. The summary counts the outcome label in win-rate denominators regardless of missing metrics. Impact: incomplete/manual rows can inflate or distort historical performance statistics. Required fix: require a valid matured exit date and finite forward return/MAE for resolved entries, validate outcome/metric consistency, and reject unresolved rows rather than count them. Tests: null metrics, missing exit date, mismatched outcome, and premature exit rejected; valid matured records accepted.
+- **AIMI-LEARN-005 — Pattern Memory sample-quality flags count correlated rows as independent samples.** File: `server/patternMemoryShadow.ts`, `classifySampleFlag` and `summarizePatternMemoryClusters`. The n=20/30 readiness thresholds use raw entry count; the key `symbol|sessionDate|horizon` permits the same symbol to contribute many overlapping windows to one cluster. Impact: one repeatedly observed stock can make a cluster appear READY_FOR_HUMAN_REVIEW without 30 independent names/episodes. Required fix: expose raw observations separately from a conservative independent-sample count (at minimum unique symbols, with overlapping-window controls) and base review readiness on the independent count. Tests: repeated same-symbol windows do not satisfy the 30-sample threshold; 30 distinct symbols do.
+- **AIMI-LEARN-006 — Fixed 7% MAE threshold is labelled SL_HIT without using an actual strategy stop.** File: `server/patternMemoryShadow.ts`, `buildResolvedPatternMemoryFromDiskReadOnly`. Any forward-window MAE at or below -7% is recorded as `SL_HIT`, regardless of the original setup's actual stop price or stop methodology. Impact: a research drawdown threshold breach can be mistaken for an actual trade stop-out and contaminate outcome interpretation. Required fix: preserve the current shadow-only safety boundary but label this as a fixed MAE-threshold event (or persist an explicit outcome basis); only use SL_HIT when a real, point-in-time stop level and execution convention were evaluated. Tests: a -7% excursion without a matching strategy stop is not reported as an actual SL execution.
+- **AIMI-LEARN-007 — Advisor episodic memory endpoint is unauthenticated and client uses plain fetch.** Files: `server.ts`, `GET /api/advisor/memory`; `src/components/AiAdvisorPanel.tsx`. The route has no `adminAuth.requireAdminAuth` middleware and returns episodic strategy/performance context plus whether a Gemini key is configured; the client uses `fetch` rather than `authFetch`. `server/securityAuth.test.ts` checks advisor chat but not this memory route. Impact: private research/performance context and key-presence metadata are exposed without authentication. Required fix: protect the route and use `authFetch`; test 401 without a token and success with a valid admin token.
+- **AIMI-LEARN-008 — Agent Memory loader shallow-merges unvalidated nested/scalar data.** File: `server/agentMemoryStore.ts`, `loadAgentMemory`. Parsed JSON is spread over defaults; nested setup/sector/regime containers are checked only as generic objects (arrays also pass), and nested records and scalar fields are not validated. Impact: malformed persisted values can enter aggregation and API/UI output or cause runtime errors; corrupted-but-parseable memory is not reliably rejected. Required fix: strict schema validation of every top-level field, nested map record, and array item; fail closed to a safe default while surfacing a persistence/validation warning. Tests: malformed scalar, array-as-map, invalid nested counts/dates, and valid legacy memory.
+- **AIMI-LEARN-009 — Memory persistence failures are silently swallowed.** File: `server/agentMemoryStore.ts`, `updateMemoryFromLogbook`. The save failure is caught and ignored while the computed memory is still returned as if the update completed. Impact: callers cannot distinguish persisted memory from transient in-memory calculations, weakening the learning/accountability trail. Required fix: return an explicit persistence status or propagate a typed non-fatal failure that callers surface; never report durable learning when the write failed. Tests: forced write failure returns a visible non-persisted status and successful write reports persisted.
+- **AIMI-LEARN-010 — Pattern Memory ingestion falls back to a stale fixed as-of date when Scanner is not loaded.** File: `server.ts`, `POST /api/brain/pattern-memory/ingest`. When `nsePipeline.isLoaded()` is false, `latestAllowed` becomes `PATTERN_MEMORY_DEFAULT_MAX_AS_OF` (`2026-12-22`) and the route silently caps ingestion there rather than establishing the current validated session or reporting unavailable state. Impact: recent matured records can be silently omitted during cold/unavailable Scanner state. Required fix: resolve a validated current session before ingest or fail explicitly with a retryable unavailable response; do not silently substitute the stale constant. Tests: cold pipeline does not silently ingest at the old cutoff; loaded valid session works.
+- **AIMI-LEARN-011 — Episodic Memory can announce a “Top observed setup” from a single resolved sample.** File: `server/agentMemoryStore.ts`, `buildCompactLessons`. Ranked setups require only `evaluatedCount > 0`; unlike the Pattern Memory review gate, no minimum sample or LOW_SAMPLE warning is applied before emitting a top-setup lesson. Impact: one observation may be phrased as the strongest setup and overstate evidence quality. Required fix: apply an explicit minimum sample gate and label low-sample observations as provisional; do not hide the raw counts. Tests: n=1 never emits an unqualified top-setup lesson; threshold-qualified sample does.
+ 
+### Remediation boundaries
+- This audit is about research memory and forecast accountability only. No Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, or existing Deep View behavior may change.
+- Pattern Memory remains shadow-only; no auto-boost, auto-promotion, trade signal, or order execution.
+- The approved forecast ledger must record only deterministic probabilities with point-in-time provenance. LLM prose may explain evidence but must not invent or set probability values.
+- No AI Studio sync or publish.
+
+
+### Forecast & Learning Accountability remediation progress (branch work; CI not yet verified)
+
+- **AIMI-LEARN-002:** cluster identity now includes the forward horizon, so the default ALL view produces horizon-isolated clusters.
+- **AIMI-LEARN-003:** retrospective Pattern Memory builder now admits only EQ rows and marks duplicate EQ symbol/session dates ambiguous; any entry or forward window touching an ambiguous date is skipped.
+- **AIMI-LEARN-004:** new manual/resolved entries now require a later exit date, finite forward return and MAE, outcome/metric consistency, and an explicit `forwardSessionCount` equal to the selected T+N horizon. Disk-derived entries populate that count from the exact EQ bars. Manual ENTRIES still rely on the authenticated operator's count attestation rather than independently recomputing it from the archive, so this finding remains PARTIAL.
+- **AIMI-LEARN-005:** Pattern Memory now exposes raw observation count separately from distinct-symbol count and bases LOW_SAMPLE / review readiness on distinct symbols, not repeated rows. Horizon-specific symbol counts are also included in by-horizon summaries.
+- **AIMI-LEARN-006:** new records persist `outcomeBasis=FIXED_MAE_7PCT_RESEARCH_THRESHOLD`; the UI now labels the rate as a 7% MAE threshold rather than an actual stop-loss execution. Legacy records remain readable with no invented basis.
+- **AIMI-LEARN-007:** advisor memory endpoint is now admin-auth protected, the client uses `authFetch`, and security regression coverage checks unauthenticated 401 plus authenticated access.
+- **AIMI-LEARN-008:** Agent Memory now validates top-level fields, nested maps/records, counts, dates, metrics, and array items before accepting persisted JSON; malformed parseable data falls back to safe defaults.
+- **AIMI-LEARN-009:** `updateMemoryFromLogbook` now returns explicit PERSISTED / NOT_PERSISTED status and a bounded error string rather than silently implying a durable write.
+- **AIMI-LEARN-010:** Pattern Memory ingestion now attempts to load the validated Scanner session and returns a retryable 503 when the session remains unavailable; invalid as-of dates return 400. The stale fixed-date fallback is removed.
+- **AIMI-LEARN-011:** episodic “Top observed setup” and top-sector lessons now require at least five resolved observations; smaller samples are described as low-sample only.
+- **AIMI-LEARN-001 remains OPEN:** no immutable probability forecast ledger or calibration lifecycle has been implemented in this remediation slice. This is the next dedicated development layer after the integrity changes; no numeric forecast probability may be claimed calibrated until that ledger and deterministic resolver exist.
+
+Verification pending: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and relevant focused workflows. No AI Studio sync or publish.
+
+
+### AIMI-LEARN-001 — Forecast Ledger v1 design / source audit
+
+- Dedicated design contract: `docs/AIMI_FORECAST_LEDGER_DESIGN.md`.
+- Confirmed there is no existing issued-forecast probability store, forecast-level lifecycle, Brier score, or reliability-calibration service in main.
+- Existing `agentPriceContext` is retrospective event-reaction context only and currently measures 1/3/5 subsequent EQ sessions; it is not a 1/3/5/10/20 probability model.
+- Existing Pattern Memory contains retrospective T+5/T+10/T+21 outcomes and a limited historical Scanner snapshot cohort; it cannot be treated as issued forecasts or as a full-universe probability sample.
+- Existing Spike Casebook stores five-session spike outcomes/analogue summaries; Event Casebook stores evidence links; Episodic Memory stores aggregate lessons. None can replace the immutable forecast ledger.
+- Repository snapshot inventory at audit time: Pattern Memory 3,333 entries / 384 symbols; T1/T2 snapshots 37 sessions / 1,337 rows; NIFTY cache 141 bars; Spike Casebook 344 cases; 220 daily delivery Bhavcopy files. These counts describe checked-in files only, not guaranteed runtime coverage.
+- v1 target is explicitly defined as probability of close above baseline after exactly N subsequent validated EQ sessions (N=1/3/5/10/20). This binary directional target is distinct from benchmark outperformance, return magnitude, and actual trade profitability.
+- Ledger contract requires immutable issue snapshots, PIT evidence hashes/provenance, append-only RESOLVED/INVALIDATED/SUPERSEDED records, exact-session resolution, strict EQ-only/corporate-action/duplicate guards, and horizon/model-isolated Brier/reliability reports.
+- Implementation has not yet begun; design doc is the audit output. No numeric probabilities or calibration claims are exposed.
+- Open infrastructure limitation: repository file lock is process-local; local atomic JSON persistence alone cannot prove cross-process or 24/7 durability. This must remain a separate deployment gate.
+
+
+### AIMI-LEARN-001 implementation slice (forecast ledger foundation)
+
+- Added `server/agentForecastLedger.ts`: versioned append-only issue and lifecycle records; strict JSON/schema validation; fail-closed corrupt-store handling; stable forecast IDs; idempotent appends under the existing file lock; exact EQ-session resolution with PIT cutoff; invalidation/supersession; horizon/model-version-isolated Brier and reliability summaries.
+- Resolution requires exactly N subsequent unique EQ sessions and validates baseline close, OHLC, volume, duplicate dates, and unadjusted discontinuities. BE rows are excluded. Partial maturity remains unresolved.
+- Calibration summaries report distinct symbols, LOW_SAMPLE/PROVISIONAL quality, and an explicit overlapping-window correlation warning. No research-grade/calibrated claim is emitted.
+- Added admin-authenticated read-only `GET /api/agent/forecast-ledger` and `GET /api/agent/forecast-calibration`. Forecast generation remains NOT_ENABLED; no probability values are currently generated by the app.
+- Added regression tests for issue idempotency, 1/3/5/10/20 schema support, EQ-only horizon resolution, duplicate rows, immature horizon, future-data cutoff, Brier score, horizon separation, corrupt persistence, and PIT evidence timestamps.
+- Filesystem locking remains process-local; no claim of multi-host transactional safety or 24/7 durability.
+- Verification pending: typecheck, lint, unit/regression, production build, Module 12 Frozen Replay, focused workflows, and review.
+
+## Historical-Analogue Probability Engine v1 (2026-12-29)
+- Added deterministic price-only historical analogue estimator for 1/3/5/10/20 subsequent valid EQ-bar close-above-baseline outcomes.
+- Data audit: retained validated NSE Bhavcopy archive contains 220 dated files from 2026-02-05 to 2026-12-28. Historical signal snapshots were excluded as a PIT training source because stored updatedAtUtc values can be substantially later than their represented EOD date.
+- Added read-only NsePipeline enumeration of all symbols represented in retained validated Bhavcopy history, including historical symbols outside today's Scanner universe. No Scanner filters/ranks/eligibility are changed.
+- Features use only a 60-EQ-session lookback: 5/20/60 returns, EMA21/EMA44 gaps, 20-session realized volatility, and recent-vs-prior volume ratio. Historical labels are included only when the complete horizon has matured by the requested as-of date.
+- Analogue samples are horizon-spaced per symbol, robust-scaled by median absolute deviation, spaced at max(5, horizon) sessions and capped at three selected analogues per symbol, and distance-weighted with a 50% shrinkage prior. Returns a Wilson-style interval, effective sample size, sample quality, counter-evidence, and deterministic dataset hash.
+- Fails closed for insufficient breadth, invalid/duplicate target-window bars, or unverified corporate-action discontinuities. Does not generate a probability below 30 samples / 10 distinct symbols.
+- Added admin-authenticated POST /api/agent/forecast-generate, writing only to the existing immutable Forecast Ledger. It is request-driven, not a scheduler.
+- Extended the existing v1 issue schema compatibly with optional 95% confidence interval and effective sample size; new analogue forecasts persist both diagnostics. The ledger read endpoint now reports ENABLED_ON_DEMAND instead of the obsolete NOT_ENABLED status.
+- Limitations: 220-session rolling history only; price-only, no dividends/total-return, no Scanner/fundamental/news/geopolitical features; overlapping samples and common market shocks remain correlated; model is experimental and not empirically calibrated; no 24/7 worker claim.
+- Regression tests cover deterministic hash/output, as-of future-bar exclusion, insufficient cross-sectional breadth, discontinuity quarantine, feature lookback, duplicate baseline-date rows in forward horizons, ambiguous duplicate-symbol histories, and ledger integration.
+- Exact-head CI exposed a missed guard: the analogue pool quarantined discontinuities, but the current target feature window did not. The target could therefore emit READY despite an unverified >=45% seam. Added a fail-closed quarantine check on the complete target feature window and retained the regression asserting DATA_QUALITY_BLOCKED.
+- Targeted code review found two data-integrity edge cases before merge: a duplicated baseline-date row could be mistaken for the first future horizon bar, and duplicate history objects for a symbol could silently choose the first copy. Both now fail closed for the affected sample/symbol.
+- Status: implementation branch opened; exact-head CI/review pending. No AI Studio sync or publish.
+
+
+## Forecast lifecycle automation v1 (2026-12-29)
+- Added a bounded background lifecycle worker that scans the immutable forecast ledger, identifies issued forecasts without a terminal lifecycle event, and attempts exact-horizon resolution using the existing validated NSE EQ Bhavcopy history.
+- Resolved outcomes are appended through the existing ledger resolver; immature forecasts remain pending; duplicate/invalid/ambiguous price data remains fail-closed as DATA_QUALITY_BLOCKED. The worker does not issue or alter forecasts and does not change Scanner or trading rules.
+- Added an admin-authenticated lifecycle status endpoint and a server-process scheduler with configurable interval and disable switch (`AIMI_FORECAST_LIFECYCLE_ENABLED`, `AIMI_FORECAST_LIFECYCLE_INTERVAL_MS`). The scheduler is stopped during graceful shutdown.
+- Added regression coverage for bounded processing, terminal-event skipping, waiting-for-maturity behavior, and overlapping cycle suppression.
+- Runtime remains dependent on the Node process staying alive; this does not prove 24/7 hosting, cross-process locking, or multi-host durability. Forecast generation itself remains on-demand.
+- Targeted review correction: lifecycle status initially reported the worker as enabled even when the server-process scheduler had not started (for example, when disabled by environment configuration). Status now separately reports actual default scheduler enabled/running state and configured interval; added regression coverage for the pre-start disabled state and scheduler interval bounds.
+- Exact-head CI before this correction passed; the corrected head is undergoing a fresh full CI and focused regression run.
+- No AI Studio sync or publish.
+
+- CI follow-up: the full suite exposed two pre-existing pullback lifecycle tests that depended on the wall-clock time and failed during the 09:15–09:45 IST opening-noise window. Made those test fixtures deterministic with a fixed post-window timestamp; production pullback behavior and Scanner rules are unchanged. Re-run full exact-head CI before merge.
+
+
+## Automatic forecast generation v1 (2026-12-29)
+- Added a bounded, resumable generation worker over the existing read-only Scanner adapter. It consumes current-session EQ symbols only; it does not change Scanner membership, ranking, eligibility, or any trading rule.
+- The worker processes at most 10 symbols per cycle by default, and generates the supported 1/3/5/10/20-session deterministic analogue forecasts for each symbol from one shared historical-price snapshot.
+- Generation state is persisted with schema validation and atomic writes. The symbol cursor resumes after process restart; a new validated EOD session or a changed deterministic Scanner-universe hash resets the cursor so newly added/removed symbols cannot silently inherit an old completion marker.
+- Existing ISSUED ledger entries are checked by symbol + horizon + as-of session so repeated scheduler cycles do not issue duplicate forecasts for the same session. A failed symbol is not advanced past and can retry next cycle; insufficient-history/data-quality outcomes are counted and do not create numeric forecasts. The ledger now enforces this key atomically under its file lock, so simultaneous scheduled/on-demand requests cannot create two same-model forecasts for the same symbol, horizon, and EOD session.
+- Added an admin-authenticated /api/agent/forecast-generation-status endpoint and a configurable server-process scheduler (AIMI_FORECAST_GENERATION_ENABLED, default true; AIMI_FORECAST_GENERATION_INTERVAL_MS, default 15 minutes). Graceful shutdown stops the scheduler.
+- Refactored the analogue service to share one immutable historical-history read across the horizons generated for a symbol; the existing on-demand endpoint remains compatible.
+- Added regression coverage for bounded batches, durable cursor restart, once-per-session completion, session reset, existing-forecast deduplication, failure retry without cursor advance, and unavailable Scanner behavior.
+- Limitations: only the existing Scanner universe is auto-generated; historical symbols outside the current Scanner universe are not automatically forecast. The scheduler runs inside the Node server process and does not establish 24/7 uptime, cross-host queue durability, or calibrated model quality. The estimator remains experimental and price-only; calibration diagnostics are not proof of empirical calibration.
+- Forecast evidence references remain empty until a separate verified event-to-forecast evidence attachment contract is implemented. No LLM-generated probabilities, trade signals, automatic order/portfolio actions, Scanner-rule changes, or AI Studio sync/publish.
+- Verification: pending exact-head typecheck, lint, full unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows.
+
+
+## Forecast-to-event evidence linkage v1 (2026-12-29)
+- Forecast issuance now snapshots up to 50 same-symbol event evidence references from the existing Event Casebook into the immutable forecast issue record.
+- The lookup is point-in-time constrained: event time must fall within the seven calendar days before the earlier of baseline session close (15:30 IST / 10:00 UTC) and forecast issue time, and observation time must be no later than forecast issue timestamp. Eligibility additionally requires both actual Event Store `ingestedAtUtc` and first Casebook `casebookLinkedAtUtc` timestamps to be no later than forecast issuance. This prevents delayed queue/consumer processing from retroactively adding evidence to a forecast even when the source item entered the Event Store earlier. Legacy casebook evidence without these availability timestamps is excluded because its system-availability time cannot be proven. Evidence first observed after forecast issuance, event timestamps later than forecast issuance, and events after the baseline close are excluded.
+- Evidence references preserve event ID, source, source-event timestamp, source-observed timestamp, actual Event Store ingestion and first Casebook availability timestamps, safe stored source URL, source verification tier, and stale/fresh status. Raw article content hashes are not claimed; contentHash remains null.
+- Macro/global/sector records are not promoted into single-company exposure evidence. Only an existing SYMBOL-scoped Casebook record for the exact symbol is eligible. This is evidence association, not proof of event impact or causality; event impact direction and cause assessments remain independent/fail-closed.
+- If the Casebook cannot be read, forecast generation remains price-model based and records an explicit limitation instead of silently claiming that event evidence was checked. If no qualifying records exist, the issue records that no same-symbol event evidence was available.
+- Added regression coverage for symbol scoping, event-time close cutoff, observation-time cutoff, lookback window, and issue-time evidence provenance. Additional tests cover forecasts issued before the session close (the evidence event-time cutoff is capped at issue time), delayed Event Store ingestion and delayed Casebook processing after forecast issuance (both excluded even when source-observed time is earlier), availability timestamp persistence, and Casebook read failures (price-only forecast can still be recorded with an explicit limitation).
+- No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or automated trading. No AI Studio sync/publish.
+- Verification: pending exact-head typecheck, lint, unit/regression suite, production build, Module 12 Frozen Replay, and focused workflows.
+
+
+## Forecast calibration diagnostics v2 (2026-12-29)
+- Extended each horizon/model-version calibration summary with expected calibration error (ECE), independent resolved sample count, and overlapping forecast count.
+- Resolved forecasts remain included in aggregate Brier/ECE/reliability scoring, but same-symbol forecasts whose exact forward EQ outcome windows overlap are not double-counted in the conservative independent-sample diagnostic. Selection is deterministic: chronological per symbol, retaining the earliest window and then only windows whose baseline is after the prior selected exit session.
+- Provisional sample quality now requires at least 30 non-overlapping resolved windows and at least 10 distinct symbols; a large raw forecast count alone cannot qualify when repeated overlapping forecasts dominate.
+- Reliability bins now include Wilson 95% binomial intervals for observed positive rate. These are descriptive intervals only; they do not adjust for cross-symbol dependence or common market shocks.
+- The admin calibration endpoint documents these limits. No probability is recalibrated or altered; no forecast is generated or invalidated by this diagnostics-only change.
+- Regression tests cover Brier/ECE, Wilson interval bounds, horizon/model isolation, and same-symbol overlapping-window undercount prevention.
+- This does not establish empirical calibration or validate the underlying experimental analogue estimator.
+- No AI Studio sync/publish.
+
+
+## AIMI Brain Forecast Context — implementation (2026-12-29)
+
+- Added `server/agentBrainForecastContext.ts`, a bounded, read-only projection from the immutable forecast ledger into Brain-ready context.
+- Projects the latest eligible forecast per exact symbol and horizon (1/3/5/10/20), preserving deterministic probability, confidence interval, effective sample size, sample quality, lifecycle state, resolved outcome, issue cutoff, evidence references, counter-evidence and invalidation conditions.
+- The context builder enforces both forecast issue time and actual ledger-recorded availability time, plus lifecycle-recorded time; it rejects invalid cutoffs, caps the ledger scan at 10,000 events, and reports PARTIAL if older rows remain beyond the cap.
+- Future lifecycle outcomes are not exposed before their recorded timestamp. Ledger read failures fail closed to UNAVAILABLE.
+- Calibration summaries now use the Forecast Ledger's strict as-of cutoff (issue timestamp, ledger-recorded timestamp, and resolution timestamp) added in the merged calibration diagnostics work; all-time aggregates are never used in a point-in-time Brain answer.
+- Wired the context into the AI Advisor deterministic fallback and a separately labelled `[AIMI FORECAST CONTEXT]` Gemini input block. Gemini is instructed to copy probabilities and evidence exactly and not infer causality.
+- The deterministic fallback shows probability, horizon, target, confidence interval, sample quality, lifecycle, sample counts, source verification/freshness and counter-evidence.
+- Added tests for latest-per-horizon selection, evidence preservation, cutoff exclusion, future lifecycle exclusion, bounded scan status, fail-closed behavior and Advisor grounding.
+- No Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View or automated order behavior changed. No AI Studio sync/publish.
+
+
+## Silent Brain Coordinator Forecast Integration (2026-12-29) — implementation branch
+- Wired the existing AgentBrainForecastContext projection into Silent Brain Coordinator using exact symbols from the existing Scanner-derived Radar Logbook rows; no Scanner membership or ranking logic is changed.
+- Coordinator builds the context with a current UTC cutoff so forecasts issued after the EOD close can still appear in the current report, while issue/ledger-recorded timestamps and lifecycle-recorded timestamps remain constrained by the context builder.
+- Deterministic brief now displays the exact stored probability, horizon, confidence interval, sample quality/counts, lifecycle and limitations for a bounded set of forecasts. The target is explicitly described as P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions, not trade profitability or a trade signal.
+- Gemini receives a separately labelled compact aimiforecast evidence object. Its instruction explicitly forbids creating, interpolating, inferring or modifying forecast probabilities; event references remain association only, not causality. The immutable forecast context is also persisted separately in brain_brief.json, so it is not lost if Gemini omits it from prose.
+- Targeted cache defect identified and addressed: same-session fast-cache return previously ignored Forecast Ledger changes. The fast path now re-reads forecast context for the previously recorded exact symbol set; if forecast rows, point-in-time calibration, status or truncation changes, it bypasses the stale brief and rebuilds the coordinator output. Legacy cached briefs without forecast context do not take this shortcut.
+- After the overlap-aware calibration diagnostics and strict cutoff support merged, the Brain context now requests calibration with the exact same as-of cutoff. It never uses all-time aggregates. Brier/ECE, independent sample count, overlap count and sample quality are labelled descriptive only, not proof of model skill.
+- Added a separate AIMI Forecast & Calibration panel to BrainDepartmentsPanel so immutable probability estimates and point-in-time calibration remain visible independently of Gemini prose. The Brain response validator checks the nested forecast payload and rejects malformed probabilities/diagnostics.
+- Cached-context validation now checks the nested forecast, interval, sample, lifecycle, event-provenance and calibration-bin contracts before serving persisted data. Before reusing a same-session brief, the fast path rebuilds the current Radar Logbook symbol set from the same Scanner summary/logbook inputs (or uses an injected exact-symbol provider in tests); a changed symbol set bypasses the stale brief. It then compares forecast rows, calibration, limitations and truncation; when content is unchanged it still persists the newly refreshed cutoff/generated timestamp, and when any data changes it rebuilds the coordinator brief.
+- Added a separate Forecast & Calibration panel in BrainDepartmentsPanel, including exact probabilities, confidence intervals, sample quality, lifecycle, counter-evidence, invalidation conditions, evidence verification/freshness, Brier/ECE and overlap-aware independent counts. The panel is independent of Gemini prose.
+- Regression tests cover exact symbol sourcing, deterministic probability display, persisted context/cutoff, Gemini payload grounding, calibration-only and forecast-only same-session cache refresh, and strict UI response validation.
+- The UI keeps the full bounded Scanner-derived forecast set in a scrollable panel rather than silently truncating the displayed symbols; evidence rows retain source, verification tier and freshness.
+- Gemini receives a strictly bounded compact projection (up to 10 forecast rows, two evidence references per row, five calibration summaries, and bounded counter-evidence/limitations) while the UI and persisted snapshot retain the full context; total forecast/calibration counts remain explicit.
+- Both server cache validation and the browser response validator reject malformed confidence intervals, invalid probability/sample values, invalid lifecycle/evidence provenance, invalid date fields, and out-of-range calibration bins.
+- No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View or automated orders. No AI Studio sync/publish.
+- Status: implementation committed on feat/aimi-brain-coordinator-forecast-v1; exact-head CI and review pending. This branch is based on PR #228's head and is dependent on PR #228 merging first.
+
+
+## PR #230 cache regression follow-up — 2026-12-29
+- Full CI run 52454837347 exposed three Silent Brain same-session cache regression tests. Two failures showed changed point-in-time calibration and forecast lifecycle/probability could be detected by the lightweight forecast probe, but the later duplicate-desk fast return still returned the previous brief and discarded the refreshed forecast context.
+- Updated `server/brainCoordinator.ts` so the duplicate-desk early return is permitted only when forecast status, requested symbols, forecasts, calibration, limitations, and truncation state also match the newly built context. Changed forecast evidence now proceeds through the coordinator rebuild rather than returning stale cached forecast data.
+- Corrected the Radar Logbook symbol-change regression fixture: its single probe now returns the changed four-symbol set (the previous fixture returned the unchanged three-symbol set on the only probe, contradicting the test's intended scenario).
+- Regression validation is pending on the new exact PR head; no merge or AI Studio sync/publish has occurred.

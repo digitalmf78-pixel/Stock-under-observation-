@@ -2,10 +2,12 @@ import 'dotenv/config';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from '../server/nsePipeline.ts';
 import { runSilentBrainCoordinator } from '../server/brainCoordinator.ts';
+import { isBrainWatchSuccessful } from '../server/brainWatchStatus.ts';
 
 export async function runBrainWatchCli(args = process.argv.slice(2)) {
   const force = args.includes('--force') || process.env.BRAIN_WATCH_FORCE === 'true';
-  const sendTelegram = !args.includes('--no-telegram');
+  const refreshRiskWatch = args.includes('--refresh-risk-watch');
+  const sendTelegram = !refreshRiskWatch && !args.includes('--no-telegram');
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
   const hasTelegramConfig = Boolean(
     process.env.TELEGRAM_BOT_TOKEN?.trim() && process.env.TELEGRAM_CHAT_ID?.trim()
@@ -40,6 +42,7 @@ export async function runBrainWatchCli(args = process.argv.slice(2)) {
   const brief = await runSilentBrainCoordinator({
     force,
     sendTelegram,
+    refreshRiskWatch,
   });
 
   const summary = {
@@ -72,8 +75,15 @@ const isDirectExecution =
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isDirectExecution) {
-  runBrainWatchCli().catch((err) => {
-    console.error('Brain watch execution failed:', err);
-    process.exitCode = 1;
-  });
+  runBrainWatchCli()
+    .then((summary) => {
+      if (!isBrainWatchSuccessful(summary)) {
+        console.error(`Brain Watch did not complete: ${summary.status}`);
+        process.exitCode = 1;
+      }
+    })
+    .catch((err) => {
+      console.error('Brain watch execution failed:', err);
+      process.exitCode = 1;
+    });
 }

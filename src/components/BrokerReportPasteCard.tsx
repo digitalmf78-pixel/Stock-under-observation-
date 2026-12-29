@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { authFetch } from '../utils/authClient';
 import { parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { resolveBrokerReportAsOfDate } from '../utils/brainUiGuards';
 
 const MAX_REPORT_CHARS = 25_000;
 
@@ -78,7 +79,7 @@ function fmtInr(val: number | null | undefined): string {
 
 export const BrokerReportPasteCard: React.FC<BrokerReportPasteCardProps> = ({
   defaultSymbol = '',
-  defaultAsOfDate = '2026-12-21',
+  defaultAsOfDate = null,
 }) => {
   const [symbol, setSymbol] = useState(defaultSymbol);
   const [symbolTouched, setSymbolTouched] = useState(false);
@@ -86,7 +87,7 @@ export const BrokerReportPasteCard: React.FC<BrokerReportPasteCardProps> = ({
   const [rating, setRating] = useState('');
   const [targetPrice12m, setTargetPrice12m] = useState('');
   const [reportDate, setReportDate] = useState('');
-  const [asOfDate, setAsOfDate] = useState(defaultAsOfDate || '2026-12-21');
+  const [asOfDate, setAsOfDate] = useState(resolveBrokerReportAsOfDate(defaultAsOfDate));
   const [asOfTouched, setAsOfTouched] = useState(false);
   const [includeTelegramPreview, setIncludeTelegramPreview] = useState(true);
   const [reportText, setReportText] = useState('');
@@ -104,7 +105,7 @@ export const BrokerReportPasteCard: React.FC<BrokerReportPasteCardProps> = ({
 
   useEffect(() => {
     if (!asOfTouched && defaultAsOfDate) {
-      setAsOfDate(defaultAsOfDate);
+      setAsOfDate(resolveBrokerReportAsOfDate(defaultAsOfDate));
     }
   }, [defaultAsOfDate, asOfTouched]);
 
@@ -139,7 +140,7 @@ export const BrokerReportPasteCard: React.FC<BrokerReportPasteCardProps> = ({
           rating: rating || undefined,
           targetPrice12m: parsedTarget,
           reportDate: reportDate.trim() || undefined,
-          asOfDate: asOfDate.trim() || '2026-12-21',
+          asOfDate: asOfDate.trim() || undefined,
           includeTelegramPreview,
           reportText,
         }),

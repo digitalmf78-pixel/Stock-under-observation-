@@ -4323,8 +4323,1607 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 - PR #191 (`fix(scanner): preserve quarantine and repair legacy T1/T2 snapshots`) is merged and closed.
 - Final PR head SHA: `5cd945b3e397b51a6c6bce55c9cd77f7d5cd5fc4`.
-- Merge commit: `6fd0f15dd1525e17830f6f9becd2fa27483f9e63`; independently verified that `main` points to this exact SHA.
+- Merge commit: `6fd0f15dd1525e17830f6f9becd2fa27483f9e63`; verified on main at merge time.
 - Post-merge CI run `51970682676` completed SUCCESS on the merge SHA. Both `verify` and `module12-frozen-replay` jobs completed with conclusion `success`.
 - Stale PR #162 was closed as superseded and was not merged. Its IPO two-observation eligibility proposal remains excluded because it would change scanner eligibility.
 - Status: CLOSED — source remediation, regression tests, exact-head CI, merge, main-SHA verification and post-merge CI all complete. Scanner thresholds, T1/T2/T3 selection criteria, Delivery A/B, liquidity thresholds, risk rules and portfolio limits remain unchanged.
 - Next: continue the next pending non-Fundamental audit module after inspecting the current module register. Fundamentals / Quarterly P&L Module 26 remains deferred until all other modules are complete. No Google AI Studio sync has been requested or performed by this closure.
+
+- December 24 EOD replay baseline for the quarantine fix: T3 66, Any Swing 67, T1 0 and T2 1 (RUNWALENTR). In the 37 saved sessions from November 3 through December 24, the isolated as-of review identified 41 stock-date entries. Across 36 consecutive session pairs, repeat/new/dropped totals were 485/791/851 after filtering, versus 502/814/875 before. December 24 remained 0/1/4. Deployed Studio verification after owner sync is pending.
+
+
+## Catalyst Desk follow-up — fixed 7D news / 30D deals policy (2026-12-26)
+
+- User-approved policy: ordinary company news and announcements are limited to the latest 7 IST calendar dates; Bulk Deals and Block Deals remain available for the latest 30 IST calendar dates. No general 14D/30D news selector.
+- Audit confirmed the main Desk used one shared window for all candidate types (including 14D/30D UI choices), while Company News Search counted 7D but rendered every API-returned cached item and labelled the official-filing count as BSE filings.
+- Consolidated remediation is being prepared on branch `fix/news-desk-7d-news-30d-deals`: server-side per-source windows, distinct news/deal cutoff metadata, 7D-only company search rendering/counts/sentiment, and focused date-boundary regression tests.
+- Stock Deep View continues using the existing shared /api/stock/:symbol/news response unchanged. No news fetch coverage, deduplication semantics, sentiment scoring, scanner rules, trading formulas, Apps Script, or Fundamentals behavior is changed.
+- Status: implementation and exact-head CI pending; do not merge or request Google AI Studio sync until full CI and post-merge verification pass.
+
+
+### Catalyst Desk follow-up — shared Upcoming Announcements calendar (2026-12-26)
+
+- Completed a cross-module read-only audit of the existing Upcoming Result pipeline, NSE/BSE announcement adapters, Catalyst cache, News Desk feed, and Stock Deep View integration.
+- Confirmed reusable sources: reconcileUpcomingResultDate() + loadCatalystCache() for OFFICIAL result dates; fetchNseMarketAnnouncements() and fetchBseMarketAnnouncements() for global official filings; parseFlexibleDate() for publication dates; exact BSE scrip mapping; and official HTTPS exchange URL validation.
+- Added a shared read-only service server/officialEventCalendar.ts, API GET /api/catalysts/upcoming-events, and reusable UpcomingAnnouncementsPanel mounted in both Catalysts Desk and Stock Deep View.
+- Upcoming events use tomorrow through day +7; the announcement publication window is today plus the previous six IST calendar dates. Only explicit future dates are accepted. Estimated/Yahoo-only result dates are excluded. Event rows are deduplicated by symbol/company + event date + event type; source provenance is merged.
+- Source failures preserve prior rows as stale and are surfaced as PARTIAL/STALE/DATA NOT AVAILABLE. No guessed source URLs; exchange links must be official HTTPS.
+- Confirmed the NSE security master has no website field and the repository has no verified company-domain registry. Official company website events are therefore explicitly NOT ENABLED; API/UI disclose this rather than guessing domains. This is a source-coverage limitation, not a completed website integration.
+- Existing syncOfficialResultCalendarBatch() writes Fundamental Vault overrides, so the new endpoint does not invoke it. It only reads current official result evidence via the existing reconciler.
+- No scanner selection/scoring/risk rules, T1/T2/T3, Delivery A/B, News provider coverage, dedup semantics, trading formulas, paper trading, portfolio limits, or Fundamental metrics were changed.
+- Detailed audit: audits/catalyst-upcoming-events-deep-audit-2026-12-26.md.
+- Status: IMPLEMENTATION IN PROGRESS — exact-head CI and post-merge verification pending.
+
+
+### Catalyst Upcoming Events — CI-discovered date parser defect (2026-12-26)
+
+- Latest exact-head full Verify run 51977025944 found one regression failure in server/officialEventCalendar.test.ts: Record Date: 30 December 2026 was rejected.
+- Root cause confirmed in server/officialEventCalendar.ts: the day-first full-month date regex and financial-period context guard contained doubled backslashes, so they matched literal backslashes rather than digits/word boundaries.
+- Corrected both regexes. This is a parser correctness fix only; it does not change event coverage, scanner rules, source policy, or date windows.
+- Frozen Replay, focused indicator tests, focused dashboard refresh tests and both independent builds passed on the prior exact head. Full Verify must be rerun after this fix.
+
+
+### Catalyst Desk — official company Website source discovery (2026-12-26)
+- Confirmed a reliable provenance path: NSE Integrated Filing - Governance API listing -> latest annual governance filing -> NSE archive iXBRL HTML -> Annexure II `Web address` rows.
+- Verified an actual NETWEB filing: symbol/ISIN/company identity and `Reporting Quarter = Yearly`; row 1.1 discloses business website and row 15.1/15.2 disclose investor-meeting and post-results material pages.
+- Website URL resolver/crawler is still pending. The NSE JSON endpoint is not a documented developer API and may need session cookies; implementation must degrade safely and be isolated from NSE/BSE feeds.
+- Required guardrails recorded in `audits/catalyst-upcoming-events-deep-audit-2026-12-26.md`: exact symbol/company match, latest annual/revised filing, HTTPS validation, same-origin bounded crawling, explicit future dates only, per-symbol cache, bounded shortlist batching, no guessed domains, and regression tests.
+- Do not mark Website source available or merge PR #193 until this path is implemented and verified. Scanner rules and Fundamental Module 26 remain untouched.
+
+
+### NSE Integrated Filing Website-source runtime feasibility check (2026-12-26)
+- Rechecked the live NSE Integrated Filing - Governance page. The public page is reachable and visibly lists Governance filings, including symbol/company search and downloadable CSV controls.
+- The listing data is dynamically populated; the accessible page text does not expose a stable server-rendered filing dataset or a documented developer API contract.
+- Current independent implementation evidence describes the underlying `/api/integrated-filing-results` route as undocumented and cookie/session dependent (Akamai/browser-issued cookies). Cookie lifetime and bot-protection behavior are outside the app's control and may cause intermittent 401/403/429 failures.
+- Therefore, do not ship a server-side crawler that assumes anonymous API access, and do not store or ask the user to paste browser cookies into the app. That would be fragile and create a credential/security burden.
+- Website source remains NOT IMPLEMENTED / NOT VERIFIED. Existing NSE/BSE exchange calendar remains operational and independent. Do not set `companyWebsiteSourceAvailable=true`.
+- Next safe path: investigate an officially supported/publicly accessible company-website disclosure source or a browser-assisted/manual verified URL onboarding path that stores only the disclosed HTTPS domain/page (never cookies). If no reliable source exists, keep the limitation explicit rather than scraping guessed domains.
+- No production code, scanner rule, news-provider coverage, deduplication behavior, or event-window policy changed in this feasibility check.
+
+
+### Official filing source coverage — NSE/BSE cross-exchange check (2026-12-26)
+- SEBI's official Corporate Filings directory links Corporate Governance filings to both NSE's Integrated Filing - Governance page and BSE's Corporate Governance filings page. This confirms both exchanges are authoritative discovery surfaces; it does not document a public machine API for either page.
+- Inspected a real NSE archive iXBRL Governance filing for BSE Limited. It identifies the issuer as BSE LIMITED, NSE Symbol BSE, ISIN INE118H01025, Reporting Quarter Yearly, and Annexure II contains explicit company website, financial-results, and investor-meeting/announcement page URLs. This is direct evidence that the NSE archive iXBRL format is usable for issuer website disclosure extraction, including the BSE issuer itself.
+- BSE's official circular confirms Integrated Filing - Governance XBRL submissions are required from quarter ended March 2025 and that BSE has a dedicated Corporate Governance filing page. However, direct page extraction/API behavior for BSE's page was not verified in this environment.
+- Scope decision for this app: the stock-under-observation scanner is NSE-equity-symbol based. Therefore the first implementation target should be the NSE Integrated Filing source for NSE-listed symbols; a separate BSE-only issuer crawler is not required for current scanner coverage. BSE remains a cross-check/fallback only where its public filing link is verifiably accessible. Do not expand to BSE-only securities without explicit scope approval.
+- This improves source-path confidence but does not resolve the NSE listing endpoint's runtime/session dependency. No production website resolver/crawler is implemented yet; source availability must remain false until listing discovery, exact issuer/ISIN validation, iXBRL parsing, and bounded same-origin event extraction pass end-to-end tests.
+- References: SEBI Corporate Filings directory; NSE archive iXBRL Governance filing for BSE Limited; BSE circular on Integrated Filing - Governance requirements. No production code or scanner behavior changed.
+
+
+### BSE Governance source — public automation feasibility check (2026-12-26)
+- SEBI's official Corporate Filings directory explicitly links Corporate Governance filings to BSE's `Corpgovernane.aspx` page as well as NSE's Integrated Filing - Governance page. This confirms BSE as an authoritative human-facing filing surface, not a machine API contract.
+- BSE's official Self Data Feed portal advertises Corporate Data (financials, disclosures, corporate announcements and actions) as an API product. Access flow requires registration/KYC, data-plan selection, pricing/agreements and payment; the portal advertises only selected limited free trials. This is a licensed/contracted feed path, not evidence of a free anonymous Governance endpoint.
+- BSE's official 13-Jan-2025 notice confirms Integrated Filing - Governance is submitted in XBRL through the BSE Listing Centre; from the quarter ended March 2025, only the Integrated Filing - Governance XBRL submission is required within 30 days. This establishes the filing format/process but does not expose a public discovery API.
+- The official BSE Governance page could not be directly inspected through the current research runtime. Independent community endpoint notes exist for other BSE filing categories, but no verified Governance-listing endpoint/response contract was found. Do not repurpose a financial-results or announcement endpoint as a Governance endpoint.
+- Decision: BSE does not currently resolve the unattended Website-source discovery problem without a verified public Governance listing contract or a licensed BSE data-feed agreement. Do not implement guessed BSE endpoints, scrape undocumented page internals, or silently add a paid-feed dependency. Keep BSE as a possible future licensed fallback; keep Website source unavailable until an authorized, stable discovery route is verified end-to-end.
+- No production code, event windows, news coverage/deduplication, scanner rules, or Fundamental Module 26 behavior changed. No cookies or credentials are requested or stored.
+- References inspected: SEBI Corporate Filings directory; BSE Self Data Feed portal; BSE Integrated Filing - Governance notice 20250113-56.
+
+
+### NSE Governance CSV control — public-page verification (2026-12-26)
+- Re-opened the official NSE Integrated Filing - Governance page with the Governance view selected. The rendered public page exposes Company/Symbol search, Quarter Ending filter, date presets, pagination, Refresh, and a visible CSV Download control. The page's search-indexed rendering currently shows 5,882 filing records across 295 pages, including recent 2026 filing/revision examples; this is useful evidence that the official UI has a broad listing and CSV export affordance.
+- The browser-readable page source exposes the CSV control only as an image/icon link. Following that link in the research runtime resolves to the static `/assets/images/icon-xls.svg` asset, not the CSV payload. The actual CSV request URL, query parameters, response format, authentication requirements, and runtime stability therefore remain unverified.
+- Important distinction: search-engine indexed rows and the visible CSV button do NOT establish that the CSV endpoint can be called safely and reliably from the app server. Do not hardcode an assumed download route or infer API parameters from the icon link.
+- Safe next verification path: use a real browser session against the official page and inspect the CSV button's network request (without copying/storing browser cookies); if the resulting request is a stable public download with a documented or repeatably verified contract, test it independently with symbol filtering, pagination, revisions, and issuer identity before implementation. If it depends on session/Akamai tokens, reject unattended server-side use and keep Website source unavailable.
+- No production code changed. Website source remains NOT IMPLEMENTED / NOT VERIFIED. Existing News Desk windows, exchange calendar, provider coverage/deduplication, scanner rules, and Fundamental Module 26 remain unchanged.
+- Official references: NSE Integrated Filing - Governance page; NSE FAQs confirming the single-filing dissemination process. The official page is human-facing and does not publish an API contract in its accessible page text.
+
+
+## Catalyst / News Desk and Upcoming Events — PR #193 closure (2026-12-27)
+- Scope completed in PR #193: separate Company News and Past Announcements seven-day IST windows; Bulk/Block Deals thirty-day window; shared read-only Upcoming Events calendar across News Desk and Stock Deep View; NSE/BSE official-source provenance, explicit future dates only, cross-exchange event reconciliation, safe source URLs, stale-data preservation, and response status signaling.
+- Consolidated implementation and regression tests are in PR #193, merged by squash to `main` at `504c6691804d6b11b98546df89604e6e51efa4ed` (PR head `f9d7673e73e437ee0bed4f1d638e3b272925e9bf`). PR exact-head CI run `51979953152` completed SUCCESS; verify and Module 12 frozen replay both passed. Focused EMA21/RSI14 and Dashboard Refresh Integrity audits also passed.
+- Post-merge CI run `51982156672` on merge commit `504c6691804d6b11b98546df89604e6e51efa4ed` completed SUCCESS; verify and Module 12 frozen replay both passed.
+- Current `main` advanced one additional commit to `9c1b1530ece6275f76bd1d71ee8086c3a56e17ea` via automated official NSE security-master refresh. Compare confirms this follow-up changes only `data/inputs/nse_security_master.json`; scheduled refresh workflow run `52011146988` completed SUCCESS. The Catalyst source files are unchanged by this data refresh.
+- Official Company Website discovery remains NOT IMPLEMENTED / NOT VERIFIED. NSE Governance page exposes a human-facing CSV control, but the actual CSV request contract remains unverified; do not call undocumented/session-dependent endpoints or store cookies. BSE Governance discovery also lacks a verified free public machine contract; paid data-feed dependency is not approved. Keep `companyWebsiteSourceAvailable=false`; do not infer company domains or fabricate links. Continue only if a stable, authorized public source contract is verified.
+- No scanner rules, T1/T2/T3, Delivery A/B, scoring, liquidity, risk, entry/exit, portfolio, paper-trading, existing news-provider coverage/deduplication semantics, or Fundamental Module 26 behavior changed. Fundamental Module 26 remains deferred until all other audit modules are complete.
+- Status: PR #193 MERGED; exact-head PR CI PASS; post-merge CI PASS; current main SHA verified. Google AI Studio sync is now safe to perform manually from the latest `main` commit `9c1b1530ece6275f76bd1d71ee8086c3a56e17ea`.
+
+
+## Catalyst News Grouping Panel — top Search placement correction (2026-12-27)
+- User reported that no visible change appeared after the prior AI Studio sync. Code inspection confirmed the grouping panel was mounted at the very bottom of Catalyst Desk, after the feed pagination, Upcoming Announcements, and company-news search; its trigger was collapsed by default. This did not match the approved placement beside the top Catalyst Desk search/filter control.
+- Repositioned the News Groups trigger into the same top toolbar row as the existing loaded-feed search field. The group list now opens as a bounded, scrollable overlay anchored to that trigger, rather than taking space at the bottom of the page.
+- Preserved the three grouping dimensions (Company, IST Date, News Type), existing /api/catalysts/feed group queries and pagination, all-sentiment/all-scanner-status inclusion, company-name → existing Stock Deep View callback, individual headline detail modal, and safe original-source links.
+- Read-only audit reconfirmed the server builds group summaries from the complete PIT-valid, deduped mixed window and supports exact symbol/date/newsType filters; API route passes those filters through. No provider coverage, deduplication semantics, event windows, scanner rules, trading formulas, or Fundamental Module 26 behavior changed.
+- No existing component-level tests were found for this panel. Exact-head CI must verify typecheck, lint, unit/regression tests, build, and production runner before merge. Manual mobile UI confirmation remains pending after merge/sync.
+- Follow-up hardening: restored close/toggle cleanup so closing the overlay increments the request token, invalidates pending group fetches, and clears transient group/detail/loading state. This prevents late responses from repopulating a closed panel.
+- Status: UI placement and close-race hardening committed on branch fix/catalyst-news-groups-top-search (latest commit `ccfa894d2623a9c3eed089da399c59e3648fbe50`); rerun exact-head CI required. Do not ask for AI Studio resync until merge and main verification are complete.
+
+## Catalyst Desk — single top company search integration (2026-12-27)
+
+- Follow-up audit after PR #194 confirmed the top Catalyst Desk search was still a client-only filter over the currently loaded feed rows (\`matchesCatalystDeskSearch\`); it did not search the NSE company universe or trigger the per-stock news fetch.
+- The existing \`CatalystDeskCompanyNewsSearch\` already uses the shared \`StockSymbolSearchInput\` NSE autocomplete and the same \`GET /api/stock/:symbol/news\` endpoint used by Stock Deep View, but it was mounted at the bottom of the page. This left two Search inputs in the same screen and put the actual company-news search away from the top toolbar.
+- Confirmed the existing \`/api/catalysts/feed\` route and \`buildCatalystsDeskFeed\` already support exact symbol/date/newsType filters and offset pagination. The main feed already exposes a Load More control; server regression coverage verifies all 405 rows are reachable across consecutive pages and that company/date/news-type filters retain their matches. No new server pagination mechanism is required for this UI correction.
+- Consolidated UI direction per user's explicit instruction: one company Search only, positioned at the top beside News Groups. Typing uses the NSE company/symbol autocomplete; selecting a suggestion fetches that company's existing per-stock news; the result list retains all returned items in the existing seven-IST-date window without sentiment/score filtering. The old loaded-row Search is removed. The global Catalyst Desk feed and its existing type filters/Load More remain available when no company is selected; they are hidden while a company-specific result is selected to avoid mixing unrelated rows.
+- The News Groups panel remains in the top toolbar and preserves Company/IST Date/News Type grouping, full-feed group counts, all-sentiment inclusion, safe source links, and the existing company-name -> Stock Deep View callback. The selected company name in the company-news result now also invokes the same unchanged Stock Deep View callback.
+- No changes to provider coverage, fetch/cache reliability, source classification, news deduplication, seven-day/30-day windows, scanner tags/rules, T1/T2/T3, Delivery A/B, trading formulas, risk/SL, portfolio limits, paper trading, Apps Script, Google AI Studio publishing, or Fundamental Module 26.
+- Component-level UI test infrastructure is not present in the repository. Existing server regression tests cover feed pagination and grouping/filter behavior; exact-head CI must still verify TypeScript, lint, all unit/regression tests, build, and production runner. Manual Android/mobile confirmation remains pending after merge and Google AI Studio sync.
+- Status: UI wiring committed on \`fix/catalyst-single-top-company-search\`; exact-head CI and consolidated PR review are pending. Do not ask for AI Studio resync until merge and main verification are complete.
+
+## Catalyst Desk — deterministic sorting and pagination audit (2026-12-27)
+
+- Completed a logical-module review of the Catalyst Desk grouping summary, server feed comparator, and offset-pagination regression coverage.
+- Verified Company groups are ranked by item count, then latest publication timestamp, then symbol; IST Date groups are newest-first; News Type groups use the fixed order Bulk Deal, Block Deal, Announcement, Other News.
+- Verified the main feed orders by IST date descending, publication instant descending, category priority, and symbol. Group summaries and filtered group items retain the existing server-side aggregation and filter semantics.
+- Found one deterministic-order gap: same-symbol items with the same publication instant and catalyst type could retain source insertion order. Added explicit headline and item-ID tie-breakers.
+- Expanded regression tests to assert all 405 feed rows remain in deterministic order across three consecutive pagination pages, without duplicate IDs, and added a same-symbol/same-time headline-order test.
+- Exact-head PR #197 commit `1a67a364772ffe91ed7392e12331bd147d232c33`: Full Verify PASS (typecheck, lint, unit/regression tests, build, production runner); Independent Build PASS; Focused Tests PASS; Module 12 Frozen Replay and evidence upload PASS.
+- PR #196 post-merge CI on `main` commit `34ae9b11ba0467b3aa3aaff920e64000ba5837b2` also completed SUCCESS (Verify and Module 12 Frozen Replay).
+- No provider/source coverage, deduplication semantics, sentiment inclusion, 7-day/30-day windows, scanner rules, trading formulas, portfolio limits, or Fundamental Module 26 behavior changed.
+- Manual Android/mobile UI confirmation remains pending after the user syncs the merged main branch to Google AI Studio. No Google AI Studio sync or publish is claimed.
+- Status: PR #197 exact-head CI PASS; merge and post-merge verification tracked separately.
+## Catalyst Desk — sorting audit merge verification (2026-12-27)
+
+- PR #197 merged successfully into `main` as squash commit `c944372decd400a9b61fde3b0f9a22908f375964`.
+- PR #197 exact-head CI completed successfully: full Verify, Independent Build, Focused Tests, Module 12 Frozen Replay, and replay evidence upload.
+- Confirmed PR is closed/merged and the merged Catalyst sorting audit entry is present on `main`.
+- A separate `push`-event workflow run was not returned for the merge commit at verification time; do not describe post-merge CI as completed. Exact-head PR CI is green.
+- Manual Android/mobile confirmation and Google AI Studio sync/publish remain pending with the user.
+- Catalyst Desk sorting audit status: code/test work merged; manual UI confirmation pending. Next audit after user UI confirmation: AI Brain Brief. Fundamental Module 26 remains deferred until all other modules are complete.
+
+
+## Catalyst Desk — company news coverage and refresh audit (2026-12-27)
+
+- Audited the per-company news fetch path (`/api/stock/:symbol/news`), provider matching (India News Tools, BSE, shared financial RSS, Google News RSS), date validation, same-day cache behavior, seven-IST-date UI window, Catalyst Desk cache ingestion, 30-day bulk/block deal ingestion, grouping, sorting, and manual refresh wiring.
+- Confirmed a company-name normalization defect for **Divi's Laboratories (NSE: DIVISLAB)**: the matcher converted the apostrophe into a word separator, producing a name phrase that did not match headlines written as “Divi's Laboratories” or “Divis Laboratories”. The symbol is normally absent from publisher headlines, so valid RSS/Google/India-news items could be silently rejected and the UI could report zero matching news despite source headlines existing.
+- Fixed entity normalization by removing apostrophes before tokenization and matching normalized headline/company text. Added regression tests for both “Divi's Laboratories” and “Divis Laboratories” title spellings. Bumped stock-news coverage cache version from 3 to 4 so same-day empty caches created by the old matcher are fetched again after deployment.
+- Confirmed the Catalyst Desk feed already retains all sentiments and has no scanner/technical exclusion; news/announcements use the 7-IST-date window and bulk/block deals use the 30-day window. Main-feed ordering and grouping sort rules were verified; PR #197 already merged the deterministic same-time tie-breakers. Existing `deduplicateNewsItems` also sorts its final deduplicated company-news timeline newest-first.
+- Found a refresh-path defect: the Catalyst Desk Refresh button previously re-requested `/api/catalysts/feed` without refreshing the local NSE bulk/block deal archive. The feed builder only reads `bulk_block_deals_30d.json`; the archive was refreshed on server startup, explicit `/api/catalysts/sync`, direct deals API refresh, and EOD reload. Manual Catalyst Desk refresh now passes `refresh=1`, and the feed route forces the existing NSE deal sync before rebuilding the response. The existing 60-second safety cooldown in the deal sync remains intact.
+- External cross-check: MarketsMojo's DIVISLAB First Bell page lists a Block Deal dated 24-Dec-2026 (Valiant Capital Master Fund L P, 68,025 shares at ₹12,888). This is deal data, not a media-news headline; it belongs in Catalyst Desk's Block Deal group/company feed, not the separate per-company media-news-only fetch. A regression test now verifies that a DIVISLAB 24-Dec block deal appears in the 30-day company/date/type groups when present in the archive.
+- No scanner rules, T1/T2/T3, Delivery A/B, liquidity filters, scores, entry/exit, risk/SL, portfolio limits, paper trading, news sentiment gates, provider coverage, deduplication semantics, 7-day/30-day windows, or Fundamental Module 26 implementation changed.
+- AI Brain Brief remains paused; PR #198 is untouched and unmerged. No Google AI Studio sync or publish is claimed.
+- Status: consolidated fix branch created; exact-head full CI and production verification pending. Do not merge until all required checks pass.
+
+- First focused typecheck identified one test-only optional-field typing issue (`providerStatuses` is optional in the response contract). Updated the new assertion to use optional chaining; rerun exact-head CI on the amended commit.
+
+
+## Catalyst News Desk audit continuation — 2026-12-27 (PR #201)
+
+- Status: consolidated remediation submitted in PR #201; exact-head CI and post-merge verification pending.
+- Scope audited: Catalyst Desk feed construction, company/date/news-type grouping, trending summary, per-stock news cache consumption, manual refresh route, market announcement cache, 30-day bulk/block deal archive, source verification, negation-aware sentiment mapping, Catalyst News filing summary, BSE pagination, Google RSS fallback, and upcoming-event/sidecar integration boundaries.
+- Confirmed defects addressed in PR #201:
+  - Curated `RSS_NEWS` cache rows were classified as exchange Announcements instead of Other News.
+  - Catalyst Desk keyword sentiment could override the existing negation-aware stock-news classification (e.g. negated risk language).
+  - Bullish/Bearish News and News Spike counts mixed Bulk/Block Deal rows with news; category previews could show unrelated headlines; ranking source count included items outside its seven-date window.
+  - Deal-only trending rows could lack company names; BSE-only symbols could attempt to open an unmapped NSE Stock Deep View.
+  - Feed snapshot reads did not fall back to the last-known-good `.bak` file after corrupt primary JSON.
+  - Catalyst feed manual refresh bypassed the admin refresh guard and refreshed only the deal archive, not the active-shortlist exchange/RSS announcement snapshot.
+  - Trending UI did not disclose actual cached-company counts and shortlist-only exchange/RSS coverage.
+  - Catalyst News displayed a hard-coded stale timestamp, hid source failures behind an empty-filings state, cached summaries without complete BSE/NSE source coverage, accepted non-three-bullet AI output, and could accept an old-symbol request response after a symbol change.
+  - Catalyst profile cache logic could mark Google/NSE/BSE fetches complete when providers returned empty fallbacks or BSE reported PARTIAL/FAILED; prior cached news could be discarded. The coverage version was bumped to invalidate old false-complete entries.
+  - BSE pagination could hit the 50-page cap while still reporting success; five syndicated copies of one RSS event could suppress the targeted Google News fallback.
+- Regression tests added/updated for news-versus-deal separation, RSS grouping and negation, backup recovery, refresh route authentication and source refresh, provider outage preservation, exact three-bullet validation, BSE pagination cap, and syndicated RSS fallback.
+- Coverage limitation remains explicit: per-stock media news is cache-on-search; exchange/RSS cache is active-shortlist scoped; deal archive is broader. The Trending panel now displays cached-company counts and warns that this is not a full NSE-universe news scan. Do not claim complete NSE-wide media coverage.
+- Protected behavior unchanged: scanner selection rules, T1/T2/T3, Delivery A/B, liquidity filters, technical indicators, scoring, entries/exits, risk/stop-loss, portfolio limits, paper trading, and Fundamental Module 26.
+- Work order: finish PR #201 and verify merge first; then audit AI Brain Brief. PR #198 remains untouched until Catalyst is complete. Fundamentals remain deferred until the very end.
+
+
+- CI follow-up: the first full verify run executed 1,024 tests and reported 1 failure / 1,022 passes / 1 skipped. The failing assertion was an outdated expectation that an institutional BUY deal should appear under `BULLISH_NEWS`. The production classifier correctly keeps institutional BUY under the dedicated `FII_DII_BUY` deal category; the company-news sentiment filter excludes both BULK_DEAL and BLOCK_DEAL rows. Updated the regression test to assert this separation and retain the institutional-deal classification. New head commit: `68d8bf53fb65d4a43584b5dece600df1279e4590`. Focused dashboard refresh/build checks are queued/running; full exact-head verify must still be rerun and pass before merge.
+
+
+## News Sorting / News Trending scope continuation — 2026-12-27
+
+- Active user scope lock: continue ONLY Catalyst News Sorting / News Grouping and News Trending. Do not begin AI Brain Brief, Catalyst filing-summary/AI-summary work, Fundamentals, Scanner, Dashboard, Paper Trading, or other modules.
+- Additional confirmed UI defect: the grouped-news item list and its detail dialog could call the NSE Stock Deep View callback for a BSE-only `BSE:` symbol, despite the company-group and Trending panels already guarding this case.
+- Remediation committed on the Catalyst audit branch: grouped-news item symbol action is disabled for BSE-only symbols; the detail dialog replaces the Deep View action with an unavailable explanation while retaining the original source link.
+- Regression assertion added to `server/catalystsDeskFeed.test.ts` for both list and detail guards.
+- Exact branch head after this fix: `2ca84603ad3f0c6b5c0487dd5144687ce6db88be`.
+- Verification: exact-head GitHub verify workflow was queued/in progress at the time of this note. Do not merge or claim closure until exact-head verify passes and the out-of-scope Catalyst News filing/AI-summary changes in PR #201 are excluded from the final merge set.
+
+
+- Scope cleanup: removed the out-of-scope Catalyst News filing-summary / AI-summary work from this PR by restoring `CatalystNewsCard.tsx`, `catalystNewsService.ts`, its tests, and their response types to the `main` versions. PR #201 now contains only Catalyst Desk Sorting/Grouping, Trending, and the source/cache reliability directly required to keep those feed rankings trustworthy.
+- PR #201 title/description updated to the strict News Sorting + News Trending scope. It remains open and unmerged pending exact-head CI and final review.
+
+
+## Catalyst News Sorting / News Trending — merge confirmation (2026-12-27)
+
+- PR #201 merged successfully by squash: `5a108c2d9de28040bb3d79836787fe6c2ffee767`.
+- Confirmed GitHub PR state is closed/merged and `main` points to the same merge commit.
+- Exact-head PR CI on `ea1bd05448e560e01b9b75aab3b6becdac822758` passed: verify (typecheck, lint, unit/regression tests, build, production runner check) and frozen replay.
+- Post-merge main verification on merge commit `5a108c2d9de28040bb3d79836787fe6c2ffee767` was triggered and is still running; do not mark the audit fully closed until both post-merge jobs complete successfully.
+- Scope remains strictly Catalyst News Sorting/Grouping and News Trending plus supporting feed/cache reliability. No AI Brain Brief, filing AI-summary, Fundamentals, Scanner, Dashboard, Paper Trading, or Deep View work was included.
+
+
+## Catalyst News Sorting / News Trending — post-merge CI closure (2026-12-27)
+
+- Re-polled post-merge Full CI run `52115285307` on PR #201 squash merge commit `5a108c2d9de28040bb3d79836787fe6c2ffee767`: both `verify` and `module12-frozen-replay` completed SUCCESS. Verify steps included official NSE snapshot validation, typecheck, lint, unit/regression tests, application build, and production server runner verification.
+- Re-polled the subsequent main-head CI run `52115353950` on the audit-ledger update commit `eb5225e05d083f5c4e0457e8a53e7f1968d61708`: both `verify` and `module12-frozen-replay` completed SUCCESS; all verify steps above completed SUCCESS.
+- This closes the GitHub code/CI verification gate for Catalyst News Sorting, Company/Date/News Type Grouping, News Trending, and supporting feed/cache reliability.
+- Manual Android/mobile UI confirmation in the user's Google AI Studio app is still NOT verified by this CI evidence. Google AI Studio sync/publish is not claimed; user must pull/sync the verified main branch and publish there before live UI confirmation.
+- Strict scope preserved: no AI Brain Brief, Fundamentals, Scanner rules, Dashboard, Paper Trading, or unrelated Deep View work.
+
+Status: PR #201 MERGED; POST-MERGE MERGE-COMMIT CI PASS; CURRENT MAIN-HEAD CI PASS; Catalyst News Sorting / Grouping / Trending GitHub audit CLOSED. Google AI Studio sync/publish and manual UI confirmation remain USER-SIDE / NOT VERIFIED.
+
+
+
+
+## Catalyst Stock Sorting / Stock Trending — consolidated remediation working set (2026-12-27)
+
+- Scope: Catalyst Gate stock sorting and Catalyst Trending ranking only, plus cached-news freshness and fetch concurrency required for reliable rankings. AI Brain Brief remains next after this module closes; Fundamental Module 26 remains deferred until the end.
+- Working changes prepared (not yet committed or CI-verified):
+  - Exclude `CACHED_STALE` news from Trending ranking while retaining every source row in the visible feed.
+  - Count one representative per same-symbol, two-calendar-day connected story cluster; union-find preserves transitive A~B~C story identity. Deal rows remain separately counted.
+  - Representative selection prefers source verification, then freshness, publication recency, detail richness, and stable ID.
+  - Remove the 48-character headline-prefix shortcut; exact normalized equality and token similarity remain.
+  - Use each cached news item's `fetchedAtUtc` for freshness, falling back to the containing cache entry timestamp.
+  - Require at least two independent fresh news items today and at least two in the prior six calendar days before displaying a News Spike; keep the existing calendar-day window.
+  - Give Force Refresh its own in-flight map and generation guard, so it bypasses an ordinary in-flight request, coalesces concurrent forced requests, and prevents an older request from overwriting the refreshed cache.
+  - Add Catalyst Gate offset pagination in 100-row pages with append behavior; filter/sort/reload requests restart at offset zero. Add a final symbol tie-break after the existing sort keys.
+- Regression coverage prepared for transitive story clusters, stale ranking exclusion, item-level cache freshness, long shared-prefix false positives, forced-refresh precedence, stable sorting, and backend page boundaries.
+- No scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio, or Fundamental behavior is changed.
+- Status: consolidated remediation is committed in PR #202 (`6a0a9a8d693c2dfdb32c89e5dcc290102f15edcc`). Initial exact-head CI found one compatibility failure in the trending story-cluster sort when legacy test rows omit `id` (1,025 passed, 1 failed, 1 skipped). Guarded the optional ID comparison in follow-up commit `f573fa7d498fb8a8a57bf12715d55cbb8c2f9d53`; rerun exact-head CI is pending. PR remains unmerged. Calendar-day previous-six semantics and the known cache/shortlist media coverage limitation remain unchanged.
+
+
+
+## Catalyst Stock Sorting / Stock Trending — merge and verification closure (2026-12-27)
+
+- PR #202 merged successfully into `main` with merge commit `bf57e2aea9f39ef1ed53ddbb583ec90bab8cb3b7`; GitHub confirms the PR is closed and merged.
+- Exact-head PR CI on `f59ec776ec9b697ccfeefbabf20c4d62a2496862` completed SUCCESS: full Verify (official NSE snapshot validation, Typecheck, Lint, unit/regression tests, application Build, production server runner check), Module 12 Frozen Replay and evidence upload, Independent Build, and Focused Tests.
+- The first exact-head CI failure on the earlier commit was caused by a legacy test fixture without an optional item ID; the comparator was guarded in `f573fa7d498fb8a8a57bf12715d55cbb8c2f9d53`, and the final exact-head CI passed.
+- Post-merge main CI run `52132157901` on merge commit `bf57e2aea9f39ef1ed53ddbb583ec90bab8cb3b7` was queued at the time of this ledger update; do not call post-merge CI complete until it finishes successfully.
+- The earlier working-set status above is superseded by this closure record. Calendar-day previous-six semantics and the known cache/shortlist media coverage limitation remain unchanged.
+- No scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio limits, paper trading, or Fundamental Module 26 behavior changed.
+- Google AI Studio sync/publish and manual mobile UI confirmation have not been performed or verified.
+
+Status: PR #202 MERGED; EXACT-HEAD PR CI PASS; POST-MERGE MAIN CI PENDING. Catalyst Stock Sorting / Stock Trending code remediation is merged; verify the post-merge main workflow before declaring GitHub CI closure.
+
+
+## Catalyst Stock Sorting / Stock Trending — final post-merge CI closure (2026-12-27)
+
+- Re-polled post-merge CI run `52132157901` on merge commit `bf57e2aea9f39ef1ed53ddbb583ec90bab8cb3b7`: both `verify` and `module12-frozen-replay` completed SUCCESS. Verify completed official NSE security-master validation, Typecheck, Lint, unit/regression tests, application build, and production server runner check; Frozen Replay completed successfully.
+- Re-polled main-head CI run `52132197534` on audit-ledger commit `8841f809657c2b28ca061d987a7ce031b8f04aca`: both `verify` and `module12-frozen-replay` completed SUCCESS.
+- This closes GitHub post-merge verification for Catalyst Stock Sorting / Stock Trending. PR #202 is merged; exact-head PR CI and both post-merge main CI runs passed.
+- Known scope limitations remain: previous-six window is six calendar days; per-stock media news is cache-on-search and exchange/RSS coverage remains active-shortlist scoped, not a full NSE-universe media scan. These semantics/coverage were not changed.
+- Protected scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio limits, paper trading, and Fundamental Module 26 remain unchanged.
+- Google AI Studio sync/publish and manual Android UI confirmation remain NOT VERIFIED; GitHub CI does not establish the published app's UI state.
+
+Status: PR #202 MERGED; EXACT-HEAD PR CI PASS; POST-MERGE MERGE-COMMIT CI PASS; MAIN-HEAD LEDGER CI PASS. Catalyst Stock Sorting / Stock Trending GitHub audit CLOSED. Next audit module: AI Brain Brief. Fundamental Module 26 remains deferred until all other modules are complete.
+
+## AI Brain Brief — deep audit and remediation (2026-12-27)
+
+- Audited the Brain coordinator, five department snapshots, Observation DNA shadow funnel, diagnostics call path, Brain Departments UI, per-stock Brain Memory badge, broker-report As-Of flow, and scheduled Brain Watch workflow.
+- Confirmed the six-hour workflow was a no-op on an already-processed session: the coordinator's fast idempotency check returned before loading inputs, and the workflow only read cached announcements/sector snapshots rather than refreshing them. Added a dedicated `refreshRiskWatch` path that refreshes live sector and NSE/BSE/RSS announcement feeds, re-runs only the sector-risk desk for the same session, preserves other desk idempotency/session counts, and suppresses six-hour Telegram sends.
+- Follow-up PIT audit found that using the last EOD session date for the six-hour risk refresh would still hide weekend/after-session announcements. Added a separate current-IST `riskWatchAsOfDate` for risk alerts while preserving the original EOD `sessionDate` for all trading-history and desk session accounting.
+- Confirmed Observation DNA's Stage-1 shadow funnel assumed Nifty 500 membership when the input was missing and treated missing RVOL/delivery as passing. It also defaulted an unknown AVWAP/EMA state to ABOVE. Changed membership to explicit true only, made missing AVWAP state UNAVAILABLE, and made RVOL/delivery/AVWAP evidence fail closed. Coordinator now supplies PIT-resolved Nifty 500/F&O membership.
+- Confirmed `telegramDigestSent` could remain true from a prior session after the current session's send failed. It now reflects only the latest processed session's matching successful digest date.
+- Confirmed Brain Departments allowed manual sync while the initial cached GET was still loading, permitting a late stale GET response to overwrite the newer sync result. Sync is disabled until initial load completes.
+- Confirmed Broker Report As-Of fallback was hardcoded to `2026-12-21`; removed the stale date so the server uses the latest available NSE session when no explicit date is supplied.
+- Brain Watch still used `oven-sh/setup-bun@v1` with `latest` despite the repository's pinned, checksum-verified Bun 1.5.0 setup fix. Aligned Brain Watch to the pinned official archive and checksum.
+- Added regression coverage for missing Observation DNA evidence, Telegram per-session status, and same-session risk-feed refresh without double-counting department sessions.
+- No scanner selection rules, T1/T2/T3 gates, Delivery A/B rules, scoring, entry/exit, risk/SL, portfolio limits, paper trading, or Fundamental Module 26 implementation changed.
+- Status: remediation committed on branch `audit/ai-brain-brief-remediation`; typecheck, lint, focused CI, complete regression suite, build, and exact-head CI pending on the updated head. Fundamental Module 26 remains deferred until every other module is complete.
+
+
+
+## AI Brain Brief — independent deep-audit supplement (2026-12-27)
+
+The earlier AI Brain audit entry above records the first remediation pass. A second end-to-end review of the candidate branch and its dependencies found additional residual defects. This is an audit-ledger update only; no production code was changed in this supplement. Do not merge PR #198 until the findings below are consolidated and retested.
+
+### Confirmed data-integrity / PIT findings
+- Observation DNA coordinator uses `row.rvol` and `row.delivPer` from the logbook's PIT trigger/detection index while setting `asOfDate` and OHLC bars to the latest EOD session. For older observations, current price structure is therefore combined with older RVOL/delivery evidence in Observation DNA and Shortlist Debate.
+- The coordinator treats any same-symbol bulk/block row with a missing date or any date <= session date as `hasBulk`; it does not require `verificationStatus === VERIFIED` or a BUY/SELL side. The checked-in 30D cache contains 19 `UNVERIFIED` BSE records, including symbol-mapped rows; these can suppress the `UNVERIFIED_SPIKE` no-trade flag despite not being verified evidence.
+- The coordinator maps Nifty 500 membership using `displayLabel === '[N500-CASH]'` and ignores `membership.pitStatus`. The canonical resolver returns `universeTag: 'NIFTY_500'` for both cash and F&O constituents, while F&O members receive display label `[F&O]`; the current mapping excludes those Nifty 500 F&O members and can still accept membership marked `PIT_UNVERIFIED`.
+- Observation DNA's coordinator does not supply actual AVWAP/anchored-VWAP evidence. The fallback derives the displayed AVWAP state from EMA44 relation, so an EMA44-above condition can be represented as AVWAP ABOVE and satisfy the AVWAP gate without AVWAP evidence. The current public Brain Brief contains AVWAP ABOVE wording; this is a proxy, not independently verified AVWAP.
+- Observation DNA computes the last-20-bar median turnover from however many eligible bars exist; it does not require a full 20-session sample before passing the liquidity gate.
+- Sector Watch treats a missing/unavailable announcement snapshot as zero risk alerts and records that zero in rolling history. It does not expose announcement feed availability/freshness in its snapshot.
+- Sector Watch counts every negative/RISK_ALERT announcement without separating unverified RSS from verified exchange filings; the finding text calls all counted items filing(s), and the displayed source falls back to FILING when exchange is absent.
+- A fulfilled live-sector response with `available: false` replaces the cached live-sector snapshot in the Brain input loader; the fallback path only retains cache when the request rejects, not when the service returns an unavailable payload.
+- Macro FII/DII cache exposes a `fetchedAt` timestamp, but Brain input loading/Institutional Desk does not validate or surface its age. An old successful FII/DII snapshot can be presented without a stale marker.
+- Bulk/block deal input is a 30-day set (`getAllBulkBlockDeals30D({ days: 30 })`) but Institutional Desk provenance, anomaly text, and per-stock Brain Memory label describe it as T-1. The 30D aggregate is not a T-1-only flow measure; counts also include unverified rows while signed buy/sell totals exclude rows whose side is UNVERIFIED.
+
+### Confirmed Strategy Discovery methodology findings
+- EMA44 Pullback compares a later `entryTriggerPrice` with `row.ema44`, which the Radar Logbook snapshots at `detectIdx`; it does not recompute EMA44 at the entry-trigger date.
+- EMA44 Pullback's rule summary specifies 5D delivery discipline, but historical rows without same-session footprint data fall back to the single-day `row.delivPer` value.
+- `computeOhlcRangeRatio10to40` accepts as few as 30 eligible bars and then uses those 30 as the denominator window, despite reporting a 10D/40D ratio. It should require a 40-session window (while separately allowing a documented minimum number of valid OHLC ranges inside it).
+- Historical sector qualification uses the stored `inTop3Sector` tag, while current-session qualification uses a calculated top quartile. These are not equivalent when the sector universe has more than 12 entries.
+- Hypothesis status `CANDIDATE_READY` is set from only five resolved samples and win rate >=55%; the status ignores calculated profit factor and average return, so a negative-expectancy sample can be marked ready.
+- The `LOW_BETA_DEFENSIVE_ROTATION` label does not calculate beta; the implemented test is defensive-sector rotation, not a low-beta test. Treat as a naming/claim mismatch unless a beta measure is added.
+
+### Confirmed persistence, UI, and synthesis findings
+- Department desk readers and `loadCachedBrainBrief` parse only the primary JSON file and do not recover from the `.bak` files created by atomic persistence. A corrupt primary therefore falls back to empty/unavailable state despite a potentially valid backup.
+- Brain Departments UI does not render `lastUpdatedUtc` or the per-session `telegramDigestSent` boolean; it shows only the last Telegram date. The per-stock Brain Memory badge also labels its 30D bulk/block summary as T-1.
+- Gemini synthesis accepts any non-empty `output_text` as `GEMINI_AI`; the “never fabricate” prompt instruction is not backed by output validation against the compact source summary.
+- The currently checked-in Brain Brief snapshot reports `hasGeminiKey: false` and `DETERMINISTIC_FALLBACK`; this reflects the GitHub runner snapshot and does not establish the Google AI Studio runtime key state.
+- The current public repository contains tracked `data/research/brain/*.json` files. The repository is public and the scheduled workflow has write permission and commits these JSON snapshots to `main`. The published files include stock shortlist/debate details and research signals. Read-only `GET /api/brain/brief` and `GET /api/advisor/memory` routes are also unauthenticated; confirm intended public-read policy before changing access.
+
+### Workflow / integration verification
+- The main-branch six-hour cron invokes the ordinary idempotent EOD script, so same-session runs can return before refreshing live announcements/sector risk. PR #198 adds a dedicated risk-only refresh path and suppresses six-hour Telegram sends; this is a valid fix, but the candidate branch must be rebased and retested.
+- Latest main Brain Watch run `52110515484` (2026-12-27) was cancelled during `Setup Bun`; dependency installation and Brain execution were skipped. The candidate branch replaces `setup-bun@v1 latest` with a pinned/checksum-verified Bun installation, but no successful scheduled Brain Watch execution has yet been verified.
+- Current PR #198 head `57ef7559cfcb96152e7a1d94f94f4ebdc49f6b7a` has exact-head CI PASS, but its branch is diverged from current main: 13 commits ahead and 11 behind. Its CI does not verify the current main head or a post-merge runtime.
+- Catalyst Stock Sorting / Trending remains closed. No scanner selection rules, T1/T2/T3, Delivery A/B, scoring, entries/exits, risk, portfolio limits, paper trading, or Fundamental Module 26 behavior was changed by this audit. Fundamental Module 26 remains deferred until all other modules are complete.
+- Google AI Studio sync/publish and manual app UI verification have not been performed.
+
+Status: AI Brain Brief audit remains OPEN; supplemental findings recorded; no additional production fixes made in this review. Next: consolidate confirmed fixes into the existing AI Brain remediation work, rebase against current main, run exact-head CI, merge only after the public Brain-state persistence decision is resolved, then verify post-merge CI. Fundamental Module 26 remains last.
+
+
+### Additional confirmed concurrency / idempotency race (2026-12-27)
+- `runSilentBrainCoordinator` has no in-process in-flight promise/mutex/lock. The admin `POST /api/brain/run` route and the EOD dispatch caller can invoke it independently; multiple admin requests can also overlap.
+- The idempotency guard is read-before-work and the Telegram session marker is only persisted in the final Brain Brief after the sender returns. Two overlapping runs for the same session can both pass the initial check, both send the Telegram digest, and race writing the same desk sidecars / Brain Brief. Existing regression coverage proves sequential repeat calls are idempotent, but has no concurrent-call test.
+- This is a confirmed race from control flow, not a claim that a duplicate Telegram delivery was observed in production. Consolidated remediation needs a shared coordinator-level single-flight/lock (and a regression test with a deliberately blocked sender) so concurrent callers share one run and one digest.
+
+
+### Test-suite audit cross-check (2026-12-27)
+- Confirmed the existing coordinator regression test explicitly asserts `bulkDealProvenance` contains `T-1 Close`, while the production input is the 30-day bulk/block-deal aggregate. This test currently protects the incorrect provenance wording instead of detecting it; the consolidated fix must correct the assertion and add a 30D-vs-T-1 distinction test.
+- Existing tests cover sequential coordinator idempotency, PIT cutoffs, some VERIFIED deal normalization, announcement count slicing, and strategy outcome metrics. They do not cover concurrent coordinator calls, backup recovery, stale/unavailable source preservation, AVWAP-vs-EMA44 evidence separation, historical detection-vs-trigger EMA recomputation, or unauthenticated GET privacy policy.
+- Route inspection confirms `POST /api/brain/run` is behind admin auth, while `GET /api/brain/brief` and `GET /api/advisor/memory` have no route-level admin middleware. Their intended public-read policy remains an explicit user decision; no access policy was changed.
+
+
+## AI Brain Brief — unique defect register (2026-12-28)
+
+Rule: Every independently actionable confirmed defect has a stable ID. Do not close or omit an ID until its code change, regression test, and verification evidence are recorded. Similar symptoms may share a root cause, but distinct call-sites remain listed. This register is audit-only; it does not authorize production changes.
+
+| ID | File / call-site | Root cause → impact | Required fix | Regression test |
+|---|---|---|---|---|
+| AB-001 | `server/brainCoordinator.ts` Observation DNA input around `buildRadarLogbook` rows | Detection-index RVOL/delivery are paired with latest-session OHLC/asOfDate → mixed-date evidence in DNA/debate | Supply RVOL/delivery from the same as-of session or mark unavailable | Older detection row with newer OHLC must not pass same-session evidence gate |
+| AB-002 | `server/brainCoordinator.ts` bulk `hasBulk` predicate | Missing-date/any-old-date symbol row counts as verified bulk evidence → suppresses unverified-spike veto | Require valid date within intended window, VERIFIED status, and valid BUY/SELL side | Missing date, stale date, UNVERIFIED, and invalid-side rows do not satisfy gate |
+| AB-003 | `server/brainCoordinator.ts` membership mapping | Uses `displayLabel === '[N500-CASH]'`, ignores `pitStatus`/canonical `universeTag` → excludes N500 F&O and may admit unverified membership | Use canonical NIFTY_500 membership plus PIT_VALID status; keep F&O classification separate | Cash/F&O N500 valid and PIT_UNVERIFIED fixtures |
+| AB-004 | `server/brainDiagnostics.ts` `isN500Cash` | Repeats display-label/broad fallback classification → wrong diagnostic tier/universe label | Use the same canonical PIT-valid membership contract as coordinator | N500 cash/F&O, non-500, and unverified fixtures |
+| AB-005 | `server/brainObservationDNA.ts` AVWAP state fallback | EMA44 relation is substituted for actual anchored-VWAP evidence → false AVWAP ABOVE / gate pass | Missing AVWAP source must remain UNAVAILABLE; never proxy EMA44 | EMA44 above with absent AVWAP remains unavailable |
+| AB-006 | `server/brainObservationDNA.ts` 20-bar turnover median | Computes median from partial eligible bars → insufficient sample may pass liquidity gate | Require 20 valid sessions or explicit insufficient-evidence status | 1–19 bars fail closed; 20 valid bars can evaluate |
+| AB-007 | `server/brainDepartments.ts` Sector Watch announcement snapshot | Null/unavailable feed is converted to zero risk and stored in history → data outage appears as no risk | Persist availability/freshness separately; unknown is not zero | Null/unavailable feed preserves UNKNOWN, not zero |
+| AB-008 | `server/brainDepartments.ts` Sector Watch announcement classification | Unverified RSS negative items are counted/described as filings; missing exchange defaults source to FILING → source trust overstated | Separate verified exchange filings from unverified media/RSS and label source accurately | RSS-only and verified exchange fixtures remain distinct |
+| AB-009 | `server/brainCoordinator.ts` live-sector loader | Fulfilled `available:false` response replaces cached snapshot → valid cache discarded | Retain usable cache when live response is explicitly unavailable, with stale marker | available:false preserves cache and records fallback freshness |
+| AB-010 | `server/brainCoordinator.ts`, `server/openMacroNewsEngine.ts`, Institutional Desk | FII/DII cache timestamp is not validated/surfaced → stale flows may appear current | Carry fetchedAt/as-of age into desk and label stale/unavailable | Old cache is visibly stale and not represented as fresh |
+| AB-011 | `server/brainCoordinator.ts`, `server/brainDepartments.ts` Institutional Desk | 30D deal data is described as T-1/EOD verified → incorrect provenance/time window | Label 30D range and verification semantics accurately | 30D provenance test rejects T-1 wording |
+| AB-012 | `server/brainDepartments.ts` `computeSignedBulkDealValueCr` call path | Signed buy/sell totals are not gated by VERIFIED status → unverified deals can affect institutional totals | Aggregate only verified, date-valid, valid-side deals; report excluded/unverified counts separately | Unverified BUY/SELL rows excluded from signed totals |
+| AB-013 | `server/brainDepartments.ts` bulk deal count | 30D counts include unverified records while totals may exclude unknown side → activity count can imply verified activity | Distinguish total fetched, verified count, and unverified count in data/UI | Mixed verified/unverified 30D fixture shows separate counts |
+| AB-014 | `server/brainDepartments.ts` Strategy Discovery EMA44 pullback | Entry trigger price is compared with EMA44 captured at detection index → wrong historical entry rule evaluation | Recompute EMA44 at trigger date from PIT bars | Detection EMA differs from trigger EMA fixture |
+| AB-015 | `server/brainDepartments.ts` EMA44 pullback delivery fallback | Missing same-session footprint falls back to one-day delivery despite 5D rule summary → false qualification | Require valid 5-session delivery evidence or mark unavailable | Missing/partial 5D footprint cannot qualify |
+| AB-016 | `server/pitAuditHelpers.ts` `computeOhlcRangeRatio10to40` | Accepts 30 eligible bars while naming/reporting 10/40 ratio → wrong denominator/window | Require full 40-session denominator and document valid-range rules | 30/39 bars unavailable; 40 bars calculate expected ratio |
+| AB-017 | `server/brainDepartments.ts` historical sector qualification | Historical stored `inTop3Sector` differs from current top-quartile method → incomparable historical/current samples | Apply one consistent PIT sector-ranking definition | Same sector universe yields consistent qualification |
+| AB-018 | `server/brainDepartments.ts` hypothesis readiness | Five samples + win rate >=55% can yield CANDIDATE_READY despite negative PF/average return → weak/negative expectancy promoted | Require adequate sample and positive expectancy/PF criteria, documented without changing scanner rules | High win-rate but negative PF/average return remains shadow |
+| AB-019 | `server/brainDepartments.ts` LOW_BETA_DEFENSIVE_ROTATION | Label claims low beta but code only detects defensive-sector rotation → misleading hypothesis name | Either calculate beta from PIT returns or rename the hypothesis accurately | High-beta defensive sector fixture cannot be called low-beta |
+| AB-020 | `server/brainDepartments.ts` `readDeskJson` | Reads primary JSON only despite atomic `.bak` persistence → corrupt primary hides valid backup | Use safe backup-aware reader with validation and recovery telemetry | Corrupt/missing primary recovers valid backup |
+| AB-021 | `server/brainCoordinator.ts` `readRawBrainBrief/loadCachedBrainBrief` | Brain Brief reader does not recover backup → valid prior snapshot appears empty after primary corruption | Use backup-aware validated read and preserve corruption status | Corrupt primary + valid backup loads backup |
+| AB-022 | `src/components/BrainDepartmentsPanel.tsx` | UI omits desk `lastUpdatedUtc` and session `telegramDigestSent` → user cannot judge freshness/send state | Display per-desk freshness and session digest status | UI test renders timestamps and sent/not-sent state |
+| AB-023 | `src/components/BrainMemoryBadge.tsx` | 30D summary fallback says T-1 → wrong period shown to user | Use explicit 30D/unavailable wording | Missing provenance renders 30D wording, never T-1 |
+| AB-024 | `server/brainCoordinator.ts` Gemini synthesis | Any non-empty model output is accepted as GEMINI_AI without factual/source validation → unsupported synthesis may be presented | Validate structure and claims against compact source facts; deterministic fallback on invalid output | Hallucinated/unsupported output rejected |
+| AB-025 | `data/research/brain/*.json`, workflow, `GET /api/brain/brief`, `GET /api/brain/pattern-memory` | Public repo tracks Brain research JSON and scheduled workflow commits it; both Brain GET routes are unauthenticated. Pattern Memory additionally returns recent symbol/session/exit dates, outcomes, returns, MAE and entry snapshots → research/strategy history is exposed wherever the API is publicly reachable | **Decision-gated:** user must choose public vs private before changing storage/access; no deletion or access change before approval | After decision, test intended visibility, route auth and workflow permissions |
+| AB-026 | `server/brainCoordinator.ts` `runSilentBrainCoordinator` | No shared in-flight lock; read-before-work idempotency and late Telegram marker allow overlapping same-session runs → duplicate Telegram and sidecar races possible | Add coordinator-level single-flight/lock and safe digest idempotency | Two concurrent calls with blocked sender share one run/send |
+| AB-027 | `server/brainCoordinator.test.ts` bulk provenance assertion | Test expects incorrect T-1 wording for 30D data → regression test protects defect | Replace expectation with correct 30D provenance and window semantics | Test explicitly distinguishes 30D from T-1 |
+| AB-028 | `server/brainObservationDNA.test.ts`, `server/brainDiagnostics.test.ts` | Tests inject AVWAP state / omit membership-PIT edge cases → EMA44 proxy and N500 PIT defects escape | Add source-derived AVWAP and membership PIT tests | Missing AVWAP evidence and PIT_UNVERIFIED cannot pass |
+| AB-029 | `server/brainDepartments.test.ts` / Strategy Discovery tests | Tests permit CANDIDATE_READY using sample count/win rate alone → negative expectancy not caught | Add PF and average-return negative/zero cases | Negative expectancy never reaches candidate-ready |
+| AB-030 | `.github/workflows/brain-watch.yml` | Latest observed main Brain Watch run cancelled during Bun setup; candidate pins/checksums Bun but successful scheduled execution not yet evidenced → workflow reliability unverified | Verify pinned setup, dependency install, full Brain execution, artifact/commit path | Successful exact-head scheduled/manual workflow run |
+| AB-031 | PR #198 / branch `audit/ai-brain-brief-remediation` | Branch diverged from main and latest head lacked exact-head CI at last audit checkpoint → candidate state not merge-verified | Reconcile/rebase only after audit and decision; run CI on exact final SHA | Exact final-head CI and post-merge main CI |
+| AB-032 | Google AI Studio runtime / Android UI | No sync/publish or manual runtime/mobile verification performed → deployed behavior remains unverified | After all audits/fixes and CI, user-controlled sync then runtime smoke verification | Record app version, runtime health, and mobile smoke checklist |
+
+### Register reconciliation rules
+- Existing narrative findings above map to the IDs in this table; this table is the authoritative checklist for remediation.
+- The newly cross-checked announcement availability, announcement source classification, deal provenance, unverified deal totals, backup recovery, and 30D badge wording are explicitly represented by AB-007, AB-008, AB-011, AB-012/013, AB-020/021, and AB-023.
+- Test gaps are recorded separately from their production defects; do not mark a production defect fixed merely because a test was added.
+- Status at creation: AB-001 through AB-032 OPEN / decision-gated or verification-pending as applicable. No production remediation is claimed by this ledger update.
+
+
+| AB-033 | `src/components/BrainMemoryBadge.tsx` `buildBrainMemoryLine` | Any item in `sectorWatchDesk.announcementRedFlags` is rendered as `Filing Red Flag`, although the producer includes RSS_NEWS/unverified media items and does not retain verification/source class in this UI contract → users may mistake media sentiment for an official exchange filing | Carry source and verification class into the badge; render distinct labels for verified exchange filing vs unverified news/risk alert | Badge tests cover verified exchange filing, RSS_NEWS, and unknown source labels separately |
+
+#### 2026-12-28 audit cross-check
+- Re-read the Coordinator's 30D bulk-deal input, Institutional Desk aggregation/provenance, macro disk-cache timestamp boundary, Sector Watch announcement aggregation, Brain Diagnostics membership gate, Brain Memory Badge, and Brain Watch workflow.
+- AB-010 is confirmed at the Coordinator boundary: `loadMacroDashboardDiskCache()` returns `fetchedAt`, but the Brain input object forwards only `fiiDiiDaily`; timestamp/age is discarded before Institutional Desk.
+- AB-027 is confirmed: the test explicitly asserts `T-1 Close` for the 30D bulk-deal summary.
+- AB-033 is an additional UI call-site: Brain Memory Badge turns every red-flag item into the text `Filing Red Flag`, although Sector Watch can include RSS_NEWS items. This is separately tracked so the UI correction is not lost inside the producer-side AB-008.
+- Workflow file has `contents: write` and a serialized workflow concurrency group. This does not solve the separate in-process/admin-vs-EOD coordinator overlap in AB-026; public persistence remains decision-gated under AB-025.
+- No production code changed in this pass. The register has since expanded through AB-089; AB-040 is explicitly withdrawn after caller-path verification. The current register contains 88 active confirmed findings plus that one withdrawn ID; status remains OPEN / decision-gated / verification-pending pending consolidated remediation and tests.
+
+
+| AB-034 | `server/brainDiagnostics.ts` `filterPitOhlcBars` / `evaluateBrainDiagnostics` | When `asOfDate === 'UNAVAILABLE'`, the filter explicitly admits every dated bar; it also accepts malformed non-empty date strings and compares ISO dates lexicographically (e.g. `NOT-A-DATE` admits all ISO bars). Downstream EMA, structure, RSI and trap calculations can consume future observations despite PIT diagnostics | Require a strict valid calendar ISO date before filtering; fail closed for missing, UNAVAILABLE, malformed, or impossible dates; never interpret invalid input as an unbounded/lexicographic cutoff | Future-dated history with UNAVAILABLE or malformed as-of must produce no derived structure/EMA/divergence evidence; valid as-of excludes all later bars |
+
+#### Additional Diagnostics PIT finding — 2026-12-28
+- Confirmed by direct call-path inspection: `evaluateBrainDiagnostics()` normalizes a missing date to `UNAVAILABLE`, then calls `filterPitOhlcBars(history, asOfDate)`; that filter's predicate includes all bars when the date is `UNAVAILABLE`. The resulting bars feed EMA44/EMA200, structure, range and RSI-divergence calculations. This is a separate PIT defect from Nifty 500 membership AB-004.
+- Added as AB-034. No production code changed. The register has since expanded through AB-089; AB-040 was withdrawn after a full caller-path check.
+
+
+| AB-035 | `server/aiAdvisorAgent.ts` Brain Diagnostics caller + `server/brainDiagnostics.ts` external metric inputs | Both top-radar and requested-stock callers pass numeric `closePrice`, `ema21`, `ema44`, and RVOL into Diagnostics while setting only the global `latestSessionDate` as the as-of date. Diagnostics consumes `input.closePrice` and `input.ema44` even when no PIT bars survive / as-of is `UNAVAILABLE`; the values carry no independently checked source date. Thus clearing future/unbounded history under AB-034 alone would still allow undated snapshot metrics to create EMA relation/FOMO evidence. This is a confirmed fail-open contract in the caller/consumer, not a claim of an observed production event. | Bind every externally supplied metric to its own validated session date and require it to match the Diagnostics as-of date; when as-of is unavailable, mark close/EMA/RVOL-derived evidence unavailable rather than using unproven values. | Test both caller paths with `latestSessionDate='UNAVAILABLE'` and numeric snapshot fields; Diagnostics must not emit EMA relation/FOMO evidence. Also test a mismatched per-stock source date against global as-of. |
+
+
+| AB-036 | `server/brainDiagnostics.ts` `filterPitOhlcBars`; inputs from `server/aiAdvisorAgent.ts` `mapSwingRadarPicks` / `toolGetStockFundamentalsAndNews` | The Brain caller passes the complete per-symbol `historyBySymbol` array, which retains series history, but Diagnostics filters only by date/close and never selects the expected traded series. Other technical paths explicitly call `getTechnicalTradedHistory(..., expectedSeries)` / `selectTradedPriceBarsForSeries`. A symbol whose series changes or has multiple series rows can therefore mix EQ/BE/BZ prices in EMA, structure, range and RSI evidence. Existing Diagnostics fixtures use only EQ and do not test series transitions. | Resolve the as-of row's valid series and use the same PIT/continuity-aware traded-series selection as the canonical technical pipeline before calculating diagnostics; if series is unknown/conflicting, mark technical evidence unavailable. | Mixed EQ/BE/BZ history with different price paths must use only the expected as-of series; unknown/conflicting as-of series must fail closed; compare selected-series EMA/RSI with canonical technical-history output. |
+
+
+| AB-037 | `server/brainDiagnostics.ts` `filterPitOhlcBars` and HH/HL range calculation | PIT filter validates only date and positive close; `DailyBhavRow.open/high/low` are nullable, and HH/HL calculation silently substitutes close when high/low is missing or invalid. Canonical technical-history selection calls `isInvalidTechnicalEvidence` / `isValidOhlcRange` and resets/excludes invalid OHLC evidence, but Brain Diagnostics bypasses that validation. Incomplete candles can therefore distort prior/recent highs and lows and produce false HH_HL_TREND / structure labels. | Require valid OHLC range for structure/range calculations and apply canonical invalid-evidence continuity rules; do not replace missing high/low with close for a positive structure classification. Preserve close-only evidence only for calculations that explicitly support it. | Add 20-bar fixtures with missing/invalid high or low; Diagnostics must not produce HH_HL_TREND from substituted closes and must match canonical technical-history validity behavior. |
+
+
+| AB-038 | `server/brainDepartments.ts` `runSectorWatchDesk` announcement filter; `server/brainCoordinator.ts` session-date fallback | When both `announcementAsOfDate` and `sessionDate` are empty, `runSectorWatchDesk` sets an empty cutoff and its filter returns `true` for every cached announcement. The coordinator also explicitly passes all announcements to `pitAnnItems` when `sessionDate` is empty. A missing market as-of date can therefore include future-dated negative/RISK_ALERT items in the persisted Sector Watch count and red-flag list; the existing test covers only a populated session date. | Require a strict valid calendar as-of date before classifying/persisting PIT announcement risk; if unavailable, mark announcement evidence UNKNOWN/UNAVAILABLE and do not include undated or future items. Keep current-session and risk-watch date semantics explicit. | Empty, UNAVAILABLE, malformed and impossible as-of dates with future-dated negative announcements must yield UNKNOWN/UNAVAILABLE and zero PIT-qualified items; valid as-of includes only items on/before cutoff. |
+
+
+| AB-039 | `server/brainObservationDNA.ts` `computeObservationSnapshot` liquidity-sweep and BOS calculations | Prior-20 low and prior-10 high calculations replace missing/invalid OHLC low/high with close (`low ?? close`, `high ?? close`); sweep logic accepts as few as 15 of 20 lows. Incomplete candles can therefore distort the reference low/high and produce false liquidity-sweep or BOS/trendline-shift evidence. This is a separate consumer from Diagnostics AB-037 and must be covered independently. | Require valid OHLC range for each candle used in low/high structural comparisons; do not substitute close for missing high/low. Require the documented full comparison window (or explicitly mark insufficient evidence rather than passing on a partial window). | Inject missing/invalid high/low in prior-20/prior-10 bars; no sweep/BOS may be inferred from close substitutes. Test 14/15/19/20 valid lows and verify the intended minimum/full-window policy. |
+
+
+| AB-040 | `server/aiAdvisorAgent.ts` `mapSwingRadarPicks` supportBehavior handoff; `server/stockBehaviorLedger.ts` `loadOrBuildStockBehaviorLedger` | WITHDRAWN — initial suspicion was that symbol-keyed supportBehavior could be stale because the caller does not recheck its date at handoff. Full call-path inspection shows `gatherScannerContextPayload` calls `loadOrBuildStockBehaviorLedger(..., latestDate)`, and that loader recomputes a record whenever `current.asOfDate !== asOfDate` or supportBehavior is incomplete before returning it. No independently actionable stale-record defect is confirmed at this call-site. | No code fix from this finding. Retain the upstream loader freshness contract; add a focused loader test only if existing coverage does not already verify date mismatch refresh. | Existing/added test should show an older ledger record is recomputed to the requested as-of date before `mapSwingRadarPicks` consumes it. This ID is withdrawn from the confirmed defect count unless a bypassing caller is found. |
+
+
+| AB-041 | `server/aiAdvisorAgent.ts` `gatherScannerContextPayload` / `mapSwingRadarPicks` announcement handoff | When `latestDate === 'UNAVAILABLE'`, the caller loads cached announcements without an `asOfDate`; `mapSwingRadarPicks` then matches all items by symbol only and passes them to `evaluateAdvisorFilingSignal`, which can use verified negative/fallback evidence without checking publication date. The same gather path's catalyst-tag builder also skips its future-date check when latestDate is unavailable. A future-dated announcement can therefore affect FADE_RISK / filing confidence / catalyst context while scanner date is unknown. | Fail closed for announcement-derived risk/catalyst evidence when no valid calendar as-of date exists; filter each matched announcement by validated publication date <= cutoff before passing it to filing assessment or catalyst tags. | With latestDate UNAVAILABLE and future verified-negative / RSS announcements, Advisor must not produce FADE_RISK, fallback evidence or catalyst tags from them; valid cutoff admits only on/before-date items. |
+
+
+| AB-042 | `server/aiAdvisorAgent.ts` `gatherScannerContextPayload` `catalystTagsBySymbol` aggregation | The announcement feed sorts material/non-routine items ahead of routine-compliance items and higher material scores ahead of lower ones, but this loop overwrites the symbol's tag for every later item. It only prevents an unverified item from replacing an earlier verified item; a later/last verified low-material or routine-compliance announcement can overwrite the stronger verified catalyst category for the same symbol. The resulting tag is passed into `loadOrBuildSpikeCasebook`, so historical catalyst context can be mislabeled. | Select one deterministic best PIT catalyst per symbol using explicit priority (valid as-of, verified source, non-routine/materiality, then publication recency) or preserve a ranked set; do not let lower-priority items overwrite higher-priority evidence. | Supply same-symbol verified material, verified routine-compliance, and unverified items in feed sort order; the chosen tag must remain the highest-priority material verified catalyst and be stable under equivalent input permutations. |
+
+
+#### Additional AI Brain audit findings — 2026-12-28
+- AB-038: Sector Watch and coordinator both fail open when the announcement as-of/session date is empty; future negative/RISK_ALERT items can enter persisted risk state.
+- AB-039: Observation DNA independently substitutes close for missing/invalid prior low/high in liquidity-sweep and BOS calculations; this is distinct from Diagnostics OHLC handling AB-037.
+- AB-040: withdrawn after full caller trace. The Advisor hydrates the behavior ledger using the requested latestDate, and the loader recomputes when a record's asOfDate differs; no stale supportBehavior defect is confirmed at this call-site.
+- AB-041: Advisor announcement handoff is not independently date-filtered when latestDate is UNAVAILABLE; all cached symbol-matched announcements can affect filing risk/catalyst context.
+- AB-042: catalystTagsBySymbol overwrites earlier, higher-ranked material items as it iterates feed order; routine/lower-material verified items can replace the stronger catalyst tag passed to Spike Casebook.
+- No production code changes were made. Audit register contains IDs AB-001 through AB-089: 95 confirmed active findings and AB-040 withdrawn. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other confirmed findings remain OPEN.
+
+
+| AB-043 | `server/aiAdvisorAgent.ts` `gatherScannerContextPayload` news-memory handoff; `server/stockNewsFetcher.ts` `getCachedStockNewsSync` | Advisor reads `cachedNews.hasRiskAlert` and the first two cached headlines without checking `cacheDateIst`, item publication dates, or cache freshness. `getCachedStockNewsSync` returns any stored symbol entry regardless of age, even though the news cache exposes `isStockNewsCacheCurrent(entry, todayIst)` for freshness checks. Old daily cache entries can therefore be injected into current `newsRedFlagsBySymbol` and persisted by `updateMemoryFromLogbook` as current stock risk context. | Require a current/fresh cache entry and PIT publication-date filtering before adding red flags to current Advisor memory; if stale, mark news evidence unavailable rather than reusing stale risk headlines. | Seed a prior-day cache entry with `hasRiskAlert=true` and old headlines; Advisor must not add it to current memory. Same-day valid risk news remains visible; future-dated items are excluded. |
+
+
+| AB-044 | `server/aiAdvisorAgent.ts` `toolGetStockFundamentalsAndNews` cached-news assessment | The requested-stock tool calls `getCachedStockNewsSync(symbol)` and directly forwards `cachedNews.hasRiskAlert` plus the first four headlines into `evaluateAdvisorFilingSignal` without validating `cacheDateIst`, `fetchedAtUtc`, or publication dates. The cache getter itself returns any stored entry regardless of age. Stale prior-day news can therefore create current FADE_RISK / FILINGS_UNAVAILABLE fallback evidence or be presented as recent stock headlines. This is a separate consumer from the Advisor-memory handoff AB-043. | Require a current/fresh cache entry and filter headlines by valid publication date/as-of before using newsRiskAlert or recentHeadlines; stale cache must yield UNAVAILABLE, not a current risk signal. | Prior-day cached `hasRiskAlert=true` and old headlines must not produce current risk or recent headlines; same-day valid news remains eligible; future-dated headlines are excluded. |
+
+
+| AB-045 | `server/brainDepartments.ts` `runSectorWatchDesk` announcement snapshot freshness; `server/brainCoordinator.ts` cached announcement input | The Coordinator can pass `loadCachedMarketAnnouncementsSnapshot()` output into Sector Watch on ordinary runs without refreshing the source. The response carries `fetchedAtUtc` and `sourceMeta.lastGoodAt`, but `runSectorWatchDesk` only checks item publication cutoff and never validates/surfaces snapshot fetch age or stale-preserved source state. An old but non-null cache can therefore be counted and described as current risk watch without a stale marker. This is distinct from AB-007's null/unavailable-as-zero defect and AB-038's missing-cutoff fail-open. | Carry announcement source freshness/availability into Sector Watch; stale cache may be retained for visibility but must be labeled stale and must not be represented as a fresh current feed. Preserve separate fetched/last-good timestamps and per-source status. | Feed an old non-null snapshot with recent-looking cached items and stale `fetchedAtUtc/lastGoodAt`; Sector Watch must show stale/unavailable provenance and never label it current. Fresh snapshot remains current; null feed remains UNKNOWN per AB-007. |
+
+
+| AB-046 | `server/spikeCasebook.ts` `detectSpikeCasesForSymbol` | The spike-case builder filters history by date and positive close but never selects the expected traded series, despite `DailyBhavRow` carrying `series`. A symbol with EQ/BE/BZ rows can mix series prices/volumes into EMA21, prior-20 RVOL, return and forward outcomes, producing false historical spike analogs. This is a separate consumer from Brain Diagnostics AB-036. | Resolve the valid series at each as-of/signal point and build cases only from the canonical PIT/continuity-valid traded-series history; unknown/conflicting series must remain unavailable. | Mixed EQ/BE/BZ fixture with different price/volume paths must produce the same spike cases as the canonical selected-series history; unknown series yields no case. |
+
+
+| AB-047 | `server/spikeCasebook.ts` `detectSpikeCasesForSymbol` forward MAE calculation | The 5-session forward adverse-excursion calculation substitutes each future bar's close when its low is missing/invalid (`low ?? close`). This understates or otherwise distorts the true downside excursion and stores a misleading MAE/outcome for spike analogs. | Require valid low/OHLC evidence for all five forward sessions before calculating MAE; otherwise retain MAE as null/unavailable rather than substituting close. | Five-session outcome fixture with one missing/invalid low must retain the return if independently valid but leave MAE unavailable; complete valid lows produce the expected MAE. |
+
+
+| AB-048 | `server/brainCoordinator.ts` `historyBySymbol` handoff; `server/brainDepartments.ts` Strategy Discovery range-ratio lookup; `server/pitAuditHelpers.ts` `computeOhlcRangeRatio10to40` | Coordinator passes the raw per-symbol history map into Strategy Discovery; the helper accepts only date/high/low/close and filters by date but not `DailyBhavRow.series`. Mixed EQ/BE/BZ rows can therefore be counted as consecutive sessions in the 10D/40D OHLC range ratio and affect Tight Base / VCP hypothesis qualification. This is separate from the same raw-history series defects in Diagnostics AB-036 and Spike Casebook AB-046. | Select the expected PIT traded series and continuity-valid sessions before computing the range ratio; preserve series identity through the helper or pass already validated canonical history. | Mixed-series fixture must match the canonical selected-series 10D/40D result; F&O/BE rows must not be combined with EQ cash history; unknown series returns unavailable. |
+
+
+| AB-050 | `server/aiAdvisorAgent.ts` `resolveNseFilingsStatus` / filing confidence gate; `server/services/marketAnnouncementFeed.ts` cached snapshot metadata | Advisor resolves NSE filings status solely from `sourceMeta.nseAnnouncementsStatus` or the NSE source status and ignores `fetchedAtUtc`, `sourceMeta.lastFetchedAt`, and `lastGoodAt`. The cache loader can return a non-null snapshot without enforcing a freshness TTL. A stale snapshot still marked `OK` can therefore be treated as current filing coverage, allowing missing current filings to be mistaken for a clean feed and bypassing the intended FILINGS_UNAVAILABLE confidence cap. This is distinct from Sector Watch stale-provenance display AB-045 and stale stock-news cache AB-043/044. | Validate the snapshot's fetch/last-good age against a documented freshness window before returning OK; stale/old cache must resolve to UNAVAILABLE or an explicitly stale state that preserves conservative confidence caps. | A stale snapshot with sourceMeta status OK must resolve to stale/unavailable and apply the filings confidence cap; a fresh OK snapshot remains OK; a fresh unavailable/circuit-open status remains unchanged. |
+
+
+| AB-051 | `server/brainObservationDNA.ts` `computeObservationSnapshot` / `selectPitBars` | The as-of and bar-date validation uses only the shape regex `YYYY-MM-DD`, not a real calendar-date validator. Impossible or malformed-but-pattern-matching dates (for example month/day overflow) can pass the PIT guard and be compared lexicographically, allowing bars beyond the intended real as-of session into Observation DNA calculations or retaining an invalid as-of label. This is a separate consumer from Diagnostics AB-034 and Sector Watch AB-038. | Validate both the cutoff and every bar date as real calendar ISO dates before PIT filtering; fail closed when cutoff is invalid and exclude invalid bar dates. | Impossible cutoff dates and impossible/malformed bar dates must yield no PIT-derived metrics; valid dates include only bars on/before cutoff. |
+
+
+| AB-052 | `server/spikeCasebook.ts` `isIsoDate` / `detectSpikeCasesForSymbol` | Both cutoff and bar dates are accepted using a shape-only `YYYY-MM-DD` regex. Impossible calendar dates can pass and are compared lexicographically, so invalid cutoffs/bars may enter historical spike-case construction and forward maturity calculations. This is separate from Observation DNA date validation AB-051. | Use a real calendar-date validator for cutoff and every history bar; fail closed for impossible dates before any PIT comparison or date arithmetic. | Impossible cutoff and bar dates must yield no affected spike cases; valid dates include only bars on/before the real cutoff. |
+
+
+| AB-053 | `server/stockBehaviorLedger.ts` `resolveAvwapProxyReadOnly` / `filterPitBars` | The resolver's `ISO_DATE_STRICT_RE` checks only date shape; `filterPitBars` accepts any non-empty bar date and compares lexicographically. Impossible or malformed date values can therefore pass the AVWAP PIT cutoff and contaminate proxy/anchor calculations. | Validate cutoff and bar dates as real calendar ISO dates; invalid cutoff returns UNAVAILABLE and invalid bars are excluded before sorting/calculation. | Impossible cutoff and malformed/impossible history dates must return UNAVAILABLE or exclude those bars; valid cutoff never includes later sessions. |
+
+
+| AB-054 | `server/stockBehaviorLedger.ts` `filterPitBars` / AVWAP proxy calculation and `computeStockBehaviorLedgerRecord` | Behavior-ledger and AVWAP paths consume raw `DailyBhavRow[]` but filter only by date/close; they do not select the expected traded `series` or apply canonical series-continuity validation. Mixed EQ/BE/BZ rows can therefore contaminate AVWAP anchors/distances/retest states and support-behavior metrics before those values are handed to Advisor/Diagnostics. This is distinct from Diagnostics AB-036, Spike Casebook AB-046, and Strategy Discovery AB-048. | Resolve the valid as-of series and use canonical continuity-valid traded history for AVWAP and behavior metrics; preserve unavailable/quarantine state when series cannot be resolved. | Mixed-series history with different prices/volume must match canonical selected-series AVWAP/support metrics; unknown/conflicting series must yield unavailable/quarantined evidence. |
+
+
+| AB-055 | `server/stockBehaviorLedger.ts` `computeSupportBehaviorMetrics` | Support-behavior calculations substitute close for missing/invalid high/low in prior-20 structure and forward outcome scans (`high ?? close`, `low ?? close`), while the initial bar filter validates only date/close. Incomplete OHLC candles can fabricate pullback depth, swing-low proximity, recovery, SL-hit and target-hit statistics, which then feed Advisor support gates and Diagnostics. This is separate from the same OHLC fallback in Observation DNA AB-039 and Spike Casebook AB-047. | Require valid OHLC candles for each trigger, structural lookback and forward outcome session; do not substitute close for missing high/low. Incomplete windows must remain insufficient/unavailable rather than generating behavior metrics. | Fixtures with missing/invalid high or low in trigger, prior-20 and forward 21-session bars must not generate support triggers or SL/target outcomes from close substitutes; complete OHLC fixtures preserve expected metrics. |
+
+
+| AB-056 | `server/stockBehaviorLedger.ts` `computeAvwapProxyMetrics` anchor sample flags | `swingSampleFlag` and `rvolSampleFlag` are set to `OK` solely when total `bars.length >= 21`. Yet swing-low anchor search can select from a partial set of valid lows, and the RVOL breakout scan explicitly accepts only 15 valid prior volumes out of 20. The resulting anchor may be labeled `OK` despite incomplete required low/volume evidence, overstating sample quality in AVWAP proxy output. | Derive each anchor's sample flag from its actual valid 20-session low/volume evidence and completeness policy; partial windows must remain LOW_SAMPLE or UNAVAILABLE, not OK. | With 21 dated bars but only 1/14/15/19 valid lows or volumes, sampleFlag must not become OK; exactly the required complete valid sample may qualify. |
+
+
+| AB-057 | `server/pitAuditHelpers.ts` `computeOhlcRangeRatio10to40` | The OHLC validity check requires only non-null high/low/close, positive close, and `high >= low`; it does not require positive high/low or enforce `low <= close <= high`. Impossible candles (e.g. negative low, high below close, or low above close) can enter the 10D/40D range averages and distort Strategy Discovery / Diagnostics range-compression evidence. This is distinct from the short-window count defect AB-016 and mixed-series defect AB-048. | Apply the canonical full OHLC validity predicate to each candle before calculating range; invalid ranges must be excluded and insufficient valid windows remain unavailable. | Test negative low/high, high below close, low above close, and valid boundary candles; invalid bars do not contribute to 10D/40D averages or pass the minimum valid-window counts. |
+
+
+| AB-058 | `server/pitAuditHelpers.ts` `computeCandleClv`; consumer `server/brainObservationDNA.ts` liquidity-sweep reclaim strength | CLV checks only that high, low and close are finite and `high > low`; it does not require `low <= close <= high` or positive high/low. Impossible candles can therefore yield CLV values below 0 or above 1, which are presented as close-reclaim strength in Observation DNA. | Validate the complete OHLC ordering and positive price domain before calculating CLV; return null for impossible candles. | Test close below low, close above high, negative high/low, flat range and valid candles; invalid inputs return null and valid CLV remains within [0,1]. |
+
+
+| AB-059 | `server/pitAuditHelpers.ts` `computeNetBulkValueCrAsOfDate` | Cutoff and deal dates are accepted using only the `YYYY-MM-DD` shape regex. Impossible calendar dates can pass and are compared lexicographically, allowing invalid/future-dated deal rows or an impossible cutoff to enter PIT net-bulk totals used by Strategy Discovery. | Validate cutoff and each deal date as real calendar ISO dates; invalid cutoff returns null and invalid deal dates are excluded. | Impossible cutoff and deal dates cannot contribute to PIT net-bulk values; valid cutoff includes only verified-date rows on/before it. |
+
+
+| AB-060 | `server/pitAuditHelpers.ts` `computeOhlcRangeRatio10to40` | Cutoff and bar dates are accepted by shape-only `YYYY-MM-DD` regex. Impossible calendar dates can pass lexicographic filtering and contaminate the 10D/40D PIT window even when the requested as-of date is invalid. | Use a real calendar-date validator for cutoff and every bar date; invalid cutoff returns null and invalid bars are excluded. | Impossible cutoff/bar dates produce no range ratio; valid date window excludes all bars later than the real cutoff. |
+
+
+| AB-061 | `server/stockBehaviorLedger.ts` `computeSupportBehaviorMetrics`; `server/aiAdvisorAgent.ts` `evaluateSupportBuyGate` | `sampleSize` / `sampleFlag` are based on total detected pullback triggers, but SL-failure rate uses only resolved SL+target outcomes and T+21 whipsaw share uses only matured SL outcomes. Five triggers with only one resolved/matured result can therefore be labeled sampleFlag OK and drive WHIPSAW_PRONE / FAST_SL_1_2D confidence gates from a one-observation denominator. The output does not expose the separate resolved/matured denominators to the gate/UI. | Track and expose per-metric denominators; require adequate resolved SL/target and matured-SL sample sizes before classifying whipsaw/fast-SL risk. Keep trigger count separate from outcome sample count. | Five trigger samples with one resolved/matured outcome must remain LOW_SAMPLE for outcome-based gates; sufficient resolved and matured samples can qualify independently. |
+
+
+| AB-062 | `server/stockBehaviorLedger.ts` `filterPitBars` / `computeSupportBehaviorMetrics` | The shared PIT filter accepts any row with a positive close, regardless of `volume` / `trades`; support-behavior EMA44, pullback triggers, and forward SL/target outcomes then count zero-volume/no-trade carry-over rows as sessions. The canonical NSE technical-history path selects actual traded-price bars and excludes no-trade carry-over sessions. This can distort session windows, EMA values, and outcome timing independently of mixed-series AB-054. | Use canonical traded-price session selection (with expected series and continuity validation) before computing support behavior; no-trade carry-over rows must not count as technical sessions. | Insert zero-volume/zero-trade carry-over rows between valid sessions; support metrics/EMA/outcome windows must match canonical traded-session-only history and not count carry-over rows as sessions. |
+
+
+| AB-063 | `server/spikeCasebook.ts` `detectSpikeCasesForSymbol` | Spike-case history filters only date and positive close; zero-volume/no-trade carry-over rows remain in the bar sequence. Prior-20 RVOL accepts zero-volume observations as valid denominator members, which can lower average volume and inflate RVOL; forward 5-session outcomes can also count no-trade rows as sessions. | Build the spike history from canonical traded-price sessions for the expected series; exclude no-trade carry-over rows from RVOL baseline and forward outcome windows. | Insert zero-volume/no-trade rows into the 20-session baseline and forward window; spike RVOL and 5-session maturity/outcome must match traded-session-only history. |
+
+
+| AB-064 | `server/brainDiagnostics.ts` `filterPitOhlcBars` / EMA, structure and RSI inputs | Diagnostics filters history by date and positive close only, so zero-volume/no-trade carry-over rows can be counted as trading sessions in EMA44/EMA200, HH/HL, range and RSI calculations. Canonical technical history excludes no-trade rows. | Select canonical traded-price sessions before all technical diagnostics; no-trade carry-over rows must not count toward indicator periods or structure windows. | Add zero-volume/no-trade bars between valid sessions; Diagnostics EMA/RSI/structure must match canonical traded-session-only calculations. |
+
+
+| AB-065 | `server/brainObservationDNA.ts` `selectPitBars` / Observation DNA EMA and 20-session windows | PIT selection validates date and positive close but does not require a traded-price session; zero-volume/no-trade carry-over rows can enter EMA21/44/200, prior-20 low and VCP windows as if they were sessions. | Select canonical traded-price sessions before computing Observation DNA indicators and lookbacks; retain no-trade rows only as continuity evidence, not as indicator sessions. | Insert zero-volume/no-trade rows into history; Observation DNA EMA, low20 and VCP results must match the traded-session-only baseline and must not shift session windows. |
+
+
+| AB-066 | `server/pitAuditHelpers.ts` `computeOhlcRangeRatio10to40`; `server/brainCoordinator.ts` raw history handoff | The range helper's `MinimalOhlcBar` contract has no volume/trades fields and its date/OHLC filter cannot distinguish zero-volume/no-trade carry-over rows. Coordinator passes raw history into Strategy Discovery, so such rows can count toward 10D/40D windows and distort compression ratios. | Preserve traded-session validity in the input contract or pass canonical traded-only history from the coordinator before calling the helper. | Zero-volume/no-trade rows inserted into raw history must not count toward the 10/40 windows; result must match canonical traded-session-only ratio. |
+
+
+| AB-067 | `server/aiAdvisorAgent.ts` current `catalystTagsBySymbol` / `catalystVerifiedBySymbol` handoff; `server/spikeCasebook.ts` `detectSpikeCasesForSymbol` | A single current per-symbol catalyst tag and verification flag are passed into the historical case detector and copied onto every spike case in the symbol's history (up to the 60-day retention window), regardless of whether that catalyst existed or was verified on each `spikeDate`. This creates retrospective lookahead/mislabeling in historical spike analogs and can bias later analog summaries. | Resolve catalyst category and verification status independently as of each spike date; if no date-matched catalyst exists, store null/false rather than stamping current context onto historical cases. | A symbol with a recent catalyst and earlier spike dates must have the catalyst only on cases whose spikeDate is on/after its publication date; historical pre-publication cases remain null/unverified. |
+
+
+| AB-068 | `server/aiAdvisorAgent.ts` current `sectorRanksBySymbol` handoff; `server/spikeCasebook.ts` `detectSpikeCasesForSymbol` | A single current sector rotation label is passed to the historical spike detector and copied onto every historical spike case for that symbol. Historical analogs are therefore labeled with the stock's present sector rank rather than the sector rank known on the spike date, creating lookahead and misclassifying historical context. | Resolve sector rank as of each spikeDate using PIT sector/universe data; if historical rank is unavailable, retain null rather than applying today's rank retrospectively. | A sector whose rank changes after an earlier spike must retain the earlier date's rank (or null), never the current rank; current-date spikes use the current PIT rank. |
+
+
+| AB-069 | `server/spikeCasebook.ts` `loadOrBuildSpikeCasebook` / `dedupeAndPruneSpikeCases` / `pickPreferredDuplicate` | The loader deliberately re-detects when catalyst/sector metadata changes, but candidate order puts persisted cases before newly detected cases and duplicate selection prefers only a higher non-null-field score; equal-score duplicates keep the existing record. A changed catalystTag, catalystVerified or sectorRank with the same completeness score therefore fails to replace stale persisted metadata, so the recomputation trigger does not actually refresh the casebook. | Merge duplicate cases with explicit field-level freshness/PIT precedence (new validated as-of metadata should replace stale metadata) rather than completeness-only scoring; ensure metadata corrections persist. | Persist a case, then re-run with changed same-completeness catalyst/sector metadata; updated PIT metadata must replace old fields without duplicating the spike case. |
+
+
+| AB-070 | `server/spikeCasebook.ts` `detectSpikeCasesForSymbol` `preSpikeEmaStructure` | The field named `preSpikeEmaStructure` reads `ema21Series[i]`, which includes the spike bar's own close. The spike-day price jump can therefore move EMA21 and influence the supposedly pre-spike classification, contaminating historical analog context with the event being classified. | Compute the pre-spike EMA from the last completed bar before the spike (`i - 1`) and label unavailable when prior EMA history is insufficient. | Construct a spike bar that sharply crosses EMA21; preSpikeEmaStructure must reflect EMA21 through the prior bar, while the event-day EMA may differ. |
+
+
+| AB-071 | `server/services/liveSectorFeedService.ts` `getCachedLiveSectorRotationSnapshot`; `server/brainCoordinator.ts` `defaultLoadBrainInputs`; `server/brainDepartments.ts` Sector Watch | The live-sector service defines 90-second open-market / 15-minute closed-market cache TTLs for its fetch path, but `getCachedLiveSectorRotationSnapshot()` returns the in-memory snapshot without checking age. Ordinary Brain EOD runs read this getter and do not force-refresh live sectors; Sector Watch then labels any non-null `available` snapshot as `LIVE_DAMPED` without a stale marker. Expired in-memory data can therefore be presented as current live sector rotation. | Enforce the service TTL at the cached getter/coordinator boundary; expired cache must be labeled stale/unavailable or refreshed before Sector Watch calls it LIVE_DAMPED. | Advance time beyond open/closed TTL after a cached snapshot; ordinary Brain load must not label the expired snapshot LIVE_DAMPED/current; fresh snapshot remains eligible. |
+
+
+| AB-072 | `server/trendTemplateShadow.ts` `getPitSortedBars` / Coordinator trend-template input | Trend Template consumes the raw per-symbol history map but its `TrendTemplateBar` contract and PIT filter do not select the expected traded `series`. Mixed EQ/BE/BZ rows can therefore be combined into EMA/SMA, RSI, 52-week range and relative-strength cohorts. | Preserve series identity and select canonical PIT/continuity-valid traded history before Trend Template calculations; unknown/conflicting series must remain unavailable. | Mixed EQ/BE/BZ fixture must match canonical selected-series EMA/SMA/RSI/52W values; unknown series yields incomplete data. |
+
+
+| AB-073 | `server/trendTemplateShadow.ts` `getPitSortedBars` / Trend Template indicator windows | The Trend Template bar contract omits volume/trades and the filter accepts every positive-close row, so zero-volume/no-trade carry-over rows count as EOD sessions in SMA/EMA/RSI, relative-strength windows and the 200/252-bar history threshold. This can distort indicators and falsely label a shortened traded history as FULL_252D. | Pass canonical traded-session bars or preserve volume/trades and exclude no-trade rows before indicator and 52W window calculations. | Insert no-trade carry-over rows; indicators and FULL_252D/PROXY_200D_PLUS status must match traded-session-only history. |
+
+
+| AB-074 | `server/trendTemplateShadow.ts` `computeTrendTemplateFromHistory` 52-week high/low calculation | The 52W range loop substitutes close when high or low is missing (`low ?? close`, `high ?? close`), so incomplete candles can fabricate 52-week extrema and affect trend-template qualification/summary. | Require valid high/low OHLC evidence for the 52W range; if coverage is insufficient, keep 52W extrema unavailable instead of using close substitutes. | Missing/invalid high/low in the 52W window must not set low52W/high52W from close; complete OHLC fixtures retain expected extrema. |
+
+
+| AB-075 | `server/trendTemplateShadow.ts` `computeTrendTemplateFromHistory` / `getPitSortedBars` missing-as-of behavior | When `asOfDate` is missing or invalid, the function passes a null cutoff to `getPitSortedBars`, which includes all history, then silently uses the latest bar date as `resolvedAsOf`. Trend Template can therefore produce a fully populated current-looking result despite having no validated caller as-of date, rather than failing closed. | Require a valid calendar as-of date for PIT Trend Template calculations; when unavailable, return INCOMPLETE_DATA/UNAVAILABLE without consuming unbounded history. | Missing, UNAVAILABLE and malformed as-of inputs with future bars must not produce indicators or STAGE2 alignment; valid cutoff excludes every later bar. |
+
+
+| AB-076 | `server/aiAdvisorAgent.ts` `computeEodAtr14` / structural invalidation floor | ATR history filters by date and finite high/low/close only; it does not select the expected traded series, exclude zero-volume/no-trade carry-over rows, or validate positive/order-consistent OHLC. ATR14 can therefore be calculated from mixed series, synthetic carry-over sessions or impossible candles and then used as the Advisor's structural stop buffer. | Use canonical PIT traded-session history for the expected series and require valid positive OHLC for every true-range bar; insufficient/invalid windows return null. | Mixed-series, no-trade and impossible-OHLC fixtures must match canonical ATR14 or return unavailable; valid traded candles preserve expected ATR. |
+
+
+| AB-077 | `server/aiAdvisorAgent.ts` `computeStructuralInvalidationFloor` | The 20-bar structural low scan uses raw date/close-filtered history and substitutes close when low is missing (`low ?? close`). Mixed series and no-trade rows can enter the 20-row window, and missing lows can fabricate the swing floor; the result is combined with AVWAP/ATR to produce a user-facing invalidation price. | Build the floor from the same canonical PIT traded-series history used by ATR/AVWAP; require valid lows across the structural window and return unavailable when incomplete, never substitute close. | Missing-low, mixed-series and no-trade fixtures must not produce a floor; valid 20 traded-session OHLC rows match the expected floor. |
+
+
+| AB-080 | `server/catalystShadowEvaluator.ts` `evaluateCatalystShadowStrategies` / `buildPitCatalystIndex` | Missing/invalid `asOfDate` is normalized to null, but null is treated as “no cutoff”: historical trades are not bounded by the requested date, sidecar/announcement/bulk-deal indexes accept all dates, symbol history includes all bars, and `resolveExitDetails` accepts exits after the unknown cutoff. Coordinator passes `sessionDate || null`, so a missing session date can produce a seemingly valid shadow evaluation from unbounded/future data. | Require a valid calendar as-of date before evaluating; if unavailable, return INSUFFICIENT_DATA and do not index trades/news/deals/history. Never interpret null as an unbounded PIT cutoff. | Missing, UNAVAILABLE and malformed as-of with future entries, exits, announcements, sidecar items and deals must yield no PIT evaluation; valid cutoff excludes all later data. |
+
+
+| AB-081 | `server/catalystShadowEvaluator.ts` `buildPitCatalystIndex` bulk-deal normalization | Deal verification is set as `verificationStatus !== 'UNVERIFIED'`; a missing/undefined or unknown verification status is therefore treated as verified. These rows can satisfy the BULK_BLOCK_BUY cohort and contribute signed buy/sell totals. | Require explicit `verificationStatus === 'VERIFIED'` plus valid BUY/SELL side and valid value/date; missing or unknown status is unverified/excluded. | VERIFIED BUY/SELL contribute; UNVERIFIED, missing status, unknown status, missing side and invalid value do not qualify. |
+
+
+| AB-082 | `server/catalystShadowEvaluator.ts` `prepareSymbolHistory` | Catalyst Shadow's prepared history filters by date and positive close but never selects the expected traded `series`; EMA44/EMA200 regimes and session-distance calculations can mix EQ/BE/BZ histories for the same symbol. | Use canonical PIT/continuity-valid traded history for the as-of series before computing EMA regimes and session distances. | Mixed-series price paths must produce the same EMA regime and session distance as the canonical selected-series history; unknown/conflicting series yields unavailable. |
+
+
+| AB-083 | `server/catalystShadowEvaluator.ts` `prepareSymbolHistory` | Prepared history does not retain/check volume or trades, so zero-volume/no-trade carry-over rows count as sessions in EMA44/EMA200 and exit-session offsets; this can shift historical exit dates and cohort results. | Use canonical traded-session bars and exclude no-trade carry-over rows from indicator and exit-offset windows. | Insert zero-volume/no-trade rows; EMA regime, session-distance dedup and exit-session offsets must match traded-session-only history. |
+
+
+| AB-084 | `server/catalystShadowEvaluator.ts` `buildPitCatalystIndex` / `tradeMatchesCohort` sector-sidecar freshness | Sector sidecar is admitted when its `asOfDate` is missing, and cohort matching then substitutes `ageFromAsOf = 0` when that date is null. Missing-dated rotation evidence is therefore treated as fresh and can qualify historical trades for SECTOR_TAILWIND. | Require a valid sidecar as-of date and a provable date relationship to the trade entry; missing date must remain unavailable and cannot qualify a cohort. | Missing/null/invalid sidecar as-of never qualifies SECTOR_TAILWIND; valid date must satisfy the explicit PIT window. |
+
+
+| AB-085 | `server/catalystShadowEvaluator.ts` `tradeMatchesCohort` SECTOR_TAILWIND sidecar timing | For historical trades, the current sector sidecar is accepted when `diffCalendarDaysIso(trade.entryDate, rotEntry.asOfDate)` is 0–30 days. This allows a sector rotation snapshot published AFTER the trade entry to label that earlier trade as having entry-time sector tailwind, introducing future information into historical cohort classification. | Only use sector rotation evidence published on or before the trade's entryDate; later snapshots may describe subsequent context but must not qualify the historical entry cohort. | A sector becomes LEADING only after a historical trade entry; that later sidecar must not qualify the earlier trade, while an on/before-entry sidecar may qualify. |
+
+
+| AB-086 | `server/catalystShadowEvaluator.ts` `isBulkSidecarItem` / `tradeMatchesCohort` BULK_BLOCK_BUY | Sidecar items have no explicit verification field, but any item tagged `BULK_DEAL` / `BLOCK_DEAL` / `BULK_BLOCK` with bullish sentiment and no bearish warning qualifies as a bulk/block-buy cohort. A media/RSS headline or unverified bridge record can therefore stand in for verified institutional BUY deal evidence. | Require explicit verified exchange/deal provenance and BUY-side evidence for sidecar bulk cohort qualification; unverified media must remain contextual only and cannot qualify institutional accumulation. | Unverified RSS/bridge BULK_DEAL bullish items do not qualify; explicitly verified BUY-side evidence does; SELL/unknown side does not. |
+
+
+| AB-087 | `server/catalystShadowEvaluator.ts` `isEarningsBeatSidecarItem` / `tradeMatchesCohort` EARNINGS_BEAT | Sidecar items are accepted as earnings-beat evidence based only on category/sentiment and bearish-warning flag; the item contract has no verification status and the evaluator does not require official results provenance. Unverified media claims can therefore qualify historical trades for the EARNINGS_BEAT cohort. | Require verified official earnings/results evidence or retain media claims as unverified context that cannot qualify the earnings-beat cohort. | Unverified RSS/bridge EARNINGS_BEAT claims do not qualify; verified official result evidence does; neutral/routine items do not qualify. |
+
+
+| AB-088 | `server/catalystShadowEvaluator.ts` `buildPitCatalystIndex` sidecar snapshot ingestion | The evaluator indexes `sidecarSnapshot.items` without checking top-level `sidecarSnapshot.freshness`; `fetchCatalystSidecar` can return a CACHED_STALE snapshot after URL/network failures while preserving its old items. The Catalyst Shadow report can therefore use stale sidecar items as qualifying evidence without exposing stale/unavailable source status. | Propagate sidecar snapshot freshness into the evaluation; stale/error sidecar evidence must be labeled stale and cannot satisfy evidence-dependent cohort gates unless the policy explicitly allows stale context. | Feed LIVE, CACHED_STALE and ERROR sidecar snapshots; only LIVE can qualify current source-dependent cohorts, while stale/error status is visible and evidence is downgraded/unavailable. |
+
+
+| AB-089 | `server/catalystShadowEvaluator.ts` `resolveExitDetails`; source `server/radarLogbook.ts` `outcomeBadge/isClosedCampaign` | Catalyst Shadow treats `outcomeBadge === 'T1_HIT'` / `row.t1Hit` as a fully closed trade and assigns the exit date to `t1HitDate`. But Radar Logbook explicitly defines T1_HIT without T2/trailing-stop as `isClosedCampaign === false`; its `cumulativeReturnPct` includes 50% booked at T1 plus 50% of the current latest-close MTM. The evaluator can therefore count an open partial position as a closed historical trade and attach future post-T1 MTM to the earlier T1 date, inflating/contaminating Catalyst Shadow cohort returns. | Only count genuinely closed campaigns as closed outcomes; model T1 partial realization and remaining open quantity separately, and never use current MTM as a realized exit price on the earlier T1 date. | T1_HIT with no T2/trailing stop remains open/partial and is not counted as a closed trade; T1_TRAILED_COST/T2/SL resolve with realized exit cashflows and dates only. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continued)
+- AB-043/044: stale per-symbol stock-news cache is consumed by Advisor memory and requested-stock filing assessment without checking cacheDateIst/publication dates.
+- AB-045/050/071: announcement, NSE filing-status and live-sector cache freshness are not consistently enforced at the Sector Watch / Advisor consumer boundaries.
+- AB-046/048/054/063/064/065/066/072/073/082/083: raw history consumers do not consistently select the canonical traded series or exclude no-trade carry-over sessions; affected consumers include Spike Casebook, Strategy Discovery, AVWAP/Behavior Ledger, Brain Diagnostics, Observation DNA, range ratio, Trend Template and Catalyst Shadow.
+- AB-047/055/074/077: close substitutes for missing OHLC high/low or incomplete OHLC evidence distort MAE, support behavior, 52-week ranges and invalidation floors.
+- AB-051/052/053/059/060: shape-only or incomplete calendar-date checks remain in Observation DNA, Spike Casebook, AVWAP resolver and PIT helpers.
+- AB-056/061: AVWAP anchor sample flags and support-behavior outcome denominators can overstate sample sufficiency.
+- AB-057/058: range-ratio and candle-CLV helpers accept impossible OHLC relationships.
+- AB-067/068/069/070: Spike Casebook applies current catalyst/sector context retrospectively, can preserve stale duplicate metadata, and labels EMA including the spike bar as pre-spike.
+- AB-075: Trend Template uses unbounded history when as-of date is missing.
+- AB-076/077: Advisor ATR and structural invalidation floor use raw history and incomplete OHLC evidence.
+- AB-080/081/082/083/084/085/086/087/088/089: Catalyst Shadow has missing-as-of fail-open behavior, missing verification treated as verified for bulk deals, raw history series/session contamination, undated/future sector-sidecar qualification, unverified sidecar cohort evidence, stale sidecar freshness ignored, and T1 partial positions misclassified as fully closed.
+- AB-040 remains WITHDRAWN after caller-path verification; it is excluded from the active defect count.
+- No production code or tests were changed/run in this pass. Register now spans AB-001 through AB-089: 88 active confirmed findings, one withdrawn ID (AB-040). All active findings remain OPEN, decision-gated, or verification-pending as noted; no remediation is claimed.
+
+
+| AB-090 | `server/catalystShadowEvaluator.ts` `resolveExitDetails` T1_TRAILED_COST branch; source `server/radarLogbook.ts` trail resolution | For `T1_TRAILED_COST`, the evaluator chooses `slHitDate ?? t1HitDate ?? latestSeenDate`. Radar Logbook sets the actual trailing-stop resolution date internally when the remaining half exits at entry cost, but does not expose it in the row fields consumed here; because `slHitDate` remains null, the evaluator assigns the exit to the earlier T1 date. A later trailing-stop closure can therefore be treated as already closed at T1 when replaying an intermediate as-of cutoff. | Persist the actual trailing-stop/resolved date in the logbook row and use it for T1_TRAILED_COST; if absent, do not backdate closure to T1. | Trade hits T1 on one date and trails to cost later; cutoff between those dates must keep campaign open, and cutoff after trail date may close it at the true resolution date. |
+
+
+| AB-091 | `server/radarLogbook.ts` `selectCleanEqBars` | The supposed clean-EQ selector excludes non-EQ only when `series` is non-empty; missing/blank series is admitted as EQ. Unknown-series bars can therefore enter Radar Logbook EMA/ATR, top-3 sector and historical entry context as if verified EQ cash data. | Require explicit normalized `series === 'EQ'` (or a separately verified series mapping); missing/unknown series must be excluded or marked unavailable. | EQ rows qualify; BE/BZ/unknown/blank series rows do not enter clean-EQ calculations. |
+
+
+| AB-092 | `server/radarLogbook.ts` `selectCleanEqBars` | Clean-EQ selection validates only positive close and series; it does not exclude zero-volume/no-trade carry-over rows. Such rows count as sessions in Radar Logbook EMA, trigger/exit windows, ATR and sector lookbacks. | Use canonical traded-price bar validation for selected EQ history; no-trade carry-over rows must not count as sessions. | Insert zero-volume/no-trade rows into EQ history; Radar Logbook indicators, trigger dates, outcome windows and sector returns must match traded-session-only history. |
+
+
+| AB-093 | `server/radarLogbook.ts` `computeCleanAtr14` | ATR substitutes close for missing high/low and accepts candles using only `high >= low`; it does not enforce positive/order-consistent OHLC. Incomplete or impossible candles can therefore distort ATR used in Radar Logbook risk/stop context. | Require complete valid OHLC candles for true-range calculation; never substitute close for missing high/low and reject impossible ranges. | Missing high/low, negative prices, high below close or low above close must not contribute; insufficient valid TR bars return null; valid OHLC matches canonical ATR. |
+
+
+| AB-094 | `server/catalystSidecar.ts` `getCachedCatalystSidecar`; `server/brainCoordinator.ts` cached sidecar consumption | The getter returns `inMemoryCache.snapshot` unconditionally and never checks its stored `fetchedAtMs` against a freshness TTL. If no new fetch is attempted, an old snapshot retains top-level `freshness: 'LIVE'` indefinitely; Coordinator reads it as current. This can make old catalyst/sector evidence appear live even before the evaluator's separate stale-state omission AB-088 is reached. | Enforce a documented freshness TTL in the getter; expired snapshots must return CACHED_STALE with original fetchedAt preserved, never LIVE. | Advance time beyond TTL after a successful fetch; getter returns CACHED_STALE, and fresh snapshot remains LIVE. |
+
+
+| AB-095 | `server/catalystSidecar.ts` `fetchCatalystSidecar` `dedupeKey` / warnings aggregation | Sidecar deduplication hashes only normalized exact headline text with symbol/date; slightly different syndicated headlines for the same underlying event remain separate items. Each duplicate increments `warningsCount` and can increment per-symbol bearish-warning / sector-news counts in Catalyst Shadow, inflating event activity and cohort sentiment. | Add event-level near-duplicate clustering using symbol, date window, entity/action/value cues while retaining every original item/source for inspection; aggregate counts by unique event, not raw headline copies. | Same-event headline variants from multiple feeds produce one event count but retain all source items; genuinely distinct same-day events remain separate. |
+
+
+| AB-096 | `server/services/marketAnnouncementFeed.ts` announcement dedupe; consumers Sector Watch / Catalyst Shadow | Feed dedupe is based on symbol plus the first 64 uppercase headline characters; it does not cluster semantic near-duplicates across headline variants. Syndicated rewrites of the same event can remain separate items and inflate Sector Watch red-flag counts and Catalyst Shadow sector-news weights. | Add event-level near-duplicate clustering across normalized title/entity/date/source while retaining all original source items for drill-down; aggregate risk counts by unique event. | Same-event syndicated headline variants count once as an event but retain all sources; distinct same-day events remain distinct. |
+
+
+| AB-097 | `server/services/marketAnnouncementFeed.ts` `appendRSSItems` / announcement dedupe key | The same dedupe key uses only `symbol + headline.slice(0,64)` and omits publication date/category/event identity. Two genuinely distinct announcements for the same company with a repeated headline prefix on different dates can collide, causing the later legitimate item to be dropped and reducing news coverage. | Include a validated publication date and event identity/category in exact dedupe keys; use semantic clustering only as a separate grouping layer that never deletes original records. | Same symbol and same 64-character prefix on different dates both remain visible; exact same event copies dedupe/group without losing source links. |
+
+
+| AB-098 | `server/services/marketAnnouncementFeed.ts` `loadCachedMarketAnnouncementsSnapshot` | The shared-memory and disk cache read paths return any cached announcement snapshot after optional date filtering, without checking `fetchedAtUtc` / sourceMeta last-good age or marking stale. A cache can therefore be reused indefinitely as if it were a current snapshot; consumer-specific freshness gaps are separately recorded in AB-045/050. | Enforce a documented freshness TTL at the cache loader; return explicit CACHED_STALE/UNAVAILABLE metadata when expired while preserving old items for visibility. | Old memory and disk snapshots beyond TTL must be labeled stale; fresh snapshots remain current; stale items are not silently represented as fresh. |
+
+
+| AB-099 | `server/shortlistCatalystNormalizer.ts` `isPublishedOnOrBeforeAsOfDate`; `server/brokerReportAnalyzer.ts` `cleanAsOfDate` | The helper treats any string matching the `YYYY-MM-DD` shape as a valid cutoff and compares the IST publication date lexicographically; it does not validate that the cutoff is a real calendar date. `analyzeBrokerReportText` independently applies the same shape-only regex before passing the cutoff to the helper. Impossible cutoffs such as month/day overflow can admit announcements or broker reports later than the intended real session across Sector Watch, Advisor, cached announcement filtering and Broker Report Shadow. | Validate the cutoff with the shared real-calendar ISO validator before comparison; invalid non-empty cutoff returns false/fail-closed, while empty cutoff must be handled by callers as UNAVAILABLE rather than an unbounded allow-all. | Impossible cutoff dates return false for all publication dates; valid cutoff admits only IST publication dates on/before it; missing cutoff is explicitly unavailable at callers. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (final pass)
+- AB-090: Catalyst Shadow backdates T1_TRAILED_COST closure to the T1 date instead of the actual later trailing-stop resolution date.
+- AB-091/092/093: Radar Logbook admits blank/unknown series as EQ, counts no-trade rows as sessions, and computes ATR with close-substituted/incomplete OHLC.
+- AB-094/095: Catalyst Sidecar cache getter never expires old LIVE snapshots; exact-title-only dedupe leaves syndicated variants as separate warning events.
+- AB-096/097: Market Announcement feed under-groups near-duplicate syndicated variants (inflating risk/news counts) while over-deduping distinct repeated-prefix events across dates (dropping legitimate coverage).
+- AB-098/099: Market Announcement cache loader has no freshness TTL, and the shared announcement PIT helper accepts impossible calendar cutoffs via shape-only validation.
+- IDs 049, 078 and 079 were not assigned to confirmed findings; no defects are implied by those gaps. AB-040 remains withdrawn after caller-path verification.
+- Current register: 96 logged IDs through AB-099, 95 active confirmed findings, one withdrawn. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending. No production code changes or tests were run; this remains audit-only.
+
+
+| AB-100 | `server/shortlistCatalystNormalizer.ts` `parseCatalystDate` | The shared publication/deal-date parser shape-matches ISO/IST/NSE/slash formats and feeds their numeric parts to `Date.UTC`, which normalizes impossible calendar dates instead of rejecting them (e.g. an overflow day rolls into the next month). The NSE and slash regexes are also not end-anchored, so a valid-looking date prefix with trailing junk can be accepted. This parser is used by announcement PIT checks, event-age calculations, catalyst normalization, RSS parsing, and bulk-deal date filtering; AB-099 validates only the as-of cutoff helper and does not fix invalid publication/deal timestamps. | Validate exact calendar components and time ranges before constructing Date; require full-string matches for supported formats and reject impossible dates/times instead of allowing Date.UTC rollover or prefix parsing. | Impossible dates (Feb 30/31, month 13, day 00), invalid hours/minutes, and valid-looking date prefixes with trailing junk return null; valid ISO, IST, NSE and slash formats preserve the intended IST conversion and existing feed coverage. |
+
+
+| AB-101 | `server/radarLogbook.ts` `evaluateCampaign` detection and Stage-1/Stage-2 lifecycle | Beyond ATR (AB-093), campaign detection and waiting-session logic substitute close for missing high/low (`detectHigh/detectLow`, prior-35 high, `bLow/bHigh`) and substitute close for missing open. These fabricated candle bounds feed EMA retest classification, breakout-above-detection-high, SL-before-entry invalidation, zone-touch, bounce confirmation and CLV. Incomplete OHLC rows can therefore fabricate entry triggers or invalidations and distort the Radar Logbook lifecycle. | Require complete, valid OHLC for detection and every session used in trigger/invalidation decisions; do not synthesize high/low/open from close. Incomplete sessions must be skipped or mark the lifecycle insufficient according to a documented continuity policy. | Missing high/low/open in detection or wait bars must not create retest, breakout, zone-touch, bounce or SL-before-entry events; complete valid OHLC fixtures retain expected lifecycle transitions. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 2)
+- AB-100: shared catalyst date parser uses Date.UTC rollover and non-anchored legacy date patterns, so impossible calendar dates / trailing junk can be accepted as valid publication or deal dates across announcement, RSS and bulk-deal consumers.
+- AB-101: Radar Logbook campaign detection and wait-state lifecycle substitutes close for missing high/low/open; fabricated candle bounds can create false retest/breakout/zone-touch/bounce/SL-before-entry transitions. This is additional to the ATR-only OHLC defect AB-093.
+- No production code or tests were changed/run in this pass. The register currently has 98 logged IDs through AB-101 (IDs 049, 078 and 079 are intentionally unused); AB-040 is withdrawn, leaving 97 active confirmed findings. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-102 | `server/radarLogbook.test.ts` `makeBar` / `buildBaselineBars` test fixtures | The shared Radar Logbook fixture hardcodes `series: 'EQ'`, positive volume/trades, and complete OHLC. Its override builder uses nullish coalescing (`ov.high ?? default`, `ov.low ?? default`, `ov.open ?? default`), so explicit `null` cannot create missing OHLC/open values. Existing test helpers therefore cannot express the unknown-series, no-trade or missing-candle cases needed to verify AB-091/092/093/101; current suite fixtures are systematically clean and do not exercise these failure paths. | Make the fixture accept explicit nullable overrides and configurable series/volume/trades, distinguishing “not supplied” from “explicitly null”; add targeted malformed/unknown/no-trade fixtures for the affected production paths. | Tests can create blank/unknown series, zero volume/trades, and null/invalid open/high/low without bypassing the factory; corresponding production behavior is asserted fail-closed. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 3)
+- AB-102: Radar Logbook test factories hardcode clean EQ/traded/complete-OHLC rows, and nullish-coalescing defaults prevent explicit null OHLC overrides. This blocks direct regression fixtures for unknown series, no-trade and missing-candle cases affecting AB-091/092/093/101.
+- Register now contains 99 logged IDs through AB-102 (IDs 049, 078 and 079 intentionally unused); AB-040 is withdrawn, leaving 98 active findings. No production code or tests were changed/run. All active findings remain OPEN, decision-gated or verification-pending as individually noted.
+
+
+| AB-103 | `server.ts` `getMemoizedTrendTemplateUniverse` | The process-wide Trend Template memoization key uses only `asOfDate`, `historyBySymbol.size`, and the latest Nifty benchmark date. It does not fingerprint the actual symbol history bars or benchmark values. If the in-memory pipeline refreshes/corrects prices or replaces symbols while preserving map size and latest date, the API can reuse the previous Trend Template summary and per-symbol RS scores for changed data. | Key the memoized result by a deterministic content/version fingerprint covering the selected PIT symbol histories and benchmark inputs, or invalidate it whenever the pipeline data generation changes. | With identical map size/as-of/latest benchmark date but a corrected OHLC/volume value or changed symbol membership, the cache must recompute; unchanged content should reuse the cached result. |
+
+| AB-104 | `server.ts` `getMemoizedCatalystShadowEvalReadOnly` | The Catalyst Shadow memoization key uses only as-of date, market regime, sidecar item/warning counts, sector count, snapshot-date count and history-symbol count. It omits actual announcement/deal/sidecar contents, sector metrics and logbook/history values. A same-day refresh or corrected source snapshot with unchanged counts therefore returns a stale evaluation report instead of recalculating cohorts and outcomes. | Use deterministic fingerprints/source generation versions for every evaluation input (logbook rows, PIT history, sidecar items, announcements, bulk deals and sector rotation), or invalidate on refresh. | Replace an announcement headline/sentiment, deal side, sector return or OHLC value without changing collection sizes; the next read must recompute and reflect the changed evidence, while unchanged inputs may reuse cache. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 4)
+- AB-103: Trend Template memoization key omits actual PIT history/benchmark content; same-size same-date data corrections can return stale summary and RS scores.
+- AB-104: Catalyst Shadow memoization key omits actual input contents; same-count announcement/deal/sector/history refreshes can return stale cohort evaluation.
+- No production code or tests were changed/run in this pass. Register now contains 101 logged IDs through AB-104 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 100 active confirmed findings. All active findings remain OPEN, decision-gated or verification-pending as individually noted.
+
+
+#### AI Brain access-surface follow-up — 2026-12-28
+- Re-inspected `server.ts` route registration and `server/patternMemoryShadow.ts` response schema. Confirmed both `GET /api/brain/brief` and `GET /api/brain/pattern-memory` have no route-level admin middleware; Pattern Memory's `recentEntries` include symbol, session/exit dates, outcome, forward return, MAE, stop-loss tag, regime and entry snapshot.
+- `PatternMemoryClusterCard.tsx` calls this endpoint through `authFetch`, but because the route does not return 401 or enforce `requireAdminAuth`, the client does not prompt for unlock and the server returns the data without an admin token. This reinforces the access-surface concern already grouped under AB-025.
+- This is additional endpoint/field evidence under existing decision-gated AB-025, not a separate root-cause ID. The POST ingest route is admin-guarded; existing route tests cover POST `/api/brain/run` but do not assert GET privacy behavior.
+- No access/storage change made. Public-vs-private decision remains required before remediation; do not remove research history or alter the workflow until the user decides.
+
+
+| AB-105 | `src/components/PatternMemoryClusterCard.tsx` Pattern Memory summary header | Response type includes `lastUpdatedUtc`, but the card never renders it. Users see resolved-entry counts and historical cluster metrics without knowing when the underlying Pattern Memory snapshot was last updated, so stale research can look current. | Display the source `lastUpdatedUtc` with explicit unavailable/stale wording; do not infer freshness from page-load time. | Fresh timestamp is shown; null timestamp is shown as unavailable; old snapshot is not labeled current. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 5)
+- AB-105: Pattern Memory UI receives `lastUpdatedUtc` but does not display it; historical clusters can appear current without a source update timestamp.
+- Access-surface evidence for AB-025 now includes the Pattern Memory endpoint's full `recentEntries` payload and the UI's `authFetch` call that never triggers unlock because the GET route is unguarded.
+- Register now contains 102 logged IDs through AB-105 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 101 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-106 | `src/components/PatternMemoryClusterCard.tsx` `loadSummary` / horizon effect | Requests are not cancelled or sequence-guarded. If the user changes T+5/T+10/T+21 quickly and responses arrive out of order, an older response can overwrite the selected horizon's summary; stale clusters can then be shown under the wrong horizon label. | Abort superseded requests or use a monotonically increasing request token and commit results only when they match the current horizon/request. | Resolve mocked T+5 after T+10; the final displayed data must remain T+10. Also cover unmount/superseded errors. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 6)
+- AB-106: Pattern Memory horizon requests can complete out of order; an older response may replace the current horizon's clusters because the component has no abort or request-sequence guard.
+- Register now contains 103 logged IDs through AB-106 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 102 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-107 | `src/components/BrainDepartmentsPanel.tsx` Brain Brief header | The response contract includes the brief-level `lastUpdatedUtc`, but the UI renders only `lastProcessedSessionDate`, regime and Telegram session date. Users cannot see when the displayed Brain Brief was actually generated, so an old cached brief may look current. | Render the actual `lastUpdatedUtc` with explicit unavailable/stale wording; keep it distinct from the market session date. | A known update timestamp is visible; null/invalid timestamp is shown as unavailable; session date is not substituted for update time. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 7)
+- AB-107: Brain Departments header omits the brief-level `lastUpdatedUtc`; the displayed market session date does not tell the user when the cached Brain Brief was generated.
+- Register now contains 104 logged IDs through AB-107 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 103 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-108 | `src/components/PatternMemoryClusterCard.tsx` `loadSummary` error path | When a new horizon request fails, the catch block sets an error but leaves the previous horizon's `summary` in state. Because rendering prefers any non-null summary even when `error` is present, old clusters and counts remain visible under the newly selected horizon, misleading the user about which horizon the data represents. | On horizon change/request start, clear or explicitly mark the previous summary as stale and bind rendered data to its requested horizon; on failure show unavailable for the selected horizon rather than previous-horizon clusters. | Mock T+21 success then T+5 failure; T+21 clusters must not be shown as T+5. Also test manual refresh failure. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 8)
+- AB-108: Pattern Memory retains the prior horizon's summary when a subsequent horizon fetch fails; the UI shows an error but still renders old clusters beneath the newly selected horizon control.
+- Register now contains 105 logged IDs through AB-108 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 104 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-109 | `server/brainCoordinator.ts` `buildSectorRotationSidecarFromSources` handoff; `server/sectorRotationSidecar.ts` `normalizeTypedNewsSentiment` | When coordinator `sessionDate` is empty/invalid it passes `asOfDate: null`; normalizer then applies no upper publication-date cutoff. Future-dated announcements/catalyst items can enter the sector-rotation sidecar's material items and `topCatalystDrivers` even though the report has no valid as-of date. | Fail closed when asOfDate is missing/invalid: return no PIT-qualified catalyst items (or explicit unavailable state); validate the calendar date before normalization. | With null/impossible asOfDate and a future-dated item, it must be excluded and no top driver can be emitted; valid cutoff retains only items <= cutoff. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 9)
+- AB-109: Coordinator can call Sector Rotation Sidecar with a null session date. The sidecar normalizer then has no publication-date upper bound and admits future-dated items into its material driver list; existing tests cover only a valid as-of date.
+- Register now contains 106 logged IDs through AB-109 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 105 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-110 | `server.ts` `POST /api/brain/analyze-broker-report` catalyst sidecar enrichment | The endpoint computes `effectiveAsOfDate` for the historical broker-report analysis, but independently attaches `getTopCatalystSidecarForSymbol(requestedSym)` from the current cached sidecar without filtering `publishedAt <= effectiveAsOfDate`. The UI can therefore show a newer catalyst alongside an older as-of report, creating look-ahead context in the 12M broker shadow view. | Resolve the catalyst item against the requested valid as-of date; omit it or label unavailable when no PIT-valid item exists. | Historical as-of date earlier than latest catalyst must not return/display that future-to-cutoff item; current cutoff may show it. |
+| AB-111 | `server/brainCoordinator.ts` `debateCandidateInputs.catalystSidecarItems`; `server/shortlistDebatePass.ts` `evaluateShortlistDebateCandidate` fallback; `server.ts` `GET /api/brain/brief` dynamic shortlist fallback | Coordinator passes all current `sidecarSnap.bySymbol[sym]` items into a historical session debate without PIT filtering. In addition, the evaluator's default path calls `getCatalystSidecarForSymbol(symbol)` with no as-of cutoff; the dynamic GET fallback omits `catalystSidecarItems`, so it uses that unfiltered default. The evaluator checks `isBearishWarning`/BULLISH on those raw items without comparing `publishedAt` to candidate `asOfDate`; a later catalyst can create a bear-risk or bull-signal in an earlier debate. | Filter sidecar items by strict valid publication date <= candidate asOfDate in the evaluator itself, and pass only PIT-valid items from the coordinator; fail closed for missing as-of dates. | Future-dated sidecar warning/bullish item is absent in historical debate through both coordinator and GET fallback; PIT-valid item remains; missing date yields no sidecar signal. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 10)
+- AB-110: Historical Broker Report Shadow responses attach the current top catalyst without aligning its publication date to the report's effective as-of date.
+- AB-111: Historical Shortlist Debate receives the current Catalyst Sidecar item list without PIT filtering; the evaluator uses those items directly for bullish/bearish signals, so future catalyst context can leak into past debates.
+- Register now contains 108 logged IDs through AB-111 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 107 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-112 | `server/brokerReportAnalyzer.ts` `analyzeBrokerReportText` PIT status assignment | When a valid reportDate is present but `asOfDate` is missing/invalid, the code sets `pitStatus = 'PIT_VALID'` instead of `DATE_UNAVAILABLE`/unverified. The symbol badge may say `[PIT_UNVERIFIED]`, but the primary PIT status and shadow summary claim valid chronology without any cutoff. | Require a valid calendar asOfDate before returning PIT_VALID; missing/invalid cutoff must remain DATE_UNAVAILABLE and must not be treated as historical verification. | Valid reportDate + null/invalid asOfDate yields DATE_UNAVAILABLE and no PIT_VALID label; valid cutoff with reportDate <= cutoff yields PIT_VALID; future report remains PIT_FUTURE_OR_UNVERIFIED. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 11)
+- AB-112: Broker Report Analyzer marks a dated broker report `PIT_VALID` when its `asOfDate` is absent/invalid; existing missing-date test only covers absent reportDate, not absent cutoff.
+- Register now contains 109 logged IDs through AB-112 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 108 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-113 | `server/patternMemoryShadow.ts` `isValidStore` / `loadPatternMemoryStore` / `summarizePatternMemoryClusters` | Store validation checks only top-level flags and that `entries` is an array; it does not validate each entry's required fields/types. A syntactically valid JSON store with malformed/null entries passes validation, prevents `.bak` recovery, and can make summary aggregation throw or compute misleading metrics. | Validate every entry against the complete persisted schema (including horizon/outcome/date/metrics/snapshot/guards); reject invalid primary so `readJsonSafe` can recover a valid backup or fail explicitly. | Primary store containing null/malformed entry is rejected; valid `.bak` is loaded; malformed primary plus invalid/missing backup fails explicitly without silently returning empty. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 12)
+- AB-113: Pattern Memory's store validator accepts any `entries` array without validating row shape; malformed JSON records can pass validation, bypass a good `.bak`, and crash or corrupt summary aggregation. Existing tests cover append/dedupe and normal summaries, not malformed row recovery.
+- Register now contains 110 logged IDs through AB-113 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 109 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-114 | `src/components/BrokerReportPasteCard.tsx` `handleAnalyze` / input edits | A previously successful `result` is not cleared when the user edits symbol, report date, as-of date, or pasted report text, nor when a new analysis attempt begins. If the next attempt fails, the old analysis remains rendered beside the changed inputs, making stale broker conclusions appear to correspond to the new report. | Invalidate/clear the prior result when analysis-relevant inputs change or when a new analysis starts; alternatively retain it only with an explicit analyzed-input snapshot clearly separated from current draft inputs. | After a successful analysis, edit symbol/report text and force a failed request; prior result must not be presented as the current input's analysis. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 13)
+- AB-114: Broker Report Shadow Analyzer retains a prior successful result while analysis inputs are edited or a subsequent analysis fails; old broker conclusions can appear beside a new draft.
+- Register now contains 111 logged IDs through AB-114 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 110 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-115 | `src/components/BrainDepartmentsPanel.tsx` `handleRunSync` | When no admin token exists, `buildAdminRefreshRequest` returns `useAdminAuth: false`, so the component uses raw `fetch` for the admin-protected `/api/brain/run` endpoint. A 401 is converted to an error message, but `requestAdminUnlock` is never invoked; unlike `authFetch`, this path does not open the unlock flow and the user cannot unlock/retry from the Sync action. | Use `authFetch` for the protected action regardless of current token presence (or explicitly call `requestAdminUnlock` and retry once) while preserving the forced-refresh query behavior. | Clicking Run EOD Brain Sync while logged out opens admin unlock; successful unlock retries once; cancel leaves a clear message; no duplicate sync request. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 14)
+- AB-115: Brain Departments' EOD Sync button uses raw `fetch` when no admin token exists; the 401 path only shows an error and never invokes the admin unlock modal, unlike the shared `authFetch` behavior.
+- Register now contains 112 logged IDs through AB-115 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 111 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-116 | `server.ts` `POST /api/brain/analyze-broker-report` swing-plan enrichment | The route honors a user-supplied historical `effectiveAsOfDate` for broker-report PIT classification, but if no explicit `swingTradePlan` is supplied it calls `getSwingRadarSummary` without an as-of constraint and attaches the current scanner entry/SL/T1/T2 plan. The response can therefore pair an old broker report with today's swing levels while presenting both in one analysis. | For historical as-of requests, resolve the swing reference plan from matching PIT historical snapshot/session data; if unavailable, leave it unavailable and state that no same-date swing plan exists. Do not silently substitute today's levels. | Historical as-of report receives same-session plan or explicit unavailable; current plan is only attached when its session date matches the requested cutoff. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 15)
+- AB-116: Broker Report Shadow route can pair a historical report/as-of date with current scanner swing Entry/SL/T1/T2 values because the fallback radar request is not constrained to the requested historical session.
+- Register now contains 113 logged IDs through AB-116 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 112 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+#### AI Brain audit cross-reference — 2026-12-28
+- AB-099 cross-reference expanded to include Broker Report Analyzer's independent shape-only `cleanAsOfDate` gate, so the same invalid-calendar-date cutoff root cause is tracked at both the shared normalizer and its Broker Report caller.
+
+
+| AB-117 | `server/slPostMortemTagger.ts` `buildSlPostMortemInputFromHistory` | The SL post-mortem history helper filters only by valid date `<= slDate`, then uses the first matching date row and immediately preceding array row. It does not select verified EQ series or remove zero-volume/no-trade carry-over rows before deriving the SL-day OHLC and previous close; mixed-series or no-trade rows can therefore distort GAP_DOWN/wick/liquidity evidence in Brain's post-mortem. | Reuse the canonical verified EQ/traded-session history selector before selecting SL-day and prior-session bars; require a unique valid EQ SL bar and prior traded session, otherwise mark evidence unavailable. | Mixed EQ/BE/BZ rows and zero-volume carryovers do not affect SL-day or previous-close inputs; absent verified EQ bar yields unavailable evidence; valid EQ pair remains unchanged. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 16)
+- AB-117: SL Post-Mortem's history helper uses raw date-sorted rows without verified EQ-series/traded-session selection when deriving the SL-day bar and previous close; mixed-series or no-trade rows can distort its diagnostic evidence.
+- Register now contains 114 logged IDs through AB-117 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 113 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+#### AI Brain audit cross-reference — 2026-12-28
+- AB-111 expanded to include the dynamic `/api/brain/brief` fallback: because it omits `catalystSidecarItems`, `evaluateShortlistDebateCandidate` loads the current sidecar itself and also lacks an as-of filter. Both coordinator and request-time fallback paths are affected by the same evaluator-side PIT gap.
+| AB-118 | `server/brainDepartments.ts` `readDeskJson` / `appendRolling` across five desk writers | The reader accepts any parseable non-array object as a typed desk snapshot without validating required fields or nested arrays. A structurally malformed but valid JSON primary (for example `rollingHistory: {}`) is accepted; the next session's `appendRolling(...).filter(...)` throws and can abort Brain desk processing instead of recovering a valid `.bak` or safely rebuilding. | Add per-desk runtime schema validation before returning persisted state; reject malformed primary, recover a valid backup, and avoid silently treating malformed state as a valid snapshot. | For each desk, malformed-but-parseable primary plus valid backup recovers backup; malformed primary and backup fail safely/rebuild without `.filter` crash; valid snapshots retain existing rolling history and idempotency. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 17)
+- AB-118: `readDeskJson` accepts structurally malformed but syntactically valid desk JSON as a typed snapshot. A wrong-type `rollingHistory` reaches `appendRolling` and can throw on `.filter`, interrupting desk processing; this is distinct from AB-020's missing backup recovery because a valid JSON object bypasses parse-error recovery entirely.
+- Register now contains 115 logged IDs through AB-118 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 114 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-119 | `server/brainDepartments.ts` five desk writers; `server/brainCoordinator.ts` `runSilentBrainCoordinator` | When the current `sessionDate` is empty, the coordinator still runs all five desk builders with newly loaded inputs. Each desk recomputes metrics and writes a fresh `lastUpdatedUtc`, but preserves the previous `lastProcessedSessionDate` via `sessionDate || existing?.lastProcessedSessionDate`; the top-level Brain Brief does the same with `sessionDate || previousBrief.lastProcessedSessionDate`. The result can therefore contain newly recomputed/current-input metrics and timestamps while claiming the prior market session date, without a clear unavailable-session status. | Fail closed for session-dependent processing when the current session date is missing/invalid: do not rewrite desk/brief snapshots as if they belong to the previous session. Return the last valid snapshot unchanged or explicitly mark the new result as session-date unavailable without reusing the old date as its provenance. | With existing snapshots for session D1 and input sessionDate empty, run coordinator; verify no desk/brief is rewritten with refreshed metrics/timestamps labeled D1. Verify an explicit unavailable state or unchanged prior snapshot; verify valid D2 still advances normally and same-session idempotency remains intact. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 18)
+- AB-119: Missing current `sessionDate` does not stop coordinator/desk writes. Five desks recompute metrics and update timestamps while retaining the previous processed date; top-level brief likewise retains previous session date, creating misleading date provenance.
+- Register now contains 116 logged IDs through AB-119 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 115 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-120 — Coordinator session date can diverge from Radar Logbook source window
+- **Affected files/call-sites:** `server/brainCoordinator.ts` `defaultLoadBrainInputs()` (sessionDate fallback at `ctx.latestDate || swingRadar.refDateIso`; Logbook receives only `ctx.latestDate`); `server/radarLogbook.ts` `buildRadarLogbook()` (windowEndDate falls back to latest persisted snapshot date when latestDate/sessionDates are empty).
+- **Root cause:** The coordinator can derive a non-empty sessionDate from Swing Radar while the validated Bhavcopy context has no latestDate/sessionDates. The Logbook independently falls back to older persisted snapshot dates. Desk snapshots can therefore be labeled with the coordinator's newer sessionDate while their Radar Logbook evidence window ends on an older date.
+- **Impact:** AI Brain departments may compare or summarize Logbook observations as if they belong to a newer market session, creating inconsistent date provenance across the Brief and its Radar-derived desks.
+- **Required fix:** Resolve one authoritative validated market-session date for both coordinator and Logbook. If validated source date is unavailable, do not promote Swing Radar's display/reference date into a processed session; mark the run/source unavailable or preserve the prior snapshot without relabeling. Surface the Logbook window end separately where useful.
+- **Regression test:** With no validated Bhavcopy latestDate/sessionDates but older persisted T1/T2 snapshots and a non-empty Swing Radar refDateIso, assert the coordinator does not stamp desks with the Swing Radar date while Logbook windowEndDate remains old. With matching validated latestDate, assert both dates align and same-session idempotency remains.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-121 — Missing footprint as-of date is silently replaced with coordinator session date
+- **Affected files/call-sites:** `server/brainDepartments.ts` `runStrategyDiscoveryDesk()`, especially `footprintAsOfDate` resolution and `isSameDayFootprint()` checks used by High-Delivery Accumulation and VCP/contraction candidate selection.
+- **Root cause:** `footprintAsOfDate` is set to `params.footprint?.asOfDate || sessionDate`. When a footprint snapshot exists but its own `asOfDate` is missing/blank, the current coordinator session date is substituted and then treated as proof that the footprint records belong to that session. The same fallback also permits the extra contraction-symbol path when `footprintAsOfDate === sessionDate`.
+- **Impact:** An undated or stale cached institutional-footprint snapshot can be treated as same-session evidence in Strategy Discovery, allowing its accumulation/contraction records to qualify historical/current-session hypotheses without a verifiable footprint date. This is distinct from AB-010's FII/DII cache timestamp loss and AB-011's bulk-deal provenance window.
+- **Required fix:** Do not infer footprint provenance from the coordinator session date. Require a valid explicit `footprint.asOfDate` equal to the relevant cutoff before using footprint records as PIT evidence; otherwise exclude footprint-backed qualification and surface the evidence as unavailable/undated.
+- **Regression test:** Provide a footprint with qualifying accumulation/contraction records but null/blank/invalid `asOfDate` and a valid current `sessionDate`; assert those records do not qualify High-Delivery Accumulation or extra contraction candidates. With explicit matching footprint date, assert existing qualification remains; with a different date, assert exclusion.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 19)
+- AB-121: Strategy Discovery substitutes the coordinator session date when the Institutional Footprint snapshot has no explicit `asOfDate`, then treats its records as same-session PIT evidence for accumulation/contraction hypotheses.
+- Register now contains 118 logged IDs through AB-121 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 117 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-122 — Sector Watch records fetch timestamp as the live sector data as-of date
+- **Affected files/call-sites:** `server/brainDepartments.ts` `runSectorWatchDesk()` live-sector branch (`feedAsOf = params.liveSectorSnapshot.fetchedAtUtc`); source field available in `server/services/liveSectorFeedService.ts` response construction as `lastMarketDateIst`.
+- **Root cause:** The live-sector response separately carries `fetchedAtUtc` (when the response was retrieved) and `lastMarketDateIst` (the market-data session date). Sector Watch stores the fetch timestamp in the field named `feedAsOf` and inserts it into the finding text as “as of”, discarding the actual market-data date.
+- **Impact:** When the market is closed or live quotes fall back to a prior verified close, the desk can present a current fetch timestamp as though the sector observations themselves are current-session data. This obscures stale/previous-session market provenance and makes comparisons with EOD session data misleading.
+- **Required fix:** Preserve both timestamps distinctly: use the validated `lastMarketDateIst` as the market-data as-of date and retain `fetchedAtUtc` separately as retrieval time. If the source market date is unavailable, mark the market-data date unavailable rather than substituting fetch time.
+- **Regression test:** Supply a live-sector snapshot with `fetchedAtUtc` on D2 and `lastMarketDateIst` on D1; assert Sector Watch reports D1 as data as-of and D2 only as fetched-at. Missing `lastMarketDateIst` must not report D2 as the market-data date; EOD fallback continues to use the validated session date.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 20)
+- AB-122: Sector Watch writes the live feed retrieval timestamp into `feedAsOf` and its “as of” finding, despite the source separately exposing `lastMarketDateIst`; a post-close fetch can therefore make prior-session sector observations appear current.
+- Register now contains 119 logged IDs through AB-122 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 118 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-123 — Strategy Discovery qualifies current-session hypotheses with an unverified live-sector market date
+- **Affected files/call-sites:** `server/brainDepartments.ts` `runStrategyDiscoveryDesk()`, live-sector `sectorMetrics` construction and its use by `highDeliveryRows` / `defensiveRows`; source provenance field `LiveSectorRotationResponse.lastMarketDateIst` (also used by Sector Watch).
+- **Root cause:** Strategy Discovery accepts any `liveSectorSnapshot.available` snapshot and builds the current sector ranking from its items without verifying that the snapshot's `lastMarketDateIst` equals the authoritative `sessionDate`. The row-level `isSameDaySession(cutoffDate)` check only compares the logbook row cutoff with the coordinator date; it does not prove the sector feed itself belongs to that date.
+- **Impact:** A cached prior-session sector ranking can be used as if it were current-session evidence when qualifying High-Delivery Accumulation and Defensive Rotation hypotheses. This can create false current-session strategy samples or candidate symbols even though the live sector data is stale. This is a distinct Strategy Discovery qualification path from AB-122, which records the same fetch-vs-market-date provenance error in the Sector Watch snapshot/finding text.
+- **Required fix:** For current-session qualification, require a valid explicit live-sector `lastMarketDateIst` equal to the authoritative `sessionDate`; otherwise do not use that live snapshot as current-session sector evidence. Keep the historical-row PIT fallback behavior unchanged and expose sector evidence as unavailable/stale where relevant. Do not substitute `fetchedAtUtc` for the market date.
+- **Regression test:** Provide `sessionDate=D2`, a logbook row cutoff D2, and an available live-sector snapshot with `lastMarketDateIst=D1`; assert its sector ranking cannot qualify current-session High-Delivery Accumulation or Defensive Rotation. With `lastMarketDateIst=D2`, preserve current qualification; with missing/invalid market date, fail closed. Historical rows continue to use their stored PIT tags.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 21)
+- AB-123: Strategy Discovery's current-session sector ranking does not validate the live snapshot's `lastMarketDateIst` against the coordinator session date. Stale prior-session sector data can therefore qualify current-session High-Delivery Accumulation and Defensive Rotation hypotheses; this is distinct from AB-122's Sector Watch reporting defect.
+- Register now contains 120 logged IDs through AB-123 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 119 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-124 — Live Sector Feed fabricates market-data date from market-session calendar when source timestamps are absent
+- **Affected file/call-site:** `server/services/liveSectorFeedService.ts` `getLiveSectorRotationDashboard()`, final `LiveSectorRotationResponse.lastMarketDateIst` assignment.
+- **Root cause:** The service first tries to derive `lastMarketDateIst` from Yahoo Nifty/index `regularMarketTime` or constituent quote `marketDateIst`, but if all source timestamps are missing it falls back to `session.sessionDateIst`. The session calendar date is not evidence that the fetched NSE/Yahoo/constituent prices actually belong to that date.
+- **Impact:** A feed can expose an apparently authoritative market-data date even though none of its underlying price sources supplied a market timestamp. Downstream Sector Watch and Strategy Discovery can treat undated data as current-session evidence; AB-122/AB-123 cover downstream consumers, while this finding records the independent source-layer provenance fabrication.
+- **Required fix:** Preserve source-derived market date only. If no source timestamp is available, return `lastMarketDateIst: null` (and mark date provenance unavailable); keep `fetchedAtUtc` and session-window metadata separately. Do not substitute the calendar/session date as a market-data date.
+- **Regression test:** Stub all Yahoo `regularMarketTime` values and constituent `marketDateIst` values as absent while the session calendar has D2; assert response `lastMarketDateIst` is null. With a source-provided D1 timestamp, return D1 even if session calendar is D2. Confirm downstream current-session qualification fails closed for null/mismatching dates.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 22)
+- AB-124: Live Sector Feed service falls back to `session.sessionDateIst` when all upstream quote/index timestamps are absent, fabricating a market-data date from the calendar. This source-layer defect is distinct from AB-122's Sector Watch display/provenance handling and AB-123's Strategy Discovery qualification check.
+- Register now contains 121 logged IDs through AB-124 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 120 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+### AB-125 — Sector Rotation Sidecar labels an unvalidated live sector snapshot with the current Brain session date
+- **Affected file/call-site:** `server/brainCoordinator.ts` call to `buildSectorRotationSidecarFromSources()`; `server/sectorRotationSidecar.ts` live-snapshot branch in `buildSectorRotationSidecarFromSources()`.
+- **Root cause:** Coordinator passes `asOfDate: sessionDate` alongside `inputs.liveSectorSnapshot`; the sidecar selects the live branch whenever `available` is true and items exist, but does not require the snapshot's explicit `lastMarketDateIst` to be valid and equal to the report `asOfDate`. It then returns a report stamped with the coordinator's current session date while its sector price/relative-strength values may belong to an older session or have no source market date.
+- **Impact:** Sector Rotation Sidecar and its Gemini/deterministic brief summaries can present stale sector leadership/weakness as current-session evidence. This is a distinct consumer from AB-122 Sector Watch and AB-123 Strategy Discovery; AB-124 addresses the producer's fabricated date fallback.
+- **Required fix:** Before using live sector rows for a session-dated sidecar, require valid `liveSectorSnapshot.lastMarketDateIst === asOfDate`; otherwise do not use those live rows as current-session evidence and fall back only to a clearly dated/validated EOD sector snapshot or mark live sector metrics unavailable. Preserve retrieval time separately.
+- **Regression test:** With report/session D2 and available live snapshot dated D1, assert stale live sector values are not used or represented as D2; with D2 snapshot, live branch is used; with missing/invalid market date, fail closed to validated EOD fallback/unavailable. Assert report `asOfDate` never implies the rejected live snapshot is D2.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 23)
+- AB-125: Sector Rotation Sidecar consumes `available` live-sector data without matching its `lastMarketDateIst` to the coordinator's `asOfDate`; stale live sector values can be relabeled as current in the sidecar/brief. Separate consumer path from AB-122/123.
+- Register now contains 122 logged IDs through AB-125 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 121 active confirmed findings. No production code or tests were changed/run in this pass. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+### AB-126 — Typed Catalyst News normalization drops valid fallback publication timestamps when the preferred field is malformed
+- **Affected file/call-site:** `server/sectorRotationSidecar.ts` `normalizeTypedNewsSentiment()`, publication-date selection passed to `extractStrictIsoDate()`.
+- **Root cause:** The expression `raw.publishedAt ?? raw.publishedAtUtc ?? raw.date ?? raw.publishedIstLabel` selects the first non-null field before validating it. If `publishedAt` is present but blank, malformed, or an impossible date, the valid `publishedAtUtc`, `date`, or `publishedIstLabel` fallback is never examined; `extractStrictIsoDate()` returns null and the otherwise dateable news item is excluded.
+- **Impact:** Legitimate Catalyst items can disappear from Sector Rotation sentiment, top catalyst drivers, and sector warning counts even though a valid alternate timestamp is present. This is a field-fallback/coverage defect, distinct from AB-109's missing/invalid report cutoff behavior and AB-099's cutoff validation.
+- **Required fix:** Validate each supported publication-date candidate independently in the documented precedence order and select the first valid calendar timestamp; only exclude the item when every candidate is invalid or absent. Preserve the selected source timestamp semantics and do not invent a date.
+- **Regression test:** Supply an invalid non-null `publishedAt` with a valid `publishedAtUtc`; assert the item is retained with the UTC-derived IST date. Repeat with blank `publishedAt` plus valid `date`, and all-invalid candidates; assert only the all-invalid item is excluded. Confirm a valid preferred `publishedAt` still wins.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-127 — UTC timestamp strings are truncated to their UTC calendar date instead of converted to IST
+- **Affected file/call-site:** `server/sectorRotationSidecar.ts` `extractStrictIsoDate()`, used by `normalizeTypedNewsSentiment()` for Catalyst and announcement publication timestamps.
+- **Root cause:** The initial regex accepts any ISO date followed by `T` or whitespace and immediately returns the date prefix. Thus a timestamp such as `2026-12-27T20:00:00Z` is treated as `2026-12-27`, although its Indian Standard Time calendar date is `2026-12-28`. The timezone-aware `Date.parse()`/ `toIstDateIso()` conversion is bypassed for normal ISO datetime strings.
+- **Impact:** Late-evening UTC announcements can be assigned to the wrong Indian trading/news date, causing incorrect as-of exclusion, 5D/20D sentiment windows, and displayed catalyst chronology. This is distinct from AB-126's invalid-preferred-field fallback.
+- **Required fix:** Treat date-only values as calendar dates, but parse timestamp values with their timezone and convert them through `toIstDateIso()` before PIT comparison. Define explicit handling for timestamps without timezone rather than silently assuming UTC.
+- **Regression test:** `2026-12-27T20:00:00Z` resolves to IST date `2026-12-28`; a timestamp before the IST date boundary resolves to the prior IST date; date-only `2026-12-27` remains unchanged; malformed timestamps are rejected.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-128 — Shortlist catalyst date-only parser normalizes impossible calendar dates
+- **Affected file/call-site:** `server/shortlistCatalystNormalizer.ts` `parseCatalystDate()`, used by `isPublishedOnOrBeforeAsOfDate()` and `computeEventAgeHours()`.
+- **Root cause:** The date-only branch matches `YYYY-MM-DD` and immediately constructs a Date with `Date.UTC(yy, mm - 1, dd, ...)` without validating that the original year/month/day is a real calendar date. JavaScript normalizes impossible values (for example, February 31) into a date in the following month instead of rejecting them.
+- **Impact:** Malformed source publication dates can be silently transformed into different valid dates, corrupting PIT inclusion/exclusion and event-age calculations. This is distinct from AB-099, which concerns validation of the as-of cutoff string, and AB-127, which concerns UTC timestamp-to-IST date conversion in the Sector Rotation parser.
+- **Required fix:** Validate date-only components against the actual calendar before constructing the EOD-IST Date; reject impossible dates and retain valid leap-day behavior.
+- **Additional audit coverage:** The same unchecked `Date.UTC()` normalization exists in the `YYYY-MM-DD ... IST/+05:30`, `DD-MMM-YYYY` (NSE), and `DD/MM/YYYY` branches of `parseCatalystDate()`. Validate calendar components in every manually parsed date format before constructing a Date; do not let JavaScript roll impossible dates into another month/year.
+- **Regression test:** Reject `2026-02-31`, `2026-13-01`, and `2026-04-31` in date-only and all applicable timestamp/NSE/slash formats; accept `2024-02-29`; verify malformed dates fail closed in `isPublishedOnOrBeforeAsOfDate()` and return null from `computeEventAgeHours()`.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-129 — Market announcement date parser normalizes impossible NSE/slash dates
+- **Affected file/call-site:** `server/services/marketAnnouncementFeed.ts` exported `parseFlexibleDate()`, consumed by announcement normalization and official BSE RSS parsing.
+- **Root cause:** The NSE `DD-MMM-YYYY` and slash `DD/MM/YYYY` branches pass parsed components directly to `Date.UTC()` without validating calendar-day/month ranges (or time component ranges). JavaScript normalizes impossible values instead of rejecting them; the regexes also accept a valid-looking prefix with trailing unparsed text.
+- **Impact:** Malformed exchange/RSS publication timestamps can be converted into different valid dates and then influence announcement recency, decay weights, PIT filters and Brain Desk news chronology.
+- **Required fix:** Strictly validate all date and time components, require complete format consumption for recognized formats, and return null for impossible values before Date construction. Preserve legitimate source formats and their existing IST interpretation.
+- **Regression test:** Reject `31-Feb-2026`, `32-Jan-2026`, `31/04/2026`, month 13, hour 25, minute 60, and valid date followed by junk; accept leap-day `29-Feb-2024` and valid NSE/slash timestamps with expected IST instant.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-130 — Live Risk Watch announcements are stored under the prior market-session history label
+- **Affected file/call-site:** `server/brainCoordinator.ts` `defaultLoadBrainInputs({ refreshRiskWatch: true })` sets `riskWatchAsOfDate` to current IST calendar date while `sessionDate` remains `ctx.latestDate || swingRadar.refDateIso`; then `runSilentBrainCoordinator()` passes both to `runSectorWatchDesk()`. In `server/brainDepartments.ts`, `runSectorWatchDesk()` filters announcements by `announcementAsOfDate` but writes `announcementRiskCount` into `rollingHistory` keyed by `sessionDate` and stamps `lastProcessedSessionDate: sessionDate`.
+- **Root cause:** The announcement observation cutoff and the historical session label are allowed to differ, but the snapshot/history schema does not preserve the separate risk-watch observation date. A forced live refresh can therefore combine current-calendar-day announcements with an older latest market-session date.
+- **Impact:** Sector Watch history can attribute newer announcements/risk counts to the previous EOD market session. Trend comparisons and later audit/research can treat the count as if it were known on the labelled session date, creating chronology/provenance ambiguity.
+- **Required fix:** Preserve the actual announcement/risk-watch as-of date separately in the snapshot and rolling-history record, or prevent current-date refresh results from being appended under an earlier market-session label. Keep the live Risk Watch display behavior while making the observation date explicit; do not change scanner rules.
+- **Regression test:** With market session D1 and refreshRiskWatch date D2, include a D2 announcement; assert the live risk view may show it but no D1 history row claims it as D1-known. Verify D1-only input remains D1, and D2 market session records D2 consistently.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-131 — Pattern Memory ingest accepts impossible as-of dates and can widen the requested PIT cutoff
+- **Affected file/call-site:** `server.ts` POST `/api/brain/pattern-memory/ingest`, `requestedAsOf` / `maxAsOfDate`; downstream `server/patternMemoryShadow.ts` `normalizePatternMemoryEntry()` validates `options.maxAsOfDate` and silently substitutes `PATTERN_MEMORY_DEFAULT_MAX_AS_OF` when it is invalid.
+- **Root cause:** The route accepts `body.asOfDate` using only the shape regex `YYYY-MM-DD`, then compares it lexicographically with `latestAllowed`. Impossible dates such as `2026-02-31` pass the regex and may be selected as the requested cutoff. The downstream normalizer rejects that cutoff but replaces it with the broader default maximum date instead of rejecting the ingest request/cutoff.
+- **Impact:** A caller-specified historical cutoff can be silently widened; entries later than the requested cutoff may be admitted into append-only Pattern Memory. FROM_DISK selection may also receive an impossible cutoff. This is distinct from AB-099 (shortlist event cutoff validation), AB-128/129 (source date parser normalization), and AB-113 (store structural validation).
+- **Required fix:** Validate both requested and latest-allowed dates as real ISO calendar dates before comparison; reject an explicitly supplied invalid date with HTTP 400 (or fail closed without widening). Ensure downstream invalid maxAsOfDate is not silently replaced with a later default when used as an explicit security/PIT boundary.
+- **Regression test:** With latestAllowed `2026-12-28`, reject `2026-02-31`, `2026-13-01`, and malformed values; accept `2024-02-29`; for valid cutoff `2026-02-27`, reject entries dated `2026-02-28` and later in ENTRIES mode and exclude them in FROM_DISK mode. Verify invalid cutoff never falls back to the broader default.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### AB-132 — Pattern Memory entry date-prefix parser accepts trailing garbage as a valid PIT date
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` local `extractIsoDatePrefix()`, used for `sessionDate`, `publishedAt`, and `exitDate` in `normalizePatternMemoryEntry()`.
+- **Root cause:** The parser matches only the leading `YYYY-MM-DD` substring and validates that prefix, but never validates the remaining input. Strings such as `2026-11-10NOT-A-DATE` or malformed timestamp suffixes are accepted as if they were valid dates.
+- **Impact:** Malformed session/publication/exit date values can enter append-only Pattern Memory and pass PIT checks using only their prefix. This weakens source-date provenance and can make an invalid publication timestamp appear PIT-verified relative to the session date. Distinct from AB-131, which concerns request-level maxAsOfDate validation and cutoff widening.
+- **Required fix:** Require exact date-only input or a fully validated supported timestamp suffix; reject arbitrary trailing text and malformed timezone/time components. Preserve valid ISO date-only and supported ISO timestamp forms.
+- **Regression test:** Reject `2026-11-10junk`, `2026-11-10T25:00:00Z`, and malformed timezone suffixes for sessionDate/publishedAt/exitDate; accept `2026-11-10` and valid ISO timestamps, while retaining existing future-PIT rejection.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### Audit register status — after AB-132
+- Register contains **129 logged findings through AB-132**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **128 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains subject to separate current-state verification; no merge, AI Studio sync, or publish is claimed.
+
+
+### AB-133 — Pattern Memory historical builder admits impossible dates from Bhavcopy filenames
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, `sec_bhavdata_full_DDMMYYYY.csv` filename parsing into `iso` and `bhavFiles`.
+- **Root cause:** The builder rearranges the filename's day/month/year components into an ISO-shaped string and only compares it lexicographically with `maxAsOfDate`; it does not call `isValidIsoCalendarDateFast()` on the constructed date. A filename such as `sec_bhavdata_full_31022026.csv` can therefore enter the chronological Bhavcopy index as `2026-02-31`.
+- **Impact:** Impossible dates can enter `bhavDates`, symbol histories, horizon indexing and forward outcome windows. This can distort session offsets and Pattern Memory's historical outcome attribution. Distinct from AB-051/052/053/059/060, which concern other history/date validators and consumers.
+- **Required fix:** Validate the constructed ISO date with the shared calendar validator before adding a Bhavcopy file; skip and count invalid filenames without allowing them into any session index.
+- **Regression test:** A directory containing valid files plus `31022026`, `32122026`, and valid leap-day `29022024` filenames must include only real dates; verify invalid files cannot shift T+5/T+10/T+21 horizon indices.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### AB-134 — Pattern Memory historical builder mixes EQ and BE rows when constructing per-symbol session history
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, Bhavcopy row parser (`series === 'EQ' || series === 'BE'`) and `histBySym` population.
+- **Root cause:** Both EQ and BE rows are appended into the same per-symbol history array without selecting one canonical expected series or deduplicating by symbol/date. The later `findIndex(date)` and `eIdx + horizonDays` logic counts array rows, not unique trading sessions.
+- **Impact:** Where a symbol has both series rows, a same-date duplicate can shift T+5/T+10/T+21 offsets and contaminate entry/exit prices or outcome metrics. This is a Pattern Memory builder call path, distinct from AB-046/054/072/082 where other modules omit expected-series selection.
+- **Required fix:** Define and enforce a deterministic eligible series policy for Pattern Memory (prefer the canonical EQ row when present; use BE only under an explicit safe fallback policy), and guarantee one row per symbol per market date before calculating horizons.
+- **Regression test:** Supply EQ and BE rows for the same symbol/date with deliberately different prices plus subsequent sessions; assert exactly one canonical row per date and horizon exits occur on the intended unique trading-session date. Cover BE-only fallback if supported.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### AB-135 — Pattern Memory historical builder includes zero-volume and no-trade rows in horizon windows
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, Bhavcopy parser and `histBySym` / `fwdBars` horizon construction.
+- **Root cause:** The parser reads quantity and trades but admits a row after checking only that close is finite and positive. It does not require positive traded quantity/trades or otherwise exclude no-trade carry-over rows before appending to `histBySym`; horizon offsets and MAE windows then count those rows as sessions.
+- **Impact:** T+5/T+10/T+21 outcome windows may mature early or use stale carry-over closes/lows; forward return and MAE can be misattributed to the wrong number of actual trading sessions. Distinct consumer path from AB-063/064/065/066/073/083/092, which record no-trade window defects in other modules.
+- **Required fix:** Apply a documented valid-trading-session predicate before adding rows to Pattern Memory history (positive quantity/trades and valid session/series evidence); keep insufficient horizon history unavailable rather than counting carry-over rows.
+- **Regression test:** Insert zero-quantity/zero-trade rows between valid sessions; assert they do not advance T+5/T+10/T+21 maturity or affect exit close/MAE, while valid positive-volume sessions retain existing outcomes.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### Audit register status — after AB-135
+- Register contains **132 logged findings through AB-135**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **131 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-136 — Pattern Memory silently drops an invalid supplied exitDate instead of rejecting the entry
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `normalizePatternMemoryEntry()`, `exitDateRaw` parsing and validation.
+- **Root cause:** When a non-empty `input.exitDate` is supplied, `extractIsoDatePrefix()` may return null for an invalid date. The subsequent chronology check runs only when `exitDateRaw` is truthy, so the invalid supplied value is silently converted to a null exitDate and the entry is still accepted.
+- **Impact:** An entry with a claimed resolved exit date such as an impossible date or malformed timestamp can enter Pattern Memory without preserving or rejecting that invalid resolution chronology. This is distinct from AB-132, which concerns the parser accepting a valid date prefix with trailing garbage; this finding concerns the caller failing to reject a non-empty value when parsing returns null.
+- **Required fix:** Distinguish omitted/null/empty exitDate from a supplied non-empty value. If supplied, require successful full date/timestamp parsing and enforce `sessionDate <= exitDate <= maxAsOfDate`; otherwise reject with an explicit invalid-exit-date reason.
+- **Regression test:** Omitted/null exitDate remains supported if contract allows; non-empty `2026-02-31`, `2026-11-10junk`, and malformed timestamps are rejected; valid exitDate before session or after maxAsOfDate is rejected; valid in-range date is retained.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### Audit register status — after AB-136
+- Register contains **133 logged findings through AB-136**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **132 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-137 — Pattern Memory disk builder trusts unvalidated daily snapshot row collections and can abort on malformed JSON structure
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, `t1_t2_daily_snapshots.json` read via `readJsonSafe()`, `snaps[sessionDate]` consumed in both tracked-symbol collection and candidate generation.
+- **Root cause:** The snapshot file is parsed without a runtime validator. The builder assumes `snapshotsByDate` is a record whose every date value is an iterable array of row objects. A syntactically valid JSON file with `snapshotsByDate: { "2026-11-10": { "symbol": "ABC" } }`, a string/null row, or a wrong top-level shape can pass `readJsonSafe()` and later throw during `for...of` or row property access.
+- **Impact:** One malformed daily snapshot partition can abort the entire read-only Pattern Memory build and return an ingest API error, preventing otherwise valid historical sessions from being processed. It can also make data corruption appear as a generic ingest failure. Distinct from AB-113 (Pattern Memory persisted store schema/backup validation) and AB-118 (Brain desk JSON schema validation).
+- **Required fix:** Validate the snapshot document and each date partition at ingestion/read boundary. Reject or safely skip malformed partitions with an explicit diagnostic count/reason; never let one bad date partition crash processing of all valid dates. Validate row object shape and required symbol field before use.
+- **Regression test:** Build from a snapshot file containing valid date arrays plus one object-valued partition, one null row and one malformed row; valid partitions still produce expected candidates, malformed partitions are skipped and counted. Wrong top-level `snapshotsByDate` shape returns a safe empty/unavailable result rather than throwing.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### AB-138 — Pattern Memory NIFTY regime calculation counts duplicate dates and accepts non-positive benchmark closes
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`, `nifty50_benchmark_cache.json` `niftyBars` normalization and 20-row regime SMA.
+- **Root cause:** Benchmark rows are filtered only by valid date, cutoff and `Number.isFinite(close)`; zero/negative closes are admitted, and multiple rows for the same date are not deduplicated. The regime loop then treats each row as a separate observation and calculates a nominal 20-session average over 20 rows, which may represent fewer than 20 distinct market dates.
+- **Impact:** Malformed or duplicate benchmark cache rows can change the NORMAL/CAUTION_50_PCT regime assigned to Pattern Memory sessions and contaminate historical regime cohort comparisons. Distinct from AB-134, which concerns EQ/BE duplicates in per-stock history.
+- **Required fix:** Require strictly positive finite benchmark closes; validate one canonical NIFTY observation per real market date (deterministic conflict handling or reject conflicting duplicates); calculate the 20-session regime only over 20 distinct valid dates.
+- **Regression test:** Include zero/negative closes, duplicate same-date bars with conflicting closes, and 19/20 unique valid dates. Invalid rows must be excluded; duplicate dates must count once; regime remains UNKNOWN until 20 unique valid sessions exist and matches the canonical 20-session calculation.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+### Audit register status — after AB-138
+- Register contains **135 logged findings through AB-138**; IDs AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **134 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending consolidated remediation.
+- This pass changed only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-139 — SL Post-Mortem batch inputs can override the report-level PIT cutoff
+- **Affected file/call-site:** `server.ts` POST `/api/brain/sl-post-mortem`, `body.events` / `body.event` mapping; `server/slPostMortemTagger.ts` `buildSlPostMortemReport()` and `classifySlPostMortem()`.
+- **Root cause:** The route derives a report-level `effectiveAsOfDate` from the request or latest market session, but batch/single-event payloads retain any non-null caller-supplied `ev.asOfDate`. The report builder uses the report cutoff only as a fallback; it does not clamp or reject an event-level cutoff later than the report cutoff. `classifySlPostMortem()` checks only `slDate <= item.asOfDate`, not `item.asOfDate <= report.asOfDate`.
+- **Impact:** An authenticated batch caller can request a report as of D1 while supplying an event with asOfDate D2 and D2-era diagnostic fields. That item is classified as PIT_VALID and appears inside a report labelled D1, weakening report-level point-in-time provenance. This is distinct from existing SL date validity/future-SL checks because the inconsistency is between each event cutoff and the enclosing report cutoff.
+- **Required fix:** When a valid report-level cutoff exists, require every event-level asOfDate to be valid and <= that cutoff, or override it with the report cutoff according to the endpoint contract. Preserve strict `slDate <= eventAsOfDate <= reportAsOfDate`; reject/mark unavailable rather than silently accepting later event data.
+- **Regression test:** POST a report with report asOfDate D1 and an event asOfDate D2>D1; assert it is rejected or PIT-blocked and cannot return PIT_VALID. Verify event cutoff D1 and an earlier valid cutoff remain accepted; invalid event cutoff fails closed.
+- **Status:** FIX CANDIDATE — response validators added to both Brain UI consumers; regression tests added for malformed/missing nested contracts. Tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
+
+### Audit register status — after AB-139
+- Register contains **136 logged findings through AB-139**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **135 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-139 from the SL Post-Mortem API/PIT boundary review. No production source or tests were changed or run. PR #198 remains open/unmerged; latest inspected head: `277f6c700656a2a8e5da2c032c0f44d16c6fe809`. CI status is pending/no status checks reported for this SHA. No AI Studio sync or publish is claimed.
+
+
+### AB-140 — Pattern Memory accepts outcome records without a valid maturity/exit date
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `normalizePatternMemoryEntry()`, consumed by authenticated `POST /api/brain/pattern-memory/ingest` in `server.ts` when `mode=ENTRIES`.
+- **Root cause:** `exitDateRaw` is assigned `null` both when `exitDate` is omitted and when a non-empty supplied value cannot be parsed by `extractIsoDatePrefix()`. The validator rejects only a successfully parsed date that is before `sessionDate` or after `maxAsOfDate`; it does not require a valid exit date for a resolved WIN/SL_HIT/FLAT outcome or verify that the exit date is consistent with the declared T+5/T+10/T+21 horizon.
+- **Impact:** The authenticated ENTRIES ingest path can append a resolved outcome with no valid maturity date, including a malformed supplied exitDate silently downgraded to null. The stored record therefore lacks auditable evidence that the requested horizon had matured by the cutoff. This is distinct from the existing future session/publishedAt cutoff checks and from the FROM_DISK builder's maturity-window checks.
+- **Required fix:** Define and enforce the ENTRIES contract for resolved outcomes: require a valid calendar exitDate when outcome/forward metrics represent a resolved horizon; require `sessionDate < exitDate <= maxAsOfDate`; and validate the exit date against the declared trading-session horizon or explicitly document a trusted upstream guarantee. A supplied but malformed exitDate must be rejected, never silently converted to null.
+- **Regression test:** For each supported horizon, assert missing exitDate and malformed non-empty exitDate are rejected; assert exitDate before/equal sessionDate and after maxAsOfDate are rejected; assert a valid matured exitDate is accepted. Verify the route reports the record as rejected and does not append it.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-140
+- Register contains **137 logged findings through AB-140**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **136 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- AB-139 (SL Post-Mortem report/event PIT cutoff mismatch) and AB-140 (Pattern Memory outcome maturity/exit-date validation) are the latest findings from this continuation. No production source or tests were changed or run. PR #198 remains open/unmerged; this register update is on the audit branch. No AI Studio sync or publish is claimed.
+
+
+### AB-141 — Pattern Memory ingest accepts regex-shaped but impossible asOfDate values and silently falls back to a different cutoff
+- **Affected file/call-site:** `server.ts` — `POST /api/brain/pattern-memory/ingest`, `requestedAsOf` / `maxAsOfDate`; `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()` and `normalizePatternMemoryEntry()`.
+- **Root cause:** The route validates `body.asOfDate` using only the `YYYY-MM-DD` regex, not a real calendar-date validator. A value such as `2026-02-31` therefore becomes `requestedAsOf` and can be returned as `maxAsOfDate`. The downstream builder/normalizer independently rejects that impossible date and silently substitutes `PATTERN_MEMORY_DEFAULT_MAX_AS_OF` instead of preserving the requested cutoff or rejecting the request.
+- **Impact:** The endpoint can report one as-of cutoff while actually ingesting against another (the default cutoff). For an impossible date lexically earlier than the latest allowed date, records later than the caller's intended date may be admitted. This breaks cutoff transparency and predictable point-in-time ingest behavior.
+- **Required fix:** Validate `asOfDate` as a real ISO calendar date at the route boundary using the shared date validator. Reject malformed/impossible dates with HTTP 400, or explicitly fall back to `latestAllowed` and report that exact effective cutoff; never pass a regex-only date downstream.
+- **Regression test:** Test impossible dates such as `2026-02-31`, leap-day validity, malformed strings, and a valid earlier cutoff for both FROM_DISK and ENTRIES modes. Assert invalid values fail closed (or return the documented effective cutoff) and no record after the effective cutoff is appended.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-141
+- Register contains **138 logged findings through AB-141**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **137 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- AB-139 (SL Post-Mortem report/event PIT cutoff mismatch), AB-140 (Pattern Memory outcome maturity/exit-date validation), and AB-141 (Pattern Memory invalid calendar cutoff fallback) are the latest findings from this continuation. No production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
+
+
+### AB-142 — Broker Call Shadow can promote stale cached stock news as a current Brain Brief broker view
+- **Affected files/call-sites:** `server/brainCoordinator.ts` brokerCallShadow candidate assembly using `getCachedStockNewsSync()`; `server.ts` `GET /api/brain/brief` dynamic shortlist fallback; `server/stockNewsFetcher.ts` `getCachedStockNewsSync()`; `server/brokerCallExtractor.ts` `extractBrokerCallShadowNote()`.
+- **Root cause:** Both the coordinator and dynamic brief fallback append cached per-symbol stock-news items to broker-call candidates without checking the cache entry's `cacheDateIst`, `coverageVersion`, `coverageComplete`, or a maximum publication age. `getCachedStockNewsSync()` intentionally returns any stored entry regardless of age. The extractor checks only that the article date is parseable and <= the requested `asOfDate`; it has no recency/freshness bound. Therefore an old cached BUY/SELL/HOLD broker headline can still be selected as the top broker view for a much later Brain session.
+- **Impact:** A historical broker call can be displayed in the current AI Brain Brief as the selected Broker View, despite not being recent evidence. The reportDate is retained, but there is no stale/unavailable marker and the selection path does not distinguish an old cache hit from current coverage. This is a separate Brain Broker Call consumer from AB-043/AB-044, which cover Advisor memory and requested-stock filing/news assessments; this finding covers Coordinator and GET /api/brain/brief broker-shadow selection.
+- **Required fix:** Require cache freshness/coverage validity for current-session broker-shadow candidates and enforce a documented maximum publication age relative to `asOfDate`; stale cache entries must not qualify as current Broker View. If historical broker calls are intentionally retained, expose them explicitly as historical/stale rather than presenting them as current. Apply the same rule in both coordinator and dynamic GET fallback, without suppressing fresh valid news.
+- **Regression test:** Seed a prior-day/older cache entry with a valid BUY/SELL broker headline and request a later as-of session; it must not be selected as a current broker view (or must carry an explicit stale state per contract). Verify fresh same-session/recent valid headline remains eligible, future-dated and undated items remain rejected, and coordinator plus GET fallback behave consistently.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+ 
+### Audit register status — after AB-142
+- Register contains **139 logged findings through AB-142**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **138 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-142 after tracing stale cached stock-news candidates through both the Coordinator and dynamic `GET /api/brain/brief` broker-shadow paths. No production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
+
+
+| AB-143 | `src/components/PatternMemoryClusterCard.tsx` `loadSummary(targetHorizon)` / `useEffect([horizon])` | Concurrent horizon requests have no request identity or cancellation guard. If a slower T+21 response completes after a faster T+5 response, the late T+21 response overwrites state while the selected control remains T+5, so the UI displays clusters and counts for the wrong horizon. This is distinct from AB-108, which covers retaining old summary after a failed request; AB-143 covers out-of-order successful responses. | Associate each load with the selected horizon/request generation (or abort the superseded request); only the latest active request may update summary, error, and loading state. Ensure manual refresh participates in the same guard. | Use deferred mocked responses: start T+21, switch to T+5, resolve T+5 first and T+21 last; the visible summary must remain T+5. Also verify stale failure cannot overwrite the active request's error/loading state and unmount prevents late state updates. |
+
+### Audit register status — after AB-143
+- Register contains **140 logged findings through AB-143**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **139 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-143 after tracing the Pattern Memory horizon selector's asynchronous request lifecycle. AB-108 remains a separate failed-request stale-summary defect; AB-143 is the successful out-of-order response race. No production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
+
+
+### AB-144 — Brain Brief trusts malformed embedded department snapshots and can break the Brain Departments UI
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`, `readRawBrainBrief()`, and `doesRawBriefMatchDesks()`; `server.ts` GET `/api/brain/brief`; `src/components/BrainDepartmentsPanel.tsx` department snapshot consumers.
+- **Root cause:** `loadCachedBrainBrief()` accepts any parseable top-level object and forwards each non-null embedded `parsed.departments.*Desk` value directly, without validating the desk schema or its required arrays. The sidecar desk readers may have their own validation/recovery, but the embedded values take precedence via nullish coalescing. The fast idempotency check `doesRawBriefMatchDesks()` compares only session date and last-updated metadata (plus Strategy Discovery rules version), not the nested data shape, so a malformed embedded desk with matching metadata can also pass the no-op check. The UI assumes required arrays exist: e.g. `vol.failureWatch.length`, `sec.announcementRedFlags.length`, and maps desk findings/strategy arrays.
+- **Impact:** A syntactically valid but structurally malformed `brain_brief.json` can bypass the validated sidecar snapshots, be returned by GET `/api/brain/brief`, and cause the Brain Departments panel to throw during render (for example, missing `failureWatch` or `announcementRedFlags`). The current stale-snapshot parity test changes metadata and removes a desk, but does not cover malformed embedded desk fields with otherwise matching metadata. This is distinct from AB-018/AB-021 backup recovery and AB-118 sidecar desk-file schema validation: AB-144 concerns embedded desk objects inside the primary Brain Brief snapshot and the raw/sidecar parity shortcut.
+- **Required fix:** Validate each embedded department snapshot against its required runtime schema before returning it or comparing it for idempotency. If invalid or missing, use the corresponding validated sidecar reader; ensure `doesRawBriefMatchDesks()` rejects malformed embedded desk objects even when date/update metadata matches. Preserve valid legacy snapshots only where their schema is explicitly supported.
+- **Regression test:** Write a parseable `brain_brief.json` with current session date and matching desk metadata but malformed nested fields (e.g. `volatilityBreakoutDesk.failureWatch = null` or missing; `sectorWatchDesk.announcementRedFlags` missing), while valid sidecar files exist. Assert the loader recovers the validated sidecar data, the no-op coordinator path does not accept the malformed raw brief, and the GET/UI response keeps required arrays valid. Also verify a malformed embedded desk with no valid sidecar fails safely without a render-breaking shape.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+### Audit register status — after AB-144
+- Register contains **141 logged findings through AB-144**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **140 active confirmed findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-144 after tracing malformed embedded Brain Brief department objects through the cache loader, idempotency check, GET route, and UI array consumers. No production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
+
+### AB-145 — Cached Brain Brief anomaly entries are not schema-validated before UI consumption
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief`; `src/components/BrainDepartmentsPanel.tsx` anomaly list rendering.
+- **Root cause:** The cache loader checks only `Array.isArray(parsed.anomalies)` and forwards the array unchanged. It does not validate that each entry is a non-null object with a supported `severity`, `sourceDesk`, `title`, and `detail`. The panel directly reads `brief.anomalies.length`, maps each entry, and dereferences `anomaly.sourceDesk`, `anomaly.severity`, `anomaly.title`, and `anomaly.detail`.
+- **Impact:** A parseable cached brief containing an anomaly list such as `[null]` or an incomplete entry can pass the server loader and make the Brain Departments panel throw during render. Existing coordinator tests assert generated anomaly output but do not exercise malformed persisted anomaly entries.
+- **Required fix:** Validate and normalize every cached anomaly entry against the runtime anomaly schema before returning it. Drop invalid entries or reject the cached brief and recover through the safe fallback path; do not let malformed array members reach the UI.
+- **Regression tests:** Persist a valid top-level `brain_brief.json` with current metadata and `anomalies: [null]`, plus entries missing required fields or containing unsupported enum values. Assert the loader/API returns only valid anomaly records and the panel can render. Retain a valid anomaly unchanged.
+
+### AB-146 — Cached shortlist-debate section is trusted without validating its nested items
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief` enrichment path; `src/components/BrainDepartmentsPanel.tsx` shortlist-debate card.
+- **Root cause:** `loadCachedBrainBrief()` forwards `parsed.shortlistDebate ?? null` without validating the section object or its `items` array. The panel assumes `shortlistDebate.items` exists and directly reads `items.length`, calls `.slice()`, and maps entries while dereferencing nested fields such as `shadowGuard.capPct`. The GET enrichment path also maps `brief.shortlistDebate.items` when a cached debate is present.
+- **Impact:** A syntactically valid cached brief with `shortlistDebate: {}`, a non-array `items`, a null item, or missing nested `shadowGuard` can cause the Brain Brief GET enrichment or Brain Departments panel to throw instead of displaying a safe unavailable state. Existing tests cover generated debate output/PIT behavior, not malformed cached debate structures.
+- **Required fix:** Validate the complete cached shortlist-debate runtime schema, including the items array and required nested guard fields, before using it for enrichment or returning it. Treat invalid cached debate data as unavailable and allow the existing read-only rebuild/fallback path to run.
+- **Regression tests:** Cover an empty object, non-array `items`, null item, missing `shadowGuard`, and malformed nested fields in a cached brief. Assert GET `/api/brain/brief` does not throw, invalid debate is omitted/rebuilt safely, and valid cached debate remains intact.
+
+### AB-147 — Persisted episodic setup/sector maps accept malformed nested stat entries
+- **Affected files/call-sites:** `server/agentMemoryStore.ts` — `loadAgentMemory()`; `server.ts` GET `/api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` setup and sector performance rendering.
+- **Root cause:** `loadAgentMemory()` only checks that `setupStats` and `sectorPerformance` have `typeof === 'object'`; it does not reject arrays or validate each map value. A JSON object such as `{"RETEST_ENTRY":null}` is therefore accepted and returned. The UI converts the maps with `Object.values()`, then directly dereferences `st.setupType`, `sec.evaluatedCount`, and related fields while mapping/sorting.
+- **Impact:** A parseable but structurally corrupt episodic memory file can pass the safe loader and make the Advisor Memory panel crash when it renders setup or sector rows. The current tests cover valid save/reload and zero-fabrication behavior, but do not cover malformed persisted stat-map members.
+- **Required fix:** Validate map containers and every nested setup/sector statistic against the runtime schema before returning memory. Reject arrays, null/non-object entries, invalid counters, and invalid nullable percentages; recover invalid sections safely without forwarding malformed members to the UI.
+- **Regression tests:** Load persisted memory containing an array instead of a map, null setup/sector entries, missing required counters, and non-finite/incorrectly typed metric values. Assert safe normalized output and successful UI rendering while valid entries are retained.
+
+### AB-148 — Persisted episodic news-red-flag entries are not validated before UI rendering
+- **Affected files/call-sites:** `server/agentMemoryStore.ts` — `loadAgentMemory()`; `server.ts` GET `/api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` tracked news/state red-flag list.
+- **Root cause:** `loadAgentMemory()` accepts any array for `newsRedFlags` and only applies `.slice(0, 12)`. It does not validate each member or the `examples` array. The UI maps each record and directly reads `rf.pattern`, `rf.count`, and `rf.examples.join(', ')`.
+- **Impact:** A valid JSON memory file containing `newsRedFlags: [null]` or a record with missing/non-array `examples` passes the loader but throws in the Advisor Memory panel. Existing tests assert generated red-flag records and valid persistence, not malformed stored members.
+- **Required fix:** Validate every red-flag record and its fields, including a string-array `examples`, before exposing it through the API. Drop invalid records or safely recover the section to an empty array.
+- **Regression tests:** Persist arrays containing null, primitive, incomplete objects, and invalid `examples`; assert the API returns only valid records and the UI does not crash. Include a valid record to verify it is preserved.
+
+
+### AB-149 — Persisted episodic key-lesson array members are not validated before React rendering
+- **Affected files/call-sites:** `server/agentMemoryStore.ts` — `loadAgentMemory()`; `server.ts` GET `/api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` Key Episodic Lessons rendering.
+- **Root cause:** The loader checks only `Array.isArray(parsed.keyLessons)` and slices the first ten entries; it does not require each member to be a string. The API returns these values unchanged, and the UI maps them directly into a React `<span>` child. A parseable persisted value such as `keyLessons: [{ "lesson": "..." }]` therefore reaches React as an object child.
+- **Impact:** A structurally corrupt but syntactically valid episodic memory file can cause the Advisor Memory panel to throw the React “Objects are not valid as a React child” rendering error, even when setup/sector maps and news red flags are valid. This is distinct from AB-147's nested stat-map validation and AB-148's red-flag record validation.
+- **Required fix:** Validate `keyLessons` as a bounded array of non-empty strings before exposing it; discard invalid members or safely fall back to the default lesson list. Apply the same runtime normalization at the memory loader/API boundary rather than relying on TypeScript interfaces.
+- **Regression tests:** Load persisted memory with `keyLessons: [null]`, `[42]`, and `[{}]`; assert no non-string values reach the API/UI and the panel renders. Verify valid string lessons are retained and the ten-item limit remains enforced.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-149
+- Register contains **149 logged findings through AB-149**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **145 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-149 after tracing persisted `keyLessons` from disk loader through the Advisor Memory API into the React child renderer. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-150 — Top-level episodic memory counters and labels are trusted without runtime type validation
+- **Affected files/call-sites:** `server/agentMemoryStore.ts` — `loadAgentMemory()`; `server.ts` GET `/api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` memory summary cards.
+- **Root cause:** The loader spreads all parsed top-level fields over defaults and validates only selected collection containers. It does not validate required scalar fields such as `totalLogbookEntriesAnalyzed`, `evaluatedCount`, `triggeredCount`, `marketRegime`, `windowStartDate`, or `windowEndDate`. The API returns those values unchanged; the UI renders several directly as React children (including the entry/evaluated counters and regime/date labels).
+- **Impact:** A parseable persisted memory object with a non-primitive value in a displayed scalar field (for example `totalLogbookEntriesAnalyzed: {}` or `marketRegime: []`) can cause the Advisor Memory summary to throw during React rendering. Incorrectly typed numeric/date values can also produce misleading summary output instead of a safe unavailable/default value. This is separate from AB-147 nested setup/sector records, AB-148 red-flag records, and AB-149 key-lesson array members.
+- **Required fix:** Validate and normalize the complete top-level episodic memory schema before returning it: finite non-negative integer counters, finite-or-null percentages, nullable strings/calendar dates for date/label fields, supported schema version, and a valid timestamp policy for `lastUpdatedUtc`. Preserve legitimate zero/null values and fall back safely for invalid fields.
+- **Regression tests:** Persist object/array/string values in numeric counters, object values in regime/date labels, negative/fractional/non-finite counters, invalid percentages, and malformed timestamps. Assert the loader/API returns only schema-valid primitives or documented unavailable defaults and the summary UI renders safely; retain valid zero and null values.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-150
+- Register contains **150 logged findings through AB-150**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **146 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-150 after tracing top-level persisted episodic memory fields through the loader, API response, and Advisor summary-card render paths. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-151 — Cached Brain Brief top-level display scalars are not runtime-validated
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief`; `src/components/BrainDepartmentsPanel.tsx` summary header and executive brief.
+- **Root cause:** The cache loader applies nullish/default coercion to fields including `lastProcessedSessionDate`, `lastUpdatedUtc`, `marketRegime`, `previousMarketRegime`, `lastTelegramDigestSessionDate`, and truthy fallback for `executiveBrief`, but does not enforce their declared primitive types. A syntactically valid cache such as `{ marketRegime: {}, executiveBrief: [] }` is returned as if it were a `BrainBriefSnapshot`. The UI renders `marketRegime`, date labels and `executiveBrief` directly as React children.
+- **Impact:** A malformed persisted top-level field can cause the Brain Departments panel to throw a React invalid-child error, or display invalid values as apparently valid session/regime metadata. This is distinct from AB-144 embedded department validation and AB-145/146 anomaly/debate nested validation.
+- **Required fix:** Validate the full top-level cached brief schema at the loader boundary: nullable ISO session dates, UTC timestamp string, string regime/brief fields, supported synthesis enum, booleans, and nullable Telegram/session metadata. Use safe defaults for invalid values and do not treat truthy objects/arrays as valid text.
+- **Regression tests:** Persist object/array/number values in each displayed scalar field, malformed date/timestamp strings, and invalid enum/boolean values; assert the loader returns schema-valid primitives/defaults and the UI summary renders. Verify valid nulls, empty executive brief fallback, and supported enum values.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-151
+- Register contains **151 logged findings through AB-151**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **147 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-151 after tracing cached Brain Brief scalar fields through loader, GET response and direct React rendering. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-152 — Cached SL Post-Mortem report is trusted without nested schema validation before GET enrichment
+
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief` Trend Template enrichment path; `server/slPostMortemTagger.ts` `SlPostMortemReport` / `SlPostMortemResult` schema.
+- **Root cause:** The cache loader forwards `parsed.slPostMortem ?? null` without validating the report object, `items` array, or each result. When the NSE pipeline is loaded and Trend Template enrichment is available, the GET route directly calls `brief.slPostMortem.items.map()`, then reads `it.trendTemplate` and calls `it.hinglishNote.includes()`. A truthy malformed report such as `{items: [null]}`, a non-array `items`, or an item with missing/non-string `hinglishNote` throws inside the enrichment block. The catch suppresses the entire enrichment pass, so otherwise valid Trend Template and sidecar enrichment is silently omitted; the malformed report is still carried in the response.
+- **Impact:** A syntactically valid but malformed cached SL Post-Mortem section can degrade the Brain Brief GET response and prevent unrelated read-only enrichment from being returned, despite the route returning HTTP 200. This is distinct from AB-145/146/151 (anomalies, shortlist debate and top-level fields) and AB-144 (embedded department snapshots).
+- **Required fix:** Validate the complete optional SL Post-Mortem report at the cache boundary, including fixed read-only guard fields, date/counters/countsByTag, bounded items array, each item's required primitive/enum/array fields, nested metrics and shadow guard, and optional Trend Template telemetry. Invalid section data must be treated as unavailable without suppressing unrelated enrichment; preserve valid report items.
+- **Regression tests:** Persist a valid top-level brief with `slPostMortem: {items: [null]}`, non-array `items`, missing/non-string `hinglishNote`, invalid tag/PIT enums, malformed nested metrics/guard and invalid Trend Template object. With a loaded pipeline and valid Trend Template universe, assert GET remains successful, valid unrelated enrichments still appear, invalid SL Post-Mortem is omitted safely, and a valid report remains intact.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-152
+- Register contains **152 logged findings through AB-152**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **148 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-152 after tracing the cached SL Post-Mortem report through cache loading and the GET Trend Template enrichment call-site. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-153 — Brain Brief prefers an older persisted Catalyst Sidecar summary over the refreshed in-memory snapshot
+
+- **Affected files/call-sites:** `server.ts` GET `/api/brain/brief` — both read-only enrichment branches and final fallback; `server/brainCoordinator.ts` persisted `BrainBriefSnapshot.catalystSidecar`; `server/catalystSidecar.ts` `fetchCatalystSidecar()` / `getCachedCatalystSidecar()`.
+- **Root cause:** Each GET enrichment path computes `cachedSidecar = getCachedCatalystSidecar()` but chooses `brief.catalystSidecar ?? freshlyBuiltSummary`. The final fallback similarly chooses `brief.catalystSidecar ?? currentSummary`. Since the persisted brief summary is written only during a Brain coordinator run, a later successful `GET /api/catalyst-sidecar?refresh=1` can update the process in-memory cache while the Brain Brief GET continues returning the older persisted `freshness`, `itemsCount`, `warningsCount`, and `feedErrors`. The sidecar endpoint's refresh path explicitly calls `fetchCatalystSidecar({ forceRefresh: true })`, which updates `inMemoryCache`.
+- **Impact:** The Brain Brief can report stale catalyst coverage/freshness metadata after the sidecar has been refreshed, making its news count and freshness indicator inconsistent with the current sidecar endpoint. This is a read-only status/provenance mismatch; it does not alter scanner scoring or SL floors. It is distinct from AB-142, which concerns stale per-symbol cached broker-call candidates.
+- **Required fix:** Treat the current sidecar snapshot as the source of truth for current freshness/count/error metadata in GET responses; use persisted brief values only when the current cache has no meaningful snapshot and clearly mark them as historical/stale. Preserve the existing read-only flags and avoid changing any scanner or trading behavior.
+- **Regression tests:** Generate a Brain Brief with sidecar count/freshness A, then force-refresh the sidecar to count/freshness B without rerunning the Brain coordinator. Assert GET `/api/brain/brief` reports B consistently in the enriched and fallback paths; verify the no-cache case still returns a safe unavailable/error summary and that scanner/SL flags remain false.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-153
+- Register contains **153 logged findings through AB-153**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **149 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-153 after tracing forced Catalyst Sidecar refresh through its in-memory cache and the three Brain Brief GET response branches. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-154 — Brain Brief reuses persisted Catalyst Shadow Evaluation after its sidecar evidence has refreshed
+
+- **Affected files/call-sites:** `server.ts` GET `/api/brain/brief` — both loaded-pipeline enrichment branches and final fallback; `server/brainCoordinator.ts` persisted `catalystShadowEvaluations`; `server/catalystShadowEvaluator.ts` `buildPitCatalystIndex()`; `server.ts` `getMemoizedCatalystShadowEvalReadOnly()`.
+- **Root cause:** All three GET response branches prefer `brief.catalystShadowEvaluations ?? brief.catalystShadowEvaluation` before invoking the read-only evaluator against the current `getCachedCatalystSidecar()` snapshot. The sidecar can be force-refreshed independently through `GET /api/catalyst-sidecar?refresh=1`, while the persisted Brain Brief and its shadow-evaluation report remain unchanged until the next coordinator run. The fallback memoization key also uses only sidecar item/warning counts rather than a content/fetched-at fingerprint, so equal-count evidence replacement can reuse an old report when recomputation is requested.
+- **Impact:** Catalyst cohort statuses and gate diagnostics in the Brain Brief can describe the previous sidecar evidence rather than the current cached sidecar. This is a stale read-only research result, separate from AB-153's stale freshness/count metadata and AB-142's stale broker-call selection.
+- **Required fix:** Recompute the read-only shadow evaluation from the current PIT-filtered evidence when the sidecar snapshot changes, or bind the persisted report to an explicit sidecar content/version fingerprint and expose it as historical when fingerprints differ. Strengthen the memoization key with a stable content hash or fetched-at/version identity, not only counts. Preserve all read-only/auto-promotion-blocked guards.
+- **Regression tests:** Create a Brain Brief report from sidecar evidence A, then refresh to evidence B with changed symbols/headlines but identical item and warning counts. Assert GET does not return the old cohort result; cover changed counts, fallback/no-pipeline mode, memoized same-content reuse, and unchanged read-only guard fields.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-154
+- Register contains **154 logged findings through AB-154**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **150 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-154 after tracing persisted Catalyst Shadow Evaluation, independent sidecar refresh, the three GET reuse branches, and the fallback evaluator memoization key. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AB-155 — Malformed cached Sector Rotation Sidecar can make Brain Brief GET fail during shadow-evaluation fallback
+
+- **Affected files/call-sites:** `server/brainCoordinator.ts` — `loadCachedBrainBrief()`; `server.ts` GET `/api/brain/brief` — all `sectorRotationSidecar` selection paths and `getMemoizedCatalystShadowEvalReadOnly()`; `server/catalystShadowEvaluator.ts` `buildPitCatalystIndex()`.
+- **Root cause:** The cache loader forwards `parsed.sectorRotationSidecar ?? null` without validating its report shape. GET prefers this persisted value over a rebuilt report. When a shadow evaluation must be recomputed, `buildPitCatalystIndex()` trusts `rot.sectors` as iterable and loops over it. A syntactically valid cached value such as `{sectors: {}}` or `{sectors: [null]}` can throw while reading the sector entries. In the final fallback branch this evaluator call is outside a local enrichment catch, so the outer route handler returns HTTP 500; in loaded branches the same malformed value can suppress the enrichment pass.
+- **Impact:** A malformed optional nested cache section can make the Brain Brief API unavailable or suppress unrelated read-only enrichments even though the underlying Brain Brief and department snapshots are otherwise usable. This is distinct from AB-144 (department snapshots), AB-152 (SL Post-Mortem), and AB-154 (stale but structurally valid shadow evaluation).
+- **Required fix:** Validate the complete Sector Rotation Sidecar schema before returning or passing it to the evaluator: report/version/guard literals, nullable valid as-of date, finite non-negative summary counters, sector and catalyst-driver arrays, and each nested entry's required enum/primitive/nullable metric fields. Treat invalid cached sidecar data as unavailable and rebuild from validated current sources where possible; isolate optional enrichment failures so the core brief still returns safely.
+- **Regression tests:** Persist a valid brief with `sectorRotationSidecar.sectors` as an object, containing null/malformed entries, invalid summary counts, and unsupported quadrant/early-warning enums. With no cached shadow report, assert GET returns a safe 200 fallback rather than 500 and rebuilds/omits the invalid sidecar. Verify valid sector sidecar and shadow evaluation remain unchanged.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-155
+- Register contains **155 logged findings through AB-155**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **151 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-155 after tracing the cached Sector Rotation Sidecar through cache loading, GET fallback selection, and Catalyst Shadow evaluator iteration. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+
+### AB-156 — Persisted Pattern Memory store validates only the entries array, not individual records
+
+- **Affected files/call-sites:** `server/patternMemoryShadow.ts` — `isValidStore()`, `loadPatternMemoryStore()`, `summarizePatternMemoryClusters()`, `getPatternMemorySummaryReadOnly()`; `server.ts` GET `/api/brain/pattern-memory`.
+- **Root cause:** The store validator checks only schema version, shadow guard literals, and that `entries` is an array. It does not validate each entry or its nested `entrySnapshot`. The read-only summary immediately dereferences `e.horizon` while filtering, later reads `e.regime`, `e.entrySnapshot.overextensionFlag`, numeric metrics and `e.sessionDate`. A syntactically valid store containing `entries: [null]`, a primitive, or an incomplete record (for example, missing `entrySnapshot`) passes validation and then throws during summary generation. The GET route converts this into HTTP 500; valid historical entries are not summarized.
+- **Impact:** One malformed persisted shadow-memory entry can make the entire Pattern Memory summary endpoint unavailable, including otherwise valid entries. This affects read-only research visibility; it does not modify scanner scoring or live trading rules.
+- **Required fix:** Validate each persisted entry against the complete Pattern Memory schema before accepting the store, including symbol/date/horizon/outcome/regime, finite-or-null metrics, nested entry snapshot flags, publication/exit dates, timestamp and fixed shadow/horizon guard literals. Quarantine or safely skip invalid entries while preserving valid entries and explicit corruption diagnostics.
+- **Regression tests:** Load stores containing `[null]`, primitives, missing `entrySnapshot`, invalid horizon/outcome/regime, malformed metric types, invalid dates, and altered guard literals. Assert GET summary remains HTTP 200, invalid records are excluded/reported safely, valid records remain counted, and no shadow guard is weakened.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-156
+- Register contains **156 logged findings through AB-156**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **152 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending completion of the full AI Brain Brief audit and consolidated remediation.
+- This pass added AB-156 after tracing the Pattern Memory store validator through the read-only summary and GET API. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
+
+
+### AI Brain Brief audit register recovery — 2026-12-28
+- Restored the original detailed AI Brain Brief audit section through AB-124 from historical ledger commit `7939d81` after branch reconciliation had retained only the newer AB-120–AB-156 tail.
+- Preserved the current branch's newer main-branch history and the existing AB-125–AB-156 entries. This is a ledger-only recovery; no production source or tests were changed.
+- Complete register range: 156 numbered slots, 153 assigned finding IDs (AB-049, AB-078 and AB-079 intentionally unused); AB-040 withdrawn, leaving 152 active findings. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; other active findings remain OPEN pending finding-by-finding evidence reconciliation.
+- PR #198 remains open and unmerged. Google AI Studio sync/publish has not been performed.
+
+### AB-157 — Six-hour Brain Watch run can short-circuit before refreshing same-session Risk Watch sources
+- **Affected files/call-sites:** `.github/workflows/brain-watch.yml`; `scripts/run-brain-watch.mjs`; `server/brainCoordinator.ts` `runSilentBrainCoordinator()` fast same-session idempotency path and `defaultLoadBrainInputs()`.
+- **Root cause:** The scheduled six-hour Brain Watch invoked the ordinary EOD coordinator. Once the market session had already been processed, the coordinator returned from its fast idempotency check before loading inputs; the workflow therefore reused cached announcements/live-sector data instead of refreshing current risk information.
+- **Impact:** New NSE/BSE/RSS announcements or live sector changes arriving later in the same session could remain absent from the six-hour Risk Watch update.
+- **Required fix:** Provide a dedicated risk-only refresh mode that bypasses same-session cache short-circuiting, refreshes the relevant live sector and announcement sources, recomputes only the risk desk without double-counting other desk sessions, and suppresses repeat Telegram digests.
+- **Regression test:** First process session D1 normally, then invoke risk refresh for D1 with changed announcement/sector inputs; assert the sources are loaded again, Risk Watch changes, other desk session counters do not increment, and no Telegram digest is sent.
+- **Status:** FIX CANDIDATE IN PR #198 — implementation and focused regression test are present; exact-head CI passed on source commit `1ea8f250`. Current branch head `6826ba01` is a ledger-only update with no workflow run returned yet; post-merge verification remains pending.
+
+### AB-158 — Telegram digest success flag can carry over from a previous session after a failed send
+- **Affected files/call-sites:** `server/brainCoordinator.ts` `runSilentBrainCoordinator()` Telegram status initialization and persistence; `server/brainCoordinator.test.ts`.
+- **Root cause:** The previous brief's `telegramDigestSent` boolean could be reused even when its successful digest belonged to an earlier session and the current session's Telegram send failed.
+- **Impact:** Brain Brief could report a successful digest for the current session when no digest was delivered, misleading the user about notification delivery.
+- **Required fix:** Derive the success flag from the effective processed session and matching `lastTelegramDigestSessionDate`; a prior-session success must not carry forward to a new session.
+- **Regression test:** Deliver for D1, process D2 with sender returning false, and assert `telegramDigestSent=false` while the last successful digest date remains D1; retain the successful same-session case.
+- **Status:** FIX CANDIDATE IN PR #198 — implementation and sequential regression test are present; exact-head CI passed on source commit `1ea8f250`. Concurrent coordinator delivery remains separately tracked by AB-026.
+
+### AB-159 — Brain Departments manual sync can race the initial cached-brief load
+- **Affected file/call-site:** `src/components/BrainDepartmentsPanel.tsx` initial brief loading state and `handleRunSync()`.
+- **Root cause:** The manual Run Sync action was enabled while the initial cached GET was still in flight. A late response from that initial GET could overwrite the newer result returned by the manual sync.
+- **Impact:** The panel could display stale Brain Brief data immediately after a successful manual refresh, making the sync appear ineffective or inconsistent.
+- **Required fix:** Prevent manual sync until initial loading has settled, or cancel/sequence the initial request so an older response cannot overwrite a newer sync result.
+- **Regression test:** Hold the initial GET, start/complete a sync, then release the initial GET; assert the displayed state remains the sync result and duplicate sync requests are prevented.
+- **Status:** CODE CHANGE IN PR #198 — sync is disabled while loading; a dedicated race regression test is not present in the PR patch, so verification remains OPEN.
+
+### AB-160 — Broker Report As-Of field uses a hardcoded historical date when no date is supplied
+- **Affected files/call-sites:** `src/components/BrainDepartmentsPanel.tsx` `BrokerReportPasteCard` props; `src/components/BrokerReportPasteCard.tsx` default state and analyze request payload.
+- **Root cause:** The card defaulted an omitted As-Of date to the literal `2026-12-21`, and the submit payload repeated that fallback. After that date passed, an otherwise current broker report could be analyzed against an unrelated historical cutoff.
+- **Impact:** Broker-report PIT classification and any derived research context could be anchored to a stale, fabricated date rather than the latest available NSE session.
+- **Required fix:** Do not fabricate a date in the UI. Send an omitted As-Of value when the user leaves it blank and let the server resolve the latest validated session; retain an explicit user-entered date.
+- **Regression test:** Blank As-Of sends no date and resolves to the latest validated server session; explicit historical As-Of is preserved unchanged; no fixed calendar date is injected.
+- **Status:** CODE CHANGE IN PR #198 — hardcoded fallback removed; a dedicated regression test is not present in the PR patch, so verification remains OPEN.
+
+### AB-161 — Missing RVOL or delivery evidence can pass the Observation DNA Stage-1 gate
+- **Affected files/call-sites:** `server/brainObservationDNA.ts` `computeObservationSnapshot()` Stage-1 `rvolDeliveryAvwapOk`; coordinator-supplied logbook RVOL/delivery values; `server/brainObservationDNA.test.ts`.
+- **Root cause:** The Stage-1 predicate treated missing RVOL and missing delivery percentage as acceptable by using null-as-pass conditions. A stock could therefore pass this evidence gate without either required measurement.
+- **Impact:** Observation DNA could describe an insufficiently evidenced stock as Stage-1 qualified, weakening the intended shadow research gate.
+- **Required fix:** Require finite, available RVOL and delivery values that meet their existing thresholds; missing evidence must fail closed. Do not change the thresholds.
+- **Regression test:** Test RVOL missing with delivery present, delivery missing with RVOL present, both missing, and both valid; only the fully evidenced threshold-passing case may pass this sub-gate.
+- **Status:** FIX CANDIDATE IN PR #198 — predicate now requires both values and a combined missing-evidence regression case exists. Separate one-sided missing-value cases are still required; exact-head CI passed on source commit `1ea8f250`.
+
+### PR #198 finding-to-change reconciliation — initial pass (2026-12-28)
+- AB-003 remains OPEN: coordinator now resolves PIT membership, but the Observation DNA input still reduces it to `displayLabel === '[N500-CASH]'`; canonical NIFTY_500 membership and PIT_VALID status are not explicitly carried into the gate. F&O membership semantics require a focused test.
+- AB-005 remains OPEN: `resolveAvwapState()` still maps `aboveEma44=true/false` to AVWAP ABOVE/BROKEN_BELOW when no actual anchored-VWAP state exists. The new UNAVAILABLE branch only applies when EMA44 relation itself is unknown; EMA44 is still not AVWAP evidence.
+- AB-022 remains OPEN: the PR disables sync during initial loading but does not render desk `lastUpdatedUtc` or the current-session Telegram sent/not-sent state.
+- AB-026 remains OPEN: no coordinator single-flight/in-flight lock or concurrent-call regression test was added; the Telegram test is sequential.
+- AB-028 is PARTIALLY ADDRESSED: the new test covers combined missing RVOL/delivery and unavailable AVWAP when EMA44 is also unavailable; it does not test actual AVWAP-vs-EMA44 separation or PIT_UNVERIFIED membership.
+- AB-030 remains VERIFICATION-PENDING: Bun is pinned/checksum-verified in the workflow and PR CI passes, but no successful scheduled/manual Brain Watch execution is evidenced.
+- AB-045 remains OPEN: forced refresh retains the cached sector/announcement snapshot on refresh failure without a surfaced stale/unavailable marker.
+- AB-120 remains OPEN: coordinator still falls back from validated `ctx.latestDate` to `swingRadar.refDateIso` for the processed session date.
+- AB-130 remains OPEN: `announcementAsOfDate` is passed separately, but the Risk Watch history entry is still keyed/stamped with the EOD `sessionDate`; the separate observation date is not persisted in the history record.
+- AB-157/158/161 have implementation and some regression coverage in PR #198, but remain PR-branch candidates until final-head verification and merge. AB-159/160 have code changes but lack dedicated regression tests.
+- This reconciliation does not mark any finding fixed in main. PR #198 remains open/unmerged; Google AI Studio sync/publish remains unperformed.
+
+### Audit register status — after AB-161
+- Register contains **161 numbered slots through AB-161**; AB-049, AB-078 and AB-079 are intentionally unused, leaving **158 assigned finding IDs**. AB-040 is withdrawn, leaving **157 active findings**.
+- AB-025 remains decision-gated. AB-030 remains verification-pending for a successful scheduled/manual Brain Watch run. AB-157/158/161 are fix candidates in PR #198 with the regression-test limitations recorded above; AB-159/160 still require dedicated regression tests. All other active findings remain OPEN unless separately evidenced in this register.
+- Current PR head: `72e971cf72ba1fb778f0d51218397e5ff9a5a0c1`. The preceding source head `1ea8f250eb04700b427c1cb6dc7ccd27786806a8` passed exact-head PR CI; the latest commits only restore/update the audit ledger and no workflow run is currently returned for the latest head.
+
+### Current status reconciliation — 2026-12-28 (AB-145..AB-161 and exact-head CI)
+
+This section supersedes older status statements where they conflict with the current branch-head evidence. Historical audit descriptions are preserved.
+
+- Current remediation branch head at this reconciliation: `256d2fc78a44d7d69018bb36ac01271b44a24970`.
+- Exact-head CI and the EMA21 RSI14 focused workflow were both verified SUCCESS on `256d2fc7`. The CI run includes Module12 Frozen Replay, Typecheck, Lint, Unit/Regression Tests, Build, and Production Runner Verification. A green CI run is evidence that the submitted code builds/tests; it does not by itself close every audit finding.
+- Register count: 161 numbered slots through AB-161; AB-049, AB-078 and AB-079 intentionally unused; AB-040 withdrawn; 157 active findings. AB-025 remains decision-gated. AB-030 remains verification-pending until a successful scheduled/manual Brain Watch execution is evidenced. AB-031 exact-head CI is now evidenced on the current head; post-merge verification remains pending. AB-032 remains pending user-controlled AI Studio sync/runtime smoke verification after the audit and fixes.
+- **AB-145 — OPEN.** Cached anomaly array members remain unvalidated; no corresponding production fix or malformed-cache regression test is present in PR #198.
+- **AB-146 — OPEN.** Cached shortlist-debate nested items remain unvalidated; no corresponding production fix or malformed-cache regression test is present in PR #198.
+- **AB-147 — OPEN.** Persisted episodic setup/sector map entries remain insufficiently validated; no corresponding production fix or malformed-persistence regression test is present in PR #198.
+- **AB-148 — OPEN.** Persisted episodic news-red-flag entries/examples remain insufficiently validated; no corresponding production fix or malformed-persistence regression test is present in PR #198.
+- **AB-157 — FIX CANDIDATE IN PR #198.** Risk-only refresh implementation and focused regression test are present; exact-head CI is green. Post-merge and real scheduled/manual workflow execution remain pending.
+- **AB-158 — FIX CANDIDATE IN PR #198.** Session-scoped Telegram success flag and sequential regression test are present; exact-head CI is green. Coordinator concurrency remains AB-026 and is not closed by this test.
+- **AB-159 — CODE CHANGE IN PR #198; VERIFICATION OPEN.** Sync is disabled during initial loading, but the dedicated delayed-GET/manual-sync race regression test is absent.
+- **AB-160 — CODE CHANGE IN PR #198; VERIFICATION OPEN.** Hardcoded historical date fallback was removed, but dedicated blank-date/server-resolution and explicit-date-preservation regression tests are absent.
+- **AB-161 — FIX CANDIDATE IN PR #198.** Missing RVOL/delivery now fail closed and combined missing-evidence coverage exists; one-sided missing-RVOL and missing-delivery regression cases remain required. Exact-head CI is green.
+- No finding is marked FIXED in the main branch by this reconciliation. PR #198 remains open/unmerged. No AI Studio sync or publish has been performed.
+
+
+#### Follow-up cross-check — coordinator concurrency and Risk Watch observation date (2026-12-28)
+- **AB-026 confirmed OPEN:** `runSilentBrainCoordinator()` has no coordinator-level shared in-flight promise/lock. In `liveSectorFeedService.ts`, both cache reuse and `liveSectorInFlight` reuse are guarded by `!params.forceRefresh`; two concurrent forced Risk Watch refreshes can therefore launch independent live-sector fetches. This supports the existing AB-026 race finding; it is not counted as a duplicate ID. Add a concurrent coordinator test with a blocked sender and a concurrent forced-refresh test before closure.
+- **AB-130 confirmed OPEN:** `runSectorWatchDesk()` uses `announcementAsOfDate` to filter announcement items, but its `rollingHistory` append still stamps the observation with `sessionDate`. The separate Risk Watch observation date is not persisted in that history record. Preserve EOD session identity while adding a distinct, validated observation/as-of date field; regression test must assert both dates.
+- The status-reconciliation commit `4ced87f2b926311f4f81cf8b03beb9fe20544e01` changes only `AUDIT_PROGRESS.md`. The successful CI evidence remains attached to code head `256d2fc78a44d7d69018bb36ac01271b44a24970`; it is not represented as a CI run on this later ledger-only commit. Re-run exact-head CI after the final consolidated code remediation.
+
+
+### AB-162 — Empty or structurally invalid successful JSON responses can crash AI Brain panels
+
+- **Affected files/call-sites:** `src/utils/safeJsonFetch.ts` `parseJsonResponseSafe()`; `src/components/BrainDepartmentsPanel.tsx` `loadBrief()` and department selectors; `src/components/PatternMemoryClusterCard.tsx` `loadSummary()` and cluster rendering.
+- **Root cause:** The shared parser returns an empty object for an empty HTTP-200 body and otherwise casts any parsed JSON value directly to the caller's generic type without runtime shape validation. Both callers trust that cast. Brain Departments dereferences `brief.departments.radarLogbookDesk` after only optional-chaining `brief`; Pattern Memory later reads `summary.clusters.length`. Thus an empty 200 response, or a valid JSON object missing required nested fields, is accepted as a successful typed response and can throw during React render instead of displaying a controlled API error.
+- **Impact:** A transient proxy/server response or malformed successful API payload can take down the relevant Brain panel. The existing HTML/invalid-JSON protection does not cover empty or schema-invalid JSON success responses. This is a client response-contract defect, distinct from AB-144/145/146/151/152/155/156, which concern malformed persisted server-side cache records.
+- **Required fix:** Add runtime validators for the minimum required Brain Brief and Pattern Memory response contracts at the API boundary before updating React state. Treat empty successful bodies and missing/invalid required nested fields as controlled errors; preserve valid optional/null fields and existing shadow/read-only guard semantics. Do not silently manufacture empty arrays or alter the underlying research data.
+- **Regression tests:** Test empty HTTP-200 body, `{}`, array/scalar JSON, missing `departments`, missing required desk fields, and missing/non-array `clusters`. Assert callers surface a controlled error and do not commit invalid data to component state or crash rendering; retain valid response and legitimate nullable optional-field cases.
+- **Status:** OPEN — audit finding only; no production source or tests changed.
+
+### Audit register status — after AB-162
+- Register contains **162 numbered slots through AB-162**; AB-049, AB-078 and AB-079 are intentionally unused, leaving **159 assigned finding IDs**. AB-040 is withdrawn, leaving **158 active findings**.
+- AB-025 remains decision-gated. AB-030 remains verification-pending until a successful scheduled/manual Brain Watch execution is evidenced. AB-031 exact-head CI evidence remains on code head `256d2fc`; later ledger-only commits are not represented as exact-head CI. AB-032 remains pending user-controlled AI Studio runtime verification after audit/remediation.
+- AB-162 is OPEN. This is a client-side response-contract finding; it does not close or duplicate the persisted-cache validation findings.
+- PR #198 remains open and unmerged. No production fixes/tests, merge, AI Studio sync, or publish were performed in this audit pass.
+
+
+### Register reconciliation — duplicate Pattern Memory horizon-race finding (2026-12-28)
+- Cross-checked AB-143 against the earlier AB-106 entry and current `PatternMemoryClusterCard.tsx` implementation.
+- **AB-143 is a duplicate of AB-106**, not a distinct defect: both identify the same `loadSummary` / `useEffect([horizon])` out-of-order successful-response race, same affected component, same wrong-horizon display impact, and same request-generation/cancellation remedy. The AB-143 entry adds no separate root cause; its extra stale-error/loading wording is test coverage for the same race.
+- Keep AB-106 as the canonical finding. Mark AB-143 duplicate-of AB-106 and exclude it from active-finding counts. Preserve the historical AB-143 entry rather than deleting audit history.
+- Corrected register totals: 162 numbered slots; 159 assigned IDs; AB-049/078/079 unused; AB-040 withdrawn; AB-143 duplicate-of AB-106; **157 active findings**. AB-025 remains decision-gated and AB-030 remains workflow-verification-pending.
+- No production code/tests changed. PR #198 remains open/unmerged; no merge, AI Studio sync, or publish.
+
+
+### AB-163 — Pattern Memory rolling-news cache can lose valid fallback publication dates
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()`, `daily_stock_news_cache.json` parsing into `rollingDatesBySym`.
+- **Root cause:** The builder selects a single publication field with `it.publishedAtUtc ?? it.publishedAt ?? it.pubDate ?? it.date` before validating it through `extractIsoDatePrefix()`. If the first non-null field is blank, malformed, or an impossible date while a later supported field contains a valid date, the valid fallback is never examined and the item is omitted from `rollingDatesBySym`.
+- **Impact:** Pattern Memory can fail to label a sample as `ROLLING_CACHE_BIASED` even though a valid rolling-cache news timestamp exists. This can misstate catalyst provenance in historical research cohorts; it does not create a PIT-verified catalyst, but it can incorrectly leave the sample tagged as having no rolling-cache catalyst.
+- **Required fix:** Validate each supported date candidate independently in precedence order and select the first valid date; only omit the item when every supported candidate is invalid or absent. Keep rolling-cache evidence explicitly biased and never promote it to PIT-verified.
+- **Regression test:** Provide `publishedAtUtc: "bad-date"` with valid `publishedAt`, and blank `publishedAtUtc` with valid `date`; assert the valid fallback date is retained and the resulting entry remains `ROLLING_CACHE_BIASED`. Assert all-invalid candidates remain unavailable.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
+
+
+### Audit register status — after AB-163 continuation
+- Register contains **163 numbered slots through AB-163**; IDs AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **158 active findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending as previously recorded. All other active findings remain OPEN pending the consolidated remediation and their required regression evidence.
+- This continuation added AB-163 and updated only `AUDIT_PROGRESS.md`; no production source or tests were changed or run. PR #198 remains open/unmerged. No AI Studio sync or publish is claimed.
+
+
+### AB-164 — Pattern Memory Bhavcopy builder trusts filename date without validating each row's DATE1
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()`, bounded Bhavcopy CSV parsing loop.
+- **Root cause:** The builder derives `bf.date` from the filename and writes that value into every `DailyBhavRow.date`, but it never parses or validates the CSV row's DATE1 field (column index 2) against the filename date. A malformed, stale, or misnamed CSV whose internal DATE1 differs from its filename is therefore treated as if every row belonged to the filename's session.
+- **Impact:** Pattern Memory can assign OHLC/volume/delivery observations to the wrong trading session. This can shift entry/exit bars and corrupt T+5/T+10/T+21 outcomes, MAE, weekly sector data, and point-in-time attribution.
+- **Required fix:** Parse each row's DATE1 using the source's documented date format, validate the calendar date, and require it to equal the canonical filename date before admitting the row. Reject/quarantine mismatched rows/files without changing scanner or trading rules.
+- **Regression tests:** Valid filename + matching DATE1 is accepted; valid filename + different DATE1 is rejected; malformed/impossible DATE1 is rejected; mixed DATE1 values within one file cannot enter history; verify no candidate receives a bar stamped with a date not present in that row.
+- **Status:** FIX CANDIDATE — forward MAE now requires a valid Low on every expected horizon bar; unit regression coverage added for missing, null, zero, negative, non-finite and incomplete coverage. Tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
+
+
+### Audit register status — after AB-164 continuation
+- Register contains **164 numbered slots through AB-164**; AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **159 active findings**.
+- AB-025 remains decision-gated. AB-030 remains workflow-verification-pending. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled runtime verification.
+- AB-164 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-165 — Pattern Memory horizon MAE calculation accepts partially missing forward-session lows
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()`, per-horizon `fwdBars` / `validLows` MAE calculation and outcome classification.
+- **Root cause:** The builder filters the forward window's lows to finite positive values and rejects the horizon only when `validLows.length === 0`. It does not require every expected forward session bar to have a valid low before calculating `minLow`. A partially missing low series therefore produces MAE from an incomplete sample.
+- **Impact:** The true worst adverse excursion can be omitted. MAE can be understated, causing an actual drawdown breach (including the existing -7% SL_HIT threshold) to be missed and the historical outcome to be mislabeled WIN/FLAT. This is distinct from AB-135, which admits zero-volume/no-trade rows as horizon sessions; AB-165 concerns incomplete OHLC evidence within an otherwise populated horizon.
+- **Required fix:** Require valid, internally consistent low evidence for every expected forward trading-session bar before computing MAE/outcome. If any required low is unavailable or invalid, leave that horizon unresolved/rejected rather than calculating MAE from a partial window. Do not change the existing -7% threshold or trading rules.
+- **Regression tests:** Complete valid forward lows retain current MAE/outcome; one missing low, zero/negative low, NaN/non-finite low, and a missing forward bar must not yield a resolved outcome; include a case where the missing session would have contained the <= -7% adverse excursion and assert it cannot be mislabeled WIN/FLAT.
+- **Status:** OPEN — confirmed by source inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-165 continuation
+- Register contains **165 numbered slots through AB-165**; AB-049, AB-078 and AB-079 remain intentionally unused. AB-040 remains withdrawn and AB-143 remains duplicate-of AB-106, leaving **160 active findings**.
+- AB-025 remains decision-gated. AB-030 remains workflow-verification-pending. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-165 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-166 — Brain Watch CLI exits successfully when pipeline warm-up or market-data prerequisites are unavailable
+- **Affected files/call-sites:** `scripts/run-brain-watch.mjs` — `runBrainWatchCli()` early returns for `SKIPPED_PIPELINE_UNAVAILABLE` and `SKIPPED_NO_MARKET_DATA`; `.github/workflows/brain-watch.yml` — Brain Watch step treats process exit code 0 as job success.
+- **Root cause:** Both prerequisite-failure branches print a `SKIPPED_*` summary and return it without setting a non-zero process exit code or causing the workflow step to fail. The direct-execution wrapper only sets `process.exitCode = 1` for thrown/rejected errors. The workflow has no explicit post-step assertion that the summary status is `OK`.
+- **Impact:** GitHub Actions can show a green successful Brain Watch run even though pipeline initialization failed or no Bhavcopy sessions were available and the coordinator never executed. This can falsely reassure operators and make the successful-run evidence required by AB-030 ambiguous; AB-030 tracks missing execution evidence, while AB-166 is the concrete false-success behavior.
+- **Required fix:** Make prerequisite skips explicit non-success outcomes for scheduled/manual workflow execution: either throw/set a non-zero exit code for unavailable prerequisites or have the workflow validate a machine-readable summary status and fail/mark the step appropriately. Preserve a clearly distinguishable intentional no-op only if the workflow contract explicitly treats it as non-success/neutral rather than green execution. Do not label a skipped run as a completed Brain Watch.
+- **Regression tests:** CLI pipeline warm-up rejection must produce a non-zero process/workflow result; zero loaded sessions or missing latest session date must not exit successfully; normal coordinator execution returns `OK` and exits 0; assert the workflow cannot report success for either `SKIPPED_*` status.
+- **Status:** OPEN — confirmed by source/workflow inspection; audit-only. No production code or tests changed.
+
+
+### Audit register status — after AB-166 continuation
+- Register contains **166 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **161 active findings**.
+- AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-166 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-167 — SL Post-Mortem Coordinator fabricates executed exit price at the planned stop-loss level
+- **Affected file/call-sites:** `server/brainCoordinator.ts` — `slPostMortemInputs` mapping around the SL-hit logbook rows; `server/slPostMortemTagger.ts` — `buildSlPostMortemResult()` slippage calculation.
+- **Root cause:** Coordinator maps `exitPrice: row.stopLoss` for every SL-hit row, even though the Radar Logbook row provides a stop threshold, not a verified executed fill price. The tagger treats `exitPrice` as actual exit evidence and computes slippage when it is below `stopLossPrice`. The coordinator therefore supplies a synthetic fill equal to the stop level, suppressing real gap/slippage evidence and presenting an assumed execution price as if observed. The history helper also defaults `exitPrice` to `stopLossPrice` when no exit is supplied, so that fallback requires the same provenance review.
+- **Impact:** SL Post-Mortem can understate or erase execution slippage, misclassify LIQUIDITY_TRAP evidence, and mislead post-mortem explanations. It is read-only research, but its execution-quality conclusions are not grounded in a verified fill.
+- **Required fix:** Never infer an executed exit fill from the planned stop threshold. Pass an exit price only when a verified execution/fill record exists with source and date provenance; otherwise leave it unavailable and do not calculate execution slippage from a synthetic value. Keep stop-loss threshold and observed OHLC separate; do not change stop-loss or trading rules.
+- **Regression tests:** SL hit with stop ₹100 and no execution record must keep exit/slippage unavailable; verified fill ₹97 with stop ₹100 computes the documented slippage; verified fill ₹100 remains distinct from missing fill; helper with omitted exit must not silently manufacture a fill from stopLossPrice; ensure the tagger never labels inferred stop as observed execution.
+- **Status:** FIX CANDIDATE — Coordinator, logbook-backed API and helper no longer infer an executed fill from the planned stop; client-supplied event exit prices are ignored without trusted server-side fill provenance. Regression assertions added; tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
+
+
+### Audit register status — after AB-167 continuation
+- Register contains **167 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **162 active findings**.
+- AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-166 and AB-167 are OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### AB-168 — SL Post-Mortem selects its five-item sample using Radar display ranking instead of SL-event recency
+- **Affected file/call-sites:** `server/brainCoordinator.ts` — `slRows` selection from `inputs.logbook.rows`; `server/radarLogbook.ts` — `buildRadarLogbook()` final `filtered.sort()`; `server/slPostMortemTagger.ts` — `buildSlPostMortemReport()` bounded deduplication.
+- **Root cause:** Radar Logbook rows are sorted for display by `inSwingRadar`, observation-state rank, `latestSeenDate`, T1 tier, and delivery percentage. Coordinator filters SL-hit rows from this already-ranked display array and immediately applies `.slice(0, 5)` without sorting by `slHitDate`. The report builder preserves input order and stops after its five-item cap; it does not restore SL-event chronology. Consequently, the SL Post-Mortem sample is whichever five SL rows happen to rank highest in the Radar UI ordering, not necessarily the five most recent SL events.
+- **Impact:** Recent stop-loss events can be omitted from the bounded Post-Mortem report while older SL events occupy the sample. The displayed tag counts and explanations can therefore describe a stale/non-representative event sample. This is separate from AB-167's fabricated exit fill and AB-117's historical-bar selection/provenance issue.
+- **Required fix:** Build the SL-hit candidate pool independently of the Radar display ordering; validate the SL event dates against the report as-of cutoff, deduplicate by symbol/date, sort deterministically by descending `slHitDate` (with a stable tie-break), then apply the existing five-item cap. Do not change SL rules, thresholds, or the report cap.
+- **Regression tests:** Supply more than five SL-hit rows whose Radar display order differs from `slHitDate`; assert the five newest valid SL events are selected. Include equal-date deterministic tie-breaks, duplicate symbol/date rows, future/invalid SL dates, and fewer-than-five candidates. Verify report counts and candidatePoolCount remain consistent with the documented selection contract.
+- **Status:** FIX CANDIDATE — shared selector validates event/cutoff dates, deduplicates symbol/date, sorts newest-first with deterministic symbol tie-break, and applies the existing cap in Coordinator and independent API. Regression coverage added for ordering, duplicates, invalid/future dates and tie-break; tests/CI have not run on the current branch head; keep OPEN until exact-head evidence passes.
+
+
+### Audit register status — after AB-168 continuation
+- Register contains **168 numbered slots**; AB-049, AB-078 and AB-079 remain intentionally unused; AB-040 is withdrawn and AB-143 is duplicate-of AB-106. This leaves **163 active findings**.
+- AB-025 remains decision-gated. AB-030 remains pending successful real Brain Watch execution. AB-031 exact-head CI evidence remains tied to the previously recorded code head, not this ledger-only update. AB-032 remains pending user-controlled AI Studio runtime verification.
+- AB-168 is OPEN. No production source/tests changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish.
+
+
+### Cross-call-site reconciliation — AB-167 / AB-168 (2026-12-28)
+- Followed the independent authenticated `POST /api/brain/sl-post-mortem` path in `server.ts` in addition to the Coordinator path.
+- **AB-167 scope confirmed broader:** when the endpoint builds its own logbook-derived inputs, it also passes `exitPrice: row.stopLoss` into `buildSlPostMortemInputFromHistory()`; the helper then also defaults omitted exit price to stopLoss. This is the same fabricated-execution-price root cause as AB-167, not a new finding. The direct event/symbol request branches can accept an explicitly supplied exit price; that remains usable only when provenance is supplied/verified under the AB-167 remediation contract.
+- **AB-168 scope confirmed broader:** the direct endpoint independently filters `logbook.rows` and applies `.slice(0, maxItems)` before calling the report builder, with no sort by `slHitDate`. This is the same event-recency selection defect as the Coordinator path, not a separate finding. Both call-sites must share the same validated, deduplicated, newest-first SL-event selection contract.
+- No production code or tests changed. No new finding ID created. PR #198 remains open/unmerged; no merge, AI Studio sync, or publish.
+
+
+### Consolidated AI Brain API / cache / Pattern Memory / SL Post-Mortem cross-call-site audit — 2026-12-28
+- Completed one connected source pass across `server.ts` Brain Brief, Brain Watch/manual run, SL Post-Mortem and Pattern Memory routes; `server/brainCoordinator.ts`; `server/brainDepartments.ts`; `server/patternMemoryShadow.ts`; `server/slPostMortemTagger.ts`; `src/components/BrainDepartmentsPanel.tsx`; `src/components/PatternMemoryClusterCard.tsx`; `src/utils/safeJsonFetch.ts`; and the related coordinator, Pattern Memory and SL Post-Mortem test files.
+- **AB-038 cross-call-site scope extended (no new ID):** In `GET /api/brain/brief`, the read-only shortlist-debate enrichment obtains `asOfDate` from `overview.latestSessionDate || brief.lastProcessedSessionDate || null`. When both are unavailable, its announcement filter deliberately falls through to unfiltered `rawAnnItems`, and the recent-item filter also accepts all items. This is the same missing-as-of fail-open PIT announcement behavior already recorded in AB-038 for Sector Watch/Coordinator, now confirmed in the API enrichment path. The remediation must fail closed consistently here too; do not create a duplicate finding.
+- **Existing findings reconfirmed, not duplicated:** AB-020/021 backup recovery; AB-038 missing-as-of announcement cutoff; AB-118/144–156 persisted desk/sidecar/cache schema validation; AB-141 regex-only impossible Pattern Memory ingest cutoff; AB-162 successful-but-empty/invalid API JSON client contract; AB-139 report-level vs event-level PIT cutoff; AB-167 synthetic SL exit fill; AB-168 SL-event recency selection.
+- **No additional unique confirmed defect registered in this pass.** Other inspected route branches and data transformations were reconciled against the existing register; no speculative issue was added.
+- Audit-only: no production source or test files changed and no tests/CI were run. PR #198 remains open/unmerged. No AI Studio sync or publish.
+
+
+### AI Brain Brief — consolidated cross-file audit completion checkpoint (2026-12-28)
+- Completed the remaining connected pass over the Brain Brief/API/cache/desk pipeline, Pattern Memory ingest/store/summary/consumer, SL Post-Mortem builder/report/API/Coordinator, Brain Watch CLI/workflow, and the two consuming React panels. Source files and related tests were inspected together to reconcile call-sites rather than treating isolated functions as separate defects.
+- Confirmed the register contains all IDs AB-001 through AB-168 (168 distinct numbered slots). AB-049, AB-078 and AB-079 are intentionally unused; AB-040 is withdrawn; AB-143 is duplicate-of AB-106. This leaves 163 active findings, including decision/evidence-gated and verification-pending items; active does not mean all are immediately code-fixable.
+- This final pass produced **no additional unique confirmed defect ID**. Existing defects were mapped to every affected call-site:
+  - AB-038 includes Sector Watch, Coordinator PIT announcement selection, and GET /api/brain/brief shortlist-debate enrichment.
+  - AB-139 includes report-level versus event-level cutoff handling on the SL Post-Mortem API and report builder.
+  - AB-167 includes Coordinator, independent SL Post-Mortem API, and history-helper fabricated exit-price fallbacks.
+  - AB-168 includes Coordinator and independent API candidate selection before the report's five-item cap.
+  - AB-020/021 and AB-118/144–156 remain the registered cache backup/schema-validation family; AB-162 remains the client successful-response contract issue.
+- No speculative findings were added for invalid optional query parameters or caller-supplied shadow-only event fields where the current code/tests did not establish a distinct user-impacting defect beyond the existing register.
+- **Audit phase status:** source-level consolidated pass complete for the above AI Brain section. All active findings remain OPEN / decision-gated / evidence-pending unless their individual ledger entries explicitly record qualifying code + regression-test evidence. The next authorized phase is one reconciled remediation batch; do not start it without explicit user approval.
+- **Verification status:** no production source or test files changed; tests and CI were not run during this read-only audit pass. PR #198 remains open and unmerged. No AI Studio sync or publish. AB-030 scheduled/manual Brain Watch successful execution evidence and AB-032 user-controlled AI Studio runtime verification remain pending; AB-025 remains decision-gated; exact-head CI evidence remains tied to the code head recorded in its finding, not this ledger-only checkpoint.
+
+
+### Consolidated remediation batch 1 — AI Brain PIT, SL Post-Mortem and response contracts (2026-12-28)
+- Authorized by the user. Changes are on the existing AI Brain remediation branch; no merge, AI Studio sync, or publish.
+- Code/test changes staged for AB-162, AB-165, AB-167 and AB-168:
+  - AB-162: runtime response-shape validation before Brain Departments and Pattern Memory UI state updates; tests for empty/malformed/missing nested payloads and valid nullable desk values.
+  - AB-165: complete forward-session Low coverage is mandatory before MAE/outcome calculation; tests reject missing/null/zero/negative/NaN and incomplete series.
+  - AB-167: planned stop-loss threshold is no longer substituted as an executed fill; Coordinator and logbook-backed API pass no exit fill; client event exit prices are not trusted; helper regression assertion added.
+  - AB-168: shared date-validated selector orders SL events newest-first, deduplicates symbol/date, stable tie-breaks, and preserves the existing report cap; used by Coordinator and independent API; tests cover display-order mismatch, duplicates, future/impossible dates, missing cutoff and tie-break.
+- Important verification gate: GitHub Actions has not produced a run for the new commits (push and pull_request lookups returned no runs). Therefore these four items are **FIX CANDIDATE, not FIXED**. Exact-head CI and test evidence are still required; do not merge or sync until successful.
+- No changes to stock-selection rules, trading thresholds, Scanner, Catalyst, Fundamentals, or other modules.
+
+
+### Consolidated remediation batch 2 — Brain cache backup recovery and PIT announcement fail-closed (2026-12-28)
+- AB-020: desk snapshot reads now use the shared backup-aware JSON reader, so a corrupt primary can recover a valid .bak snapshot. Recovery regression test added for a corrupt primary plus valid Radar Desk backup. Remaining requirement: add explicit backup-recovery telemetry and stronger per-desk schema validation (AB-118/144–156 remain separate); therefore AB-020 remains FIX CANDIDATE, not FIXED.
+- AB-021: raw and cached Brain Brief readers now use the same backup-aware reader and preserve fallback behavior when both copies are unusable. Regression test added for corrupt brain_brief.json plus valid .bak. Test/CI execution remains pending; FIX CANDIDATE, not FIXED.
+- AB-038: Sector Watch, Coordinator, and GET /api/brain/brief shortlist-debate enrichment now return no announcement candidates when the PIT as-of date is unavailable instead of admitting the unfiltered feed. Sector Watch regression test added for missing as-of date. Test/CI execution remains pending; FIX CANDIDATE, not FIXED.
+- No strategy/stock-selection thresholds or non-AI-Brain modules were changed. No merge, sync, or publish.
+
+
+### Consolidated remediation batch 3 — Brain Watch false-success prevention (2026-12-28)
+- AB-166: the direct Brain Watch CLI now sets a non-zero process exit when its summary is either SKIPPED_PIPELINE_UNAVAILABLE or SKIPPED_NO_MARKET_DATA; only status OK is a successful run. A regression test covers OK, both skipped states, and null summary. Workflow YAML already executes the CLI directly, so the non-zero process status prevents a green job on a skipped run.
+- AB-166 remains FIX CANDIDATE until tests and exact-head GitHub Actions evidence run successfully. No successful workflow execution is inferred from the source change.
+- Cross-batch state: AB-162, AB-165, AB-167, AB-168, AB-020, AB-021 and AB-038 have code changes and regression tests added, with execution evidence pending. AB-020 still needs explicit recovery telemetry and schema validation follow-through.
+- No production deployment, merge, AI Studio sync, or publish.
+
+
+### Consolidated remediation batch 4 — Pattern Memory source-date integrity (2026-12-28)
+- AB-163: rolling-news publication-date selection now validates each candidate field independently and falls through to the next valid field when an earlier non-null value is malformed. Regression tests cover malformed/blank leading fields, valid fallback, and all-invalid inputs.
+- AB-164: Pattern Memory's NSE Bhavcopy parser now parses the source DATE1 column (DD-MMM-YYYY) and admits a row only when that valid date matches the canonical filename date. Mismatched, malformed, impossible, and unsupported date formats are rejected before they can enter symbol history or sector aggregates. Regression tests cover accepted month abbreviations and invalid/impossible formats; row/file mismatch is enforced at parser call-site.
+- AB-163 and AB-164 remain FIX CANDIDATE until the full Pattern Memory tests, typecheck, and exact-head CI pass. No trading formula or horizon thresholds changed.
+
+
+### Consolidated remediation batch 5 — Brain UI race/date guards and Observation DNA evidence tests (2026-12-28)
+- AB-159: existing PR code disables manual Brain sync during the initial cached-brief load; the disabled-state decision is now a small shared guard used by the button, with regression tests for loading/syncing combinations. The UI remains guarded against the late initial GET overwriting a manual sync.
+- AB-160: broker report as-of state now uses a shared explicit-date normalizer; absent/blank values remain blank and are never replaced by a hardcoded historical date. Regression tests cover absent, blank, and explicit dates.
+- AB-161: added separate regression cases where RVOL is missing but delivery exists, and where delivery is missing but RVOL exists; both must fail the Stage-1 evidence gate. Existing production gate changes remain in PR code.
+- These items remain FIX CANDIDATE until tests/typecheck/CI run on the exact current head. No change to Observation DNA thresholds or strategy rules.
+
+
+### Consolidated remediation batch 6 — Brain freshness and provenance labels (2026-12-28)
+- AB-022: Brain Departments now displays top-level Brain updated time, each department's lastUpdatedUtc, and the current-session telegramDigestSent boolean separately from the last digest session date. This prevents a prior-session timestamp from being mistaken for a current successful send.
+- AB-023: Brain Memory Badge's unavailable bulk-deal provenance fallback now says 30D Bulk/Block, not T-1. Regression test added.
+- AB-033: Sector Watch now preserves the announcement's source class and verified flag in its red-flag summary. Brain Memory Badge labels only verified NSE/BSE filings as Verified Filing Red Flag; RSS items are News Risk Alert and unknown/unverified sources are Announcement Risk Alert. Regression tests cover all three classes.
+- AB-022/023/033 remain FIX CANDIDATE until full tests, typecheck, and exact-head CI pass. Existing 30D and filing source data are displayed/classified; no scanner scoring or risk thresholds changed.
+
+
+### Consolidated remediation batch 7 — Strategy Discovery expectancy gate (2026-12-28)
+- AB-018 / AB-029: Strategy Discovery CANDIDATE_READY now requires the existing resolved-sample and win-rate minimums **plus** complete return coverage, positive average return, and profit factor >= 1 when PF is measurable. A null PF remains permissible only when average return is positive (e.g. no gross-loss observations). The existing five-item readiness sample floor and win-rate threshold are unchanged.
+- Added a direct regression case with 60% wins but negative average return and PF < 1; it must remain SHADOW_TESTING. Updated the existing candidate-ready fixture to carry genuinely positive expectancy so it tests the intended valid case.
+- FIX CANDIDATE pending exact-head test/typecheck/CI execution. No scanner selection or trading formula changes; this only prevents a shadow hypothesis from being promoted to candidate-ready on win rate alone.
+
+
+### Consolidated remediation batch 8 — PIT completeness for liquidity and OHLC windows (2026-12-28)
+- AB-006: Observation DNA now computes the 20-session median turnover only when all 20 trailing PIT sessions have valid turnover evidence (official turnover or valid volume × close fallback). Any missing bar/value makes the median unavailable rather than silently shrinking the sample. Regression tests cover full, short, and partially missing 20-bar windows.
+- AB-016: OHLC range ratio 10D/40D now requires at least 40 eligible PIT sessions before constructing its 40-session denominator; the existing minimum of 30 valid OHLC observations inside that full 40-session window remains intact. Regression test confirms 30 sessions return null and a full 40-session window computes.
+- FIX CANDIDATE pending test/typecheck/CI on exact current head. No trading thresholds changed.
+
+
+### Consolidated remediation batch 9 — EMA44 pullback PIT alignment (2026-12-28)
+- AB-014: EMA44 pullback qualification now calculates EMA44 from the symbol's historical closes at the exact entry-trigger session (or radar-detection session when using the existing detect-close fallback). It no longer compares the entry price with the row's stale detection/latest EMA44 value. Missing trigger-date history or insufficient EMA44 warm-up fails closed.
+- Regression fixture now supplies 44 PIT bars and deliberately sets the stale row EMA44 to 120 while trigger-date EMA44 is 100; the candidate must be evaluated against the 100 trigger-date value. Test/CI execution pending; FIX CANDIDATE.
+
+
+### Consolidated remediation batch 10 — Pattern Memory UI stale-state protection (2026-12-28)
+- AB-108: a failed Pattern Memory horizon refresh now clears the previous summary before rendering the error, so a T+5/T+10/T+21 selection cannot continue showing data from the prior horizon as if it were current. The state transition is centralized in a small helper and regression-tested.
+- FIX CANDIDATE pending exact-head test/typecheck/CI evidence.
+
+
+### Consolidated remediation batch 11 — Pattern Memory persisted-entry schema validation (2026-12-28)
+- AB-156: Pattern Memory store validation now checks store-level safety fields and every individual entry, including identity/session/horizon/outcome, numeric/null metrics, nested entrySnapshot, catalyst flags, PIT publication/exit dates, shadowGuard, and recordedAtUtc before any summary route can consume it. A malformed nested entry invalidates the store and uses the existing safe backup/corruption behavior instead of reaching the GET summarizer.
+- Added regression coverage for a valid normalized entry and a malformed null entrySnapshot. FIX CANDIDATE pending full test/typecheck/CI; backup recovery for malformed stores remains governed by the shared filePersistence reader.
+
+
+### Consolidated remediation batch 12 — SL Post-Mortem cached report validation (2026-12-28)
+- AB-152: added a runtime validator for persisted SL Post-Mortem reports, including report counters/cap, countsByTag, item dates/tags/PIT status, evidence arrays, shadow guards, nested metrics and optional broker/trend telemetry. loadCachedBrainBrief now drops a malformed cached report to null rather than passing it into UI/Telegram formatting paths.
+- Regression test builds a valid report and proves a malformed nested metrics object is rejected. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 13 — Brain Brief nested cache contract hardening (2026-12-28)
+- AB-144: cached embedded department snapshots are no longer trusted by nullish-coalescing alone. Each Radar, Institutional, Volatility, Sector and Strategy desk is checked for its required nested arrays/records, numeric fields, enums and safety metadata; malformed embedded or disk snapshots are replaced with a validated disk fallback or null.
+- AB-145: cached Brain anomalies are filtered through a runtime validator for severity, source desk, title and detail; malformed entries cannot reach the UI map/render path.
+- AB-146: cached shortlist-debate reports now validate the report cap/counters and every item's PIT status, evidence status, verdict, strings, price floor and shadow guard before use; malformed reports become null.
+- AB-151: cached Brain Brief display scalars are normalized by type/date (session date, update timestamp, regime, regime-shift flag, executive text, digest boolean and digest session date); invalid values fall back to honest unavailable/default values.
+- Regression coverage added for malformed top-level scalars, anomaly entries, shortlist items, SL report and embedded desk snapshot. FIX CANDIDATE pending exact-head tests/typecheck/CI.
+
+
+### Consolidated remediation batch 14 — Sector Rotation Sidecar cache validation (2026-12-28)
+- AB-155: added a strict runtime validator for cached Sector Rotation Sidecar version/safety flags, summary counts, sector rows, range metrics, warning counts and nested catalyst drivers. loadCachedBrainBrief now drops malformed sidecar snapshots to null before shadow-evaluation fallback can inspect them.
+- Regression test extends malformed cached Brain Brief coverage with a sidecar containing an invalid sector entry. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 15 — Brain coordinator run serialization (2026-12-28)
+- AB-026: all runSilentBrainCoordinator executions for the same Brain Brief store are now serialized through the shared filePersistence lock. The second same-session request rechecks the completed brief/desks after acquiring the lock and takes the idempotent fast path instead of racing snapshot writes or sending a duplicate Telegram digest.
+- Regression test issues two concurrent same-session coordinator requests and asserts one input load and one Telegram send. This is an in-process lock; cross-process GitHub workflow versus app-process coordination remains an external boundary and is not claimed solved by this change. FIX CANDIDATE pending tests/CI.
+
+
+### Verification checkpoint — first CI TypeScript findings corrected (2026-12-28)
+- Full CI run 1818 (commit e3278cef6e5a8053126703d435c87ced3c446ce8) reached Typecheck and failed on test-only isoDayOffset helper references and optional cached-department typing. The Pattern Memory exit-date type narrowing error from the earlier attempt was also corrected.
+- Added the missing deterministic ISO date helper and typed the cached department map as Partial<BrainBriefSnapshot['departments']>. These are compile corrections only; no finding is marked FIXED from the failed run.
+- Latest code commit at this checkpoint: aedc774e96a8714d5782b2e7574f984aab7d3ec6. A new exact-head CI run is still required; the previous failure belongs to the prior commit.
+
+
+### Consolidated remediation batch 16 — Bulk/Block deal verification and 30D provenance (2026-12-28)
+- AB-002 / AB-011 / AB-012 / AB-013: signed bulk/block values now require VERIFIED status, an NSE/BSE exchange, a valid ISO deal date, and a date no later than the desk session. Missing-date, future-dated, unverified, and unknown-exchange records remain in the fetched count but cannot affect verified buy/sell totals or latest verified date.
+- Institutional Desk now reports 30D window provenance (not T-1/EOD verified), with fetched, verified and unverified counts separately; the UI surfaces the split. Truncation count remains explicit and the existing total-fetched field is preserved.
+- Regression tests cover verified/undated/unverified/future records, signed totals and 30D provenance. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 17 — FII/DII cache timestamp provenance (2026-12-28)
+- AB-010: macro dashboard cache fetchedAt (milliseconds) is now validated as finite, positive and not in the future before conversion to ISO; the timestamp is passed into Institutional Desk, persisted as fiiDiiFetchedAtUtc, and surfaced in Brain Departments UI. Invalid/future timestamps become UNAVAILABLE rather than appearing fresh.
+- Regression tests cover a valid persisted timestamp plus invalid and future timestamps. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Consolidated remediation batch 18 — RSS/news versus exchange-filing provenance (2026-12-28)
+- AB-008: Sector Watch no longer describes every negative announcement/news item as an exchange filing. Its findings now separate verified NSE/BSE filings from unverified RSS/news risk items, using the source/verified fields retained in AB-033 remediation. Missing exchange metadata cannot create a filing label.
+- Regression test supplies one verified NSE filing and one unverified RSS item and asserts the count/provenance split. FIX CANDIDATE pending exact-head test/typecheck/CI.
+
+
+### Verification checkpoint — Unit/Regression test failures triaged (2026-12-28)
+- Full CI on commit a8ce4ca7f9ffa5dedc1c44ec8a8ee916365f65ca: Typecheck PASS and Lint PASS; Unit/Regression Tests FAILED.
+- AI Brain failures identified and corrected in the follow-up commits: EMA44 trigger-date fixture lacked PIT history; a legacy badge assertion still expected the intentionally removed Filing Red Flag label; the VCP comparison fixture gained a second 40-session history after EMA44 PIT data was added; Brain Memory Badge's remaining unavailable provenance fallback still said T-1; Pattern Memory persisted-entry validator overconstrained valid normalized entries.
+- The same full test run also reported two unrelated Pullback Lifecycle Store tests failing. That module is outside the approved AI Brain scope; no changes will be made there without separate authorization. This remains a full-suite blocker until independently triaged.
+- These corrections are not yet verified. A new exact-head CI run is required; no finding is marked FIXED based on the failed run.
+
+
+### Verification checkpoint — second CI Typecheck findings corrected (2026-12-28)
+- CI run 1845 (commit 6bcc32c86145b8511de1dae4adac625583045b36) passed dependency install and security-master validation, then Typecheck failed on two compile issues: nullable OHLC fixture arrays were inferred too narrowly, and coordinator backup-recovery telemetry used path.basename without importing node:path.
+- Added the missing node:path import and explicitly typed the mixed nullable/non-null history fixture as MinimalOhlcBar[]. The preceding AI Brain unit-test failures were also addressed in the latest branch commits.
+- A new exact-head CI run is required; the failed run is not evidence of a completed fix.
+
+
+### Consolidated remediation batch 19 — AI Brain CI failure corrections (2026-12-28)
+- AB-156: Pattern Memory normalization now assigns the default `UNKNOWN` regime value rather than checking a nullish fallback and then persisting the original undefined input. The normalized entry therefore satisfies the strict persisted-store validator; existing normalized-entry regression test covers it.
+- AB-008: Sector Watch verified-filing and RSS-risk provenance totals are calculated from the full PIT-filtered risk set before the six-row display cap. The six-item UI cap remains unchanged; regression test asserts all 13 verified items are counted while only six are retained for display.
+- Brain Brief backup recovery telemetry now logs recovery from the atomic backup in `loadCachedBrainBrief`, matching the raw brief reader and desk readers; existing corruption/backup test covers both.
+- Gemini synthesis payload caps illustrative anomaly, broker-note, Observation DNA, shortlist, and SL post-mortem arrays while retaining full department snapshots and summary counters. Observation no-trade flags are capped to two examples. This limits model input only; it does not truncate stored/UI data.
+- Corrected stale/mismatched regression fixtures: verified bulk-deal quantity now matches ₹10 Cr at ₹100/share; truncation assertion checks the explicit verified/unverified split; Sector Watch test supplies explicit NSE filing provenance; unavailable Brain Memory Badge expectation reflects 30D provenance.
+- Exact-head Typecheck, Lint, unit/regression tests, Build, Frozen Replay and post-merge checks remain pending. No finding is marked FIX VERIFIED until new CI is green.
+
+
+### Consolidated remediation batch 20 — Gemini prompt size follow-up (2026-12-28)
+- The first exact-head verification after batch 19 passed Typecheck, Lint, Frozen Replay, and six of the seven previously failing tests. Only the Gemini compact-prompt byte-budget test remained failing.
+- Further reduced only the synthesis projection: retained core department counts and performance metrics; summarized VCP comparison as compact count/resolution/rate tuples; limited example arrays to 2–3 records and removed verbose redundant fields from broker, Observation DNA, shortlist, and SL post-mortem examples. Full department snapshots and UI/persisted records remain unchanged.
+- Re-verification is running on the new exact head. Do not mark the prompt-size finding fixed until the byte-budget regression test and Full CI pass.
+
+
+- Prompt follow-up refinement: retained the existing shadow-exit `whipsawCount` and shadow-filter `filteredOutCount` fields required by the compact-summary contract; only verbose example arrays and redundant labels remain capped/shortened. Regression coverage continues to assert these values.
+
+
+### Verification checkpoint — AI Brain consolidated remediation green (2026-12-28)
+- Exact source/test tree verified by Full CI run 1855 (`52228541538`) at source commit `f0d09e4b4349f4fc86acf8d8505eeedf0fb9e758`; the immediately following audit-ledger-only commit is `3f20424d2fa8546dd9ce29412189dfbf8b3bd391`.
+- Full Verify job: PASS — NSE security-master validation, Typecheck, Lint, Unit/Regression Tests (1,052 passed, 0 failed, 1 skipped), production Build, and server-runner verification.
+- Module 12 Frozen Replay job: PASS.
+- The seven failures from run 1848 are now all resolved: bulk-deal fixture normalization, truncated-deal assertion, Sector Watch full-set provenance counts, Gemini prompt byte budget, 30D badge label, backup recovery telemetry, and Pattern Memory default regime persistence.
+- Prompt byte-budget regression test and the compact-summary telemetry contract both pass in the same Full CI run.
+- Status: AI Brain consolidated fix batch merged. PR #198 merged to `main` as `c92f694f72dba186616b4c68ea8e045e182eca62`. Post-merge Full CI run 1857 (`52230108549`) PASS on the merge commit: Typecheck, Lint, Unit/Regression Tests (1,052 passed, 0 failed, 1 skipped), Build, server-runner verification, and Frozen Replay all PASS. Google AI Studio sync and Android runtime confirmation remain pending; do not claim app publish/runtime verification.
+
+
+### AIMI Phase 1 development log — Scanner adapter and event ingestion (2026-12-28)
+- Active implementation PR: #203, branch `feat/aimi-phase1-scanner-adapter`. This is development work, not a repeat of the completed broad audit.
+- Added `server/agentScannerAdapter.ts`: a schema-versioned, immutable, read-only projection of current validated NSE Scanner rows. It does not calculate eligibility, rank stocks, or write to Scanner state. Missing session/rows/load failure returns an explicit UNAVAILABLE state; freshness is explicitly NOT_EVALUATED rather than guessed.
+- Added `server/agentEventStore.ts`: schema-validated filesystem persistence with source/source-event deduplication, source timestamps, URL/symbol/payload validation, bounded payloads and store capacity. Pending work is never evicted to make room; only terminal events can be evicted.
+- Added event queue lifecycle primitives: worker-owned leases, bounded claims, owner-only acknowledgement/failure, retry delay, max-attempt terminal failure, and expired-lease recovery.
+- Development code-review finding AIMI-DEV-001: an expired worker could initially acknowledge/fail an event until another worker reclaimed it. Corrected by rejecting acknowledgement/failure at or after lease expiry; regression test added.
+- Regression tests cover Scanner session filtering, immutable projection, invalid numeric evidence, unavailable states, event persistence/recreation, duplicate ingestion, malformed timestamps, unsafe URLs, invalid symbols, payload size and immutability, corrupt-store refusal, capacity protection, concurrent duplicate ingestion, worker ownership, retries, and lease recovery.
+- Storage boundary: current event store relies on atomic JSON file writes and an in-process lock. It is not a cross-host transactional queue or distributed lease. Restart persistence depends on the deployment host retaining its filesystem. Shared queue/lease infrastructure and always-on worker hosting remain subsequent Phase 1 work; no 24/7 claim is made.
+- Guardrails maintained: no Scanner rule/formula/portfolio changes; no AI write path into Scanner; no auto-trading; no AI Studio sync or publish.
+- Verification state: exact-head CI is running on the active PR. Do not mark this development slice complete or merge until Typecheck, Lint, regression suite, production build, server-runner check and frozen replay pass on the latest head.
+
+
+- Added `server/agentEventIngestion.ts`: typed normalizers for the existing Stock News, NSE/BSE Market Announcements, and Macro/Geopolitical News responses. They preserve source IDs, source timestamps, verification/stale flags, sentiment/classification, symbols and sector exposure. Undated items are counted and skipped rather than assigned fabricated timestamps; macro observation time is an explicit caller input because that response contract has no fetch timestamp.
+- Added feed-ingestion regression tests, including offset-to-UTC normalization, stable deduplication, undated/impossible date rejection, unsafe-link handling, exchange verification/stale provenance, and explicit macro observed-at time.
+- Additional development review findings fixed in the same implementation:
+  - AIMI-DEV-002: the first macro mapping draft would have reused publication time as observation time. Changed the API to require explicit observed-at time and added a regression test; no synthetic fetch timestamp is emitted.
+  - AIMI-DEV-003: JavaScript date parsing can normalize impossible calendar dates. Added strict calendar-date validation before timestamp normalization and a regression test.
+  - AIMI-DEV-004: credential-bearing or oversized source URLs could be retained. URL validation now rejects non-HTTP(S), user-info credentials, and URLs over 2,048 characters; tests cover credential rejection.
+- These are development-stage findings corrected before merge; no repeat broad audit was opened.
+- Feed adapters are normalization entry points only at this stage. They are not yet scheduled/polled or wired into a persistent always-on worker; that orchestration/hosting work remains open.

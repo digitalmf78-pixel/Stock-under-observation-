@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-25T20:01:53.449Z",
+  "fetchedAtUtc": "2026-12-28T23:55:27.739Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2663,
+    "equity": 2666,
     "etf": 373,
     "reit": 3,
     "invit": 5
@@ -906,7 +906,7 @@
     {
       "symbol": "ALKALI",
       "companyName": "Alkali Metals Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE773I01017",
       "instrumentType": "EQUITY"
     },
@@ -948,7 +948,7 @@
     {
       "symbol": "ALMONDZ",
       "companyName": "Almondz Global Securities Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE326B01035",
       "instrumentType": "EQUITY"
     },
@@ -1146,6 +1146,13 @@
       "companyName": "Anik Industries Limited",
       "series": "EQ",
       "isin": "INE087B01017",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "ANJALILAB",
+      "companyName": "Anjali LabTech Limited",
+      "series": "EQ",
+      "isin": "INE1L8901028",
       "instrumentType": "EQUITY"
     },
     {
@@ -1788,7 +1795,7 @@
     {
       "symbol": "ATALREAL",
       "companyName": "Atal Realtech Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE0ALR01029",
       "instrumentType": "EQUITY"
     },
@@ -3055,7 +3062,7 @@
     {
       "symbol": "BODALCHEM",
       "companyName": "Bodal Chemicals Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE338D01028",
       "instrumentType": "EQUITY"
     },
@@ -3330,6 +3337,13 @@
       "companyName": "California Software Company Limited",
       "series": "EQ",
       "isin": "INE526B01014",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "CAMLIN-RE1",
+      "companyName": "Camlin Fine Sciences Limited-RE",
+      "series": "BE",
+      "isin": "INE052I20024",
       "instrumentType": "EQUITY"
     },
     {
@@ -4042,7 +4056,7 @@
     {
       "symbol": "CORDSCABLE",
       "companyName": "Cords Cable Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE792I01017",
       "instrumentType": "EQUITY"
     },
@@ -9075,7 +9089,7 @@
     {
       "symbol": "ISFT",
       "companyName": "Intrasoft Technologies Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE566K01011",
       "instrumentType": "EQUITY"
     },
@@ -11553,7 +11567,7 @@
     {
       "symbol": "MANUGRAPH",
       "companyName": "Manugraph India Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE867A01022",
       "instrumentType": "EQUITY"
     },
@@ -12150,6 +12164,13 @@
       "companyName": "Mitsu Chem Plast Limited",
       "series": "EQ",
       "isin": "INE317V01016",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "MITTAL",
+      "companyName": "Mittal Life Style Limited",
+      "series": "EQ",
+      "isin": "INE997Y01035",
       "instrumentType": "EQUITY"
     },
     {
@@ -19351,7 +19372,7 @@
     {
       "symbol": "TIERAMET",
       "companyName": "Tieramet Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE2S5801018",
       "instrumentType": "EQUITY"
     },
@@ -19379,7 +19400,7 @@
     {
       "symbol": "TIJARIA",
       "companyName": "Tijaria Polypipes Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE440L01017",
       "instrumentType": "EQUITY"
     },
@@ -19876,7 +19897,7 @@
     {
       "symbol": "UCAL",
       "companyName": "UCAL LIMITED",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE139B01016",
       "instrumentType": "EQUITY"
     },
@@ -20639,7 +20660,7 @@
     {
       "symbol": "VISAKAIND",
       "companyName": "Visaka Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE392A01021",
       "instrumentType": "EQUITY"
     },

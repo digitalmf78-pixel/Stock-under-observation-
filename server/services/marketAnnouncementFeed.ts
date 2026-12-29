@@ -29,6 +29,7 @@ import {
   runShortlistAnnouncementFallbackChain,
   sanitizeFeedError,
   structuredCatalystToMarketAnnouncementItem,
+  type StructuredCatalystItem,
 } from '../shortlistCatalystNormalizer.ts';
 import { getIndianMarketSessionInfo } from '../../src/utils/swingRadarLivePace.ts';
 
@@ -320,6 +321,16 @@ export function classifyCorporateAnnouncement(
   };
 }
 
+export function resolveMarketAnnouncementClassificationBasis(
+  item: Pick<StructuredCatalystItem, 'verified' | 'sourceTier' | 'catalystType'>
+): 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES' | 'UNAVAILABLE' {
+  return item.verified &&
+    (item.sourceTier === 'NSE_ANNOUNCEMENTS' || item.sourceTier === 'BSE_ANNOUNCEMENTS') &&
+    item.catalystType !== 'BULK_BLOCK_DEAL'
+    ? 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES'
+    : 'UNAVAILABLE';
+}
+
 export function evaluatePricedInStatus(params: {
   row: ScreenerRow | undefined;
   isWeekendOrOffMarket: boolean;
@@ -400,7 +411,7 @@ function decodeXmlEntities(raw: string): string {
     .trim();
 }
 
-function parseFlexibleDate(raw: unknown): Date | null {
+export function parseFlexibleDate(raw: unknown): Date | null {
   if (!raw) return null;
   const s = String(raw).trim();
   if (!s) return null;
@@ -753,7 +764,7 @@ export function loadCachedMarketAnnouncementsSnapshot(
   return null;
 }
 
-async function fetchNseMarketAnnouncements(
+export async function fetchNseMarketAnnouncements(
   fromDate: Date,
   toDate: Date
 ): Promise<{ status: 'OK' | 'UNAVAILABLE'; rawItems: Record<string, unknown>[] }> {
@@ -1258,6 +1269,7 @@ export async function getMarketAnnouncementsDashboard(params: {
         ...baseItem,
         category: scItem.catalystType === 'BULK_BLOCK_DEAL' ? baseItem.category : cls.category,
         sentiment: scItem.catalystType === 'BULK_BLOCK_DEAL' ? scItem.polarity : cls.sentiment,
+        impactClassificationBasis: resolveMarketAnnouncementClassificationBasis(scItem),
         isRoutineCompliance: cls.isRoutineCompliance,
         isWeekendOrOffMarket,
         verified: scItem.verified,
@@ -1325,6 +1337,7 @@ export async function getMarketAnnouncementsDashboard(params: {
         detail: detail.slice(0, 360),
         category: cls.category,
         sentiment: cls.sentiment,
+        impactClassificationBasis: 'LOCAL_CORPORATE_ANNOUNCEMENT_RULES',
         isRoutineCompliance: cls.isRoutineCompliance,
         isWeekendOrOffMarket,
         publishedAtUtc: publishedIso,

@@ -1,14 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ExternalLink,
   RefreshCw,
-  Search,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
-import { matchesCatalystDeskSearch } from '../utils/catalystDeskSearch';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
+import { CatalystTrendingDesk } from './CatalystTrendingDesk';
+import { UpcomingAnnouncementsPanel } from './UpcomingAnnouncementsPanel';
 
 type CatalystDeskType =
   | 'ORDER_WIN'
@@ -25,6 +26,29 @@ interface CatalystDeskGroupSummary {
   byCompany: Array<{ symbol: string; companyName: string | null; count: number; latestPublishedAt: string }>;
   byDate: Array<{ date: string; count: number }>;
   byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
+}
+
+interface CatalystTrendingSummary {
+  asOfDate: string;
+  previousSixStartDate: string;
+  sourceItemCount: number;
+  companies: Array<{
+    symbol: string;
+    companyName: string | null;
+    today: number;
+    previousSix: number;
+    newsToday: number;
+    previousSixNews: number;
+    bullish: number;
+    bearish: number;
+    bulk: number;
+    block: number;
+    headlines: string[];
+    bullishHeadlines: string[];
+    bearishHeadlines: string[];
+    bulkHeadlines: string[];
+    blockHeadlines: string[];
+  }>;
 }
 
 type CatalystDeskFilterType =
@@ -97,6 +121,8 @@ interface CatalystDeskResponse {
   asOfDate: string;
   windowDays: number;
   cutoffDate: string;
+  dealWindowDays: number;
+  dealCutoffDate: string;
   selectedType: CatalystDeskFilterType;
   freshness: CatalystDeskFreshness;
   freshnessReason: string;
@@ -126,11 +152,18 @@ interface CatalystDeskResponse {
     notInScanner: number;
   };
   groupSummary: CatalystDeskGroupSummary;
+  trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
+    newsCacheSymbols: number;
     marketAnnouncementItems: number;
+    marketCacheSymbols: number;
+    marketAnnouncementShortlistCount: number | null;
+    marketAnnouncementScope: string;
+    marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
+    bulkBlockDealSymbols: number;
     bridgeItems: number;
     bridgeStatus: string;
     cacheLatestUtc: string | null;
@@ -229,22 +262,19 @@ const QUICK_FILTERS: Array<{
   },
 ];
 
-const DAY_OPTIONS = [7, 14, 30] as const;
-
 export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   onSelectSymbol,
   externalReloadSeq = 0,
 }) => {
-  const [days, setDays] = useState<number>(7);
   const [selectedType, setSelectedType] = useState<CatalystDeskFilterType>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [selectedCompanySymbol, setSelectedCompanySymbol] = useState<string | null>(null);
   const [data, setData] = useState<CatalystDeskResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
   const loadFeed = useCallback(
-    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false) => {
+    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false, refreshSources = false) => {
       const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
@@ -254,7 +284,16 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           type: targetType,
           offset: String(targetOffset),
         });
-        const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
+        if (refreshSources) params.set('refresh', '1');
+        const request = buildAdminRefreshRequest(
+          `/api/catalysts/feed?${params.toString()}`,
+          refreshSources
+        );
+        if (refreshSources && !request.useAdminAuth) {
+          setError('Admin unlock is required to refresh source feeds; showing the latest cached snapshot.');
+        }
+        const fetcher = request.useAdminAuth ? authFetch : fetch;
+        const res = await fetcher(request.url);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
         if (requestId !== requestIdRef.current) return;
         if (append) {
@@ -280,19 +319,14 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   );
 
   useEffect(() => {
-    void loadFeed(days, selectedType);
+    void loadFeed(7, selectedType);
     return () => {
       // Invalidate any in-flight request when filters change or the Desk unmounts.
       requestIdRef.current += 1;
     };
-  }, [days, selectedType, externalReloadSeq, loadFeed]);
+  }, [selectedType, externalReloadSeq, loadFeed]);
 
-  const visibleItems = useMemo(() => {
-    if (!data) return [];
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return data.items;
-    return data.items.filter((it) => matchesCatalystDeskSearch(it, q));
-  }, [data, searchQuery]);
+  const visibleItems = data?.items ?? [];
 
   const freshnessMeta = data
     ? FRESHNESS_DISPLAY[data.freshness]
@@ -321,29 +355,9 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div
-              className="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200"
-              role="group"
-              aria-label="Date window"
-            >
-              {DAY_OPTIONS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDays(d)}
-                  className={`min-h-[34px] px-2.5 text-xs font-mono font-medium rounded transition-colors whitespace-nowrap ${
-                    days === d
-                      ? 'bg-white text-slate-900 border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {d}D
-                </button>
-              ))}
-            </div>
             <button
               type="button"
-              onClick={() => void loadFeed(days, selectedType)}
+              onClick={() => void loadFeed(7, selectedType, 0, false, true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
@@ -359,7 +373,10 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         {data && (
           <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 tabular-nums">
             <span>
-              Window: <strong className="text-slate-700">{data.cutoffDate}</strong> to{' '}
+              News 7D: <strong className="text-slate-700">{data.cutoffDate}</strong> to{' '}
+              <strong className="text-slate-700">{data.asOfDate}</strong>
+              <span aria-hidden="true">·</span>
+              Deals 30D: <strong className="text-slate-700">{data.dealCutoffDate}</strong> to{' '}
               <strong className="text-slate-700">{data.asOfDate}</strong>
             </span>
             <span aria-hidden="true">·</span>
@@ -393,9 +410,28 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         )}
       </section>
 
-      {/* Catalyst Type Quick-Filter Chips & Text Search (ZERO Technical Filters) */}
-      <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <div
+      <CatalystDeskCompanyNewsSearch
+        onSelectSymbol={onSelectSymbol}
+        onSelectionChange={setSelectedCompanySymbol}
+        accessory={
+          <CatalystDeskNewsGroupingPanel
+            groupSummary={data?.groupSummary}
+            days={7}
+            onSelectSymbol={onSelectSymbol}
+          />
+        }
+      />
+
+      {!selectedCompanySymbol && selectedType === 'ALL' && data && (
+        <CatalystTrendingDesk
+          summary={data.trendingSummary}
+          coverage={data.sources}
+          onSelectSymbol={onSelectSymbol}
+        />
+      )}
+
+      {!selectedCompanySymbol && (
+        <section
           className="flex flex-wrap items-center gap-1.5"
           role="tablist"
           aria-label="Catalyst type filter"
@@ -422,24 +458,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
               </button>
             );
           })}
-        </div>
+        </section>
+      )}
 
-        <div className="relative w-full md:w-72 shrink-0">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter loaded rows: symbol, headline, client..."
-            aria-label="Filter currently loaded Catalyst Desk rows"
-            className="w-full min-h-[38px] pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-          />
-          <p className="mt-1 text-[10px] text-slate-500">
-            हा filter सध्या loaded feed rows वर लागू होतो. कोणत्याही NSE कंपनीच्या ताज्या बातम्यांसाठी खालील Company News Search वापर.
-          </p>
-        </div>
-      </section>
-
+      {!selectedCompanySymbol && (
+        <>
       {/* Error State */}
       {error && (
         <div
@@ -452,7 +475,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => void loadFeed(days, selectedType)}
+            onClick={() => void loadFeed(7, selectedType)}
             className="font-semibold underline whitespace-nowrap shrink-0"
           >
             Retry
@@ -482,14 +505,13 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             No matching news, filings, or deals in this window.
           </p>
           <p className="text-xs text-slate-500">
-            Try switching to 14D / 30D or clearing the catalyst type filter.
+            News आणि announcements साठी मागील 7 दिवस; Bulk/Block Deals साठी मागील 30 दिवस तपासले आहेत.
           </p>
-          {(selectedType !== 'ALL' || searchQuery.trim()) && (
+          {selectedType !== 'ALL' && (
             <button
               type="button"
               onClick={() => {
                 setSelectedType('ALL');
-                setSearchQuery('');
               }}
               className="mt-2 inline-flex items-center px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
             >
@@ -750,19 +772,17 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
       )}
       {data?.hasMore && (
         <div className="flex justify-center">
-          <button type="button" onClick={() => void loadFeed(days, selectedType, data.items.length, true)} disabled={loading}
+          <button type="button" onClick={() => void loadFeed(7, selectedType, data.items.length, true)} disabled={loading}
             className="min-h-[38px] px-4 text-xs font-medium text-blue-700 bg-white border border-blue-200 rounded-md hover:bg-blue-50 disabled:opacity-50">
             {loading ? 'Loading more...' : `Load more (${Math.max(0, data.totalMatched - data.items.length)} remaining)`}
           </button>
         </div>
       )}
 
-      <CatalystDeskNewsGroupingPanel
-        groupSummary={data?.groupSummary}
-        days={days}
-        onSelectSymbol={onSelectSymbol}
-      />
-      <CatalystDeskCompanyNewsSearch />
+        </>
+      )}
+
+      <UpcomingAnnouncementsPanel onSelectSymbol={onSelectSymbol} />
     </div>
   );
 };

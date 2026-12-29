@@ -9,6 +9,7 @@ import {
 } from './filePersistence.ts';
 import { toIstDateIso } from './liveFetcher.ts';
 import {
+  areHeadlinesDuplicate,
   classifyNewsHeadline,
   deduplicateNewsItems,
   validateAndNormalizeNewsDate,
@@ -48,7 +49,7 @@ export function assessStockNewsHeadline(
   });
 }
 
-export const STOCK_NEWS_COVERAGE_VERSION = 3;
+export const STOCK_NEWS_COVERAGE_VERSION = 4;
 
 export function isStockNewsCacheCurrent(
   entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageVersion' | 'coverageComplete'> | null | undefined,
@@ -426,13 +427,26 @@ export function resetStockNewsFetcherCachesForTests(): void {
   sharedRssCache = null;
   sharedRssInFlight = null;
   stockNewsInFlight.clear();
+  stockNewsForceInFlight.clear();
+  stockNewsRequestGeneration.clear();
+}
+
+function normalizeEntityText(value: string): string {
+  return String(value || '')
+    // Apostrophes are removed rather than converted to spaces so Divi's -> DIVIS.
+    .replace(/[’‘']/g, '')
+    .replace(/&/g, ' AND ')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function buildEntityMatcher(symbol: string, companyName: string): (headline: string) => boolean {
   const sym = symbol.trim().toUpperCase();
-  const cleanName = (companyName || '')
-    .replace(/\b(limited|ltd\.?|industries|ind\.?|india|corp\.?|corporation|private|pvt\.?)\b/gi, ' ')
-    .replace(/[^a-zA-Z0-9\s&.-]/g, ' ')
+  const normalizedSymbol = normalizeEntityText(sym);
+  const cleanName = normalizeEntityText(companyName)
+    .replace(/\b(?:LIMITED|LTD|INDUSTRIES|IND|INDIA|CORP|CORPORATION|PRIVATE|PVT)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -441,9 +455,9 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
     .map((w) => w.trim())
     .filter((w) => w.length >= 3 && !GENERIC_COMPANY_WORDS.has(w.toUpperCase()));
 
-  const escapedSym = sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedSym = normalizedSymbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const symRegex = new RegExp(`\\b${escapedSym}\\b`, 'i');
-  const twoWordPhrase = words.length >= 2 ? `${words[0]} ${words[1]}` : '';
+  const twoWordPhrase = words.length >= 2 ? words.slice(0, 2).join(' ') : '';
   const twoWordRegex = twoWordPhrase
     ? new RegExp(`\\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
     : null;
@@ -457,11 +471,12 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
   return (headline: string): boolean => {
     if (!headline) return false;
     if (exclRegex && exclRegex.test(headline)) return false;
-    const hitSym = symRegex.test(headline);
-    const hitPhrase = twoWordRegex ? twoWordRegex.test(headline) : false;
-    const hitPrimary = primaryWordRegex ? primaryWordRegex.test(headline) : false;
+    const normalizedHeadline = normalizeEntityText(headline);
+    const hitSym = symRegex.test(normalizedHeadline);
+    const hitPhrase = twoWordRegex ? twoWordRegex.test(normalizedHeadline) : false;
+    const hitPrimary = primaryWordRegex ? primaryWordRegex.test(normalizedHeadline) : false;
     if (!hitSym && !hitPhrase && !hitPrimary) return false;
-    // For ambiguous single words (e.g., SAFARI), require Indian equity/financial context unless full company phrase matches
+    // For ambiguous short tickers, require financial context unless the full company phrase matches.
     if (!hitPhrase && sym.length <= 6 && !GENERAL_FINANCE_CONTEXT_REGEX.test(headline)) {
       return false;
     }
@@ -674,6 +689,8 @@ export interface StockNewsFetcherDependencies {
 }
 
 const stockNewsInFlight = new Map<string, Promise<StockLiveNewsResponse>>();
+const stockNewsForceInFlight = new Map<string, Promise<StockLiveNewsResponse>>();
+const stockNewsRequestGeneration = new Map<string, number>();
 
 export async function fetchStockNews(
   symbol: string,
@@ -682,8 +699,14 @@ export async function fetchStockNews(
   deps: StockNewsFetcherDependencies = {}
 ): Promise<StockLiveNewsResponse> {
   const sym = symbol.trim().toUpperCase();
-  const existingFlight = stockNewsInFlight.get(sym);
-  if (existingFlight) return existingFlight;
+  const forcedFlight = stockNewsForceInFlight.get(sym);
+  if (forcedFlight) return forcedFlight;
+  if (!forceRefresh) {
+    const normalFlight = stockNewsInFlight.get(sym);
+    if (normalFlight) return normalFlight;
+  }
+  const generation = (stockNewsRequestGeneration.get(sym) ?? 0) + 1;
+  stockNewsRequestGeneration.set(sym, generation);
 
   const task = (async (): Promise<StockLiveNewsResponse> => {
     const now = deps.now?.() ?? new Date();
@@ -786,13 +809,18 @@ export async function fetchStockNews(
           fetchedAtUtc,
         };
     const rssMatchedByProvider = new Map<string, number>();
-    let recentRssMatchedCount = 0;
+    const recentRssMatchedItems: Array<{ headline: string; dateIso: string }> = [];
     const matcher = buildEntityMatcher(sym, companyName);
     for (const item of rssValue.items) {
       if (!matcher(item.title)) continue;
       rssMatchedByProvider.set(item.provider, (rssMatchedByProvider.get(item.provider) ?? 0) + 1);
       if (item.dateStatus === 'VERIFIED' && typeof item.ageDays === 'number' && item.ageDays >= 0 && item.ageDays <= 7) {
-        recentRssMatchedCount++;
+        const isSyndicatedDuplicate = recentRssMatchedItems.some((existing) =>
+          areHeadlinesDuplicate(existing.headline, item.title, existing.dateIso, item.dateIso, 2)
+        );
+        if (!isSyndicatedDuplicate) {
+          recentRssMatchedItems.push({ headline: item.title, dateIso: item.dateIso || '' });
+        }
       }
       const assessed = assessStockNewsHeadline(item.title, {
         source: item.source,
@@ -845,7 +873,7 @@ export async function fetchStockNews(
 
     // Stale RSS matches must not suppress the targeted Google News fallback.
     let googleStatus: StockNewsProviderStatus;
-    if (recentRssMatchedCount < 5) {
+    if (recentRssMatchedItems.length < 5) {
       let googleRes: GoogleNewsFetchResult;
       try {
         googleRes = await fetchGoogle(sym, companyName);
@@ -932,15 +960,22 @@ export async function fetchStockNews(
     };
 
     const safeResponse = sanitizeStockNewsResponseUrls(response);
-    await saveDailyNewsEntry(safeResponse, rootDir);
+    // Older in-flight responses may resolve, but must not overwrite a newer refresh.
+    if (stockNewsRequestGeneration.get(sym) === generation) {
+      await saveDailyNewsEntry(safeResponse, rootDir);
+    }
     return safeResponse;
   })();
 
-  stockNewsInFlight.set(sym, task);
+  const flights = forceRefresh ? stockNewsForceInFlight : stockNewsInFlight;
+  flights.set(sym, task);
   try {
     return await task;
   } finally {
-    if (stockNewsInFlight.get(sym) === task) stockNewsInFlight.delete(sym);
+    if (flights.get(sym) === task) flights.delete(sym);
+    if (!stockNewsInFlight.has(sym) && !stockNewsForceInFlight.has(sym)) {
+      stockNewsRequestGeneration.delete(sym);
+    }
   }
 }
 

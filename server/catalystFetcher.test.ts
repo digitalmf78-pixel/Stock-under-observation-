@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchBseCorporateAnnouncements, hasCurrentCatalystNewsCoverage, resolveBseScripCode } from './catalystFetcher.ts';
+import {
+  fetchBseCorporateAnnouncements,
+  hasCurrentCatalystNewsCoverage,
+  mergeCatalystNewsCacheState,
+  resolveBseScripCode,
+} from './catalystFetcher.ts';
 
 test('per-stock BSE announcements fetch every page reported by the exchange row count', async () => {
   const requestedPages: number[] = [];
@@ -42,9 +47,103 @@ test('per-stock BSE announcements fetch every page reported by the exchange row 
 test('legacy six-hour catalyst cache is not reusable until full news coverage has been fetched', () => {
   assert.equal(hasCurrentCatalystNewsCoverage(undefined), false);
   assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 1 }), false);
-  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 2 }), true);
+  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 2 }), false);
+  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 3 }), true);
 });
 
+
+test('BSE pagination cap reports partial coverage when ROWCNT exceeds the 50-page limit', async () => {
+  const fetchFn = (async (input: string | URL | Request) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    const pageNo = Number(url.searchParams.get('pageno'));
+    const start = (pageNo - 1) * 20;
+    const rows = Array.from({ length: 20 }, (_, offset) => {
+      const index = start + offset;
+      return {
+        NEWSSUB: `Corporate announcement ${index}`,
+        HEADLINE: `BSE filing detail ${index}`,
+        DT_TM: '2026-12-24T10:00:00',
+      };
+    });
+    return new Response(JSON.stringify({
+      Table: rows,
+      Table1: [{ ROWCNT: 1001 }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  const result = await fetchBseCorporateAnnouncements('INFY', {
+    fetchFn,
+    scripCode: '500209',
+    now: new Date('2026-12-26T12:00:00Z'),
+  });
+  assert.equal(result.items.length, 1000);
+  assert.equal(result.sourceStatus, 'PARTIAL');
+});
+
+test('Catalyst cache preserves last known-good news when Google, BSE, or NSE sources fail', () => {
+  const existingNews = [{
+    title: 'Previous verified news',
+    url: 'https://example.com/old-news',
+    source: 'Google News',
+    publishedAtUtc: '2026-12-24T10:00:00Z',
+  }] as any;
+  const existingAnnouncements = [{
+    date: '2026-12-24',
+    symbol: 'INFY',
+    category: 'GENERAL' as const,
+    subject: 'Previous exchange announcement',
+    details: '',
+    attachmentUrl: 'https://bseindia.com/old.pdf',
+    sentiment: 'NEUTRAL' as const,
+  }];
+  const failed = mergeCatalystNewsCacheState({
+    existing: { news7D: existingNews, announcements: existingAnnouncements },
+    newsStatus: 'FAILED',
+    newsItems: [],
+    bseStatus: 'FAILED',
+    bseItems: [],
+    nseStatus: 'FAILED',
+    nseItems: [],
+  });
+  assert.deepEqual(failed.news7D, existingNews);
+  assert.deepEqual(failed.announcements, existingAnnouncements);
+  assert.equal(failed.coverageComplete, false);
+  assert.equal(failed.newsCoverageVersion, undefined);
+
+  const partial = mergeCatalystNewsCacheState({
+    existing: { news7D: existingNews, announcements: existingAnnouncements },
+    newsStatus: 'SUCCESS',
+    newsItems: [],
+    bseStatus: 'PARTIAL',
+    bseItems: [{
+      date: '2026-12-25',
+      symbol: 'INFY',
+      category: 'GENERAL' as const,
+      subject: 'New partial exchange announcement',
+      details: '',
+      attachmentUrl: 'https://bseindia.com/new.pdf',
+      sentiment: 'NEUTRAL' as const,
+    }],
+    nseStatus: 'SUCCESS_EMPTY',
+    nseItems: [],
+  });
+  assert.equal(partial.news7D.length, 0, 'a successful empty news fetch may replace old same-window news');
+  assert.equal(partial.announcements.length, 2, 'partial source rows merge with prior known-good rows');
+  assert.equal(partial.coverageComplete, false);
+  assert.equal(partial.newsCoverageVersion, undefined);
+
+  const completeEmpty = mergeCatalystNewsCacheState({
+    existing: { news7D: existingNews, announcements: existingAnnouncements },
+    newsStatus: 'SUCCESS',
+    newsItems: [],
+    bseStatus: 'SUCCESS_EMPTY',
+    bseItems: [],
+    nseStatus: 'SUCCESS_EMPTY',
+    nseItems: [],
+  });
+  assert.equal(completeEmpty.coverageComplete, true);
+  assert.equal(completeEmpty.newsCoverageVersion, 3);
+  assert.equal(completeEmpty.announcements.length, 0);
+});
 
 test('BSE lookup never assigns the first non-exact search result to the requested symbol', async () => {
   const result = await resolveBseScripCode(

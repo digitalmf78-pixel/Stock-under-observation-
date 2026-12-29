@@ -46,7 +46,9 @@ export interface PatternMemoryEntry {
   sessionDate: string;
   exitDate: string | null;
   horizon: PatternMemoryHorizon;
+  forwardSessionCount?: number;
   outcome: PatternMemoryOutcome;
+  outcomeBasis?: 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD' | 'LEGACY_UNSPECIFIED';
   forwardReturnPct: number | null;
   maePct: number | null;
   slTag: string | null;
@@ -82,6 +84,7 @@ export interface PatternMemoryEntryInput {
   sessionDate: string;
   exitDate?: string | null;
   horizon: PatternMemoryHorizon;
+  forwardSessionCount?: number;
   outcome: PatternMemoryOutcome;
   forwardReturnPct: number | null;
   maePct: number | null;
@@ -94,12 +97,14 @@ export interface PatternMemoryEntryInput {
 
 export interface PatternMemoryClusterRow {
   clusterKey: string;
+  horizon: PatternMemoryHorizon;
   regime: PatternMemoryRegime;
   quietAccumulation: boolean;
   climaxRvolFlag: boolean;
   overextensionFlag: PatternMemoryOverextensionFlag;
   catalystCacheBiasFlag: CatalystCacheBiasFlag;
   n: number;
+  uniqueSymbolCount: number;
   winCount: number;
   slHitCount: number;
   flatCount: number;
@@ -128,6 +133,7 @@ export interface PatternMemorySummary {
     PatternMemoryHorizon,
     {
       n: number;
+      uniqueSymbolCount: number;
       winRatePct: number | null;
       slHitRatePct: number | null;
       avgReturnPct: number | null;
@@ -188,6 +194,31 @@ function extractIsoDatePrefix(raw: unknown): string | null {
   return isValidIsoCalendarDateFast(m[1]) ? m[1] : null;
 }
 
+/** Use the first independently valid publication-date candidate, not merely the first non-null field. */
+export function firstValidPatternMemoryDate(...candidates: unknown[]): string | null {
+  for (const candidate of candidates) {
+    const date = extractIsoDatePrefix(candidate);
+    if (date) return date;
+  }
+  return null;
+}
+
+const NSE_BHAV_MONTHS: Record<string, string> = {
+  JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06',
+  JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12',
+};
+
+/** Parse the NSE sec_bhavdata_full DATE1 column (DD-MMM-YYYY) strictly. */
+export function parseNseBhavDate1(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const match = raw.trim().replace(/^"|"$/g, '').match(/^(\d{2})-([A-Za-z]{3})-(\d{4})$/);
+  if (!match) return null;
+  const month = NSE_BHAV_MONTHS[match[2].toUpperCase()];
+  if (!month) return null;
+  const iso = `${match[3]}-${month}-${match[1]}`;
+  return isValidIsoCalendarDateFast(iso) ? iso : null;
+}
+
 export function deriveOverextensionFlag(
   rsi14: number | null,
   distFromEma21Pct: number | null
@@ -245,14 +276,60 @@ function makeEmptyStore(): PatternMemoryStore {
   };
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function isNullableFiniteNumber(value: unknown): boolean {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemoryEntry {
+  if (!isPlainRecord(value) || !isPlainRecord(value.entrySnapshot) || !isPlainRecord(value.shadowGuard)) return false;
+  const snapshot = value.entrySnapshot;
+  const guard = value.shadowGuard;
+  const symbol = typeof value.symbol === 'string' ? value.symbol.trim().toUpperCase() : '';
+  const sessionDate = typeof value.sessionDate === 'string' ? value.sessionDate : '';
+  const horizon = value.horizon;
+  const publishedAt = value.publishedAt;
+  const exitDate = value.exitDate;
+  return Boolean(
+    typeof value.id === 'string' && value.id.trim() && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
+    isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
+    (value.forwardSessionCount === undefined || (typeof value.forwardSessionCount === 'number' && value.forwardSessionCount === HORIZON_TO_DAYS[horizon as PatternMemoryHorizon])) &&
+    VALID_OUTCOMES.has(String(value.outcome)) &&
+    (value.outcomeBasis === undefined || value.outcomeBasis === 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD' || value.outcomeBasis === 'LEGACY_UNSPECIFIED') &&
+    VALID_REGIMES.has(String(value.regime)) &&
+    (exitDate === null || (typeof exitDate === 'string' && isValidIsoCalendarDateFast(exitDate))) &&
+    isNullableFiniteNumber(value.forwardReturnPct) && isNullableFiniteNumber(value.maePct) &&
+    (value.slTag === null || typeof value.slTag === 'string') &&
+    typeof value.quietAccumulation === 'boolean' && typeof value.climaxRvolFlag === 'boolean' &&
+    ['ROLLING_CACHE_BIASED', 'PIT_VERIFIED', 'UNAVAILABLE'].includes(String(value.catalystCacheBiasFlag)) &&
+    (publishedAt === null || (typeof publishedAt === 'string' && isValidIsoCalendarDateFast(publishedAt) && publishedAt <= sessionDate)) &&
+    value.horizonGuard === 'T_PLUS_1_TO_T_PLUS_21_SWING' &&
+    guard.observationStatus === 'SHADOW_UNVERIFIED' && guard.autoBoostBlocked === true && guard.neverAutoPromote === true &&
+    typeof guard.capPct === 'number' && Number.isFinite(guard.capPct) && guard.capPct >= 0 && guard.capPct <= PATTERN_MEMORY_SHADOW_CAP_PCT &&
+    typeof value.recordedAtUtc === 'string' && Number.isFinite(Date.parse(value.recordedAtUtc)) &&
+    ['OVEREXTENDED_NO_CHASE', 'OK', 'UNAVAILABLE'].includes(String(snapshot.overextensionFlag)) &&
+    isNullableFiniteNumber(snapshot.rvol) && isNullableFiniteNumber(snapshot.delivPer) &&
+    isNullableFiniteNumber(snapshot.rsi14) && isNullableFiniteNumber(snapshot.distFromEma21Pct) &&
+    (snapshot.avwapState === null || typeof snapshot.avwapState === 'string') &&
+    (snapshot.weeklyRrgState === null || typeof snapshot.weeklyRrgState === 'string') &&
+    (snapshot.catalystVerified === null || typeof snapshot.catalystVerified === 'boolean')
+  );
+}
+
 function isValidStore(parsed: unknown): parsed is PatternMemoryStore {
-  if (!parsed || typeof parsed !== 'object') return false;
-  const obj = parsed as Partial<PatternMemoryStore>;
+  if (!isPlainRecord(parsed)) return false;
   return (
-    obj.schemaVersion === PATTERN_MEMORY_SCHEMA_VERSION &&
-    obj.shadowOnly === true &&
-    obj.autoBoostBlocked === true &&
-    Array.isArray(obj.entries)
+    parsed.schemaVersion === PATTERN_MEMORY_SCHEMA_VERSION &&
+    parsed.shadowOnly === true &&
+    parsed.autoBoostBlocked === true &&
+    parsed.maxConfidenceCapPct === PATTERN_MEMORY_SHADOW_CAP_PCT &&
+    parsed.horizonIsolatedFrom12mBroker === true &&
+    parsed.appendOnly === true &&
+    (parsed.lastUpdatedUtc === null || (typeof parsed.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(parsed.lastUpdatedUtc)))) &&
+    Array.isArray(parsed.entries) && parsed.entries.every(isValidStoredPatternMemoryEntry)
   );
 }
 
@@ -267,6 +344,30 @@ export function loadPatternMemoryStore(
 
 function makeEntryId(symbol: string, sessionDate: string, horizon: PatternMemoryHorizon): string {
   return `${symbol}|${sessionDate}|${horizon}`;
+}
+
+export type PatternMemoryIngestCutoffResult =
+  | { ok: true; maxAsOfDate: string }
+  | { ok: false; status: 400 | 503; error: 'INVALID_AS_OF_DATE' | 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' };
+
+export function resolvePatternMemoryIngestCutoff(
+  latestAllowed: unknown,
+  requestedAsOf?: unknown
+): PatternMemoryIngestCutoffResult {
+  if (typeof latestAllowed !== 'string' || !isValidIsoCalendarDateFast(latestAllowed)) {
+    return { ok: false, status: 503, error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' };
+  }
+  if (requestedAsOf === undefined || requestedAsOf === null) {
+    return { ok: true, maxAsOfDate: latestAllowed };
+  }
+  if (typeof requestedAsOf !== 'string' || !isValidIsoCalendarDateFast(requestedAsOf.trim())) {
+    return { ok: false, status: 400, error: 'INVALID_AS_OF_DATE' };
+  }
+  const normalizedRequested = requestedAsOf.trim();
+  return {
+    ok: true,
+    maxAsOfDate: normalizedRequested <= latestAllowed ? normalizedRequested : latestAllowed,
+  };
 }
 
 export function normalizePatternMemoryEntry(
@@ -295,9 +396,14 @@ export function normalizePatternMemoryEntry(
     return { ok: false, reason: 'INVALID_OUTCOME' };
   }
   const outcome = input.outcome;
+  const forwardSessionCount = input.forwardSessionCount;
+  if (forwardSessionCount !== HORIZON_TO_DAYS[horizon]) {
+    return { ok: false, reason: 'HORIZON_SESSION_COUNT_MISMATCH' };
+  }
 
-  const regime: PatternMemoryRegime = VALID_REGIMES.has(String(input.regime ?? 'UNKNOWN'))
-    ? (input.regime as PatternMemoryRegime)
+  const rawRegime = input.regime ?? 'UNKNOWN';
+  const regime: PatternMemoryRegime = VALID_REGIMES.has(String(rawRegime))
+    ? (rawRegime as PatternMemoryRegime)
     : 'UNKNOWN';
 
   // PIT check on publishedAt if supplied
@@ -311,8 +417,8 @@ export function normalizePatternMemoryEntry(
   }
 
   const exitDateRaw = input.exitDate ? extractIsoDatePrefix(input.exitDate) : null;
-  if (exitDateRaw && (exitDateRaw < sessionDate || exitDateRaw > maxAsOfDate)) {
-    return { ok: false, reason: 'INVALID_EXIT_DATE' };
+  if (!exitDateRaw || exitDateRaw <= sessionDate || exitDateRaw > maxAsOfDate) {
+    return { ok: false, reason: 'INVALID_OR_IMMATURE_EXIT_DATE' };
   }
 
   const rawSnap = input.entrySnapshot ?? {};
@@ -347,6 +453,18 @@ export function normalizePatternMemoryEntry(
 
   const forwardReturnPct = finiteOrNull(input.forwardReturnPct);
   const maePct = finiteOrNull(input.maePct);
+  if (forwardReturnPct === null || maePct === null) {
+    return { ok: false, reason: 'INCOMPLETE_RESOLVED_OUTCOME_METRICS' };
+  }
+  const outcomeMetricsConsistent =
+    outcome === 'SL_HIT'
+      ? maePct <= -7
+      : outcome === 'WIN'
+        ? forwardReturnPct > 0 && maePct > -7
+        : forwardReturnPct <= 0 && maePct > -7;
+  if (!outcomeMetricsConsistent) {
+    return { ok: false, reason: 'OUTCOME_METRICS_MISMATCH' };
+  }
   const slTag =
     typeof input.slTag === 'string' && input.slTag.trim()
       ? input.slTag.trim().toUpperCase().slice(0, 40)
@@ -361,7 +479,9 @@ export function normalizePatternMemoryEntry(
       sessionDate,
       exitDate: exitDateRaw,
       horizon,
+      forwardSessionCount,
       outcome,
+      outcomeBasis: 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD',
       forwardReturnPct,
       maePct,
       slTag,
@@ -506,6 +626,7 @@ export function summarizePatternMemoryClusters(
   for (const h of ['T+5', 'T+10', 'T+21'] as PatternMemoryHorizon[]) {
     const sub = entries.filter((e) => e.horizon === h);
     const n = sub.length;
+    const uniqueSymbolCount = new Set(sub.map((e) => e.symbol)).size;
     const wins = sub.filter((e) => e.outcome === 'WIN').length;
     const sls = sub.filter((e) => e.outcome === 'SL_HIT').length;
     const rets = sub
@@ -513,16 +634,18 @@ export function summarizePatternMemoryClusters(
       .filter((v): v is number => v !== null && Number.isFinite(v));
     byHorizon[h] = {
       n,
+      uniqueSymbolCount,
       winRatePct: n > 0 ? round2((wins * 100) / n) : null,
       slHitRatePct: n > 0 ? round2((sls * 100) / n) : null,
       avgReturnPct: meanOrNull(rets),
-      sampleFlag: classifySampleFlag(n),
+      sampleFlag: classifySampleFlag(uniqueSymbolCount),
     };
   }
 
   const groups = new Map<
     string,
     {
+      horizon: PatternMemoryHorizon;
       regime: PatternMemoryRegime;
       quietAccumulation: boolean;
       climaxRvolFlag: boolean;
@@ -534,6 +657,7 @@ export function summarizePatternMemoryClusters(
 
   for (const e of filtered) {
     const key = [
+      e.horizon,
       e.regime,
       e.quietAccumulation ? 'QUIET' : 'NON_QUIET',
       e.climaxRvolFlag ? 'CLIMAX' : 'NORMAL_RVOL',
@@ -543,6 +667,7 @@ export function summarizePatternMemoryClusters(
     let g = groups.get(key);
     if (!g) {
       g = {
+        horizon: e.horizon,
         regime: e.regime,
         quietAccumulation: e.quietAccumulation,
         climaxRvolFlag: e.climaxRvolFlag,
@@ -558,6 +683,7 @@ export function summarizePatternMemoryClusters(
   const clusters: PatternMemoryClusterRow[] = Array.from(groups.entries())
     .map(([clusterKey, g]) => {
       const n = g.items.length;
+      const uniqueSymbolCount = new Set(g.items.map((e) => e.symbol)).size;
       const winCount = g.items.filter((e) => e.outcome === 'WIN').length;
       const slHitCount = g.items.filter((e) => e.outcome === 'SL_HIT').length;
       const flatCount = g.items.filter((e) => e.outcome === 'FLAT').length;
@@ -569,12 +695,14 @@ export function summarizePatternMemoryClusters(
         .filter((v): v is number => v !== null && Number.isFinite(v));
       return {
         clusterKey,
+        horizon: g.horizon,
         regime: g.regime,
         quietAccumulation: g.quietAccumulation,
         climaxRvolFlag: g.climaxRvolFlag,
         overextensionFlag: g.overextensionFlag,
         catalystCacheBiasFlag: g.catalystCacheBiasFlag,
         n,
+        uniqueSymbolCount,
         winCount,
         slHitCount,
         flatCount,
@@ -583,7 +711,7 @@ export function summarizePatternMemoryClusters(
         avgReturnPct: meanOrNull(rets),
         medianReturnPct: medianOrNull(rets),
         avgMaePct: meanOrNull(maes),
-        sampleFlag: classifySampleFlag(n),
+        sampleFlag: classifySampleFlag(uniqueSymbolCount),
         biasWarning:
           g.catalystCacheBiasFlag === 'ROLLING_CACHE_BIASED'
             ? 'ROLLING_CACHE_BIASED: Do not treat as unbiased historical alpha'
@@ -759,7 +887,7 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
     const sym = symRaw.trim().toUpperCase();
     const dates = rollingDatesBySym.get(sym) ?? [];
     for (const it of val.items ?? []) {
-      const d = extractIsoDatePrefix(it.publishedAtUtc ?? it.publishedAt ?? it.pubDate ?? it.date);
+      const d = firstValidPatternMemoryDate(it.publishedAtUtc, it.publishedAt, it.pubDate, it.date);
       if (d) dates.push(d);
     }
     if (dates.length > 0) rollingDatesBySym.set(sym, dates);
@@ -801,6 +929,8 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
   if (trackedSymbols.size === 0) return { candidates: [], quarantinedSkippedCount: 0 };
 
   const histBySym = new Map<string, DailyBhavRow[]>();
+  const seenEqDatesBySym = new Map<string, Set<string>>();
+  const ambiguousEqDatesBySym = new Map<string, Set<string>>();
   const secDaily = new Map<string, Map<string, { sum: number; n: number }>>();
 
   // Bounded file-by-file parsing to keep peak VmRSS/VmHWM low
@@ -812,10 +942,22 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
       if (!line) continue;
       const cols = line.split(',');
       if (cols.length < 15) continue;
+      const rowDate = parseNseBhavDate1(cols[2]);
+      if (!rowDate || rowDate !== bf.date) continue;
       const sym = cols[0].trim().toUpperCase();
       if (!trackedSymbols.has(sym)) continue;
       const series = cols[1].trim().toUpperCase();
-      if (series !== 'EQ' && series !== 'BE') continue;
+      // Pattern horizons are measured only on canonical EQ trading bars.
+      if (series !== 'EQ') continue;
+      const seenDates = seenEqDatesBySym.get(sym) ?? new Set<string>();
+      if (seenDates.has(bf.date)) {
+        const ambiguousDates = ambiguousEqDatesBySym.get(sym) ?? new Set<string>();
+        ambiguousDates.add(bf.date);
+        ambiguousEqDatesBySym.set(sym, ambiguousDates);
+        continue;
+      }
+      seenDates.add(bf.date);
+      seenEqDatesBySym.set(sym, seenDates);
       const prevClose = Number.parseFloat(cols[3]);
       const open = Number.parseFloat(cols[4]);
       const high = Number.parseFloat(cols[5]);
@@ -942,6 +1084,11 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
       if (!sym) continue;
       const fullHist = histBySym.get(sym);
       if (!fullHist || fullHist.length === 0) continue;
+      const ambiguousDates = ambiguousEqDatesBySym.get(sym);
+      if (ambiguousDates?.has(sessionDate)) {
+        quarantinedSkippedCount += 1;
+        continue;
+      }
       const eIdx = fullHist.findIndex((b) => b.date === sessionDate);
       if (eIdx === -1) continue;
 
@@ -1003,6 +1150,11 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
         const days = HORIZON_TO_DAYS[horizon];
         if (eIdx + days >= fullHist.length) continue;
         const windowHist = fullHist.slice(0, eIdx + days + 1);
+        const forwardWindowDates = new Set(windowHist.slice(eIdx).map((bar) => bar.date));
+        if (ambiguousDates && Array.from(ambiguousDates).some((date) => forwardWindowDates.has(date))) {
+          quarantinedSkippedCount += 1;
+          continue;
+        }
         if (detectUnadjustedDiscontinuityQuarantine(windowHist)?.quarantined) {
           quarantinedSkippedCount += 1;
           continue;
@@ -1010,17 +1162,14 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
         const exitBar = fullHist[eIdx + days];
         const exitClose = exitBar.close;
         const fwdBars = fullHist.slice(eIdx + 1, eIdx + days + 1);
-        const validLows = fwdBars
-          .map((b) => b.low)
-          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
         if (
           typeof exitClose !== 'number' ||
           !Number.isFinite(exitClose) ||
-          validLows.length === 0
+          !hasCompleteForwardLowCoverage(fwdBars, days)
         ) {
           continue;
         }
-        const minLow = Math.min(...validLows);
+        const minLow = Math.min(...fwdBars.map((b) => b.low as number));
         const forwardReturnPct = round2(((exitClose / entryClose) - 1) * 100);
         const maePct = round2(((minLow / entryClose) - 1) * 100);
         let outcome: PatternMemoryOutcome;
@@ -1041,6 +1190,7 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
           sessionDate,
           exitDate: exitBar.date,
           horizon,
+          forwardSessionCount: days,
           outcome,
           forwardReturnPct,
           maePct,
@@ -1063,4 +1213,10 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
   }
 
   return { candidates, quarantinedSkippedCount };
+}
+
+
+/** MAE needs a valid Low for every expected forward trading-session bar. */
+export function hasCompleteForwardLowCoverage(bars: ReadonlyArray<{ low?: number | null }> | null | undefined, expectedSessions: number): boolean {
+  return Number.isInteger(expectedSessions) && expectedSessions > 0 && Array.isArray(bars) && bars.length === expectedSessions && bars.every((bar) => typeof bar?.low === 'number' && Number.isFinite(bar.low) && bar.low > 0);
 }

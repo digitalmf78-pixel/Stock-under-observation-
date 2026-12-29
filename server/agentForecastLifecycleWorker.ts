@@ -1,0 +1,225 @@
+import type { DailyBhavRow } from '../src/types/trading.ts';
+import {
+  agentForecastLedger,
+  type AgentForecastLedgerDocument,
+  type AgentForecastResolveResult,
+} from './agentForecastLedger.ts';
+import { nsePipeline } from './nsePipeline.ts';
+
+const DEFAULT_INTERVAL_MS = 5 * 60_000;
+const DEFAULT_MAX_PER_CYCLE = 100;
+
+type LedgerPort = {
+  read(): AgentForecastLedgerDocument;
+  resolveFromBars(
+    forecastId: string,
+    history: ReadonlyArray<DailyBhavRow>,
+    resolutionAsOfDate: string,
+  ): Promise<AgentForecastResolveResult>;
+};
+
+type PriceSourcePort = {
+  getLatestSessionRefIso(): string;
+  getHistoryForSymbol(symbol: string): DailyBhavRow[];
+};
+
+export interface AgentForecastLifecycleCycleResult {
+  status: 'SUCCESS' | 'PARTIAL';
+  scanned: number;
+  resolved: number;
+  waitingForMaturity: number;
+  dataQualityBlocked: number;
+  alreadyTerminal: number;
+  errors: string[];
+  asOfSessionDate: string;
+  completedAtUtc: string;
+}
+
+export interface AgentForecastLifecycleWorkerDependencies {
+  ledger?: LedgerPort;
+  priceSource?: PriceSourcePort;
+  maxPerCycle?: number;
+  now?: () => Date;
+}
+
+export function createAgentForecastLifecycleWorker(
+  deps: AgentForecastLifecycleWorkerDependencies = {},
+) {
+  const ledger = deps.ledger ?? agentForecastLedger;
+  const priceSource = deps.priceSource ?? nsePipeline;
+  const maxPerCycle = deps.maxPerCycle ?? DEFAULT_MAX_PER_CYCLE;
+  const now = deps.now ?? (() => new Date());
+  if (!Number.isInteger(maxPerCycle) || maxPerCycle < 1 || maxPerCycle > 1000) {
+    throw new Error('Forecast lifecycle batch must be between 1 and 1000');
+  }
+
+  let inFlight: Promise<AgentForecastLifecycleCycleResult> | null = null;
+  let lastResult: AgentForecastLifecycleCycleResult | null = null;
+  let lastError: string | null = null;
+  let totalCycles = 0;
+  let totalResolved = 0;
+  let lastProcessedForecastId: string | null = null;
+
+  async function runCycle(): Promise<AgentForecastLifecycleCycleResult> {
+    if (inFlight) return inFlight;
+    inFlight = (async () => {
+      const asOfSessionDate = priceSource.getLatestSessionRefIso();
+      const doc = ledger.read();
+      const issued = new Map<string, { symbol: string }>();
+      const terminal = new Set<string>();
+      for (const event of doc.events) {
+        if (event.eventType === 'ISSUED' && event.issue) {
+          issued.set(event.forecastId, { symbol: event.issue.symbol });
+        } else if (event.eventType !== 'ISSUED') {
+          terminal.add(event.forecastId);
+        }
+      }
+
+      const allPending = Array.from(issued.entries())
+        .filter(([forecastId]) => !terminal.has(forecastId));
+      const previousIndex = lastProcessedForecastId
+        ? allPending.findIndex(([forecastId]) => forecastId === lastProcessedForecastId)
+        : -1;
+      const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allPending.length) : 0;
+      const pending = allPending.length <= maxPerCycle
+        ? allPending
+        : Array.from({ length: maxPerCycle }, (_unused, index) => allPending[(startIndex + index) % allPending.length]!);
+      let resolved = 0;
+      let waitingForMaturity = 0;
+      let dataQualityBlocked = 0;
+      let alreadyTerminal = 0;
+      const errors: string[] = [];
+
+      for (const [forecastId, issue] of pending) {
+        try {
+          const result = await ledger.resolveFromBars(
+            forecastId,
+            priceSource.getHistoryForSymbol(issue.symbol),
+            asOfSessionDate,
+          );
+          if (result.status === 'RESOLVED') resolved += 1;
+          else if (result.status === 'WAITING_FOR_MATURITY') waitingForMaturity += 1;
+          else if (result.status === 'DATA_QUALITY_BLOCKED') dataQualityBlocked += 1;
+          else alreadyTerminal += 1;
+        } catch (error) {
+          if (errors.length < 20) errors.push(
+            forecastId + ': ' + (error instanceof Error ? error.message : String(error)).slice(0, 250),
+          );
+        }
+      }
+
+      if (pending.length > 0) lastProcessedForecastId = pending[pending.length - 1]![0];
+      const completedAtUtc = now().toISOString();
+      const result: AgentForecastLifecycleCycleResult = {
+        status: errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
+        scanned: pending.length,
+        resolved,
+        waitingForMaturity,
+        dataQualityBlocked,
+        alreadyTerminal,
+        errors,
+        asOfSessionDate,
+        completedAtUtc,
+      };
+      totalCycles += 1;
+      totalResolved += resolved;
+      lastResult = result;
+      lastError = errors.length ? errors.join('; ').slice(0, 2000) : null;
+      return result;
+    })().finally(() => {
+      inFlight = null;
+    });
+    return inFlight;
+  }
+
+  function getStatus() {
+    return {
+      running: inFlight !== null,
+      totalCycles,
+      totalResolved,
+      lastError,
+      lastResult,
+      lastProcessedForecastId,
+      maxPerCycle,
+      limitations: [
+        'This worker resolves already-issued forecasts only; it does not generate new forecasts.',
+        'It runs inside the Node server process and stops when that process stops or sleeps.',
+        'Ledger persistence uses the existing process-local filesystem lock; multi-host durability is not established.',
+        'Only validated NSE EQ Bhavcopy bars can resolve a forecast; incomplete horizons remain pending.',
+      ],
+    };
+  }
+
+  return { runCycle, getStatus };
+}
+
+export interface AgentForecastLifecycleScheduler {
+  stop(): void;
+  runNow(): Promise<AgentForecastLifecycleCycleResult | null>;
+}
+
+const defaultWorker = createAgentForecastLifecycleWorker();
+const defaultSchedulerState: { enabled: boolean; running: boolean; intervalMs: number | null } = {
+  enabled: false,
+  running: false,
+  intervalMs: null,
+};
+
+export function startAgentForecastLifecycleScheduler(options: {
+  worker?: ReturnType<typeof createAgentForecastLifecycleWorker>;
+  intervalMs?: number;
+  onCycle?: (result: AgentForecastLifecycleCycleResult) => void;
+  onError?: (error: unknown) => void;
+} = {}): AgentForecastLifecycleScheduler {
+  const worker = options.worker ?? defaultWorker;
+  const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
+  if (!Number.isInteger(intervalMs) || intervalMs < 10_000 || intervalMs > 60 * 60_000) {
+    throw new Error('Forecast lifecycle interval must be between 10 seconds and 1 hour');
+  }
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let tickInFlight: Promise<AgentForecastLifecycleCycleResult> | null = null;
+
+  const tick = async (): Promise<AgentForecastLifecycleCycleResult | null> => {
+    if (stopped || tickInFlight) return tickInFlight ?? null;
+    tickInFlight = worker.runCycle();
+    try {
+      const result = await tickInFlight;
+      options.onCycle?.(result);
+      return result;
+    } catch (error) {
+      options.onError?.(error);
+      return null;
+    } finally {
+      tickInFlight = null;
+    }
+  };
+
+  void tick();
+  timer = setInterval(() => { void tick(); }, intervalMs);
+  timer.unref?.();
+  if (worker === defaultWorker) {
+    defaultSchedulerState.enabled = true;
+    defaultSchedulerState.running = true;
+    defaultSchedulerState.intervalMs = intervalMs;
+  }
+  return {
+    stop() {
+      stopped = true;
+      if (timer) clearInterval(timer);
+      timer = null;
+      if (worker === defaultWorker) {
+        defaultSchedulerState.enabled = false;
+        defaultSchedulerState.running = false;
+      }
+    },
+    runNow: tick,
+  };
+}
+
+export function getDefaultAgentForecastLifecycleStatus() {
+  return {
+    ...defaultWorker.getStatus(),
+    scheduler: { ...defaultSchedulerState },
+  };
+}

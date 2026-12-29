@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert, RefreshCw, AlertTriangle, Layers } from 'lucide-react';
 import { authFetch } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { parseJsonResponseSafe, isValidPatternMemorySummaryResponse } from '../utils/safeJsonFetch';
+import { patternMemoryFailureState } from '../utils/brainUiGuards';
 
 export type PatternMemoryHorizon = 'T+5' | 'T+10' | 'T+21';
 export type PatternMemoryRegime = 'NORMAL' | 'CAUTION_50_PCT' | 'UNKNOWN';
@@ -14,12 +15,14 @@ export type PatternClusterSampleFlag =
 
 export interface PatternMemoryClusterRow {
   clusterKey: string;
+  horizon: PatternMemoryHorizon;
   regime: PatternMemoryRegime;
   quietAccumulation: boolean;
   climaxRvolFlag: boolean;
   overextensionFlag: PatternMemoryOverextensionFlag;
   catalystCacheBiasFlag: CatalystCacheBiasFlag;
   n: number;
+  uniqueSymbolCount: number;
   winCount: number;
   slHitCount: number;
   flatCount: number;
@@ -48,6 +51,7 @@ export interface PatternMemorySummaryResponse {
     PatternMemoryHorizon,
     {
       n: number;
+      uniqueSymbolCount: number;
       winRatePct: number | null;
       slHitRatePct: number | null;
       avgReturnPct: number | null;
@@ -69,12 +73,14 @@ export const PatternMemoryClusterCard: React.FC = () => {
     try {
       const res = await authFetch(`/api/brain/pattern-memory?horizon=${encodeURIComponent(targetHorizon)}&limit=10`);
       const data = await parseJsonResponseSafe<PatternMemorySummaryResponse>(res);
-      if (!res.ok || !data) {
-        throw new Error(`Failed to load pattern memory summary (${res.status})`);
+      if (!res.ok || !isValidPatternMemorySummaryResponse(data)) {
+        throw new Error(`Invalid pattern memory summary response (${res.status})`);
       }
       setSummary(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const failure = patternMemoryFailureState(err instanceof Error ? err.message : String(err));
+      setSummary(failure.summary);
+      setError(failure.error);
     } finally {
       setLoading(false);
     }
@@ -187,10 +193,14 @@ export const PatternMemoryClusterCard: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <div className="grid grid-cols-4 gap-2 text-[11px] font-mono tabular-nums bg-white/80 rounded border border-slate-100 px-2 py-1.5">
+                  <div className="grid grid-cols-5 gap-2 text-[11px] font-mono tabular-nums bg-white/80 rounded border border-slate-100 px-2 py-1.5">
                     <div>
                       <span className="block font-sans text-[9px] text-slate-400">n</span>
                       <span className="font-semibold text-slate-900">{c.n}</span>
+                    </div>
+                    <div>
+                      <span className="block font-sans text-[9px] text-slate-400">Symbols</span>
+                      <span className="font-semibold text-slate-900">{c.uniqueSymbolCount}</span>
                     </div>
                     <div>
                       <span className="block font-sans text-[9px] text-slate-400">Win%</span>
@@ -199,7 +209,7 @@ export const PatternMemoryClusterCard: React.FC = () => {
                       </span>
                     </div>
                     <div>
-                      <span className="block font-sans text-[9px] text-slate-400">SL%</span>
+                      <span className="block font-sans text-[9px] text-slate-400">MAE≤-7%</span>
                       <span className="font-semibold text-rose-700">
                         {c.slHitRatePct !== null ? `${c.slHitRatePct}%` : 'N/A'}
                       </span>
@@ -217,7 +227,7 @@ export const PatternMemoryClusterCard: React.FC = () => {
                         [LOW_SAMPLE · BIASED]
                       </span>
                     )}
-                    {c.n < 20 && !isBiased && (
+                    {c.uniqueSymbolCount < 20 && !isBiased && (
                       <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                         [LOW_SAMPLE]
                       </span>
@@ -245,8 +255,9 @@ export const PatternMemoryClusterCard: React.FC = () => {
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
                   <th className="px-3 py-2">Cluster Signature</th>
                 <th className="px-3 py-2 text-center">n</th>
+                <th className="px-3 py-2 text-center">Symbols</th>
                 <th className="px-3 py-2 text-center">Win%</th>
-                <th className="px-3 py-2 text-center">SL%</th>
+                <th className="px-3 py-2 text-center">MAE≤-7%</th>
                 <th className="px-3 py-2 text-right">Avg / Med</th>
                 <th className="px-3 py-2">Status Flag</th>
               </tr>
@@ -289,6 +300,7 @@ export const PatternMemoryClusterCard: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-center font-semibold">{c.n}</td>
+                    <td className="px-3 py-2.5 text-center font-semibold" title="Distinct symbols used for the sample-quality gate">{c.uniqueSymbolCount}</td>
                     <td className="px-3 py-2.5 text-center font-bold text-slate-900">
                       {c.winRatePct !== null ? `${c.winRatePct}%` : 'N/A'}
                     </td>
@@ -311,7 +323,7 @@ export const PatternMemoryClusterCard: React.FC = () => {
                             [LOW_SAMPLE · BIASED]
                           </span>
                         )}
-                        {c.n < 20 && !isBiased && (
+                        {c.uniqueSymbolCount < 20 && !isBiased && (
                           <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                             [LOW_SAMPLE]
                           </span>

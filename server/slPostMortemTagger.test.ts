@@ -4,10 +4,12 @@ import http from 'node:http';
 import {
   buildSlPostMortemInputFromHistory,
   buildSlPostMortemReport,
+  isValidSlPostMortemReport,
   classifySlPostMortem,
   formatSlPostMortemHinglishBlock,
   isFnoExpiryWeekWindow,
   SL_POST_MORTEM_SHADOW_CAP_PCT,
+  selectRecentSlPostMortemEvents,
 } from './slPostMortemTagger.ts';
 import {
   partitionAndFormatDailyEodDigest,
@@ -265,6 +267,7 @@ test('buildSlPostMortemInputFromHistory enforces zero lookahead against future b
   assert.equal(input.openPrice, 970);
   assert.equal(input.closePrice, 965);
   assert.equal(input.delivPer, 42);
+  assert.equal(input.exitPrice, null, 'planned stop threshold is not an executed fill');
   const res = classifySlPostMortem(input);
   assert.equal(res.primaryTag, 'GAP_DOWN');
 });
@@ -370,6 +373,8 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
             providerSector: 'Public Sector Bank',
             sectorDayChangePct: -2.2,
             isFno: true,
+            exitPrice: 819,
+            slippagePct: 8,
           },
         ],
       }),
@@ -378,13 +383,14 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
     const body = (await authRes.json()) as {
       ok: boolean;
       readOnly: boolean;
-      items: Array<{ primaryTag: string; metrics: { mappedSectorIndex: string | null } }>;
+      items: Array<{ primaryTag: string; metrics: { mappedSectorIndex: string | null; slippagePct: number | null } }>;
       shadowGuard: { capPct: number; autoBoostBlocked: boolean };
     };
     assert.equal(body.ok, true);
     assert.equal(body.readOnly, true);
     assert.equal(body.items[0].primaryTag, 'SECTOR_DRAG');
     assert.equal(body.items[0].metrics.mappedSectorIndex, 'NIFTY PSU BANK');
+    assert.equal(body.items[0].metrics.slippagePct, null, 'unverified client exit price and slippage must not be trusted');
     assert.equal(body.shadowGuard.capPct, 50);
     assert.equal(body.shadowGuard.autoBoostBlocked, true);
   } finally {
@@ -394,4 +400,31 @@ test('POST /api/brain/sl-post-mortem enforces 401 admin auth guard and returns r
     if (prevSecret === undefined) delete process.env.ADMIN_SESSION_SECRET;
     else process.env.ADMIN_SESSION_SECRET = prevSecret;
   }
+});
+
+test('selectRecentSlPostMortemEvents selects newest valid unique events independent of display order', () => {
+  const rows = [
+    { symbol: 'OLD', slHit: true, slHitDate: '2026-12-01' },
+    { symbol: 'NEWER', slHit: true, slHitDate: '2026-12-20' },
+    { symbol: 'LATEST', slHit: true, slHitDate: '2026-12-22' },
+    { symbol: 'LATEST', slHit: true, slHitDate: '2026-12-22' },
+    { symbol: 'FUTURE', slHit: true, slHitDate: '2026-12-24' },
+    { symbol: 'BAD', slHit: true, slHitDate: '2026-02-30' },
+    { symbol: 'NOTSL', slHit: false, slHitDate: '2026-12-23' },
+  ];
+  assert.deepEqual(selectRecentSlPostMortemEvents(rows, '2026-12-23', 2).map((r) => r.symbol), ['LATEST', 'NEWER']);
+  const tied = selectRecentSlPostMortemEvents([
+    { symbol: 'ZZZ', slHit: true, slHitDate: '2026-12-22' },
+    { symbol: 'AAA', slHit: true, slHitDate: '2026-12-22' },
+  ], '2026-12-23', 2);
+  assert.deepEqual(tied.map((r) => r.symbol), ['AAA', 'ZZZ']);
+  assert.deepEqual(selectRecentSlPostMortemEvents(rows, null, 5), []);
+});
+
+test('isValidSlPostMortemReport rejects malformed nested cached report items', () => {
+  const report = buildSlPostMortemReport([{ symbol: 'INFY', slDate: '2026-12-18', asOfDate: '2026-12-18', stopLossPrice: 100, lowPrice: 99, closePrice: 101 }], { asOfDate: '2026-12-18' });
+  assert.equal(isValidSlPostMortemReport(report), true);
+  const malformed = structuredClone(report) as unknown as { items: Array<Record<string, unknown>> };
+  malformed.items[0].metrics = null;
+  assert.equal(isValidSlPostMortemReport(malformed), false);
 });

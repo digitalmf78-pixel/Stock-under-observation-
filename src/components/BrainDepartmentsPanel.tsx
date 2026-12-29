@@ -11,7 +11,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { parseJsonResponseSafe, isValidBrainBriefResponse } from '../utils/safeJsonFetch';
+import { canStartBrainSync } from '../utils/brainUiGuards';
 import { BrainMemoryBadge } from './BrainMemoryBadge';
 import { BrokerReportPasteCard } from './BrokerReportPasteCard';
 import { PatternMemoryClusterCard } from './PatternMemoryClusterCard';
@@ -25,6 +26,7 @@ interface BrainAnomaly {
 
 interface RadarLogbookDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   totalObservations21d: number;
   observingCount: number;
@@ -43,6 +45,7 @@ interface RadarLogbookDeskSnapshot {
 
 interface InstitutionalDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   footprintAsOfDate: string | null;
   footprintTotalAnalyzed: number | null;
@@ -55,11 +58,14 @@ interface InstitutionalDeskSnapshot {
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealVerifiedCount30d?: number;
+  bulkDealUnverifiedCount30d?: number;
   bulkDealTotal30d?: number;
   bulkDealIsTruncated?: boolean;
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
+  fiiDiiFetchedAtUtc?: string | null;
   fiiNetCr: number | null;
   diiNetCr: number | null;
   anomalies: string[];
@@ -83,6 +89,7 @@ interface SetupBreakoutPattern {
 
 interface VolatilityBreakoutDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   overallHoldRatePct: number | null;
   overallFailureRatePct: number | null;
@@ -103,6 +110,7 @@ interface SectorWatchEntry {
 
 interface SectorWatchDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
   feedAsOf: string | null;
@@ -116,6 +124,7 @@ interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: string;
+    verified?: boolean;
   }>;
   findings: string[];
 }
@@ -139,6 +148,7 @@ interface ProposedStrategy {
 
 interface StrategyDiscoveryDeskSnapshot {
   lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
   sessionsProcessed: number;
   activated: boolean;
   activationReasons: string[];
@@ -147,6 +157,77 @@ interface StrategyDiscoveryDeskSnapshot {
   primaryFailureRatePct: number | null;
   proposedStrategies: ProposedStrategy[];
   findings: string[];
+}
+
+interface BrainForecastItem {
+  forecastId: string;
+  symbol: string;
+  horizon: 1 | 3 | 5 | 10 | 20;
+  target: 'CLOSE_ABOVE_BASELINE';
+  probabilityPct: number;
+  confidenceInterval95Pct: { lowerPct: number; upperPct: number } | null;
+  effectiveSampleSize: number | null;
+  sampleCount: number;
+  distinctSymbolCount: number;
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
+  modelId: string;
+  modelVersion: string;
+  issuedAtUtc: string;
+  asOfSessionDate: string;
+  lifecycle: 'ISSUED' | 'RESOLVED' | 'INVALIDATED' | 'SUPERSEDED';
+  resolvedOutcome: 0 | 1 | null;
+  resolvedAtUtc: string | null;
+  exitSessionDate: string | null;
+  evidenceRefs: Array<{
+    refType: 'AGENT_EVENT' | 'SCANNER_SNAPSHOT' | 'MARKET_BENCHMARK' | 'CORPORATE_FILING' | 'OTHER';
+    refId: string;
+    source: string;
+    sourceEventTimeUtc: string | null;
+    observedAtUtc: string;
+    ingestedAtUtc?: string;
+    casebookLinkedAtUtc?: string;
+    sourceUrl: string | null;
+    contentHash: string | null;
+    verification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' | 'NOT_APPLICABLE';
+    freshness: 'FRESH' | 'STALE' | 'UNAVAILABLE';
+  }>;
+  limitations: string[];
+  counterEvidence: string[];
+  invalidationConditions: string[];
+}
+
+interface BrainForecastCalibration {
+  horizon: 1 | 3 | 5 | 10 | 20;
+  modelId: string;
+  modelVersion: string;
+  resolvedCount: number;
+  distinctSymbolCount: number;
+  independentResolvedCount: number;
+  overlappingForecastCount: number;
+  expectedCalibrationErrorPct: number | null;
+  brierScore: number | null;
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
+  bins: Array<{
+    binStartPct: number;
+    binEndPct: number;
+    forecastCount: number;
+    distinctSymbolCount: number;
+    meanPredictedPct: number | null;
+    observedPositiveRatePct: number | null;
+    observedPositiveRate95Pct: { lowerPct: number; upperPct: number } | null;
+  }>;
+}
+
+interface BrainForecastContext {
+  schemaVersion: 1;
+  status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE';
+  generatedAtUtc: string;
+  asOfCutoffUtc: string;
+  requestedSymbols: string[];
+  forecasts: BrainForecastItem[];
+  calibration: BrainForecastCalibration[];
+  truncated: boolean;
+  limitations: string[];
 }
 
 interface BrainBriefResponse {
@@ -161,6 +242,7 @@ interface BrainBriefResponse {
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
+  forecastContext?: BrainForecastContext | null;
   shortlistDebate?: {
     readOnly: true;
     asOfDate: string | null;
@@ -227,8 +309,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
       const res = await fetch('/api/brain/brief', {
         signal: AbortSignal.timeout(15000),
       });
-      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
-      setBrief(data);
+      const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
+      setBrief(data as BrainBriefResponse);
     } catch (err) {
       setError((err as Error).message || 'Failed to load cached AI Brain brief.');
     } finally {
@@ -255,8 +338,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
       if (res.status === 401) {
         throw new Error('Admin unlock required to force-refresh the EOD Brain Sync.');
       }
-      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
-      setBrief(data);
+      const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
+      setBrief(data as BrainBriefResponse);
     } catch (err) {
       setError((err as Error).message || 'Failed to execute EOD Brain Sync.');
     } finally {
@@ -300,7 +384,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleRunSync()}
-          disabled={syncing}
+          disabled={!canStartBrainSync(loading, syncing)}
           className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -338,8 +422,17 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </span>
               </div>
               <span className="text-[11px] text-slate-500">
-                Telegram Digest: {brief?.lastTelegramDigestSessionDate ?? 'Not Sent'}
+                Telegram Digest (this session): {brief?.telegramDigestSent ? 'SENT' : 'NOT SENT'}
+                {brief?.lastTelegramDigestSessionDate ? ` · ${brief.lastTelegramDigestSessionDate}` : ''}
               </span>
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
+              <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Institutional: {brief?.departments.institutionalDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Volatility: {brief?.departments.volatilityBreakoutDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Sector: {brief?.departments.sectorWatchDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Strategy: {brief?.departments.strategyDiscoveryDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
             </div>
 
             <p className="text-sm leading-relaxed text-slate-800">
@@ -462,6 +555,99 @@ export const BrainDepartmentsPanel: React.FC = () => {
             )}
           </div>
 
+          {/* AIMI Forecast and point-in-time calibration — independent of Gemini prose */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">AIMI Forecast &amp; Calibration</h3>
+                <p className="text-[11px] text-slate-500">P(close above baseline after N validated EQ sessions) · Immutable point-in-time estimate · Research only, not a trade signal</p>
+              </div>
+              <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                {brief?.forecastContext?.status ?? 'UNAVAILABLE'}
+              </span>
+            </div>
+            {brief?.forecastContext ? (
+              <>
+                <div className="text-[10px] text-slate-500">
+                  As-of cutoff: {brief.forecastContext.asOfCutoffUtc} · Symbols: {brief.forecastContext.requestedSymbols.length}
+                  {brief.forecastContext.truncated ? ' · Ledger scan truncated' : ''}
+                </div>
+                {brief.forecastContext.forecasts.length > 0 ? (
+                  <div className="grid max-h-[560px] grid-cols-1 gap-2 overflow-y-auto pr-1 md:grid-cols-2 xl:grid-cols-3">
+                    {brief.forecastContext.forecasts.map((forecast) => (
+                      <div key={forecast.forecastId} className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-slate-900">{forecast.symbol} · T+{forecast.horizon}</span>
+                          <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{forecast.lifecycle}</span>
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-lg font-bold tabular-nums text-slate-900">{forecast.probabilityPct.toFixed(2)}%</span>
+                          <span className="text-[10px] text-slate-500">
+                            {forecast.confidenceInterval95Pct
+                              ? `95% interval ${forecast.confidenceInterval95Pct.lowerPct}-${forecast.confidenceInterval95Pct.upperPct}%`
+                              : '95% interval unavailable'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          {forecast.sampleQuality} · n={forecast.sampleCount} · {forecast.distinctSymbolCount} symbols · ESS={forecast.effectiveSampleSize ?? 'N/A'}
+                          {forecast.resolvedOutcome === null ? '' : ` · outcome ${forecast.resolvedOutcome}`}
+                        </div>
+                        {forecast.evidenceRefs.length > 0 && (
+                          <p className="text-[10px] text-slate-600">
+                            Evidence: {forecast.evidenceRefs.slice(0, 2).map((ref) => `${ref.source} · ${ref.verification} · ${ref.freshness}`).join(' | ')}
+                          </p>
+                        )}
+                        {forecast.counterEvidence.length > 0 && (
+                          <p className="text-[10px] text-amber-800">Counter-evidence: {forecast.counterEvidence.slice(0, 2).join('; ')}</p>
+                        )}
+                        {forecast.invalidationConditions.length > 0 && (
+                          <p className="text-[10px] text-slate-500">Invalidation: {forecast.invalidationConditions.slice(0, 2).join('; ')}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                    No eligible forecast estimates for the requested Scanner-derived symbols at this cutoff.
+                  </p>
+                )}
+
+                {brief.forecastContext.calibration.length > 0 ? (
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    <div className="text-xs font-bold text-slate-800">Point-in-time calibration diagnostics</div>
+                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+                      {brief.forecastContext.calibration.map((calibration) => (
+                        <div key={`${calibration.modelId}-${calibration.modelVersion}-${calibration.horizon}`} className="rounded-lg border border-slate-200 p-3 text-[11px]">
+                          <div className="font-semibold text-slate-900">T+{calibration.horizon} · {calibration.modelId} {calibration.modelVersion}</div>
+                          <div className="mt-1 grid grid-cols-2 gap-1 text-slate-600">
+                            <span>Brier: {calibration.brierScore ?? 'UNAVAILABLE'}</span>
+                            <span>ECE: {calibration.expectedCalibrationErrorPct ?? 'UNAVAILABLE'}%</span>
+                            <span>Independent: {calibration.independentResolvedCount}/{calibration.resolvedCount}</span>
+                            <span>Overlap: {calibration.overlappingForecastCount}</span>
+                            <span>Symbols: {calibration.distinctSymbolCount}</span>
+                            <span>{calibration.sampleQuality}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-slate-500">Descriptive diagnostics only; they do not prove empirical calibration or remove common-market dependence.</p>
+                  </div>
+                ) : (
+                  <p className="border-t border-slate-200 pt-3 text-[10px] text-slate-500">
+                    Calibration unavailable at this cutoff: no eligible resolved forecast outcomes are available yet.
+                  </p>
+                )}
+                {brief.forecastContext.limitations.length > 0 && (
+                  <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-500">
+                    {brief.forecastContext.limitations.slice(0, 4).map((limitation, idx) => <li key={idx}>{limitation}</li>)}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-slate-500">Forecast context is unavailable. No probability is inferred or generated by the UI.</p>
+            )}
+          </div>
+
           {/* 4 Departments Grid */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Radar Logbook Desk */}
@@ -526,13 +712,14 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Secondary Screener: {inst?.secondaryFundamentalsCount ?? 'UNAVAILABLE'}
                 </span>
                 <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                  {inst?.bulkDealProvenance ?? 'Bulk Deals: As of T-1 Close (UNAVAILABLE)'}
+                  {inst?.bulkDealProvenance ?? '30D Bulk/Block: UNAVAILABLE'}
+                  {inst?.bulkDealVerifiedCount30d !== undefined ? ` · ${inst.bulkDealVerifiedCount30d} verified / ${inst.bulkDealUnverifiedCount30d ?? '—'} unverified` : ''}
                   {inst?.bulkDealIsTruncated ? ' (Truncated)' : ''}
                 </span>
               </div>
 
               <div className="text-[11px] text-slate-600">
-                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
+                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Cache: {inst?.fiiDiiFetchedAtUtc ?? 'UNAVAILABLE'} · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
               </div>
 
               <ul className="space-y-1 text-xs text-slate-700">
@@ -758,7 +945,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
       {/* Read-Only Broker Report Paste Card */}
       <BrokerReportPasteCard
         defaultSymbol={previewSymbol || ''}
-        defaultAsOfDate={brief?.lastProcessedSessionDate || '2026-12-21'}
+        defaultAsOfDate={brief?.lastProcessedSessionDate || null}
       />
     </div>
   );

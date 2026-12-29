@@ -94,6 +94,14 @@ import {
 import { buildRadarLogbook, dispatchRadarLogbookEntryAlerts } from './server/radarLogbook.ts';
 import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
 import { fetchStockNews, getCachedStockNewsSync } from './server/stockNewsFetcher.ts';
+import { getDefaultAgentFeedPollerStatus, startAgentFeedScheduler, type AgentFeedScheduler } from './server/agentFeedPoller.ts';
+import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, type AgentEventConsumerScheduler } from './server/agentEventConsumer.ts';
+import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefreshScheduler, type AgentPriceContextRefreshScheduler } from './server/agentPriceContextRefresh.ts';
+import { agentCauseAssessmentService } from './server/agentCauseAssessmentService.ts';
+import { agentForecastLedger } from './server/agentForecastLedger.ts';
+import { agentHistoricalAnalogueService } from './server/agentHistoricalAnalogueService.ts';
+import { getDefaultAgentForecastLifecycleStatus, startAgentForecastLifecycleScheduler, type AgentForecastLifecycleScheduler } from './server/agentForecastLifecycleWorker.ts';
+import { getDefaultAgentForecastGenerationStatus, startAgentForecastGenerationScheduler, type AgentForecastGenerationScheduler } from './server/agentForecastGenerationWorker.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -108,6 +116,7 @@ import {
 import { validateOfflineXbrlImport } from './server/offlineXbrlValidator.ts';
 import { validateOfflineAnnouncementsImport } from './server/offlineAnnouncementsValidator.ts';
 import { buildCatalystsDeskFeed } from './server/catalystsDeskFeed.ts';
+import { getOfficialUpcomingEventCalendar } from './server/officialEventCalendar.ts';
 import {
   fetchCatalystSidecar,
   getCachedCatalystSidecar,
@@ -116,10 +125,10 @@ import {
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import {
-  PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
   PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST,
   appendPatternMemoryEntries,
   buildResolvedPatternMemoryFromDiskReadOnly,
+  resolvePatternMemoryIngestCutoff,
   getPatternMemorySummaryReadOnly,
   type PatternMemoryEntryInput,
   type PatternMemoryHorizon,
@@ -181,6 +190,7 @@ import {
   buildSlPostMortemInputFromHistory,
   buildSlPostMortemReport,
   formatSlPostMortemHinglishBlock,
+  selectRecentSlPostMortemEvents,
   type SlPostMortemInput,
 } from './server/slPostMortemTagger.ts';
 import {
@@ -1064,6 +1074,140 @@ export async function createExpressApp(
   };
 
   // Health endpoint responds immediately even while initial Bhavcopy warmup runs after bind
+  app.get('/api/agent/feed-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentFeedPollerStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/consumer-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentEventConsumerStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/price-context-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentPriceContextRefreshStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/forecast-lifecycle-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    return res.json(getDefaultAgentForecastLifecycleStatus());
+  });
+
+  app.get('/api/agent/forecast-generation-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json(await getDefaultAgentForecastGenerationStatus());
+    } catch (error) {
+      return res.status(503).json({ status: 'UNAVAILABLE', error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  app.get('/api/agent/forecast-ledger', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const rawLimit = req.query.limit;
+      const rawOffset = req.query.offset;
+      const limit = rawLimit === undefined ? 100 : Number(rawLimit);
+      const offset = rawOffset === undefined ? 0 : Number(rawOffset);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500 ||
+          !Number.isInteger(offset) || offset < 0 || offset > 100_000) {
+        return res.status(400).json({ error: 'Invalid pagination; limit must be 1-500 and offset 0-100000.' });
+      }
+      const document = agentForecastLedger.read();
+      const generationStatus = await getDefaultAgentForecastGenerationStatus();
+      return res.json({
+        status: 'AVAILABLE',
+        totalEvents: document.events.length,
+        revision: document.revision,
+        events: document.events.slice(offset, offset + limit),
+        probabilityGeneration: generationStatus.scheduler.enabled ? 'ENABLED_SCHEDULED_AND_ON_DEMAND' : 'ENABLED_ON_DEMAND',
+        limitations: [
+          'Forecast generation runs in bounded batches from the existing read-only Scanner universe; an admin-authenticated request endpoint remains available.',
+          'The historical-analogue estimator is experimental and price-only; no empirically calibrated-probability claim is made.',
+          'Forecasts are resolved only after the exact requested number of subsequent validated EQ bars matures.',
+          'The scheduler runs inside the Node server process; process sleep/restart can pause generation, and filesystem persistence does not prove cross-host or 24/7 durability.',
+        ],
+      });
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/forecast-calibration', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json({
+        status: 'AVAILABLE',
+        summaries: agentForecastLedger.calibrationSummaries(),
+        limitations: [
+          'Calibration summaries include only resolved, non-invalidated, non-superseded forecasts.',
+          'Brier scores, expected calibration error, and reliability-bin Wilson intervals are descriptive research diagnostics, not proof of empirical calibration.',
+          'Independent sample counts greedily exclude same-symbol forecasts whose forward outcome windows overlap; all resolved forecasts remain visible in aggregate scoring with an explicit overlap count.',
+          'Reliability-bin intervals are binomial descriptive intervals and do not adjust for cross-symbol dependence or common market shocks.',
+          'Forecast horizons and model versions are never pooled.',
+        ],
+      });
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.post('/api/agent/forecast-generate', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const horizon = body?.horizon;
+      if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol) ||
+          typeof horizon !== 'number' ||
+          !Number.isInteger(horizon) ||
+          ![1, 3, 5, 10, 20].includes(horizon)) {
+        return res.status(400).json({ error: 'Provide a valid symbol and numeric horizon (1, 3, 5, 10, or 20).' });
+      }
+      const result = await agentHistoricalAnalogueService.generateAndRecord(
+        symbol,
+        horizon as 1 | 3 | 5 | 10 | 20,
+      );
+      if (result.status !== 'RECORDED') {
+        return res.status(422).json(result);
+      }
+      return res.json(result);
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/cause-assessments', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const rawLimit = req.query.limit;
+      const rawOffset = req.query.offset;
+      const limit = rawLimit === undefined ? 100 : Number(rawLimit);
+      const offset = rawOffset === undefined ? 0 : Number(rawOffset);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500 ||
+          !Number.isInteger(offset) || offset < 0 || offset > 20_000) {
+        return res.status(400).json({ error: 'Invalid pagination; limit must be 1-500 and offset 0-20000.' });
+      }
+      const assessments = await agentCauseAssessmentService.listAssessments(limit, offset);
+      return res.json({
+        status: 'AVAILABLE',
+        count: assessments.length,
+        assessments,
+        limitations: [
+          'Source verification and event-impact direction are not inferred from headlines.',
+          'Assessments cannot be elevated beyond CORRELATED_ONLY until verified metadata and confounder evidence are integrated.',
+          'Daily EOD price association does not establish intraday ordering or causation.',
+        ],
+      });
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
   app.get('/api/health', async (_req, res) => {
     const initialized = nsePipeline.isLoaded();
     const health = initialized
@@ -1961,7 +2105,7 @@ export async function createExpressApp(
   });
 
   // Strictly Read-Only Catalysts & News Desk Feed (ZERO technical filters; informational scanner tag only)
-  app.get('/api/catalysts/feed', async (req, res) => {
+  app.get('/api/catalysts/feed', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const screenerRows = nsePipeline.getAllScreenerRows();
       const scannerPassSymbols = new Set<string>();
@@ -1970,6 +2114,18 @@ export async function createExpressApp(
           const sym = String(row.symbol || '').trim().toUpperCase();
           if (sym) scannerPassSymbols.add(sym);
         }
+      }
+      const refreshSources = req.query.refresh === '1' || req.query.refresh === 'true';
+      if (refreshSources) {
+        // Refresh the two market-wide snapshots used by this desk. Per-stock media
+        // news remains explicitly cache-on-search and is reported separately below.
+        const refIso = resolveActiveRefIso(nsePipeline.getLatestSessionRefIso());
+        await syncNseBulkBlockDeals(refIso, { force: true });
+        const shortlistContext = await gatherActiveShortlistForAnnouncements();
+        await getMarketAnnouncementsDashboard({
+          ...shortlistContext,
+          forceRefresh: true,
+        });
       }
       const daysParam = typeof req.query.days === 'string' ? Number(req.query.days) : undefined;
       const typeParam = typeof req.query.type === 'string' ? req.query.type : 'ALL';
@@ -1981,10 +2137,36 @@ export async function createExpressApp(
         date: typeof req.query.date === 'string' ? req.query.date : undefined,
         newsType: typeof req.query.newsType === 'string' ? req.query.newsType : undefined,
         scannerPassSymbols,
+        companyNameBySymbol: new Map(
+          screenerRows.map((row) => [
+            String(row.symbol || '').trim().toUpperCase(),
+            String(row.companyName || row.symbol || '').trim(),
+          ] as const)
+        ),
       });
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Read-only Upcoming Announcements calendar shared by News Desk and Stock Deep View.
+  app.get('/api/catalysts/upcoming-events', adminAuth.requireAdminOnRefresh, async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const symbol = typeof req.query.symbol === 'string'
+        ? req.query.symbol.trim().toUpperCase()
+        : undefined;
+      const result = await getOfficialUpcomingEventCalendar({
+        rows: nsePipeline.getAllScreenerRows(),
+        fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+        refIso: nsePipeline.getLatestSessionRefIso(),
+        symbol,
+        forceRefresh,
+      });
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
     }
   });
 
@@ -2441,10 +2623,9 @@ export async function createExpressApp(
       res.json(result);
       void dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate).catch(() => undefined);
       if (sourceFilter === 'ALL' && !q?.trim() && (!Number.isFinite(windowDays) || windowDays === 21)) {
-        try {
-          updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
-        } catch {
-          // Non-fatal EOD episodic memory update
+        const memoryUpdate = updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
+        if (memoryUpdate.persistenceStatus !== 'PERSISTED') {
+          console.warn('[AgentMemory] EOD update was not persisted:', memoryUpdate.persistenceError ?? 'unknown error');
         }
       }
     } catch (err) {
@@ -2469,7 +2650,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/advisor/memory', async (_req, res) => {
+  app.get('/api/advisor/memory', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       const memory = loadAgentMemory();
       res.json({
@@ -2506,7 +2687,7 @@ export async function createExpressApp(
               ? rawAnnItems.filter((a) =>
                   isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, asOfDate)
                 )
-              : rawAnnItems;
+              : [];
             const ctx = nsePipeline.getRadarLogbookContext();
             const candidates: ShortlistDebateCandidateInput[] = top3.map((item) => {
               const sym = (item.symbol || '').trim().toUpperCase();
@@ -2523,7 +2704,7 @@ export async function createExpressApp(
                 .filter((a) => (a.symbol || '').trim().toUpperCase() === sym)
                 .slice(0, 5);
               const pitRecent = (item.catalystsAndAnnouncements?.recentItems ?? [])
-                .filter((ev) => (asOfDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate) : true))
+                .filter((ev) => Boolean(asOfDate) && isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate as string))
                 .slice(0, 5);
               const cachedNews = getCachedStockNewsSync(sym)?.items ?? [];
               const brokerCallShadow = asOfDate
@@ -2870,12 +3051,10 @@ export async function createExpressApp(
         if (Array.isArray(body.events)) {
           inputs = body.events
             .filter((ev: unknown): ev is SlPostMortemInput => Boolean(ev && typeof ev === 'object' && (ev as SlPostMortemInput).symbol))
-            .map((ev: SlPostMortemInput) => ({
-              ...ev,
-              asOfDate: ev.asOfDate ?? effectiveAsOfDate,
-            }));
+            .map((ev: SlPostMortemInput) => ({ ...ev, exitPrice: null, slippagePct: null, asOfDate: ev.asOfDate ?? effectiveAsOfDate }));
         } else if (body.event && typeof body.event === 'object' && body.event.symbol) {
-          inputs = [{ ...(body.event as SlPostMortemInput), asOfDate: body.event.asOfDate ?? effectiveAsOfDate }];
+          const event = body.event as SlPostMortemInput;
+          inputs = [{ ...event, exitPrice: null, slippagePct: null, asOfDate: event.asOfDate ?? effectiveAsOfDate }];
         } else if (typeof body.symbol === 'string' && body.symbol.trim()) {
           const sym = body.symbol.trim().toUpperCase();
           const ctx = loaded ? nsePipeline.getRadarLogbookContext() : null;
@@ -2893,7 +3072,7 @@ export async function createExpressApp(
               invalidatingPriceFloor:
                 typeof body.invalidatingPriceFloor === 'number' ? body.invalidatingPriceFloor : null,
               entryPrice: typeof body.entryPrice === 'number' ? body.entryPrice : null,
-              exitPrice: typeof body.exitPrice === 'number' ? body.exitPrice : null,
+              exitPrice: null,
               rvol: typeof body.rvol === 'number' ? body.rvol : null,
               delivPer: typeof body.delivPer === 'number' ? body.delivPer : null,
               providerSector:
@@ -2927,14 +3106,7 @@ export async function createExpressApp(
               niftyBars: loadNiftyBenchmarkCache()?.bars,
             });
             const membershipSnap = loadUniverseMembershipSnapshot();
-            const slRows = logbook.rows
-              .filter(
-                (r) =>
-                  r.slHit &&
-                  r.slHitDate &&
-                  (!effectiveAsOfDate || r.slHitDate <= effectiveAsOfDate)
-              )
-              .slice(0, maxItems);
+            const slRows = selectRecentSlPostMortemEvents(logbook.rows, effectiveAsOfDate, maxItems);
             inputs = slRows.map((row) => {
               const sym = (row.symbol || '').trim().toUpperCase();
               const uInfo = resolveUniverseMembership(
@@ -2949,7 +3121,7 @@ export async function createExpressApp(
                 history: ctx.historyBySymbol.get(sym),
                 stopLossPrice: row.stopLoss,
                 entryPrice: row.entryTriggerPrice,
-                exitPrice: row.stopLoss,
+                exitPrice: null,
                 rvol: row.rvol,
                 delivPer: row.delivPer,
                 providerSector: row.sector || null,
@@ -2998,15 +3170,23 @@ export async function createExpressApp(
       try {
         const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
         const mode = typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : 'FROM_DISK';
-        const loaded = nsePipeline.isLoaded();
-        const latestAllowed =
-          (loaded ? nsePipeline.getOverview()?.latestSessionDate : null) ||
-          PATTERN_MEMORY_DEFAULT_MAX_AS_OF;
-        const requestedAsOf =
-          typeof body.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOfDate.trim())
-            ? body.asOfDate.trim()
-            : latestAllowed;
-        const maxAsOfDate = requestedAsOf <= latestAllowed ? requestedAsOf : latestAllowed;
+        if (!nsePipeline.isLoaded()) {
+          try {
+            await nsePipeline.ensureLoadedAsync();
+          } catch {
+            res.status(503).json({ error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' });
+            return;
+          }
+        }
+        const cutoff = resolvePatternMemoryIngestCutoff(
+          nsePipeline.getOverview()?.latestSessionDate,
+          body.asOfDate
+        );
+        if (!cutoff.ok) {
+          res.status(cutoff.status).json({ error: cutoff.error });
+          return;
+        }
+        const maxAsOfDate = cutoff.maxAsOfDate;
 
         if (mode === 'FROM_DISK') {
           const rawMax =
@@ -4359,6 +4539,11 @@ export async function startServer() {
   }
   const app = await createExpressApp();
 
+  let agentFeedScheduler: AgentFeedScheduler | null = null;
+  let agentEventConsumerScheduler: AgentEventConsumerScheduler | null = null;
+  let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
+  let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
+  let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4546,6 +4731,153 @@ export async function startServer() {
         } catch (err) {
           console.error('Startup background sync warning:', (err as Error).message);
         }
+
+        const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (schedulerEnabled && !agentFeedScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_FEED_POLL_INTERVAL_MS);
+            agentFeedScheduler = startAgentFeedScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                console.log('[AIMI feed poll]', JSON.stringify({
+                  status: result.status,
+                  scannerSymbols: result.scannerSymbols,
+                  stockSymbolsAttempted: result.stockSymbolsAttempted,
+                  marketAnnouncementsAccepted: result.marketAnnouncements?.accepted ?? 0,
+                  macroNewsAccepted: result.macroNews?.accepted ?? 0,
+                  stockNewsAccepted: result.stockNews.accepted,
+                  errors: result.errors.length,
+                  completedAtUtc: result.completedAtUtc,
+                }));
+              },
+              onError: (error) => {
+                console.error('[AIMI feed poll] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI feed poll] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI feed poll] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        const consumerEnabled = (process.env.AIMI_EVENT_CONSUMER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (consumerEnabled && !agentEventConsumerScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_EVENT_CONSUMER_INTERVAL_MS);
+            agentEventConsumerScheduler = startAgentEventConsumerScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.claimed > 0 || result.errors.length > 0) {
+                  console.log('[AIMI event consumer]', JSON.stringify({
+                    claimed: result.claimed,
+                    processed: result.processed,
+                    retried: result.retried,
+                    terminalFailed: result.terminalFailed,
+                    lostLease: result.lostLease,
+                    errors: result.errors.length,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI event consumer] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI event consumer] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI event consumer] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        const forecastLifecycleEnabled = (process.env.AIMI_FORECAST_LIFECYCLE_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (forecastLifecycleEnabled && !agentForecastLifecycleScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_FORECAST_LIFECYCLE_INTERVAL_MS);
+            agentForecastLifecycleScheduler = startAgentForecastLifecycleScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.scanned > 0 || result.errors.length > 0) {
+                  console.log('[AIMI forecast lifecycle]', JSON.stringify({
+                    status: result.status,
+                    scanned: result.scanned,
+                    resolved: result.resolved,
+                    waitingForMaturity: result.waitingForMaturity,
+                    dataQualityBlocked: result.dataQualityBlocked,
+                    errors: result.errors.length,
+                    asOfSessionDate: result.asOfSessionDate,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI forecast lifecycle] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI forecast lifecycle] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI forecast lifecycle] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        const forecastGenerationEnabled = (process.env.AIMI_FORECAST_GENERATION_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (forecastGenerationEnabled && !agentForecastGenerationScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_FORECAST_GENERATION_INTERVAL_MS);
+            agentForecastGenerationScheduler = startAgentForecastGenerationScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.symbolsAttempted > 0 || result.errors.length > 0 || result.status === 'UNAVAILABLE') {
+                  console.log('[AIMI forecast generation]', JSON.stringify({
+                    status: result.status,
+                    sessionDate: result.sessionDate,
+                    scannerSymbols: result.scannerSymbols,
+                    symbolsAttempted: result.symbolsAttempted,
+                    forecastsRecorded: result.forecastsRecorded,
+                    insufficient: result.insufficient,
+                    dataQualityBlocked: result.dataQualityBlocked,
+                    alreadyIssued: result.alreadyIssued,
+                    errors: result.errors.length,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI forecast generation] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI forecast generation] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI forecast generation] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
+
+        const priceContextEnabled = (process.env.AIMI_PRICE_CONTEXT_REFRESH_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (priceContextEnabled && !agentPriceContextRefreshScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS);
+            agentPriceContextRefreshScheduler = startAgentPriceContextRefreshScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.evaluated > 0 || result.errors.length > 0) {
+                  console.log('[AIMI price context refresh]', JSON.stringify({
+                    status: result.status,
+                    casesScanned: result.casesScanned,
+                    evaluated: result.evaluated,
+                    attached: result.attached,
+                    errors: result.errors.length,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI price context refresh] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI price context refresh] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI price context refresh] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
       })();
     }, 150);
   });
@@ -4555,6 +4887,16 @@ export async function startServer() {
   });
 
   const shutdown = () => {
+    agentFeedScheduler?.stop();
+    agentFeedScheduler = null;
+    agentEventConsumerScheduler?.stop();
+    agentEventConsumerScheduler = null;
+    agentForecastLifecycleScheduler?.stop();
+    agentForecastLifecycleScheduler = null;
+    agentForecastGenerationScheduler?.stop();
+    agentForecastGenerationScheduler = null;
+    agentPriceContextRefreshScheduler?.stop();
+    agentPriceContextRefreshScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
     void Promise.resolve(vite ? vite.close() : undefined)
       .catch(() => undefined)

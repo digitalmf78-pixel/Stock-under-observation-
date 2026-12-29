@@ -7,6 +7,7 @@ import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
 import { classifyCachedNewsAndCatalysts } from '../utils/newsCatalystSentiment';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
+import { filterStockNewsToLastSevenIstDates, countOfficialAnnouncementsInLastSevenIstDates } from '../utils/catalystDeskNewsWindow';
 
 function formatNewsDate(item: StockLiveNewsItem): string {
   if (!item.publishedAt) return item.dateIso || 'Date unavailable';
@@ -65,7 +66,17 @@ function providerStatusClass(status: string): string {
   return 'border-rose-200 bg-rose-50 text-rose-800';
 }
 
-export const CatalystDeskCompanyNewsSearch: React.FC = () => {
+interface CatalystDeskCompanyNewsSearchProps {
+  onSelectSymbol: (symbol: string) => void;
+  onSelectionChange?: (symbol: string | null) => void;
+  accessory?: React.ReactNode;
+}
+
+export const CatalystDeskCompanyNewsSearch: React.FC<CatalystDeskCompanyNewsSearchProps> = ({
+  onSelectSymbol,
+  onSelectionChange,
+  accessory,
+}) => {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<StockSuggestionItem | null>(null);
   const [data, setData] = useState<StockLiveNewsResponse | null>(null);
@@ -110,14 +121,16 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
 
   const selectCompany = useCallback((item: StockSuggestionItem) => {
     setSelected(item);
+    onSelectionChange?.(item.symbol);
     setQuery(item.companyName ? `${item.companyName} (${item.symbol})` : item.symbol);
     setData(null);
     setError(null);
     void loadNews(item.symbol, false);
-  }, [loadNews]);
+  }, [loadNews, onSelectionChange]);
 
   const handleQueryChange = useCallback((value: string) => {
     setQuery(value);
+    setError(null);
     if (selected) {
       setSelected(null);
       setData(null);
@@ -125,33 +138,30 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
       requestId.current++;
+      onSelectionChange?.(null);
     }
-  }, [selected]);
+  }, [selected, onSelectionChange]);
 
-  const summary = useMemo(
-    () => data && data.items.length > 0 ? classifyCachedNewsAndCatalysts({ stockNews: data }) : null,
+  const sevenDayItems = useMemo(
+    () => data ? filterStockNewsToLastSevenIstDates(data.items, data.cacheDateIst) : [],
     [data]
+  );
+  const summary = useMemo(
+    () => data && sevenDayItems.length > 0 ? classifyCachedNewsAndCatalysts({ stockNews: { ...data, items: sevenDayItems } }) : null,
+    [data, sevenDayItems]
   );
   const todayCount = useMemo(
-    () => data?.items.filter((item) => item.dateStatus === 'VERIFIED' && item.ageDays === 0).length ?? 0,
-    [data]
+    () => data ? sevenDayItems.filter((item) => item.dateIso === data.cacheDateIst).length : 0,
+    [data, sevenDayItems]
   );
-  const sevenDayCount = useMemo(
-    () => data?.items.filter((item) =>
-      item.dateStatus === 'VERIFIED' &&
-      typeof item.ageDays === 'number' &&
-      item.ageDays >= 0 &&
-      item.ageDays <= 7
-    ).length ?? 0,
-    [data]
-  );
+  const sevenDayCount = sevenDayItems.length;
   const officialFilingCount = useMemo(
-    () => data?.items.filter((item) => item.verificationStatus === 'OFFICIAL_FILING').length ?? 0,
-    [data]
+    () => countOfficialAnnouncementsInLastSevenIstDates(sevenDayItems),
+    [sevenDayItems]
   );
 
   return (
-    <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+    <section className="mt-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
       <div className="flex items-start gap-3">
         <div className="rounded-lg bg-blue-50 p-2 text-blue-700">
           <Search className="h-5 w-5" />
@@ -164,27 +174,37 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
         </div>
       </div>
 
-      <StockSymbolSearchInput
-        value={query}
-        onChange={handleQueryChange}
-        onSelectSuggestion={selectCompany}
-        onEnterSubmit={(_raw, topMatch) => {
-          if (topMatch) selectCompany(topMatch);
-          else setError('या नावाशी जुळणारा NSE stock सापडला नाही. Company suggestion निवड.');
-        }}
-        placeholder="Company name किंवा symbol टाका — उदा. Reliance / RELI"
-        ariaLabel="Search latest news by company name or symbol"
-        limit={8}
-        emptyStateMessage="या शोधासाठी NSE stock suggestion सापडली नाही."
-      />
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2">
+        <div className="min-w-0 flex-1">
+        <StockSymbolSearchInput
+          value={query}
+          onChange={handleQueryChange}
+          onSelectSuggestion={selectCompany}
+          onEnterSubmit={(_raw, topMatch) => {
+            if (topMatch) selectCompany(topMatch);
+            else setError('या नावाशी जुळणारा NSE stock सापडला नाही. Company suggestion निवड.');
+          }}
+          placeholder="Company name किंवा symbol टाका — उदा. Reliance / RELI"
+          ariaLabel="Search latest news by company name or symbol"
+          limit={8}
+          emptyStateMessage="या शोधासाठी NSE stock suggestion सापडली नाही."
+        />
+        </div>
+        {accessory && <div className="shrink-0">{accessory}</div>}
+      </div>
 
       {selected && (
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 truncate">
+              <button
+                type="button"
+                onClick={() => onSelectSymbol(selected.symbol)}
+                className="block max-w-full truncate text-left text-sm font-bold text-blue-700 hover:underline"
+                title="Open existing Stock Deep View"
+              >
                 {selected.companyName || selected.symbol}
-              </div>
+              </button>
               <div className="text-xs font-mono text-slate-500">{selected.symbol}</div>
             </div>
             <button
@@ -230,12 +250,12 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                   <div className="text-lg font-bold tabular-nums text-slate-900">{sevenDayCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">BSE filings</div>
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Official Announcements</div>
                   <div className="text-lg font-bold tabular-nums text-slate-900">{officialFilingCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">All returned</div>
-                  <div className="text-lg font-bold tabular-nums text-slate-900">{data.items.length}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">7D items</div>
+                  <div className="text-lg font-bold tabular-nums text-slate-900">{sevenDayItems.length}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
                   <div className="text-[10px] uppercase tracking-wide text-slate-500">Coverage</div>
@@ -287,7 +307,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                 {data.providerUsed}
               </div>
 
-              {data.items.length === 0 && (
+              {sevenDayItems.length === 0 && (
                 <div className="rounded-md border border-slate-200 bg-white p-4 text-center text-xs text-slate-600">
                   {data.coverageComplete
                     ? 'सर्व आवश्यक sources तपासले. सध्या या कंपनीसाठी matching news उपलब्ध नाही.'
@@ -295,9 +315,9 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                 </div>
               )}
 
-              {data.items.length > 0 && (
+              {sevenDayItems.length > 0 && (
                 <div className="max-h-[620px] overflow-y-auto space-y-2 pr-1">
-                  {data.items.map((item, index) => {
+                  {sevenDayItems.map((item, index) => {
                     const safeUrl = safeExternalHttpsUrl(item.url);
                     const sentiment = sentimentLabel(item);
                     return (
