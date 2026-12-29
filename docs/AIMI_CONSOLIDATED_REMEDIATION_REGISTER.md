@@ -177,3 +177,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Fix: preserve omitted fields as `undefined` at the route boundary; store upsert now updates only supplied fields while always updating required status and updatedAt. Explicit null remains available for nullable scalar fields.
 - Regression coverage: HTTP test confirms a status-only update passes all omitted checkpoint fields through as undefined; existing tests cover explicit nullable values and malformed input.
 - SQL-level upsert behavior still requires a non-production PostgreSQL integration test. No live SQL query, migration, or database write was performed.
+
+
+## Dependency advisory verification (2026-12-29)
+
+- **S0-13 — MEDIUM — CONFIRMED / OPEN**: the lockfile still contains `esbuild@0.18.20` through `@esbuild-kit/core-utils`, which is pulled by the `drizzle-kit → @esbuild-kit/esm-loader` development-tool chain. The direct project esbuild is `0.25.12`; tsx also resolves `0.28.2`, so the vulnerable copy is the nested legacy loader dependency, not the direct application build dependency.
+- GitHub Advisory `GHSA-67mh-4wv8-2f99` affects esbuild versions <=0.24.2 and identifies 0.25.0 as patched. The reported impact is the development server's permissive CORS behavior; this is a moderate, development-tooling exposure, not evidence of a production runtime exploit.
+- Required remediation: replace/override the legacy loader dependency or remove that obsolete loader path, regenerate the Bun lockfile with the supported package manager, then verify `drizzle-kit` migration tooling and the full CI suite. Do not hand-edit lockfile package resolution or force an override without compatibility verification.
+- No dependency or lockfile change was made in this audit step.
