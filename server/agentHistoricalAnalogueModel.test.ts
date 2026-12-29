@@ -118,7 +118,7 @@ describe('AIMI historical analogue estimator', () => {
   });
 
   test('feature extraction requires a complete 60-session lookback', () => {
-    const history = makeHistory('SYM00', 0, 60);
+    const history = makeHistory('SYM00', 0, 61);
     assert.equal(buildHistoricalAnalogueFeatures(history.bars, 59), null);
     assert.ok(buildHistoricalAnalogueFeatures(history.bars, 60));
   });
