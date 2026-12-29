@@ -108,6 +108,30 @@ test('poller reports PARTIAL when Scanner is empty but market-wide feeds succeed
   }
 });
 
+test('poller continues independent feeds when Scanner symbol loading throws', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-scanner-error-'));
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    let stockCalled = false;
+    const poller = createAgentFeedPoller({
+      statePath: path.join(dir, 'poll-state.json'), eventStore: store,
+      async loadScannerSymbols() { throw new Error('Scanner cache temporarily unavailable'); },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews() { stockCalled = true; throw new Error('must not fetch without Scanner symbols'); },
+    });
+    const result = await poller.runCycle();
+    assert.equal(result.status, 'PARTIAL');
+    assert.equal(result.scannerSymbols, 0);
+    assert.equal(stockCalled, false);
+    assert.ok(result.errors.some((error) => error.includes('Scanner symbols unavailable')));
+    assert.equal(result.marketAnnouncements?.accepted, 1);
+    assert.equal(result.macroNews?.accepted, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('poller persists its round-robin cursor across poller recreation', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-restart-'));
   try {
