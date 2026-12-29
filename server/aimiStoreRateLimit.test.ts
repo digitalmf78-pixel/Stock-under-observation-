@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFixedWindowRateLimiter } from './aimiStoreRateLimit.ts';
+import { createFixedWindowRateLimiter } from './routes/aimiStoreRateLimit.ts';
 
 test('fixed-window limiter permits the configured write budget and rejects the next write', () => {
   let now = 1_000;
