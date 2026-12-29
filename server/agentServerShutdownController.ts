@@ -10,7 +10,7 @@ export interface AgentServerShutdownOptions {
   beginShutdown: () => boolean;
   getSchedulers: () => readonly AgentServerStoppable[];
   closeVite: () => Promise<void> | void;
-  closeHttpServer: (callback: () => void) => void;
+  closeHttpServer: (callback: (error?: Error) => void) => void;
   exit: (code: number) => void;
   logError: (message: string) => void;
   drainDeadlineMs?: number;
@@ -41,9 +41,12 @@ export function registerAgentServerShutdown(options: AgentServerShutdownOptions)
       }
 
       await Promise.resolve().then(() => options.closeVite()).catch(() => undefined);
-      options.closeHttpServer(() => {
+      options.closeHttpServer((error) => {
         clearTimeout(hardStop);
-        options.exit(drainCompleted ? 0 : 1);
+        if (error) {
+          options.logError(`[AIMI shutdown] HTTP server close failed: ${error.message}`);
+        }
+        options.exit(drainCompleted && !error ? 0 : 1);
       });
     })().catch((error) => {
       options.logError(`[shutdown] cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
