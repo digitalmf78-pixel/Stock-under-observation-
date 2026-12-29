@@ -294,6 +294,32 @@ test('Checkpoint POST rejects malformed, blank, and overlong string fields befor
   });
 });
 
+test('Checkpoint POST preserves omitted cursor and run metadata for patch-safe upserts', async () => {
+  let captured: Record<string, unknown> | undefined;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    upsertWorkerCheckpoint: async (input) => {
+      captured = input as unknown as Record<string, unknown>;
+      return {} as never;
+    },
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/checkpoints', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ workerName: 'feed-poller', lastStatus: 'RUNNING' }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(captured?.workerName, 'feed-poller');
+    assert.equal(captured?.lastStatus, 'RUNNING');
+    for (const field of [
+      'lastRunId', 'lastSessionDate', 'cursorJson', 'lastError',
+      'lastStartedAt', 'lastCompletedAt',
+    ]) assert.equal(captured?.[field], undefined, `${field} should remain omitted`);
+  });
+});
+
 test('Checkpoint POST accepts bounded strings and explicit nullable values without truncation', async () => {
   let captured: Record<string, unknown> | undefined;
   const router = createAimiStoreRouter({
