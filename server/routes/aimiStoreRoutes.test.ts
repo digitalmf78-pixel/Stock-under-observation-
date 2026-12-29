@@ -167,3 +167,57 @@ test('AIMI readiness route is admin-only and performs only the read-only SELECT 
     assert.deepEqual(payload, { status: 'READY', database: 'reachable', latencyMs: payload.latencyMs });
   });
 });
+
+test('Casebook POST preserves omitted fields as undefined for safe enrichment', async () => {
+  let captured: Record<string, unknown> | undefined;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    getOrCreateUser: async () => ({ id: 7 } as never),
+    upsertCasebookEntry: async (input) => {
+      captured = input as unknown as Record<string, unknown>;
+      return { caseKey: 'RELIANCE|2026-12-28' } as never;
+    },
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/casebook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ symbol: 'RELIANCE', spikeDate: '2026-12-28', catalystTag: 'Bulk deal' }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(captured?.catalystTag, 'Bulk deal');
+    for (const field of [
+      'rvol', 'deliveryPct', 'sectorRank', 'catalystVerified', 'preSpikeEmaStructure',
+      'forwardOutcome5dPct', 'maxAdverseExcursionPct', 'forwardOutcomeMaturityDate',
+      'sampleFlag', 'lowSample', 'metadataJson',
+    ]) assert.equal(captured?.[field], undefined, `${field} should remain omitted`);
+  });
+});
+
+test('Casebook POST accepts explicit false and null as intentional field updates', async () => {
+  let captured: Record<string, unknown> | undefined;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    getOrCreateUser: async () => ({ id: 7 } as never),
+    upsertCasebookEntry: async (input) => {
+      captured = input as unknown as Record<string, unknown>;
+      return { caseKey: 'RELIANCE|2026-12-28' } as never;
+    },
+  });
+  await withServer(router, async (request) => {
+    const response = await request('/casebook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        symbol: 'RELIANCE', spikeDate: '2026-12-28',
+        catalystVerified: false, rvol: null, metadataJson: { source: 'NSE' },
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(captured?.catalystVerified, false);
+    assert.equal(captured?.rvol, null);
+    assert.deepEqual(captured?.metadataJson, { source: 'NSE' });
+  });
+});
