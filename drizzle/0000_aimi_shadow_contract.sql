@@ -1,3 +1,28 @@
+DO $$
+DECLARE
+  missing_tables text[];
+BEGIN
+  SELECT array_agg(required.table_name ORDER BY required.table_name)
+    INTO missing_tables
+  FROM (VALUES
+    ('users'),
+    ('aimi_events'),
+    ('casebook_entries'),
+    ('forecast_ledger'),
+    ('worker_checkpoints')
+  ) AS required(table_name)
+  WHERE to_regclass(format('%I.%I', current_schema(), required.table_name)) IS NULL;
+
+  IF COALESCE(cardinality(missing_tables), 0) > 0 THEN
+    RAISE EXCEPTION
+      'AIMI shadow migration requires existing base tables in schema %: %. Apply the documented baseline/adoption procedure first; no tables were created or modified.',
+      current_schema(),
+      array_to_string(missing_tables, ', ')
+      USING ERRCODE = '42P01';
+  END IF;
+END;
+$$;
+--> statement-breakpoint
 ALTER TABLE "aimi_events" ADD COLUMN IF NOT EXISTS "content_hash" text;
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "agent_event_records" (
@@ -74,7 +99,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS "forecast_ledger_events_record_id_uidx" ON "fo
 CREATE INDEX IF NOT EXISTS "forecast_ledger_events_forecast_id_idx" ON "forecast_ledger_events" USING btree ("forecast_id", "recorded_at_utc");
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "forecast_ledger_events_type_recorded_idx" ON "forecast_ledger_events" USING btree ("event_type", "recorded_at_utc");
-
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION "reject_forecast_ledger_event_mutation"()
 RETURNS trigger AS $$
