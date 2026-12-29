@@ -143,3 +143,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - First focused CI run caught a missing `return aimiStoreRouter` in the factory (TypeScript TS2769 at `server.ts` mount); corrected in commit `3cafb5b09b91d23d5a0ae9a8d944996065968036`. Newest CI must confirm the correction and all route tests.
 - **S0-17 — HIGH — OPEN**: Casebook overwrite semantics remain unchanged pending a clear data contract; no destructive behavior change has been made.
 - No SQL migration, live SQL query, or database write was performed.
+
+
+## Casebook controlled-enrichment remediation (2026-12-29)
+
+- **S0-17 — HIGH — CODED / exact-head CI pending**: Casebook POST previously converted omitted optional fields to null/default values; the SQL upsert then replaced every existing field, allowing retries/partial updates to erase catalyst evidence, pre-spike structure, mature outcomes, metadata and the original creator attribution.
+- Route behavior now preserves omission as `undefined`, validates optional text fields with explicit length limits, and distinguishes omitted values from intentional `null` / `false`.
+- Store upsert now updates only supplied fields. Metadata is merged as JSONB rather than replaced. Existing forward outcome, MAE and maturity date are write-once via SQL `coalesce(existing, excluded)`; `createdByUserId` is never overwritten on conflict.
+- Added HTTP regressions proving partial requests keep omitted fields absent and explicit false/null/metadata values are passed intentionally. Database concurrency and actual SQL behavior still require a non-production integration test; no live database query or write was performed.
