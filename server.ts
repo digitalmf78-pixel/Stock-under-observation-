@@ -1299,6 +1299,9 @@ export async function createExpressApp(
     res.json({ ok: true });
   });
 
+  // AIMI SQL store is independent of NSE Scanner readiness; keep it ahead of API warmup middleware.
+  app.use('/api/aimi-store', aimiStoreRouter);
+
   if (!options.skipPipelineWarmup) {
     let sharedWarmupTask: Promise<void> | null = null;
     // Ensure initial requests kick off warmup cleanly once and fail fast with 503 warmingUp
@@ -3480,8 +3483,6 @@ export async function createExpressApp(
     }
   });
 
-  // Isolated Cloud SQL AIMI Store (Event Store, Casebook, Forecast Ledger, Worker Checkpoints)
-  app.use('/api/aimi-store', aimiStoreRouter);
 
   // Automatic & Explicit Fundamental Save-to-Cache (Restricted Strictly to Tier 1-3 Selected Stocks)
   app.post('/api/fundamentals/save-to-cache', adminAuth.requireAdminAuth, async (req, res) => {
