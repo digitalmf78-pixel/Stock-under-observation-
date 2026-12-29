@@ -157,3 +157,50 @@ test('forecast lifecycle cursor resumes after process restart without rescanning
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('lifecycle cursor advances past a forecast that becomes terminal without starving later pending forecasts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-lifecycle-fair-cursor-'));
+  const cursorPath = path.join(dir, 'cursor.json');
+  const ids = ['a', 'b', 'c'].map((id) => id.repeat(64));
+  const doc = {
+    schemaVersion: 1,
+    revision: 3,
+    updatedAtUtc: '2026-12-29T01:00:00.000Z',
+    events: ids.map((forecastId, index) => ({
+      schemaVersion: 1,
+      recordId: 'record-' + index,
+      forecastId,
+      eventType: 'ISSUED',
+      recordedAtUtc: '2026-12-29T01:00:00.000Z',
+      issue: { symbol: ['AAA', 'BBB', 'CCC'][index] },
+    })),
+  } as unknown as AgentForecastLedgerDocument;
+  const calls: string[] = [];
+  const worker = createAgentForecastLifecycleWorker({
+    cursorPath,
+    maxPerCycle: 1,
+    ledger: {
+      read: () => doc,
+      async resolveFromBars(id): Promise<AgentForecastResolveResult> {
+        calls.push(id);
+        return id === ids[0]
+          ? { status: 'RESOLVED', event: {} as never }
+          : { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 1 };
+      },
+    },
+    priceSource: {
+      getLatestSessionRefIso: () => '2026-12-28',
+      getHistoryForSymbol: () => [],
+    },
+  });
+
+  try {
+    assert.equal((await worker.runCycle()).resolved, 1);
+    assert.equal((await worker.runCycle()).waitingForMaturity, 1);
+    assert.equal((await worker.runCycle()).waitingForMaturity, 1);
+    assert.deepEqual(calls, ids);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
