@@ -37,7 +37,7 @@ function fakeStore(events: AgentEventRecord[]) {
   const calls: Array<{ method: string; args: unknown[] }> = [];
   return {
     calls,
-    async claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number }) {
+    async claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number; retryBaseMs?: number }) {
       calls.push({ method: 'claim', args: [workerId, options] });
       return events;
     },
@@ -95,6 +95,7 @@ test('consumer retries casebook failures with bounded exponential backoff', asyn
   const result = await consumer.runCycle();
   assert.equal(result.retried, 1);
   assert.equal(result.terminalFailed, 0);
+  assert.deepEqual(store.calls.find((item) => item.method === 'claim')?.args[1], { limit: 20, leaseMs: 60_000, maxAttempts: 5, retryBaseMs: 10_000 });
   assert.deepEqual(capturedOptions, { retryDelayMs: 20_000, maxAttempts: 5 });
   assert.equal(store.calls.some((item) => item.method === 'ack'), false);
 });
