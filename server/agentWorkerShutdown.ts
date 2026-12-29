@@ -9,7 +9,6 @@ export async function drainAgentWorkersWithinDeadline(
   const settled = Promise.allSettled(drains).then(() => true);
   const deadline = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(false), deadlineMs);
-    timer.unref?.();
   });
   const completed = await Promise.race([settled, deadline]);
   if (timer) clearTimeout(timer);
