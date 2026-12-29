@@ -23,7 +23,15 @@ export function maskImmatureCasebookOutcomes<T extends CasebookOutcomeFields>(
   row: T,
   cutoffDate?: string,
 ): T {
-  if (!cutoffDate) return row;
+  if (!cutoffDate) {
+    return {
+      ...row,
+      forwardOutcome5dPct: null,
+      maxAdverseExcursionPct: null,
+      sampleFlag: 'LOW_SAMPLE',
+      lowSample: true,
+    };
+  }
   const maturityDate = row.forwardOutcomeMaturityDate;
   if (isIsoCalendarDate(cutoffDate) && isIsoCalendarDate(maturityDate) && maturityDate <= cutoffDate) {
     return row;
