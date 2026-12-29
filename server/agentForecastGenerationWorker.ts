@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { agentScannerAdapter, type AgentScannerSnapshot } from './agentScannerAdapter.ts';
@@ -19,6 +20,7 @@ const DEFAULT_INTERVAL_MS = 15 * 60_000;
 export interface AgentForecastGenerationState {
   schemaVersion: 1;
   sessionDate: string | null;
+  scannerUniverseHash: string | null;
   lastSymbol: string | null;
   completedSessionDate: string | null;
   lastCycleStartedAtUtc: string | null;
@@ -73,6 +75,7 @@ function isState(value: unknown): value is AgentForecastGenerationState {
   const v = value as Record<string, unknown>;
   return v.schemaVersion === 1 &&
     (v.sessionDate === null || isIsoDate(v.sessionDate)) &&
+    (v.scannerUniverseHash === null || (typeof v.scannerUniverseHash === 'string' && /^[a-f0-9]{64}$/.test(v.scannerUniverseHash))) &&
     (v.lastSymbol === null || (typeof v.lastSymbol === 'string' && /^[A-Z0-9&.-]{1,30}$/.test(v.lastSymbol))) &&
     (v.completedSessionDate === null || isIsoDate(v.completedSessionDate)) &&
     (v.lastCycleStartedAtUtc === null || isIsoUtc(v.lastCycleStartedAtUtc)) &&
@@ -86,6 +89,7 @@ function emptyState(): AgentForecastGenerationState {
   return {
     schemaVersion: 1,
     sessionDate: null,
+    scannerUniverseHash: null,
     lastSymbol: null,
     completedSessionDate: null,
     lastCycleStartedAtUtc: null,
@@ -174,9 +178,10 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         .map(row => row.symbol.trim().toUpperCase())
         .filter(symbol => /^[A-Z0-9&.-]{1,30}$/.test(symbol) && !unique.has(symbol) && Boolean(unique.add(symbol)))
         .sort((a, b) => a.localeCompare(b));
+      const scannerUniverseHash = crypto.createHash('sha256').update(symbols.join('|')).digest('hex');
 
-      if (state.sessionDate !== sessionDate) {
-        state = { ...state, sessionDate, lastSymbol: null, completedSessionDate: null };
+      if (state.sessionDate !== sessionDate || state.scannerUniverseHash !== scannerUniverseHash) {
+        state = { ...state, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null };
       }
 
       if (symbols.length === 0) {
@@ -252,7 +257,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         const nextSymbol = symbol;
         await withFileLock(statePath, () => {
           const current = readState();
-          writeState({ ...current, sessionDate, lastSymbol: nextSymbol, completedSessionDate: null });
+          writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: nextSymbol, completedSessionDate: null });
         });
         if (errors.length) break;
       }
@@ -265,6 +270,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         writeState({
           ...current,
           sessionDate,
+          scannerUniverseHash,
           lastSymbol: reachedEnd ? null : current.lastSymbol,
           completedSessionDate: reachedEnd ? sessionDate : null,
           lastCycleCompletedAtUtc: completedAtUtc,
