@@ -113,3 +113,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Fix: normalize a supplied status to uppercase and accept only OPEN, EVALUATED, or VOID. Wrong types, blank strings, and unknown values return HTTP 400; omitted status remains an unfiltered query.
 - Route change committed in `server/routes/aimiStoreRoutes.ts`; exact-head CI and route integration tests remain pending.
 - No live SQL query or database write was performed.
+
+
+## Casebook overwrite audit follow-up (2026-12-29)
+
+- **S0-17 — HIGH — OPEN**: `POST /api/aimi-store/casebook` → `upsertCasebookEntry` in `server/routes/aimiStoreRoutes.ts` and `src/db/aimiStore.ts`.
+- Confirmed root cause: the route accepts omitted optional fields, converts absent numeric/date/text fields to `null`, booleans/sample flags to defaults, and the store's `ON CONFLICT DO UPDATE` replaces every stored field with those values. An update/retry containing only a subset can erase previously recorded catalyst evidence, pre-spike structure, mature forward outcome/MAE, maturity date, or metadata for the same `SYMBOL|spikeDate` key.
+- Impact: silent destructive overwrite of shared Casebook evidence. Admin-only write authorization reduces the actor set but does not make retries, partial updates, or concurrent writes safe.
+- Required resolution before SQL writes are enabled: define whether Casebook rows are immutable snapshots, controlled enrichment, or full replacement; preserve immutable provenance and mature outcomes; reject conflicting writes or implement explicit patch semantics with field-presence tracking and optimistic concurrency. Do not silently convert omitted fields into destructive null/default updates.
+- Required regression tests: create a populated row, submit a partial update/retry, and prove omitted evidence is preserved or the request is rejected; prove explicitly supplied fields update only according to the agreed contract; verify concurrent conflicting updates cannot silently win; verify createdByUserId provenance remains stable.
+- No code behavior changed in this audit step. No SQL migration, live query, or database write was performed.
