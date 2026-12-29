@@ -55,7 +55,7 @@ A correction is another append-only record with a reason, source provenance, and
 For binary outcomes use Brier score on probability fraction:
 `mean((pPositivePct / 100 - outcome)^2)`.
 
-Reliability bins must be deterministic and expose forecast count, distinct-symbol count, mean predicted probability, observed positive rate, and sample-quality warning. Report by horizon and model version. Never pool horizons or model versions. Small samples must be labelled LOW_SAMPLE; no “calibrated” claim without sufficient resolved data and stability evidence. Calibration metrics are research diagnostics, not a reason to auto-change a probability model.
+Reliability bins must be deterministic and expose forecast count, distinct-symbol count, mean predicted probability, observed positive rate, and sample-quality warning. Report by horizon and model version. Never pool horizons or model versions. Small samples must be labelled LOW_SAMPLE; even larger samples remain PROVISIONAL while overlapping forecast windows may be correlated. No “calibrated” claim without sufficient resolved data and stability evidence. Calibration metrics are research diagnostics, not a reason to auto-change a probability model.
 
 ## Persistence and API safety
 
@@ -86,3 +86,12 @@ Reliability bins must be deterministic and expose forecast count, distinct-symbo
 ## Audit boundary
 
 No changes to Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or automatic execution. No LLM-generated probabilities, no fabricated company exposure, and no calibrated-probability claims before measured evidence.
+
+
+## Implementation slice in progress
+
+- Added the versioned append-only ledger core, strict persisted-schema validation, issue idempotency, resolution/invalidation/supersession lifecycle, exact EQ-session resolution cutoff, and Brier/reliability summaries.
+- Calibration output explicitly warns that overlapping windows may be correlated and uses only LOW_SAMPLE / PROVISIONAL labels.
+- Added admin-authenticated read-only endpoints for ledger and calibration summaries. Forecast generation is deliberately NOT_ENABLED in this slice.
+- Regression coverage includes duplicate issue, exact horizon resolution, BE exclusion, duplicate EQ blocking, unresolved maturity, future-data cutoff, Brier score, horizon isolation, corrupt-store fail-closed, and future-observed evidence rejection.
+- Exact-head CI and code review are pending.
