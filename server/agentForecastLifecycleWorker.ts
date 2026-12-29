@@ -42,6 +42,7 @@ type LedgerPort = {
 };
 
 type PriceSourcePort = {
+  isLoaded?(): boolean;
   getLatestSessionRefIso(): string;
   getHistoryForSymbol(symbol: string): DailyBhavRow[];
 };
@@ -87,6 +88,13 @@ export function createAgentForecastLifecycleWorker(
 
   async function runCycle(): Promise<AgentForecastLifecycleCycleResult> {
     if (inFlight) return inFlight;
+    if (priceSource.isLoaded && !priceSource.isLoaded()) {
+      return {
+        status: 'PARTIAL', scanned: 0, resolved: 0, waitingForMaturity: 0, dataQualityBlocked: 0,
+        alreadyTerminal: 0, errors: ['Validated NSE EOD history is not ready; forecast lifecycle deferred.'],
+        asOfSessionDate: '', completedAtUtc: now().toISOString(),
+      };
+    }
     inFlight = withFileLock(cursorPath, async () => {
       const cursor = readJsonSafe(cursorPath, emptyCursor(), { validate: isCursor, throwOnCorruptWithoutBackup: true });
       lastProcessedForecastId = cursor.lastProcessedForecastId;
