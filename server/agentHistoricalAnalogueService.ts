@@ -35,6 +35,16 @@ export interface AgentHistoricalAnalogueServiceDependencies {
   now?: () => Date;
 }
 
+function safeEvidenceSourceUrl(value: string | null, unsafe: boolean | undefined): string | null {
+  if (unsafe || typeof value !== 'string' || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface AgentHistoricalAnalogueGenerationResult {
   status: 'RECORDED' | 'DATA_QUALITY_BLOCKED' | 'INSUFFICIENT_HISTORY' | 'INSUFFICIENT_ANALOGUES';
   forecast: HistoricalAnalogueForecast;
@@ -110,7 +120,7 @@ export function createAgentHistoricalAnalogueService(
           source: item.source,
           sourceEventTimeUtc: item.eventTimeUtc,
           observedAtUtc: item.observedAtUtc,
-          sourceUrl: item.sourceUrl,
+          sourceUrl: safeEvidenceSourceUrl(item.sourceUrl, item.unsafeOrMissingSourceUrl),
           contentHash: null,
           verification: item.sourceVerification ?? 'UNVERIFIED',
           freshness: item.stale === true || ['STALE', 'UNDATED', 'FUTURE', 'UNAVAILABLE'].includes(String(item.macroFreshnessStatus))
