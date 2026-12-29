@@ -303,7 +303,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
 }
 
 export interface AgentForecastGenerationScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentForecastGenerationCycleResult | null>;
 }
 
@@ -368,7 +368,7 @@ export function startAgentForecastGenerationScheduler(options: {
     defaultSchedulerState.intervalMs = intervalMs;
   }
   return {
-    stop() {
+    async stop(): Promise<void> {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
@@ -376,6 +376,7 @@ export function startAgentForecastGenerationScheduler(options: {
         defaultSchedulerState.enabled = false;
         defaultSchedulerState.running = false;
       }
+      if (tickInFlight) await tickInFlight.then(() => undefined, () => undefined);
     },
     runNow: tick,
   };
