@@ -238,10 +238,36 @@ function isLedgerEvent(value: unknown): value is AgentForecastLedgerEvent {
 }
 
 function isLedgerDocument(value: unknown, maxEvents: number): value is AgentForecastLedgerDocument {
-  return isRecord(value) && value.schemaVersion === AGENT_FORECAST_LEDGER_SCHEMA_VERSION &&
-    Number.isInteger(value.revision) && Number(value.revision) >= 0 &&
-    isIsoUtc(value.updatedAtUtc) && Array.isArray(value.events) &&
-    value.events.length <= maxEvents && value.events.every(isLedgerEvent);
+  if (!isRecord(value) || value.schemaVersion !== AGENT_FORECAST_LEDGER_SCHEMA_VERSION ||
+      !Number.isInteger(value.revision) || Number(value.revision) < 0 ||
+      !isIsoUtc(value.updatedAtUtc) || !Array.isArray(value.events) ||
+      value.events.length > maxEvents || !value.events.every(isLedgerEvent)) return false;
+  const events = value.events as AgentForecastLedgerEvent[];
+  const recordIds = new Set<string>();
+  const issues = new Map<string, AgentForecastIssue>();
+  const terminal = new Set<string>();
+  for (const event of events) {
+    if (recordIds.has(event.recordId)) return false;
+    recordIds.add(event.recordId);
+    if (event.eventType === 'ISSUED') {
+      if (issues.has(event.forecastId)) return false;
+      issues.set(event.forecastId, event.issue!);
+      continue;
+    }
+    const issue = issues.get(event.forecastId);
+    if (!issue || terminal.has(event.forecastId)) return false;
+    if (event.eventType === 'RESOLVED') {
+      const resolution = event.resolution!;
+      if (resolution.forwardSessionCount !== issue.horizon ||
+          resolution.baselineSessionDate !== issue.asOfSessionDate ||
+          Math.abs(resolution.baselineClose - issue.baselineClose) > 0.0001 ||
+          resolution.exitSessionDate <= issue.asOfSessionDate ||
+          Date.parse(resolution.resolvedAtUtc) < Date.parse(issue.issuedAtUtc)) return false;
+    }
+    if (event.eventType === 'SUPERSEDED' && !issues.has(event.supersededByForecastId!)) return false;
+    terminal.add(event.forecastId);
+  }
+  return true;
 }
 
 function emptyDocument(nowUtc: string): AgentForecastLedgerDocument {
