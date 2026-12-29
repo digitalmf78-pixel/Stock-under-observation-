@@ -1147,7 +1147,9 @@ export async function createExpressApp(
         summaries: agentForecastLedger.calibrationSummaries(),
         limitations: [
           'Calibration summaries include only resolved, non-invalidated, non-superseded forecasts.',
-          'Brier scores and reliability bins are research diagnostics; sample quality is reported separately.',
+          'Brier scores, expected calibration error, and reliability-bin Wilson intervals are descriptive research diagnostics, not proof of empirical calibration.',
+          'Independent sample counts greedily exclude same-symbol forecasts whose forward outcome windows overlap; all resolved forecasts remain visible in aggregate scoring with an explicit overlap count.',
+          'Reliability-bin intervals are binomial descriptive intervals and do not adjust for cross-symbol dependence or common market shocks.',
           'Forecast horizons and model versions are never pooled.',
         ],
       });
