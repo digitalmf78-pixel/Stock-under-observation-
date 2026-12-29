@@ -215,3 +215,23 @@ test('event store recovers expired worker leases after restart', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('event store renews only an unexpired lease owned by the requesting worker', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-lease-renew-'));
+  let currentTime = new Date('2026-12-28T10:00:00.000Z');
+  try {
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json'), now: () => currentTime });
+    const ingested = await store.ingest(event());
+    await store.claimPending('worker-one', { limit: 1, leaseMs: 5_000 });
+    currentTime = new Date(currentTime.getTime() + 2_000);
+    assert.equal(await store.renewLease(ingested.event.eventId, 'wrong-worker', 5_000), false);
+    assert.equal(await store.renewLease(ingested.event.eventId, 'worker-one', 5_000), true);
+    currentTime = new Date(currentTime.getTime() + 4_000);
+    assert.equal(await store.acknowledge(ingested.event.eventId, 'worker-one'), true);
+    currentTime = new Date(currentTime.getTime() + 6_000);
+    assert.equal(await store.renewLease(ingested.event.eventId, 'worker-one', 5_000), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
