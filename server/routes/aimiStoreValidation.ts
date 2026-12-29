@@ -32,9 +32,16 @@ export function parseOptionalIsoDate(value: unknown): ParseResult<string | null>
 
 export function parseOptionalRecord(value: unknown): ParseResult<Record<string, unknown>> {
   if (value === undefined || value === null) return { valid: true, value: {} };
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? { valid: true, value: value as Record<string, unknown> }
-    : { valid: false };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { valid: false };
+  try {
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== 'string' || Buffer.byteLength(serialized, 'utf8') > 64 * 1024) {
+      return { valid: false };
+    }
+    return { valid: true, value: value as Record<string, unknown> };
+  } catch {
+    return { valid: false };
+  }
 }
 
 export function parseOptionalIsoUtcTimestamp(value: unknown): ParseResult<Date | null> {
