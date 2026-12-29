@@ -7,6 +7,7 @@ import { agentEventCasebook } from './agentEventCasebook.ts';
 export interface AgentEventConsumerStorePort {
   claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number; retryBaseMs?: number }): Promise<AgentEventRecord[]>;
   acknowledge(eventId: string, workerId: string): Promise<boolean>;
+  renewLease(eventId: string, workerId: string, leaseMs?: number): Promise<boolean>;
   fail(eventId: string, workerId: string, error: string, options?: { retryDelayMs?: number; maxAttempts?: number }): Promise<boolean>;
   getStats(): ReturnType<typeof agentEventStore.getStats>;
 }
@@ -86,25 +87,52 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
         const event = nextClaim[0];
         if (!event) break;
         claimedCount += 1;
+        let leaseLost = false;
+        let heartbeatError: string | null = null;
+        let heartbeatWork = Promise.resolve();
+        const heartbeatTimer = setInterval(() => {
+          heartbeatWork = heartbeatWork.then(async () => {
+            if (leaseLost) return;
+            const renewed = await eventStore.renewLease(event.eventId, workerId, leaseMs);
+            if (!renewed) leaseLost = true;
+          }).catch((error) => {
+            leaseLost = true;
+            heartbeatError = error instanceof Error ? error.message : String(error);
+          });
+        }, Math.max(250, Math.floor(leaseMs / 3)));
+        heartbeatTimer.unref?.();
         try {
           // Durable, idempotent evidence linking happens before acknowledgement.
-          // If the lease expires after persistence, replay safely upserts the same event IDs.
+          // Heartbeat renews the lease during slow casebook persistence.
           await casebook.upsertEvent(event);
+          clearInterval(heartbeatTimer);
+          await heartbeatWork;
+          if (leaseLost) {
+            lostLease += 1;
+            if (heartbeatError && errors.length < 20) errors.push(`${event.eventId}: lease heartbeat failed: ${heartbeatError.slice(0, 250)}`);
+            continue;
+          }
           const acknowledged = await eventStore.acknowledge(event.eventId, workerId);
           if (acknowledged) processed += 1;
           else lostLease += 1;
         } catch (error) {
+          clearInterval(heartbeatTimer);
+          await heartbeatWork;
           const message = error instanceof Error ? error.message : String(error);
-          const retryDelayMs = retryDelayFor(event.attemptCount, retryBaseMs);
-          const failed = await eventStore.fail(event.eventId, workerId, message, {
-            retryDelayMs,
-            maxAttempts,
-          });
-          if (failed) {
-            if (event.attemptCount >= maxAttempts) terminalFailed += 1;
-            else retried += 1;
-          } else {
+          if (leaseLost) {
             lostLease += 1;
+          } else {
+            const retryDelayMs = retryDelayFor(event.attemptCount, retryBaseMs);
+            const failed = await eventStore.fail(event.eventId, workerId, message, {
+              retryDelayMs,
+              maxAttempts,
+            });
+            if (failed) {
+              if (event.attemptCount >= maxAttempts) terminalFailed += 1;
+              else retried += 1;
+            } else {
+              lostLease += 1;
+            }
           }
           if (errors.length < 20) errors.push(`${event.eventId}: ${message.slice(0, 300)}`);
         }
