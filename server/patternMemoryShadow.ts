@@ -346,6 +346,30 @@ function makeEntryId(symbol: string, sessionDate: string, horizon: PatternMemory
   return `${symbol}|${sessionDate}|${horizon}`;
 }
 
+export type PatternMemoryIngestCutoffResult =
+  | { ok: true; maxAsOfDate: string }
+  | { ok: false; status: 400 | 503; error: 'INVALID_AS_OF_DATE' | 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' };
+
+export function resolvePatternMemoryIngestCutoff(
+  latestAllowed: unknown,
+  requestedAsOf?: unknown
+): PatternMemoryIngestCutoffResult {
+  if (typeof latestAllowed !== 'string' || !isValidIsoCalendarDateFast(latestAllowed)) {
+    return { ok: false, status: 503, error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' };
+  }
+  if (requestedAsOf === undefined || requestedAsOf === null) {
+    return { ok: true, maxAsOfDate: latestAllowed };
+  }
+  if (typeof requestedAsOf !== 'string' || !isValidIsoCalendarDateFast(requestedAsOf.trim())) {
+    return { ok: false, status: 400, error: 'INVALID_AS_OF_DATE' };
+  }
+  const normalizedRequested = requestedAsOf.trim();
+  return {
+    ok: true,
+    maxAsOfDate: normalizedRequested <= latestAllowed ? normalizedRequested : latestAllowed,
+  };
+}
+
 export function normalizePatternMemoryEntry(
   input: PatternMemoryEntryInput,
   options?: { maxAsOfDate?: string; nowUtc?: string }
