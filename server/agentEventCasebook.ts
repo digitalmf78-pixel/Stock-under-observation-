@@ -29,6 +29,7 @@ export interface AgentCaseEvidenceRef {
   source: string;
   eventTimeUtc: string;
   observedAtUtc: string;
+  ingestedAtUtc?: string;
   sourceUrl: string | null;
   headline: string | null;
   sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
@@ -104,6 +105,7 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     typeof value.eventType === 'string' && (AGENT_EVENT_TYPES as readonly string[]).includes(value.eventType) &&
     typeof value.source === 'string' &&
     isIsoUtc(value.eventTimeUtc) && isIsoUtc(value.observedAtUtc) &&
+    (value.ingestedAtUtc === undefined || isIsoUtc(value.ingestedAtUtc)) &&
     (value.sourceUrl === null || typeof value.sourceUrl === 'string') &&
     (value.headline === null || typeof value.headline === 'string') &&
     (value.sourceVerification === undefined || ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(value.sourceVerification))) &&
@@ -172,6 +174,7 @@ function toEvidence(event: AgentEventRecord): AgentCaseEvidenceRef {
     source: event.source,
     eventTimeUtc: event.eventTimeUtc,
     observedAtUtc: event.observedAtUtc,
+    ingestedAtUtc: event.ingestedAtUtc,
     sourceUrl: event.sourceUrl,
     headline: headlineOf(event),
     sourceVerification: ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(event.payload.sourceVerification))
@@ -332,9 +335,12 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         for (const item of document.cases) {
           if (item.scopeType !== 'SYMBOL' || item.scopeKey !== symbol) continue;
           for (const evidence of item.evidence) {
-            if (Date.parse(evidence.eventTimeUtc) > Date.parse(eventCutoffUtc) ||
+            // Only records with an actual local ingestion timestamp can prove the system knew about them by the forecast issue time.
+            // Legacy casebook entries without this field are intentionally excluded from PIT forecast evidence.
+            if (!evidence.ingestedAtUtc ||
+                Date.parse(evidence.eventTimeUtc) > Date.parse(eventCutoffUtc) ||
                 Date.parse(evidence.eventTimeUtc) < Date.parse(sinceEventUtc) ||
-                Date.parse(evidence.observedAtUtc) > Date.parse(observedCutoffUtc)) continue;
+                Date.parse(evidence.ingestedAtUtc) > Date.parse(observedCutoffUtc)) continue;
             const prior = unique.get(evidence.eventId);
             if (!prior || evidence.observedAtUtc > prior.observedAtUtc) unique.set(evidence.eventId, structuredClone(evidence));
           }
