@@ -2272,7 +2272,7 @@ test('same-session Brain cache rebuilds when the current Radar Logbook symbol se
       getSessionDate: () => '2026-12-18',
       getForecastSymbols: async () => {
         symbolProbeCalls += 1;
-        return symbolProbeCalls === 1 ? ['SYM1', 'SYM2', 'SYM3'] : ['SYM1', 'SYM2', 'SYM3', 'SYM4'];
+        return ['SYM1', 'SYM2', 'SYM3', 'SYM4'];
       },
       loadInputs: async () => load(),
       forecastContextBuilder: (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
