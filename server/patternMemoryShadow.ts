@@ -46,6 +46,7 @@ export interface PatternMemoryEntry {
   sessionDate: string;
   exitDate: string | null;
   horizon: PatternMemoryHorizon;
+  forwardSessionCount?: number;
   outcome: PatternMemoryOutcome;
   outcomeBasis?: 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD' | 'LEGACY_UNSPECIFIED';
   forwardReturnPct: number | null;
@@ -83,6 +84,7 @@ export interface PatternMemoryEntryInput {
   sessionDate: string;
   exitDate?: string | null;
   horizon: PatternMemoryHorizon;
+  forwardSessionCount?: number;
   outcome: PatternMemoryOutcome;
   forwardReturnPct: number | null;
   maePct: number | null;
@@ -294,6 +296,7 @@ function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemory
   return Boolean(
     typeof value.id === 'string' && value.id.trim() && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
     isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
+    (value.forwardSessionCount === undefined || (typeof value.forwardSessionCount === 'number' && value.forwardSessionCount === HORIZON_TO_DAYS[horizon as PatternMemoryHorizon])) &&
     VALID_OUTCOMES.has(String(value.outcome)) &&
     (value.outcomeBasis === undefined || value.outcomeBasis === 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD' || value.outcomeBasis === 'LEGACY_UNSPECIFIED') &&
     VALID_REGIMES.has(String(value.regime)) &&
@@ -369,6 +372,10 @@ export function normalizePatternMemoryEntry(
     return { ok: false, reason: 'INVALID_OUTCOME' };
   }
   const outcome = input.outcome;
+  const forwardSessionCount = input.forwardSessionCount;
+  if (forwardSessionCount !== HORIZON_TO_DAYS[horizon]) {
+    return { ok: false, reason: 'HORIZON_SESSION_COUNT_MISMATCH' };
+  }
 
   const rawRegime = input.regime ?? 'UNKNOWN';
   const regime: PatternMemoryRegime = VALID_REGIMES.has(String(rawRegime))
@@ -448,6 +455,7 @@ export function normalizePatternMemoryEntry(
       sessionDate,
       exitDate: exitDateRaw,
       horizon,
+      forwardSessionCount,
       outcome,
       outcomeBasis: 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD',
       forwardReturnPct,
@@ -1158,6 +1166,7 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
           sessionDate,
           exitDate: exitBar.date,
           horizon,
+          forwardSessionCount: days,
           outcome,
           forwardReturnPct,
           maePct,
