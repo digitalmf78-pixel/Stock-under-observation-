@@ -24,6 +24,9 @@ describe('buildAdminRefreshRequest & StockDetailView manual refresh gating', () 
       const headers = getAuthHeaders({ Authorization: 'Bearer firebase-id-token' });
       assert.equal(headers.get('Authorization'), 'Bearer firebase-id-token');
       assert.equal(headers.get('X-Admin-Token'), 'test-admin-session-token');
+      const legacyHeaders = getAuthHeaders();
+      assert.equal(legacyHeaders.get('Authorization'), 'Bearer test-admin-session-token');
+      assert.equal(legacyHeaders.get('X-Admin-Token'), 'test-admin-session-token');
       await logoutAdmin();
     } finally {
       fetchMock.mock.restore();
