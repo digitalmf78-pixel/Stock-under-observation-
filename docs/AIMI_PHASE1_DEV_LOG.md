@@ -417,7 +417,7 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 
 - Added `server/agentBrainForecastContext.ts`, a bounded, read-only projection from the immutable forecast ledger into Brain-ready context.
 - Projects the latest eligible forecast per exact symbol and horizon (1/3/5/10/20), preserving deterministic probability, confidence interval, effective sample size, sample quality, lifecycle state, resolved outcome, issue cutoff, evidence references, counter-evidence and invalidation conditions.
-- The context builder enforces issue-time and lifecycle-time point-in-time cutoffs, rejects invalid cutoffs, caps the ledger scan at 10,000 events, and reports PARTIAL if older rows remain beyond the cap.
+- The context builder enforces both forecast issue time and actual ledger-recorded availability time, plus lifecycle-recorded time; it rejects invalid cutoffs, caps the ledger scan at 10,000 events, and reports PARTIAL if older rows remain beyond the cap.
 - Future lifecycle outcomes are not exposed before their recorded timestamp. Ledger read failures fail closed to UNAVAILABLE.
 - Calibration summaries are temporarily withheld until the merged ledger API supports strict as-of filtering; all-time calibration results must not leak future outcomes into a point-in-time Brain answer.
 - Wired the context into the AI Advisor deterministic fallback and a separately labelled `[AIMI FORECAST CONTEXT]` Gemini input block. Gemini is instructed to copy probabilities and evidence exactly and not infer causality.
