@@ -55,6 +55,18 @@ test('builds deterministic PIT-safe estimates from matured EQ-only analogue wind
   assert.equal(first.probabilityAboveBaselinePct, second.probabilityAboveBaselinePct);
 });
 
+test('supports all approved forecast horizons', () => {
+  const histories = Array.from({ length: 40 }, (_, i) =>
+    makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const asOf = histories[0]!.bars.at(-1)!.date;
+  for (const horizon of [1, 3, 5, 10, 20] as const) {
+    const result = buildHistoricalAnalogueForecast({
+      symbol: 'SYM00', horizon, asOfSessionDate: asOf, histories,
+    });
+    assert.equal(result.status, 'READY', `horizon ${horizon}`);
+  }
+});
+
 test('future bars beyond the as-of cutoff cannot change the training dataset', () => {
   const histories = Array.from({ length: 40 }, (_, i) =>
     makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
