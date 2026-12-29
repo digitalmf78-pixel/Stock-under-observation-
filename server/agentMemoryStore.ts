@@ -191,7 +191,7 @@ function isValidAgentMemory(value: unknown): value is AgentEpisodicMemory {
   }
   for (const [key, raw] of Object.entries(value.regimeHistory)) {
     if (!isPlainRecord(raw) || typeof raw.regime !== 'string' || raw.regime !== key ||
-        !isNonNegativeInteger(raw.sessionsRecorded) || !isValidIsoCalendarDateFast(raw.latestDate) ||
+        !isNonNegativeInteger(raw.sessionsRecorded) || typeof raw.latestDate !== 'string' || !isValidIsoCalendarDateFast(raw.latestDate) ||
         !isNullableFiniteNumber(raw.lastWinRatePct) || !isNullableFiniteNumber(raw.lastAvgReturnPct)) return false;
   }
   if (!Array.isArray(value.newsRedFlags) || !value.newsRedFlags.every((raw) =>
