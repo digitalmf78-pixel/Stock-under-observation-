@@ -2535,10 +2535,9 @@ export async function createExpressApp(
       res.json(result);
       void dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate).catch(() => undefined);
       if (sourceFilter === 'ALL' && !q?.trim() && (!Number.isFinite(windowDays) || windowDays === 21)) {
-        try {
-          updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
-        } catch {
-          // Non-fatal EOD episodic memory update
+        const memoryUpdate = updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
+        if (memoryUpdate.persistenceStatus !== 'PERSISTED') {
+          console.warn('[AgentMemory] EOD update was not persisted:', memoryUpdate.persistenceError ?? 'unknown error');
         }
       }
     } catch (err) {
