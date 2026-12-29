@@ -139,15 +139,18 @@ aimiStoreRouter.post('/events', dependencies.requireAdminAuth, aimiWriteRateLimi
     const severity = body.severity === undefined
       ? { valid: true as const, value: 'INFO' }
       : parseOptionalBoundedString(body.severity, 32, { uppercase: true });
-    if (!payload.valid || !severity.valid) {
-      res.status(400).json({ error: 'payloadJson must be a JSON object and severity must be a non-empty string of at most 32 characters.' });
+    const symbol = body.symbol === undefined || body.symbol === null
+      ? { valid: true as const, value: null }
+      : parseOptionalBoundedString(body.symbol, 32, { uppercase: true });
+    if (!payload.valid || !severity.valid || !symbol.valid) {
+      res.status(400).json({ error: 'payloadJson must be a JSON object; severity must be a non-empty string of at most 32 characters; symbol must be a non-empty string of at most 32 characters when supplied.' });
       return;
     }
     const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const inserted = await dependencies.appendAimiEvent({
       eventKey,
       eventType,
-      symbol: typeof body.symbol === 'string' ? body.symbol.trim() : null,
+      symbol: symbol.value ?? null,
       asOfDate: body.asOfDate,
       source,
       severity: severity.value!,
