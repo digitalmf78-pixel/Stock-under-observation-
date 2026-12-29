@@ -53,3 +53,16 @@ test('optional checkpoint timestamps require canonical UTC ISO timestamps', () =
   assert.equal(parseOptionalIsoUtcTimestamp('not-a-date').valid, false);
   assert.deepEqual(parseOptionalIsoUtcTimestamp(undefined), { valid: true, value: null });
 });
+
+
+test('canonical content hashes ignore object key order but detect changed event content', async () => {
+  const { createCanonicalContentHash } = await import('../src/db/aimiStoreSafety.ts');
+  assert.equal(
+    createCanonicalContentHash({ eventKey: 'k', payloadJson: { a: 1, b: 2 } }),
+    createCanonicalContentHash({ payloadJson: { b: 2, a: 1 }, eventKey: 'k' }),
+  );
+  assert.notEqual(
+    createCanonicalContentHash({ eventKey: 'k', payloadJson: { a: 1 } }),
+    createCanonicalContentHash({ eventKey: 'k', payloadJson: { a: 2 } }),
+  );
+});
