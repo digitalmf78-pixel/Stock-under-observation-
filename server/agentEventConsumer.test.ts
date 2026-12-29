@@ -166,6 +166,34 @@ test('consumer integrates real event store and persistent casebook before queue 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('separate consumers cannot claim the same pending event concurrently in one process', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-consumer-concurrent-'));
+  try {
+    const eventStore = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const casebook = createAgentEventCasebook({ casebookPath: path.join(dir, 'cases.json') });
+    await eventStore.ingest({
+      eventType: 'NEWS_ITEM', source: 'GNEWS', sourceEventId: 'concurrent-001',
+      eventTimeUtc: '2026-12-28T09:00:00.000Z', observedAtUtc: '2026-12-28T09:01:00.000Z',
+      symbols: ['ABC'], payload: { headline: 'Concurrent event' },
+    });
+    let upserts = 0;
+    const original = casebook.upsertEvent.bind(casebook);
+    (casebook as unknown as { upsertEvent: typeof casebook.upsertEvent }).upsertEvent = async eventRecord => {
+      upserts += 1;
+      await new Promise(resolve => setTimeout(resolve, 5));
+      return original(eventRecord);
+    };
+    const makeConsumer = (workerId: string) => createAgentEventConsumer({ eventStore, casebook, workerId });
+    const results = await Promise.all([makeConsumer('consumer-one').runCycle(), makeConsumer('consumer-two').runCycle()]);
+    assert.equal(results.reduce((sum, result) => sum + result.claimed, 0), 1);
+    assert.equal(upserts, 1);
+    assert.equal((await eventStore.getStats()).processed, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('event consumer scheduler stop drains its active cycle', async () => {
   let release: (() => void) | undefined;
   let started: (() => void) | undefined;
