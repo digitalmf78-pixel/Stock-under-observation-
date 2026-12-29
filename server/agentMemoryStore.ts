@@ -6,6 +6,7 @@ import type {
   RadarLogbookResponse,
 } from '../src/types/trading.ts';
 import { atomicWriteJsonSync } from './filePersistence.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
 export const DEFAULT_AGENT_MEMORY_PATH = path.join(
   process.cwd(),
@@ -84,6 +85,8 @@ export interface AgentEpisodicMemory {
   newsRedFlags: NewsRedFlagPattern[];
   keyLessons: string[];
   recentFailurePatterns: string[];
+  persistenceStatus?: 'PERSISTED' | 'NOT_PERSISTED';
+  persistenceError?: string | null;
 }
 
 export interface UpdateAgentMemoryOptions {
@@ -144,6 +147,63 @@ function createDefaultAgentMemory(): AgentEpisodicMemory {
   };
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function isNullableFiniteNumber(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isValidDateOrNull(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && isValidIsoCalendarDateFast(value));
+}
+
+function isValidAgentMemory(value: unknown): value is AgentEpisodicMemory {
+  if (!isPlainRecord(value) || value.schemaVersion !== 1) return false;
+  if (!(typeof value.lastUpdatedUtc === 'string' && (value.lastUpdatedUtc === '' || Number.isFinite(Date.parse(value.lastUpdatedUtc))))) return false;
+  if (!isValidDateOrNull(value.windowStartDate) || !isValidDateOrNull(value.windowEndDate)) return false;
+  if (!(value.marketRegime === null || typeof value.marketRegime === 'string')) return false;
+  if (!isNonNegativeInteger(value.totalLogbookEntriesAnalyzed) ||
+      !isNonNegativeInteger(value.triggeredCount) ||
+      !isNonNegativeInteger(value.evaluatedCount) ||
+      !isNullableFiniteNumber(value.overallWinRatePct) ||
+      !isNullableFiniteNumber(value.overallAvgReturnPct)) return false;
+
+  if (!isPlainRecord(value.setupStats) || !isPlainRecord(value.sectorPerformance) || !isPlainRecord(value.regimeHistory)) return false;
+  for (const [key, raw] of Object.entries(value.setupStats)) {
+    if (!isPlainRecord(raw) || typeof raw.setupType !== 'string' || raw.setupType !== key) return false;
+    for (const field of ['totalObserved', 'triggeredCount', 'evaluatedCount', 'openCount', 'missedExpiredCount', 'invalidatedCount', 'winCount', 'lossCount', 'breakevenCount', 't1HitCount', 't2HitCount', 'slHitCount']) {
+      if (!isNonNegativeInteger(raw[field])) return false;
+    }
+    if (!isNullableFiniteNumber(raw.winRatePct) || !isNullableFiniteNumber(raw.avgReturnPct)) return false;
+  }
+  for (const [key, raw] of Object.entries(value.sectorPerformance)) {
+    if (!isPlainRecord(raw) || typeof raw.sector !== 'string' || raw.sector !== key) return false;
+    for (const field of ['totalObserved', 'triggeredCount', 'evaluatedCount', 'winCount', 'lossCount']) {
+      if (!isNonNegativeInteger(raw[field])) return false;
+    }
+    if (!isNullableFiniteNumber(raw.winRatePct) || !isNullableFiniteNumber(raw.avgReturnPct)) return false;
+  }
+  for (const [key, raw] of Object.entries(value.regimeHistory)) {
+    if (!isPlainRecord(raw) || typeof raw.regime !== 'string' || raw.regime !== key ||
+        !isNonNegativeInteger(raw.sessionsRecorded) || !isValidIsoCalendarDateFast(raw.latestDate) ||
+        !isNullableFiniteNumber(raw.lastWinRatePct) || !isNullableFiniteNumber(raw.lastAvgReturnPct)) return false;
+  }
+  if (!Array.isArray(value.newsRedFlags) || !value.newsRedFlags.every((raw) =>
+    isPlainRecord(raw) && typeof raw.pattern === 'string' && isNonNegativeInteger(raw.count) &&
+    Array.isArray(raw.examples) && raw.examples.every((item) => typeof item === 'string') &&
+    typeof raw.lastSeenDate === 'string' && (raw.lastSeenDate === '' || isValidIsoCalendarDateFast(raw.lastSeenDate))
+  )) return false;
+  if (!Array.isArray(value.keyLessons) || !value.keyLessons.every((item) => typeof item === 'string')) return false;
+  if (!Array.isArray(value.recentFailurePatterns) || !value.recentFailurePatterns.every((item) => typeof item === 'string')) return false;
+  return true;
+}
+
 function classifyOutcome(entry: RadarLogbookEntry): 'WIN' | 'LOSS' | 'BREAKEVEN' | 'OPEN' | 'NOT_TRIGGERED' {
   if (entry.observationState !== 'ENTRY_TRIGGERED') return 'NOT_TRIGGERED';
   if (entry.t2Hit || entry.t1Hit || entry.outcomeBadge === 'T2_HIT' || entry.outcomeBadge === 'T1_HIT') {
@@ -188,7 +248,7 @@ function buildCompactLessons(params: {
   }
 
   const rankedSetups = Object.values(params.setupStats)
-    .filter((s) => s.evaluatedCount > 0 && s.winRatePct !== null)
+    .filter((s) => s.evaluatedCount >= 5 && s.winRatePct !== null)
     .sort((a, b) => (b.winRatePct ?? -1) - (a.winRatePct ?? -1) || b.evaluatedCount - a.evaluatedCount);
 
   if (rankedSetups.length > 0) {
@@ -196,10 +256,18 @@ function buildCompactLessons(params: {
     lessons.push(
       `Top observed setup: ${best.setupType} (${best.winRatePct}% win rate, n=${best.evaluatedCount}, avg return ${best.avgReturnPct === null ? 'UNAVAILABLE' : `${best.avgReturnPct}%`}).`
     );
+  } else {
+    const lowSampleSetups = Object.values(params.setupStats)
+      .filter((s) => s.evaluatedCount > 0)
+      .sort((a, b) => b.evaluatedCount - a.evaluatedCount);
+    if (lowSampleSetups.length > 0) {
+      const sample = lowSampleSetups[0];
+      lessons.push(`Low-sample setup observation only: ${sample.setupType} (n=${sample.evaluatedCount}); no top-setup ranking until n>=5.`);
+    }
   }
 
   const rankedSectors = Object.values(params.sectorPerformance)
-    .filter((s) => s.evaluatedCount >= 2 && s.winRatePct !== null)
+    .filter((s) => s.evaluatedCount >= 5 && s.winRatePct !== null)
     .sort((a, b) => (b.winRatePct ?? -1) - (a.winRatePct ?? -1) || b.evaluatedCount - a.evaluatedCount);
 
   if (rankedSectors.length > 0) {
@@ -227,26 +295,14 @@ export function loadAgentMemory(memoryPath = DEFAULT_AGENT_MEMORY_PATH): AgentEp
   try {
     if (fs.existsSync(memoryPath)) {
       const raw = fs.readFileSync(memoryPath, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<AgentEpisodicMemory>;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const parsed: unknown = JSON.parse(raw);
+      if (isValidAgentMemory(parsed)) {
         return {
           ...createDefaultAgentMemory(),
           ...parsed,
-          setupStats:
-            parsed.setupStats && typeof parsed.setupStats === 'object' ? parsed.setupStats : {},
-          sectorPerformance:
-            parsed.sectorPerformance && typeof parsed.sectorPerformance === 'object'
-              ? parsed.sectorPerformance
-              : {},
-          regimeHistory:
-            parsed.regimeHistory && typeof parsed.regimeHistory === 'object'
-              ? parsed.regimeHistory
-              : {},
-          newsRedFlags: Array.isArray(parsed.newsRedFlags) ? parsed.newsRedFlags.slice(0, 12) : [],
-          keyLessons: Array.isArray(parsed.keyLessons) ? parsed.keyLessons.slice(0, 10) : [],
-          recentFailurePatterns: Array.isArray(parsed.recentFailurePatterns)
-            ? parsed.recentFailurePatterns.slice(0, 10)
-            : [],
+          newsRedFlags: parsed.newsRedFlags.slice(0, 12),
+          keyLessons: parsed.keyLessons.slice(0, 10),
+          recentFailurePatterns: parsed.recentFailurePatterns.slice(0, 10),
         };
       }
     }
@@ -529,8 +585,12 @@ export function updateMemoryFromLogbook(
   const updated = aggregateMemoryFromLogbook(logbook, previous, options);
   try {
     saveAgentMemory(updated, memoryPath);
-  } catch {
-    // Non-fatal persistence error; still return computed memory
+    return { ...updated, persistenceStatus: 'PERSISTED', persistenceError: null };
+  } catch (error) {
+    return {
+      ...updated,
+      persistenceStatus: 'NOT_PERSISTED',
+      persistenceError: error instanceof Error ? error.message.slice(0, 240) : 'Unknown memory persistence failure',
+    };
   }
-  return updated;
 }
