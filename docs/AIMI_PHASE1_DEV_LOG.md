@@ -806,3 +806,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **S0-20**: Casebook adds new event/scope case records up to 20,000, then throws; no archival or compaction path exists in the reviewed module. This becomes a hard stop for new Casebook linking once capacity is reached.
 - Confirmed **S0-21**: Event Store allows up to 10,000 records with payloads up to 64 KiB each, but has no aggregate document byte cap. Payload bytes alone can approach 625 MiB; each mutation rewrites the full JSON document. This is a bounded-count but excessive aggregate-size risk for the lightweight runtime.
 - Audit-only: no code change, no live DB operation, migration, merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Brain report evidence, cycle identity and freshness audit
+
+- Confirmed **AIMI-24-43**: Gemini synthesis prompt receives an aggregated compact summary (counts, sector names, limited shortlist verdicts), not the source-backed individual announcement/news/macro event records that the coordinator loaded. Macro cache contributes FII/DII data only. This is a capability gap against the agreed evidence-led market/geopolitical/corporate event research requirement.
+- Confirmed **AIMI-24-44**: morning and EOD schedules pass no distinct cycle type or previous-report window; both invoke the same coordinator and the prompt is hard-coded to an EOD brief. No explicit intervening-24-hour review window is constructed.
+- Confirmed **AIMI-24-45**: full morning/EOD runs do not request a fresh announcement/sector snapshot; only the separate six-hour risk-watch path forces those fetches. Full reports may therefore use stale cached source data.
+- These are audit findings within the already requested AIMI capability; no new capability was implemented. No code change, live DB operation, merge, AI Studio sync, or publish.
