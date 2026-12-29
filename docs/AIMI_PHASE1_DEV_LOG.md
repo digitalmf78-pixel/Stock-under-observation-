@@ -667,3 +667,15 @@ Branch: `audit/aimi-consolidated-remediation`
 - Branch commits: `76cd68ccad792fe31a6e88a67858d99536151eef` (child-process integration tests), `2fc53fc50023a63095413c1b2cbdf9c90cc63a40` (server wiring), `559559254412684a48ecca593bb2dc50402914fe` (controller source added to the remediation branch).
 - Exact-head CI for `559559254412684a48ecca593bb2dc50402914fe`: main `verify` and `module12-frozen-replay`, Dashboard focused tests/build, and EMA21/RSI14 focused tests/build were QUEUED at the last check. No PASS claimed.
 - No merge, SQL migration/query/backfill/write, AI Studio sync, or publish.
+
+
+## Worker drain rejection and synchronous shutdown failure hardening (2026-12-29)
+
+- Final review of the extracted shutdown controller found that `Promise.allSettled(...).then(() => true)` considered rejected worker-stop promises a successful drain. This could produce exit code 0 even when a scheduler failed to stop.
+- Updated `drainAgentWorkersWithinDeadline` to return true only when every stop promise fulfills; added a regression for rejected stop promises.
+- Wrapped scheduler `stop()` calls in promise continuations so synchronous throws are represented as failed drain results rather than escaping before the HTTP close path.
+- Wrapped Vite close invocation in a promise continuation so synchronous close errors are isolated and HTTP close still proceeds. Failed worker drain returns non-zero exit.
+- Added a controller regression with a synchronously throwing scheduler stop and synchronously throwing Vite close; asserts HTTP close still runs and exit code is 1.
+- Latest code changes are in `server/agentWorkerShutdown.ts`, `server/agentWorkerShutdown.test.ts`, `server/agentServerShutdownController.ts`, and `server/agentServerShutdownController.test.ts`. Audit finding AIMI-24-34 added to the consolidated register.
+- Exact-head CI after this code change is pending; no local test execution is claimed.
+- No SQL operation, merge, AI Studio sync, or publish.
