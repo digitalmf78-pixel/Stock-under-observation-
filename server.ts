@@ -3083,14 +3083,30 @@ export async function createExpressApp(
       try {
         const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
         const mode = typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : 'FROM_DISK';
-        const loaded = nsePipeline.isLoaded();
-        const latestAllowed =
-          (loaded ? nsePipeline.getOverview()?.latestSessionDate : null) ||
-          PATTERN_MEMORY_DEFAULT_MAX_AS_OF;
-        const requestedAsOf =
-          typeof body.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOfDate.trim())
-            ? body.asOfDate.trim()
-            : latestAllowed;
+        if (!nsePipeline.isLoaded()) {
+          try {
+            await nsePipeline.ensureLoadedAsync();
+          } catch {
+            res.status(503).json({ error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' });
+            return;
+          }
+        }
+        const latestAllowed = nsePipeline.getOverview()?.latestSessionDate;
+        const isValidAsOfDate = (value: unknown): value is string => {
+          if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+          const parsed = new Date(`${value}T00:00:00.000Z`);
+          return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+        };
+        if (!isValidAsOfDate(latestAllowed)) {
+          res.status(503).json({ error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' });
+          return;
+        }
+        const rawRequestedAsOf = typeof body.asOfDate === 'string' ? body.asOfDate.trim() : null;
+        if (rawRequestedAsOf !== null && !isValidAsOfDate(rawRequestedAsOf)) {
+          res.status(400).json({ error: 'INVALID_AS_OF_DATE' });
+          return;
+        }
+        const requestedAsOf = rawRequestedAsOf ?? latestAllowed;
         const maxAsOfDate = requestedAsOf <= latestAllowed ? requestedAsOf : latestAllowed;
 
         if (mode === 'FROM_DISK') {
