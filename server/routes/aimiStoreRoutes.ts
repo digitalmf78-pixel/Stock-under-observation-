@@ -67,7 +67,7 @@ aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/events', async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const eventKey = typeof body.eventKey === 'string' ? body.eventKey.trim() : '';
@@ -96,6 +96,10 @@ aimiStoreRouter.post('/events', async (req: AuthRequest, res) => {
     });
     res.status(inserted ? 201 : 200).json({ created: Boolean(inserted), event: inserted });
   } catch (error) {
+    if (error instanceof Error && error.message === 'AIMI_EVENT_KEY_CONFLICT') {
+      res.status(409).json({ error: 'Event key already exists with different content.' });
+      return;
+    }
     const message = error instanceof Error ? error.message : 'Failed to append AIMI event';
     res.status(500).json({ error: message });
   }
@@ -122,7 +126,7 @@ aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/casebook', async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim() : '';
@@ -187,7 +191,7 @@ aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/forecasts', async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const forecastKey = typeof body.forecastKey === 'string' ? body.forecastKey.trim() : '';
