@@ -905,3 +905,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added an injected-mirror regression proving the scheduler records its identity/status/metrics.
 - JSON cursor state remains authoritative; SQL mirror remains OFF by default. This is diagnostic coverage only, not durable or multi-host recovery.
 - No SQL readiness probe, migration, live DB write, merge, AI Studio sync or publish.
+
+- Follow-up: Price Context Refresh now serializes complete cycles across separate refresher instances within one Node process. Added a concurrent two-instance regression test to prevent duplicate cursor evaluation. This does not provide distributed locking or multi-host recovery.
