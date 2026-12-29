@@ -124,6 +124,7 @@ import {
   PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST,
   appendPatternMemoryEntries,
   buildResolvedPatternMemoryFromDiskReadOnly,
+  resolvePatternMemoryIngestCutoff,
   getPatternMemorySummaryReadOnly,
   type PatternMemoryEntryInput,
   type PatternMemoryHorizon,
@@ -3090,23 +3091,15 @@ export async function createExpressApp(
             return;
           }
         }
-        const latestAllowed = nsePipeline.getOverview()?.latestSessionDate;
-        const isValidAsOfDate = (value: unknown): value is string => {
-          if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-          const parsed = new Date(`${value}T00:00:00.000Z`);
-          return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-        };
-        if (!isValidAsOfDate(latestAllowed)) {
-          res.status(503).json({ error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' });
+        const cutoff = resolvePatternMemoryIngestCutoff(
+          nsePipeline.getOverview()?.latestSessionDate,
+          body.asOfDate
+        );
+        if (!cutoff.ok) {
+          res.status(cutoff.status).json({ error: cutoff.error });
           return;
         }
-        const rawRequestedAsOf = typeof body.asOfDate === 'string' ? body.asOfDate.trim() : null;
-        if (rawRequestedAsOf !== null && !isValidAsOfDate(rawRequestedAsOf)) {
-          res.status(400).json({ error: 'INVALID_AS_OF_DATE' });
-          return;
-        }
-        const requestedAsOf = rawRequestedAsOf ?? latestAllowed;
-        const maxAsOfDate = requestedAsOf <= latestAllowed ? requestedAsOf : latestAllowed;
+        const maxAsOfDate = cutoff.maxAsOfDate;
 
         if (mode === 'FROM_DISK') {
           const rawMax =
