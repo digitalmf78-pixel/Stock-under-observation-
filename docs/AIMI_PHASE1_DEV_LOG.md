@@ -424,3 +424,14 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - The deterministic fallback shows probability, horizon, target, confidence interval, sample quality, lifecycle, sample counts, source verification/freshness and counter-evidence.
 - Added tests for latest-per-horizon selection, evidence preservation, cutoff exclusion, future lifecycle exclusion, bounded scan status, fail-closed behavior and Advisor grounding.
 - No Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View or automated order behavior changed. No AI Studio sync/publish.
+
+
+## Silent Brain Coordinator Forecast Integration (2026-12-29) — implementation branch
+- Wired the existing AgentBrainForecastContext projection into Silent Brain Coordinator using exact symbols from the existing Scanner-derived Radar Logbook rows; no Scanner membership or ranking logic is changed.
+- Coordinator builds the context with a current UTC cutoff so forecasts issued after the EOD close can still appear in the current report, while issue/ledger-recorded timestamps and lifecycle-recorded timestamps remain constrained by the context builder.
+- Deterministic brief now displays the exact stored probability, horizon, confidence interval, sample quality/counts, lifecycle and limitations for a bounded set of forecasts. The target is explicitly described as P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions, not trade profitability or a trade signal.
+- Gemini receives a separately labelled compact aimiforecast evidence object. Its instruction explicitly forbids creating, interpolating, inferring or modifying forecast probabilities; event references remain association only, not causality. The immutable forecast context is also persisted separately in brain_brief.json, so it is not lost if Gemini omits it from prose.
+- Targeted cache defect identified and addressed: same-session fast-cache return previously ignored Forecast Ledger changes. The fast path now re-reads forecast context for the previously recorded exact symbol set; if probability, lifecycle, status or truncation changes, it bypasses the stale brief and rebuilds the coordinator output. Legacy cached briefs without forecast context do not take this shortcut.
+- Added nested cached-context validation and regression tests for exact symbol sourcing, deterministic probability display, persisted context, Gemini payload grounding, and same-session refresh when forecast content changes.
+- No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View or automated orders. No AI Studio sync/publish.
+- Status: implementation committed on feat/aimi-brain-coordinator-forecast-v1; exact-head CI and review pending. This branch is based on PR #228's head and is dependent on PR #228 merging first.
