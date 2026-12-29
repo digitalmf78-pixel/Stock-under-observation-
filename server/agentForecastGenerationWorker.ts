@@ -183,6 +183,12 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       if (state.sessionDate !== sessionDate || state.scannerUniverseHash !== scannerUniverseHash) {
         state = { ...state, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null };
       }
+      await withFileLock(statePath, () => {
+        const current = readState();
+        if (current.sessionDate !== sessionDate || current.scannerUniverseHash !== scannerUniverseHash) {
+          writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null });
+        }
+      });
 
       if (symbols.length === 0) {
         const completedAtUtc = now().toISOString();
@@ -241,6 +247,9 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         } else {
           try {
             const results = await generator.generateForSymbol(symbol, missing);
+            if (results.length !== missing.length || results.some(item => !missing.includes(item.forecast.horizon))) {
+              throw new Error('FORECAST_GENERATOR_RETURNED_INCOMPLETE_HORIZON_SET');
+            }
             symbolsAttempted += 1;
             for (const item of results) {
               if (item.status === 'RECORDED') {
