@@ -43,7 +43,7 @@ type LedgerPort = {
 
 type PriceSourcePort = {
   isLoaded?(): boolean;
-  getLatestSessionRefIso(): string;
+  getLatestValidatedSessionDate(): string | null;
   getHistoryForSymbol(symbol: string): DailyBhavRow[];
 };
 
@@ -98,7 +98,14 @@ export function createAgentForecastLifecycleWorker(
     inFlight = withFileLock(cursorPath, async () => {
       const cursor = readJsonSafe(cursorPath, emptyCursor(), { validate: isCursor, throwOnCorruptWithoutBackup: true });
       lastProcessedForecastId = cursor.lastProcessedForecastId;
-      const asOfSessionDate = priceSource.getLatestSessionRefIso();
+      const asOfSessionDate = priceSource.getLatestValidatedSessionDate();
+      if (!asOfSessionDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(asOfSessionDate) || !Number.isFinite(Date.parse(asOfSessionDate + 'T00:00:00.000Z')) || new Date(asOfSessionDate + 'T00:00:00.000Z').toISOString().slice(0, 10) !== asOfSessionDate) {
+        return {
+          status: 'PARTIAL', scanned: 0, resolved: 0, waitingForMaturity: 0, dataQualityBlocked: 0,
+          alreadyTerminal: 0, errors: ['Validated NSE EOD session date is unavailable; forecast lifecycle deferred.'],
+          asOfSessionDate: '', completedAtUtc: now().toISOString(),
+        };
+      }
       const doc = ledger.read();
       const issued = new Map<string, { symbol: string }>();
       const terminal = new Set<string>();
