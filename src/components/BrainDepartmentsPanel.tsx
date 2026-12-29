@@ -159,6 +159,77 @@ interface StrategyDiscoveryDeskSnapshot {
   findings: string[];
 }
 
+interface BrainForecastItem {
+  forecastId: string;
+  symbol: string;
+  horizon: 1 | 3 | 5 | 10 | 20;
+  target: 'CLOSE_ABOVE_BASELINE';
+  probabilityPct: number;
+  confidenceInterval95Pct: { lowerPct: number; upperPct: number } | null;
+  effectiveSampleSize: number | null;
+  sampleCount: number;
+  distinctSymbolCount: number;
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
+  modelId: string;
+  modelVersion: string;
+  issuedAtUtc: string;
+  asOfSessionDate: string;
+  lifecycle: 'ISSUED' | 'RESOLVED' | 'INVALIDATED' | 'SUPERSEDED';
+  resolvedOutcome: 0 | 1 | null;
+  resolvedAtUtc: string | null;
+  exitSessionDate: string | null;
+  evidenceRefs: Array<{
+    refType: 'AGENT_EVENT' | 'SCANNER_SNAPSHOT' | 'MARKET_BENCHMARK' | 'CORPORATE_FILING' | 'OTHER';
+    refId: string;
+    source: string;
+    sourceEventTimeUtc: string | null;
+    observedAtUtc: string;
+    ingestedAtUtc?: string;
+    casebookLinkedAtUtc?: string;
+    sourceUrl: string | null;
+    contentHash: string | null;
+    verification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' | 'NOT_APPLICABLE';
+    freshness: 'FRESH' | 'STALE' | 'UNAVAILABLE';
+  }>;
+  limitations: string[];
+  counterEvidence: string[];
+  invalidationConditions: string[];
+}
+
+interface BrainForecastCalibration {
+  horizon: 1 | 3 | 5 | 10 | 20;
+  modelId: string;
+  modelVersion: string;
+  resolvedCount: number;
+  distinctSymbolCount: number;
+  independentResolvedCount: number;
+  overlappingForecastCount: number;
+  expectedCalibrationErrorPct: number | null;
+  brierScore: number | null;
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
+  bins: Array<{
+    binStartPct: number;
+    binEndPct: number;
+    forecastCount: number;
+    distinctSymbolCount: number;
+    meanPredictedPct: number | null;
+    observedPositiveRatePct: number | null;
+    observedPositiveRate95Pct: { lowerPct: number; upperPct: number } | null;
+  }>;
+}
+
+interface BrainForecastContext {
+  schemaVersion: 1;
+  status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE';
+  generatedAtUtc: string;
+  asOfCutoffUtc: string;
+  requestedSymbols: string[];
+  forecasts: BrainForecastItem[];
+  calibration: BrainForecastCalibration[];
+  truncated: boolean;
+  limitations: string[];
+}
+
 interface BrainBriefResponse {
   lastProcessedSessionDate: string | null;
   lastUpdatedUtc: string;
@@ -171,6 +242,7 @@ interface BrainBriefResponse {
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
+  forecastContext?: BrainForecastContext | null;
   shortlistDebate?: {
     readOnly: true;
     asOfDate: string | null;
@@ -480,6 +552,99 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   ))}
                 </div>
               </div>
+            )}
+          </div>
+
+          {/* AIMI Forecast and point-in-time calibration — independent of Gemini prose */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">AIMI Forecast &amp; Calibration</h3>
+                <p className="text-[11px] text-slate-500">P(close above baseline after N validated EQ sessions) · Immutable point-in-time estimate · Research only, not a trade signal</p>
+              </div>
+              <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700">
+                {brief?.forecastContext?.status ?? 'UNAVAILABLE'}
+              </span>
+            </div>
+            {brief?.forecastContext ? (
+              <>
+                <div className="text-[10px] text-slate-500">
+                  As-of cutoff: {brief.forecastContext.asOfCutoffUtc} · Symbols: {brief.forecastContext.requestedSymbols.length}
+                  {brief.forecastContext.truncated ? ' · Ledger scan truncated' : ''}
+                </div>
+                {brief.forecastContext.forecasts.length > 0 ? (
+                  <div className="grid max-h-[560px] grid-cols-1 gap-2 overflow-y-auto pr-1 md:grid-cols-2 xl:grid-cols-3">
+                    {brief.forecastContext.forecasts.map((forecast) => (
+                      <div key={forecast.forecastId} className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-slate-900">{forecast.symbol} · T+{forecast.horizon}</span>
+                          <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">{forecast.lifecycle}</span>
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-lg font-bold tabular-nums text-slate-900">{forecast.probabilityPct.toFixed(2)}%</span>
+                          <span className="text-[10px] text-slate-500">
+                            {forecast.confidenceInterval95Pct
+                              ? `95% interval ${forecast.confidenceInterval95Pct.lowerPct}-${forecast.confidenceInterval95Pct.upperPct}%`
+                              : '95% interval unavailable'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          {forecast.sampleQuality} · n={forecast.sampleCount} · {forecast.distinctSymbolCount} symbols · ESS={forecast.effectiveSampleSize ?? 'N/A'}
+                          {forecast.resolvedOutcome === null ? '' : ` · outcome ${forecast.resolvedOutcome}`}
+                        </div>
+                        {forecast.evidenceRefs.length > 0 && (
+                          <p className="text-[10px] text-slate-600">
+                            Evidence: {forecast.evidenceRefs.slice(0, 2).map((ref) => `${ref.source} · ${ref.verification} · ${ref.freshness}`).join(' | ')}
+                          </p>
+                        )}
+                        {forecast.counterEvidence.length > 0 && (
+                          <p className="text-[10px] text-amber-800">Counter-evidence: {forecast.counterEvidence.slice(0, 2).join('; ')}</p>
+                        )}
+                        {forecast.invalidationConditions.length > 0 && (
+                          <p className="text-[10px] text-slate-500">Invalidation: {forecast.invalidationConditions.slice(0, 2).join('; ')}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                    No eligible forecast estimates for the requested Scanner-derived symbols at this cutoff.
+                  </p>
+                )}
+
+                {brief.forecastContext.calibration.length > 0 ? (
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
+                    <div className="text-xs font-bold text-slate-800">Point-in-time calibration diagnostics</div>
+                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+                      {brief.forecastContext.calibration.map((calibration) => (
+                        <div key={`${calibration.modelId}-${calibration.modelVersion}-${calibration.horizon}`} className="rounded-lg border border-slate-200 p-3 text-[11px]">
+                          <div className="font-semibold text-slate-900">T+{calibration.horizon} · {calibration.modelId} {calibration.modelVersion}</div>
+                          <div className="mt-1 grid grid-cols-2 gap-1 text-slate-600">
+                            <span>Brier: {calibration.brierScore ?? 'UNAVAILABLE'}</span>
+                            <span>ECE: {calibration.expectedCalibrationErrorPct ?? 'UNAVAILABLE'}%</span>
+                            <span>Independent: {calibration.independentResolvedCount}/{calibration.resolvedCount}</span>
+                            <span>Overlap: {calibration.overlappingForecastCount}</span>
+                            <span>Symbols: {calibration.distinctSymbolCount}</span>
+                            <span>{calibration.sampleQuality}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-slate-500">Descriptive diagnostics only; they do not prove empirical calibration or remove common-market dependence.</p>
+                  </div>
+                ) : (
+                  <p className="border-t border-slate-200 pt-3 text-[10px] text-slate-500">
+                    Calibration unavailable at this cutoff: no eligible resolved forecast outcomes are available yet.
+                  </p>
+                )}
+                {brief.forecastContext.limitations.length > 0 && (
+                  <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-500">
+                    {brief.forecastContext.limitations.slice(0, 4).map((limitation, idx) => <li key={idx}>{limitation}</li>)}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-slate-500">Forecast context is unavailable. No probability is inferred or generated by the UI.</p>
             )}
           </div>
 
