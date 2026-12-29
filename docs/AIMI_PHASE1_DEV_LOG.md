@@ -898,3 +898,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - **AIMI-24-52:** Removed production auto-provision/local-file/process-random signing-key fallback. `assertProductionSecurityConfig()` now fails server startup when `SESSION_SECRET` is absent, shorter than 32 characters, or a known placeholder. Admin token signing independently fails closed as defense in depth. Added tests for missing, weak, valid production secrets and development behavior.
 - **Operational consequence:** The current AI Studio runtime debug log previously showed a 6-character `SESSION_SECRET`. If this PR is later synced without first configuring a strong shared deployment secret, production startup will intentionally fail. Set/rotate the secret in AI Studio's deployment secret configuration before sync; do not disclose it in chat, commit it, or log it.
 - This code is Draft PR only; no AI Studio secret was read/changed, no sync/publish, no live SQL operations.
+
+
+## PR #232 — Price Context checkpoint diagnostics
+- Added the existing opt-in, non-blocking SQL checkpoint mirror to the Price Context Refresh scheduler, with worker metrics and PARTIAL/SUCCESS status.
+- Added an injected-mirror regression proving the scheduler records its identity/status/metrics.
+- JSON cursor state remains authoritative; SQL mirror remains OFF by default. This is diagnostic coverage only, not durable or multi-host recovery.
+- No SQL readiness probe, migration, live DB write, merge, AI Studio sync or publish.
