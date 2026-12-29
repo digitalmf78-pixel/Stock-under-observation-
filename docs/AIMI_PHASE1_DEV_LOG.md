@@ -556,3 +556,23 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added `server/agentForecastLifecycleWorker.test.ts` regression coverage that constructs a fresh worker for each cycle and verifies the second/third workers resume after the prior forecast rather than repeating the first pending batch.
 - Commit: `700d8dda5f616ca21cadcbb4557ad4908d47920b` (worker) and `1c60e764a6455eef36a31db581f6ac486f480643` (restart regression test).
 - Verification remains pending exact-head CI; no local test execution is claimed. No SQL checkpoint usage, live database write, AI Studio sync, publish, PR, or merge.
+
+
+## AIMI SQL API isolation and strict validation remediation (2026-12-29)
+
+- Confirmed the existing CI workflow only runs on pushes to `main/master` and pull requests targeting those branches; feature-branch pushes alone do not produce CI runs. Consolidated PR remains deferred until the remediation batch is ready.
+- Moved `app.use('/api/aimi-store', aimiStoreRouter)` ahead of the generic `/api` Scanner warmup middleware in `server.ts`. SQL store requests no longer wait for NSE Scanner warmup; router-level Firebase/admin authentication remains intact.
+- Fixed the SQL limit parser's incorrectly escaped digit regex by extracting strict parsers into `server/routes/aimiStoreValidation.ts`. Numeric limits now accept digit-only values and reject malformed, unsafe, zero, and over-limit values.
+- Added strict parsers for optional finite numeric values, booleans, ISO calendar dates, canonical UTC timestamps, and JSON objects. Casebook writes now reject malformed numeric/boolean/maturity-date/metadata fields instead of silently coercing them. Forecast writes reject malformed confidence, horizon, and payload fields. Event payloads must be JSON objects. Checkpoint writes validate status enum, session date, cursor object, and canonical UTC timestamps.
+- Added `server/aimiStoreValidation.test.ts` covering the parser edge cases. These tests are included by the existing `server/*.test.ts` glob.
+- Exact commits:
+  - `7a11da664fcdf0f49dfb3df24b6f33475106929b` — strict parser module.
+  - `27fb9832bc4c932eb826779dcd0b9cde61b5dc17` — parser regression tests.
+  - `2c21cce7a1b605a6073ed4229aa545d777b03125` — strict Casebook/Forecast/Event route input validation.
+  - `6d28bc5a9ca8ade3d1e81273bad3ca4c9705ba1d` — mount SQL router before Scanner warmup.
+  - `a5cdac47edcb56262381dc396c07c7ed8e63940d` — explicit TypeScript narrowing for Casebook parser results.
+  - `4d63d56919eab919794f5dda33ecfd2eddde23fc` — strict UTC timestamp parser.
+  - `0daffa7bce9984fefd2830f1b4dddd820ad6baba` — strict checkpoint route validation.
+  - `62e3c8aa1b32a7236573fc8840aab3db8e2bf0bf` — checkpoint timestamp tests.
+  - `bc1ad8589e86fba71b1a11c7cf82f6c7bbd12c68` — explicit numeric type guard for forecast horizon.
+- Verification pending exact-head CI and route integration tests. No local test execution is claimed. Public/shared write authorization, ownership/merge semantics, payload size bounds, rate limits, and canonical duplicate-key hash conflict handling remain open. No live SQL write or migration, PR, merge, AI Studio sync, or publish.
