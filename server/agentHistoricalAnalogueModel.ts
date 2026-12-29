@@ -59,6 +59,12 @@ const FEATURE_KEYS: Array<keyof FeatureVector> = [
   'ema44GapPct', 'volatility20Pct', 'turnoverRatio5v20',
 ];
 
+function toFeatureSnapshot(features: FeatureVector): Record<string, number> {
+  return Object.fromEntries(
+    FEATURE_KEYS.map(key => [key, Number(features[key].toFixed(6))]),
+  ) as Record<string, number>;
+}
+
 function isIsoDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(`${value}T00:00:00.000Z`);
@@ -256,7 +262,7 @@ export function buildHistoricalAnalogueForecast(input: {
       });
     }
   }
-  if (samples.length < 30) return { ...baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_ANALOGUES'), sampleCount: samples.length, featureSnapshot: targetFeatures };
+  if (samples.length < 30) return { ...baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_ANALOGUES'), sampleCount: samples.length, featureSnapshot: toFeatureSnapshot(targetFeatures) };
 
   const scales = Object.fromEntries(FEATURE_KEYS.map(key => [key, scaleFor(samples.map(sample => sample.features[key]))])) as Record<keyof FeatureVector, { center: number; scale: number }>;
   const ranked = samples.map(sample => ({ sample, distance: distance(targetFeatures, sample.features, scales) }))
@@ -295,7 +301,7 @@ export function buildHistoricalAnalogueForecast(input: {
     distinctSymbolCount,
     effectiveSampleSize: Number(effectiveN.toFixed(2)),
     sampleQuality,
-    featureSnapshot: Object.fromEntries(FEATURE_KEYS.map(key => [key, Number(targetFeatures[key].toFixed(6))])),
+    featureSnapshot: toFeatureSnapshot(targetFeatures),
     counterEvidence: [
       `Nearest analogues: ${positiveCount} positive and ${negativeCount} non-positive outcomes.`,
       `The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small.`,
