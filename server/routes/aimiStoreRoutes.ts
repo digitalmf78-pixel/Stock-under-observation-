@@ -200,18 +200,29 @@ aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLi
       return;
     }
 
-    const rvol = parseOptionalFiniteNumber(body.rvol);
-    const deliveryPct = parseOptionalFiniteNumber(body.deliveryPct);
-    const forwardOutcome5dPct = parseOptionalFiniteNumber(body.forwardOutcome5dPct);
-    const maxAdverseExcursionPct = parseOptionalFiniteNumber(body.maxAdverseExcursionPct);
+    const parsePatchNumber = (value: unknown) => value === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalFiniteNumber(value);
+    const rvol = parsePatchNumber(body.rvol);
+    const deliveryPct = parsePatchNumber(body.deliveryPct);
+    const forwardOutcome5dPct = parsePatchNumber(body.forwardOutcome5dPct);
+    const maxAdverseExcursionPct = parsePatchNumber(body.maxAdverseExcursionPct);
     const catalystVerified = parseOptionalBoolean(body.catalystVerified);
     const lowSample = parseOptionalBoolean(body.lowSample);
-    const maturityDate = parseOptionalIsoDate(body.forwardOutcomeMaturityDate);
-    const metadata = parseOptionalRecord(body.metadataJson);
+    const maturityDate = body.forwardOutcomeMaturityDate === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalIsoDate(body.forwardOutcomeMaturityDate);
+    const metadata = body.metadataJson === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalRecord(body.metadataJson);
     const sampleFlag = parseOptionalEnum(body.sampleFlag, ['OK', 'LOW_SAMPLE'] as const);
+    const sectorRank = parseOptionalBoundedString(body.sectorRank, 64);
+    const catalystTag = parseOptionalBoundedString(body.catalystTag, 128);
+    const preSpikeEmaStructure = parseOptionalBoundedString(body.preSpikeEmaStructure, 256);
     if (!rvol.valid || !deliveryPct.valid || !forwardOutcome5dPct.valid || !maxAdverseExcursionPct.valid ||
-        !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid || !sampleFlag.valid) {
-      res.status(400).json({ error: 'Casebook numeric, boolean, sampleFlag, maturity-date, and metadata fields must use valid JSON types and values.' });
+        !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid || !sampleFlag.valid ||
+        !sectorRank.valid || !catalystTag.valid || !preSpikeEmaStructure.valid) {
+      res.status(400).json({ error: 'Casebook optional fields must use valid JSON types, bounded strings, numbers, booleans, dates, enums, and metadata objects.' });
       return;
     }
     const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
@@ -220,16 +231,15 @@ aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLi
       spikeDate: body.spikeDate,
       rvol: rvol.value,
       deliveryPct: deliveryPct.value,
-      sectorRank: typeof body.sectorRank === 'string' ? body.sectorRank.trim() : null,
-      catalystTag: typeof body.catalystTag === 'string' ? body.catalystTag.trim() : null,
-      catalystVerified: catalystVerified.value ?? false,
-      preSpikeEmaStructure:
-        typeof body.preSpikeEmaStructure === 'string' ? body.preSpikeEmaStructure.trim() : null,
+      sectorRank: sectorRank.value,
+      catalystTag: catalystTag.value,
+      catalystVerified: catalystVerified.value,
+      preSpikeEmaStructure: preSpikeEmaStructure.value,
       forwardOutcome5dPct: forwardOutcome5dPct.value,
       maxAdverseExcursionPct: maxAdverseExcursionPct.value,
       forwardOutcomeMaturityDate: maturityDate.value,
-      sampleFlag: sampleFlag.value ?? 'LOW_SAMPLE',
-      lowSample: lowSample.value ?? true,
+      sampleFlag: sampleFlag.value,
+      lowSample: lowSample.value,
       metadataJson: metadata.value,
       createdByUserId: user.id,
     });
