@@ -200,6 +200,50 @@ test('corrupt persisted ledger fails closed and is not overwritten', () => {
   }
 });
 
+test('all five approved horizons are accepted as separate forecast contracts', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    for (const horizon of [1, 3, 5, 10, 20] as const) {
+      const issue = makeIssue(horizon);
+      const result = await ledger.issue(issue);
+      assert.equal(result.event.issue?.horizon, horizon);
+    }
+    assert.equal(ledger.read().events.length, 5);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('invalidation is append-only and repeated identical invalidation is idempotent', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const issue = makeIssue(1);
+    await ledger.issue(issue);
+    const first = await ledger.invalidate(issue.forecastId, 'CORPORATE_ACTION_DISCONTINUITY');
+    const second = await ledger.invalidate(issue.forecastId, 'CORPORATE_ACTION_DISCONTINUITY');
+    assert.equal(first.recordId, second.recordId);
+    assert.equal(ledger.read().events.length, 2);
+    assert.equal(ledger.calibrationSummaries().length, 0);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('provisional issue sample quality requires conservative sample counts', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const issue = makeIssue(1);
+    issue.sampleCount = 12;
+    issue.distinctSymbolCount = 4;
+    await assert.rejects(() => ledger.issue(issue), /INVALID_FORECAST_ISSUE/);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('future-observed evidence is rejected by the issue validator', async () => {
   const tmp = makeTmpLedger();
   try {
