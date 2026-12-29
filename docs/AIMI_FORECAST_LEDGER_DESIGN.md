@@ -39,7 +39,7 @@ Use separate immutable lifecycle records linked by forecast ID:
 - `INVALIDATED`: data-integrity or corporate-action reason prevents a valid resolution.
 - `SUPERSEDED`: optional linkage to a newer forecast; the original remains in history.
 
-A correction is another append-only record with a reason, source provenance, and superseded record reference. Never edit or delete an issued forecast or prior resolution in place.
+A correction must eventually be represented by another append-only record with a reason, source provenance, and superseded record reference. The current implementation slice does not yet expose a correction event; it never edits or deletes an issued forecast or prior resolution in place.
 
 ## Point-in-time and resolution rules
 
@@ -93,5 +93,6 @@ No changes to Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trading formu
 - Added the versioned append-only ledger core, strict persisted-schema validation, issue idempotency, resolution/invalidation/supersession lifecycle, exact EQ-session resolution cutoff, and Brier/reliability summaries.
 - Calibration output explicitly warns that overlapping windows may be correlated and uses only LOW_SAMPLE / PROVISIONAL labels.
 - Added admin-authenticated read-only endpoints for ledger and calibration summaries. Forecast generation is deliberately NOT_ENABLED in this slice.
+- Explicit follow-up: add a source-provenance-backed CORRECTED resolution event before any production data-correction workflow is enabled; until then, corrections cannot silently overwrite or replace existing outcomes.
 - Regression coverage includes duplicate issue, exact horizon resolution, BE exclusion, duplicate EQ blocking, unresolved maturity, future-data cutoff, Brier score, horizon isolation, corrupt-store fail-closed, and future-observed evidence rejection.
 - Exact-head CI and code review are pending.
