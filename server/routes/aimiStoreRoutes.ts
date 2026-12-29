@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, type NextFunction } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
 import { createPool } from '../../src/db/index.ts';
 import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord } from './aimiStoreValidation.ts';
+import { createFixedWindowRateLimiter } from './aimiStoreRateLimit.ts';
 import {
   appendAimiEvent,
   getOrCreateUser,
@@ -16,6 +17,19 @@ import {
 } from '../../src/db/aimiStore.ts';
 
 export const aimiStoreRouter = Router();
+
+const allowAimiWrite = createFixedWindowRateLimiter({ maxRequests: 30, windowMs: 60_000 });
+
+function aimiWriteRateLimit(req: AuthRequest, res: import('express').Response, next: NextFunction): void {
+  const identity = req.user?.uid || req.ip || 'unknown';
+  const decision = allowAimiWrite(identity);
+  if (!decision.allowed) {
+    res.set('Retry-After', String(decision.retryAfterSeconds));
+    res.status(429).json({ error: 'AIMI write rate limit exceeded. Retry later.' });
+    return;
+  }
+  next();
+}
 
 const isIsoDate = isIsoCalendarDate;
 
@@ -67,7 +81,7 @@ aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const eventKey = typeof body.eventKey === 'string' ? body.eventKey.trim() : '';
@@ -126,7 +140,7 @@ aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim() : '';
@@ -191,7 +205,7 @@ aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const forecastKey = typeof body.forecastKey === 'string' ? body.forecastKey.trim() : '';
@@ -241,7 +255,7 @@ aimiStoreRouter.get('/checkpoints', adminAuth.requireAdminAuth, async (_req: Aut
   }
 });
 
-aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const workerName = typeof body.workerName === 'string' ? body.workerName.trim() : '';
