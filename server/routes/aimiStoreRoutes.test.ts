@@ -107,7 +107,7 @@ test('AIMI list routes normalize a valid symbol filter before storage queries', 
   });
   await withServer(router, async (request) => {
     for (const route of ['/events', '/casebook', '/forecasts']) {
-      const response = await request(`${route}?symbol= reliance `.replace(' ', '%20'));
+      const response = await request(`${route}?symbol=%20reliance%20`);
       assert.equal(response.status, 200);
     }
     assert.deepEqual(received, [
