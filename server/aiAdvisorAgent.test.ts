@@ -230,6 +230,23 @@ test('agentMemoryStore never fabricates 50% or 62.5% win rates when no trades ar
   assert.equal(memory.setupStats.PULLBACK_ENTRY.winRatePct, null);
   assert.equal(memory.setupStats.PULLBACK_ENTRY.avgReturnPct, null);
   assert.ok(memory.keyLessons.some((l) => l.includes('UNAVAILABLE')));
+  assert.equal(memory.keyLessons.some((l) => l.includes('Top observed setup:')), false);
+});
+
+test('agentMemoryStore labels a single resolved setup as low-sample instead of top-ranked', () => {
+  const oneResolved = makeEmptyLogbook([
+    makeSampleEntry({
+      symbol: 'ONECO',
+      entrySetupType: 'PULLBACK_ENTRY',
+      observationState: 'ENTRY_TRIGGERED',
+      t1Hit: true,
+      t2Hit: false,
+      slHit: false,
+      cumulativeReturnPct: 2,
+      outcomeBadge: 'T1_HIT',
+    }),
+  ]);
+  const memory = aggregateMemoryFromLogbook(oneResolved);
   assert.ok(memory.keyLessons.some((l) => l.includes('Low-sample setup observation only')));
   assert.equal(memory.keyLessons.some((l) => l.includes('Top observed setup:')), false);
 });
