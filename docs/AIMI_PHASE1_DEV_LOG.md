@@ -317,3 +317,20 @@ Base: `00d8794ca25acc55af7621d1f6127a042fdadd20`
 - Pattern Memory remains shadow-only; no auto-boost, auto-promotion, trade signal, or order execution.
 - The approved forecast ledger must record only deterministic probabilities with point-in-time provenance. LLM prose may explain evidence but must not invent or set probability values.
 - No AI Studio sync or publish.
+
+
+### Forecast & Learning Accountability remediation progress (branch work; CI not yet verified)
+
+- **AIMI-LEARN-002:** cluster identity now includes the forward horizon, so the default ALL view produces horizon-isolated clusters.
+- **AIMI-LEARN-003:** retrospective Pattern Memory builder now admits only EQ rows and marks duplicate EQ symbol/session dates ambiguous; any entry or forward window touching an ambiguous date is skipped.
+- **AIMI-LEARN-004:** new manual/resolved entries now require an exit date later than the entry date, finite forward return and MAE, and outcome/metric consistency. Exact market-session maturity for manually supplied ENTRIES remains to be validated; this finding is therefore PARTIAL until the manual-ingest contract proves the precise T+N session count.
+- **AIMI-LEARN-005:** Pattern Memory now exposes raw observation count separately from distinct-symbol count and bases LOW_SAMPLE / review readiness on distinct symbols, not repeated rows. Horizon-specific symbol counts are also included in by-horizon summaries.
+- **AIMI-LEARN-006:** new records persist `outcomeBasis=FIXED_MAE_7PCT_RESEARCH_THRESHOLD`; the UI now labels the rate as a 7% MAE threshold rather than an actual stop-loss execution. Legacy records remain readable with no invented basis.
+- **AIMI-LEARN-007:** advisor memory endpoint is now admin-auth protected, the client uses `authFetch`, and security regression coverage checks unauthenticated 401 plus authenticated access.
+- **AIMI-LEARN-008:** Agent Memory now validates top-level fields, nested maps/records, counts, dates, metrics, and array items before accepting persisted JSON; malformed parseable data falls back to safe defaults.
+- **AIMI-LEARN-009:** `updateMemoryFromLogbook` now returns explicit PERSISTED / NOT_PERSISTED status and a bounded error string rather than silently implying a durable write.
+- **AIMI-LEARN-010:** Pattern Memory ingestion now attempts to load the validated Scanner session and returns a retryable 503 when the session remains unavailable; invalid as-of dates return 400. The stale fixed-date fallback is removed.
+- **AIMI-LEARN-011:** episodic “Top observed setup” and top-sector lessons now require at least five resolved observations; smaller samples are described as low-sample only.
+- **AIMI-LEARN-001 remains OPEN:** no immutable probability forecast ledger or calibration lifecycle has been implemented in this remediation slice. This is the next dedicated development layer after the integrity changes; no numeric forecast probability may be claimed calibrated until that ledger and deterministic resolver exist.
+
+Verification pending: exact-head typecheck, lint, unit/regression tests, production build, Module 12 Frozen Replay, and relevant focused workflows. No AI Studio sync or publish.
