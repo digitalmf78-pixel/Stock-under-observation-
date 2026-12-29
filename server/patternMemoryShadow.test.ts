@@ -322,7 +322,7 @@ test('Pattern Memory store rejects malformed individual entries and nested entry
   const { file } = makeTmpStorePath();
   try {
     const normalized = normalizePatternMemoryEntry({
-      symbol: 'INFY', sessionDate: '2026-12-18', exitDate: '2026-12-28', horizon: 'T+5', outcome: 'WIN',
+      symbol: 'INFY', sessionDate: '2026-12-18', exitDate: '2026-12-22', horizon: 'T+5', outcome: 'WIN',
       forwardReturnPct: 2, maePct: -1, entrySnapshot: {},
     }, { maxAsOfDate: '2026-12-31', nowUtc: '2026-12-28T00:00:00.000Z' });
     assert.equal(normalized.ok, true);
