@@ -44,6 +44,10 @@ export function hasAdminToken(): boolean {
   return Boolean(adminToken);
 }
 
+export function getAdminSessionToken(): string | null {
+  return adminToken;
+}
+
 export function buildAdminRefreshRequest(
   baseUrl: string,
   forceRefresh = false,
@@ -60,7 +64,8 @@ export function buildAdminRefreshRequest(
 export function getAuthHeaders(extra?: HeadersInit): Headers {
   const headers = new Headers(extra);
   if (adminToken) {
-    headers.set('Authorization', `Bearer ${adminToken}`);
+    // Keep Firebase Authorization intact; Admin HMAC uses its own header.
+    headers.set('X-Admin-Token', adminToken);
   }
   return headers;
 }
