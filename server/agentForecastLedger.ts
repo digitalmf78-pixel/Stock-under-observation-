@@ -110,7 +110,8 @@ export interface AgentForecastCalibrationSummary {
   resolvedCount: number;
   distinctSymbolCount: number;
   brierScore: number | null;
-  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL' | 'RESEARCH_GRADE';
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
+  overlappingWindowCorrelationWarning: true;
   bins: AgentForecastCalibrationBin[];
 }
 
