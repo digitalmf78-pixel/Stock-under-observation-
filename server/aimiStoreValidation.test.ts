@@ -7,6 +7,7 @@ import {
   parseOptionalFiniteNumber,
   parseOptionalIsoDate,
   parseOptionalRecord,
+  parseOptionalIsoUtcTimestamp,
 } from './aimiStoreValidation.ts';
 
 test('SQL limit parser accepts digits and rejects malformed, unsafe, zero and excessive values', () => {
@@ -43,4 +44,12 @@ test('optional JSON payloads reject arrays and primitives', () => {
   assert.deepEqual(parseOptionalRecord({ ok: true }), { valid: true, value: { ok: true } });
   assert.equal(parseOptionalRecord([]).valid, false);
   assert.equal(parseOptionalRecord('bad').valid, false);
+});
+
+
+test('optional checkpoint timestamps require canonical UTC ISO timestamps', () => {
+  assert.equal(parseOptionalIsoUtcTimestamp('2026-12-29T08:00:00.000Z').valid, true);
+  assert.equal(parseOptionalIsoUtcTimestamp('2026-12-29 08:00:00').valid, false);
+  assert.equal(parseOptionalIsoUtcTimestamp('not-a-date').valid, false);
+  assert.deepEqual(parseOptionalIsoUtcTimestamp(undefined), { valid: true, value: null });
 });
