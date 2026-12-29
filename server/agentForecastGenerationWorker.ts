@@ -179,6 +179,21 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         state = { ...state, sessionDate, lastSymbol: null, completedSessionDate: null };
       }
 
+      if (symbols.length === 0) {
+        const completedAtUtc = now().toISOString();
+        const result: AgentForecastGenerationCycleResult = {
+          status: 'UNAVAILABLE', sessionDate, scannerSymbols: 0, symbolsAttempted: 0,
+          forecastsRecorded: 0, insufficient: 0, dataQualityBlocked: 0, alreadyIssued: 0,
+          errors: ['Scanner snapshot contained no validated EQ symbols for the current session.'],
+          completedAtUtc,
+        };
+        await withFileLock(statePath, () => {
+          const current = readState();
+          writeState({ ...current, sessionDate, lastCycleCompletedAtUtc: completedAtUtc, lastCycleStatus: 'UNAVAILABLE', totalCycles: current.totalCycles + 1 });
+        });
+        return result;
+      }
+
       if (state.completedSessionDate === sessionDate) {
         const completedAtUtc = now().toISOString();
         const result: AgentForecastGenerationCycleResult = {
@@ -197,10 +212,14 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       const startIndex = nextIndex < 0 ? symbols.length : nextIndex;
       const selected = symbols.slice(startIndex, startIndex + batchSize);
       const existing = new Set<string>();
-      for (const event of ledger.read().events) {
-        if (event.eventType === 'ISSUED' && event.issue) {
-          existing.add(forecastKey(event.issue.symbol, event.issue.horizon, event.issue.asOfSessionDate));
+      try {
+        for (const event of ledger.read().events) {
+          if (event.eventType === 'ISSUED' && event.issue) {
+            existing.add(forecastKey(event.issue.symbol, event.issue.horizon, event.issue.asOfSessionDate));
+          }
         }
+      } catch (error) {
+        errors.push('Forecast ledger: ' + (error instanceof Error ? error.message : String(error)).slice(0, 250));
       }
 
       let forecastsRecorded = 0;
@@ -209,7 +228,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       let alreadyIssued = 0;
       let symbolsAttempted = 0;
 
-      for (const symbol of selected) {
+      for (const symbol of errors.length === 0 ? selected : []) {
         const missing = AGENT_FORECAST_HORIZONS.filter(horizon => !existing.has(forecastKey(symbol, horizon, sessionDate)));
         if (missing.length === 0) {
           alreadyIssued += AGENT_FORECAST_HORIZONS.length;
