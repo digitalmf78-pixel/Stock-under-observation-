@@ -131,6 +131,35 @@ test('Brain Brief and Pattern Memory response validators reject malformed nested
   assert.equal(isValidBrainBriefResponse({ departments: {} }), false);
   const validBrief = { lastProcessedSessionDate: null, lastUpdatedUtc: '', marketRegime: 'UNAVAILABLE', executiveBrief: 'No brief', synthesisMode: 'DETERMINISTIC_FALLBACK', telegramDigestSent: false, lastTelegramDigestSessionDate: null, anomalies: [], departments: { radarLogbookDesk: null, institutionalDesk: null, volatilityBreakoutDesk: null, sectorWatchDesk: null } };
   assert.equal(isValidBrainBriefResponse(validBrief), true);
+  const validForecastContext = {
+    schemaVersion: 1,
+    status: 'AVAILABLE',
+    generatedAtUtc: '2026-12-29T10:00:00.000Z',
+    asOfCutoffUtc: '2026-12-29T10:00:00.000Z',
+    requestedSymbols: ['INFY'],
+    forecasts: [{
+      forecastId: 'forecast-1', symbol: 'INFY', horizon: 1, target: 'CLOSE_ABOVE_BASELINE',
+      probabilityPct: 62, confidenceInterval95Pct: { lowerPct: 45, upperPct: 75 },
+      effectiveSampleSize: 42, sampleCount: 80, distinctSymbolCount: 24,
+      sampleQuality: 'PROVISIONAL', modelId: 'analogue', modelVersion: '1',
+      issuedAtUtc: '2026-12-29T09:00:00.000Z', asOfSessionDate: '2026-12-29',
+      trainingDataCutoffDate: '2026-12-29', trainingDatasetHash: 'hash',
+      lifecycle: 'ISSUED', resolvedOutcome: null, resolvedAtUtc: null, exitSessionDate: null,
+      evidenceRefs: [], limitations: [], counterEvidence: [], invalidationConditions: [],
+    }],
+    calibration: [{
+      horizon: 1, modelId: 'analogue', modelVersion: '1', resolvedCount: 40,
+      independentResolvedCount: 36, overlappingForecastCount: 4, distinctSymbolCount: 20,
+      brierScore: 0.2, expectedCalibrationErrorPct: 8.5, sampleQuality: 'PROVISIONAL',
+      overlappingWindowCorrelationWarning: true,
+      bins: [{ binStartPct: 0, binEndPct: 10, forecastCount: 5, distinctSymbolCount: 5, meanPredictedPct: 5, observedPositiveRatePct: 10, observedPositiveRate95Pct: { lowerPct: 0, upperPct: 40 } }],
+    }],
+    truncated: false,
+    limitations: [],
+  };
+  assert.equal(isValidBrainBriefResponse({ ...validBrief, forecastContext: validForecastContext }), true);
+  assert.equal(isValidBrainBriefResponse({ ...validBrief, forecastContext: { ...validForecastContext, forecasts: [{ ...validForecastContext.forecasts[0], probabilityPct: 120 }] } }), false);
+  assert.equal(isValidBrainBriefResponse({ ...validBrief, forecastContext: { ...validForecastContext, calibration: [{ ...validForecastContext.calibration[0], bins: [{ ...validForecastContext.calibration[0].bins[0], binStartPct: -1 }] }] } }), false);
   assert.equal(isValidPatternMemorySummaryResponse({}), false);
   assert.equal(isValidPatternMemorySummaryResponse({ clusters: {}, byHorizon: {} }), false);
   assert.equal(isValidPatternMemorySummaryResponse({ clusters: [{}], byHorizon: { 'T+5': {}, 'T+10': {}, 'T+21': {} } }), false);

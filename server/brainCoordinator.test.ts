@@ -22,6 +22,7 @@ import {
   type BrainDeskInputs,
 } from './brainDepartments.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
   resetTelegramAlertsDedupForTesting,
@@ -137,6 +138,58 @@ function makeLogbook(rows: RadarLogbookEntry[], endDate = '2026-12-18'): RadarLo
       },
     },
     rows,
+  };
+}
+
+function makeForecastContext(probabilityPct: number, symbols: string[] = ['SYM1']): AgentBrainForecastContext {
+  return {
+    schemaVersion: 1,
+    status: 'AVAILABLE',
+    generatedAtUtc: new Date().toISOString(),
+    asOfCutoffUtc: new Date().toISOString(),
+    requestedSymbols: symbols,
+    forecasts: [{
+      forecastId: 'fc-sym1-h1',
+      symbol: symbols[0] ?? 'SYM1',
+      horizon: 1,
+      target: 'CLOSE_ABOVE_BASELINE',
+      probabilityPct,
+      confidenceInterval95Pct: { lowerPct: 45, upperPct: 75 },
+      effectiveSampleSize: 42,
+      sampleCount: 80,
+      distinctSymbolCount: 24,
+      sampleQuality: 'PROVISIONAL',
+      modelId: 'historical-analogue-v1',
+      modelVersion: '1',
+      issuedAtUtc: new Date().toISOString(),
+      asOfSessionDate: '2026-12-18',
+      trainingDataCutoffDate: '2026-12-18',
+      trainingDatasetHash: 'test-hash',
+      lifecycle: 'ISSUED',
+      resolvedOutcome: null,
+      resolvedAtUtc: null,
+      exitSessionDate: null,
+      evidenceRefs: [],
+      limitations: ['Experimental price-only estimate.'],
+      counterEvidence: ['Recent volatility is elevated.'],
+      invalidationConditions: ['Invalid EQ price history.'],
+    }],
+    calibration: [{
+      horizon: 1,
+      modelId: 'historical-analogue-v1',
+      modelVersion: '1',
+      resolvedCount: 40,
+      distinctSymbolCount: 20,
+      independentResolvedCount: 36,
+      overlappingForecastCount: 4,
+      expectedCalibrationErrorPct: 8.5,
+      brierScore: 0.21,
+      sampleQuality: 'PROVISIONAL',
+      overlappingWindowCorrelationWarning: true,
+      bins: [],
+    }],
+    truncated: false,
+    limitations: ['Not a trade signal.'],
   };
 }
 
@@ -2061,3 +2114,303 @@ test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and emb
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+test('Silent Brain Coordinator includes exact immutable forecast context in brief and Gemini evidence payload', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-context-'));
+  let suppliedSymbols: string[] = [];
+  try {
+    const brief = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        forecastContextBuilder: (symbols, options) => {
+          suppliedSymbols = [...symbols];
+          const context = makeForecastContext(63, [...symbols]);
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+      },
+    );
+    assert.deepEqual(suppliedSymbols.sort(), ['SYM1', 'SYM2', 'SYM3']);
+    assert.equal(brief.forecastContext?.forecasts[0]?.probabilityPct, 63);
+    assert.match(brief.executiveBrief, /SYM1 T\+1: 63%/);
+    assert.match(brief.executiveBrief, /Calibration T\+1 .*Brier=0.21, ECE=8.5%/);
+    const cached = loadCachedBrainBrief(tmpDir);
+    assert.equal(cached.forecastContext?.forecasts[0]?.probabilityPct, 63);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Silent Brain Gemini receives forecasts as immutable deterministic evidence', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-gemini-'));
+  let capturedPrompt = '';
+  try {
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-forecast-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        forecastContextBuilder: (symbols, options) => {
+          const context = makeForecastContext(63, [...symbols]);
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              return { output_text: 'Forecast evidence reviewed.' };
+            },
+          },
+        }),
+      },
+    );
+    const jsonStart = capturedPrompt.indexOf('{');
+    assert.ok(jsonStart >= 0);
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+    assert.equal(payload.aimiforecast.forecasts[0].probabilityPct, 63);
+    assert.equal(payload.aimiforecast.forecasts[0].target, 'CLOSE_ABOVE_BASELINE');
+    assert.equal(payload.aimiforecast.calibration[0].expectedCalibrationErrorPct, 8.5);
+    assert.equal(payload.aimiforecast.calibration[0].independentResolvedCount, 36);
+    assert.match(payload.aimiforecast.instruction, /point-in-time calibration diagnostics exactly/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Silent Brain bounds Gemini forecast and calibration evidence while preserving total counts', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-prompt-bound-'));
+  let capturedPrompt = '';
+  try {
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-forecast-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        forecastContextBuilder: (symbols, options) => {
+          const context = makeForecastContext(63, [...symbols]);
+          const base = context.forecasts[0]!;
+          const refs = Array.from({ length: 50 }, (_, index) => ({
+            refType: 'AGENT_EVENT' as const,
+            refId: `event-${index}`,
+            source: 'NSE_NEWS',
+            sourceEventTimeUtc: '2026-12-18T09:00:00.000Z',
+            observedAtUtc: '2026-12-18T09:01:00.000Z',
+            sourceUrl: 'https://www.nseindia.com/example',
+            contentHash: null,
+            verification: 'UNVERIFIED' as const,
+            freshness: 'FRESH' as const,
+          }));
+          context.forecasts = Array.from({ length: 300 }, (_, index) => ({
+            ...base,
+            forecastId: `forecast-${index}`,
+            symbol: `SYM${index}`,
+            evidenceRefs: refs,
+            counterEvidence: Array.from({ length: 20 }, (_v, n) => `Counter evidence ${n}`),
+            limitations: Array.from({ length: 20 }, (_v, n) => `Limitation ${n}`),
+          }));
+          context.calibration = Array.from({ length: 20 }, (_, index) => ({
+            ...context.calibration[0]!,
+            horizon: ([1, 3, 5, 10, 20] as const)[index % 5],
+            modelId: `model-${index}`,
+            bins: Array.from({ length: 10 }, (_v, n) => ({
+              binStartPct: n * 10, binEndPct: (n + 1) * 10, forecastCount: 4,
+              distinctSymbolCount: 4, meanPredictedPct: 55, observedPositiveRatePct: 60,
+              observedPositiveRate95Pct: { lowerPct: 30, upperPct: 80 },
+            })),
+          }));
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              return { output_text: 'Bounded forecast payload.' };
+            },
+          },
+        }),
+      },
+    );
+    const jsonStart = capturedPrompt.indexOf('{');
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+    assert.equal(payload.aimiforecast.totalForecastCount, 300);
+    assert.equal(payload.aimiforecast.forecasts.length, 10);
+    assert.equal(payload.aimiforecast.forecasts[0].evidenceRefs.length, 2);
+    assert.equal(payload.aimiforecast.totalCalibrationSummaryCount, 20);
+    assert.equal(payload.aimiforecast.calibration.length, 5);
+    assert.ok(Buffer.byteLength(capturedPrompt, 'utf-8') < 12_000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('same-session Brain cache rebuilds when the current Radar Logbook symbol set changes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-symbol-cache-'));
+  let loadCalls = 0;
+  let builderCalls = 0;
+  let symbolProbeCalls = 0;
+  try {
+    const load = () => {
+      loadCalls += 1;
+      const inputs = makeSampleInputs('2026-12-18');
+      if (loadCalls > 1) {
+        inputs.logbook = makeLogbook(
+          [...inputs.logbook.rows, makeLogbookRow({ symbol: 'SYM4' })],
+          '2026-12-18',
+        );
+      }
+      return inputs;
+    };
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      getSessionDate: () => '2026-12-18',
+      getForecastSymbols: async () => {
+        symbolProbeCalls += 1;
+        return symbolProbeCalls === 1 ? ['SYM1', 'SYM2', 'SYM3'] : ['SYM1', 'SYM2', 'SYM3', 'SYM4'];
+      },
+      loadInputs: async () => load(),
+      forecastContextBuilder: (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
+        builderCalls += 1;
+        const context = makeForecastContext(61, [...symbols]);
+        if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+        return context;
+      },
+    };
+    await runSilentBrainCoordinator({ force: true, sendTelegram: false }, deps);
+    const refreshed = await runSilentBrainCoordinator({ force: false, sendTelegram: false }, deps);
+    assert.equal(symbolProbeCalls, 1, 'force run bypasses the lightweight cache probe');
+    assert.equal(loadCalls, 2);
+    assert.equal(builderCalls, 2);
+    assert.deepEqual(refreshed.forecastContext?.requestedSymbols, ['SYM1', 'SYM2', 'SYM3', 'SYM4']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('same-session forecast-only refresh persists the latest cutoff without rebuilding unchanged desks', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-cutoff-cache-'));
+  let loadCalls = 0;
+  let builderCalls = 0;
+  try {
+    const build = (symbols: ReadonlyArray<string>) => {
+      builderCalls += 1;
+      const context = makeForecastContext(61, [...symbols]);
+      context.forecasts[0]!.issuedAtUtc = '2026-12-18T10:00:00.000Z';
+      context.asOfCutoffUtc = builderCalls === 1 ? '2026-12-18T10:00:00.000Z' : '2026-12-18T11:00:00.000Z';
+      return context;
+    };
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    const refreshed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    assert.equal(builderCalls, 2);
+    assert.equal(loadCalls, 1, 'unchanged desks and forecast content should use the lightweight path');
+    assert.equal(refreshed.forecastContext?.asOfCutoffUtc, '2026-12-18T11:00:00.000Z');
+    assert.equal(loadCachedBrainBrief(tmpDir).forecastContext?.asOfCutoffUtc, '2026-12-18T11:00:00.000Z');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('same-session Silent Brain cache refreshes when point-in-time calibration changes independently', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-calibration-cache-refresh-'));
+  let loadCalls = 0;
+  let builderCalls = 0;
+  try {
+    const build = (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
+      builderCalls += 1;
+      const context = makeForecastContext(61, [...symbols]);
+      context.calibration[0]!.expectedCalibrationErrorPct = builderCalls === 1 ? 8.5 : 4.2;
+      if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+      return context;
+    };
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    const refreshed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    assert.equal(builderCalls, 3);
+    assert.equal(loadCalls, 2, 'calibration-only changes must bypass the same-session brief cache');
+    assert.equal(refreshed.forecastContext?.forecasts[0]?.probabilityPct, 61);
+    assert.equal(refreshed.forecastContext?.calibration[0]?.expectedCalibrationErrorPct, 4.2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('same-session Silent Brain cache refreshes when forecast lifecycle or probability changes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-cache-refresh-'));
+  let loadCalls = 0;
+  let builderCalls = 0;
+  try {
+    const build = (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
+      builderCalls += 1;
+      const context = makeForecastContext(builderCalls === 1 ? 61 : 72, [...symbols]);
+      if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+      return context;
+    };
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    const refreshed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => { loadCalls += 1; return makeSampleInputs('2026-12-18'); },
+        forecastContextBuilder: build,
+      },
+    );
+    assert.equal(builderCalls, 3, 'fast-cache probe detects the change, then the full coordinator rebuilds current context');
+    assert.equal(loadCalls, 2, 'changed forecast context must bypass the stale same-session brief');
+    assert.equal(refreshed.forecastContext?.forecasts[0]?.probabilityPct, 72);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
