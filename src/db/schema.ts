@@ -31,6 +31,7 @@ export const aimiEvents = pgTable(
     asOfDate: text('as_of_date').notNull(), // YYYY-MM-DD (IST)
     source: text('source').notNull(),
     severity: text('severity').notNull().default('INFO'),
+    contentHash: text('content_hash'),
     payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull().default({}),
     createdByUserId: integer('created_by_user_id').references(() => users.id),
     createdAt: timestamp('created_at').defaultNow().notNull(),
