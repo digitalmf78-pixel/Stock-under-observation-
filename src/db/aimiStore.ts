@@ -203,26 +203,52 @@ export async function recordForecastEntry(input: {
   createdByUserId: number;
 }) {
   try {
+    const normalized = {
+      forecastKey: input.forecastKey,
+      symbol: input.symbol.toUpperCase(),
+      asOfDate: input.asOfDate,
+      horizonDays: input.horizonDays ?? 5,
+      modelVersion: input.modelVersion,
+      thesis: input.thesis,
+      confidencePct: input.confidencePct ?? null,
+      payloadJson: input.payloadJson ?? {},
+    };
     const rows = await db
       .insert(forecastLedger)
       .values({
-        forecastKey: input.forecastKey,
-        symbol: input.symbol.toUpperCase(),
-        asOfDate: input.asOfDate,
-        horizonDays: input.horizonDays ?? 5,
-        modelVersion: input.modelVersion,
-        thesis: input.thesis,
-        confidencePct: input.confidencePct ?? null,
-        payloadJson: input.payloadJson ?? {},
+        ...normalized,
         createdByUserId: input.createdByUserId,
         updatedAt: new Date(),
       })
       .onConflictDoNothing({ target: forecastLedger.forecastKey })
       .returning();
-    return rows[0] ?? null;
+    if (rows[0]) return rows[0];
+
+    // A reused key is idempotent only when the immutable forecast content matches.
+    const existing = await db
+      .select({
+        forecastKey: forecastLedger.forecastKey,
+        symbol: forecastLedger.symbol,
+        asOfDate: forecastLedger.asOfDate,
+        horizonDays: forecastLedger.horizonDays,
+        modelVersion: forecastLedger.modelVersion,
+        thesis: forecastLedger.thesis,
+        confidencePct: forecastLedger.confidencePct,
+        payloadJson: forecastLedger.payloadJson,
+      })
+      .from(forecastLedger)
+      .where(eq(forecastLedger.forecastKey, input.forecastKey))
+      .limit(1);
+    if (!existing[0] ||
+        createCanonicalContentHash(existing[0]) !== createCanonicalContentHash(normalized)) {
+      throw new Error('AIMI_FORECAST_KEY_CONFLICT');
+    }
+    return null;
   } catch (error) {
     console.error('Database forecast_ledger insert failed:', error);
-    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+    throw new Error(error instanceof Error && error.message === 'AIMI_FORECAST_KEY_CONFLICT'
+      ? 'AIMI_FORECAST_KEY_CONFLICT'
+      : DB_ERROR_MESSAGE, { cause: error });
   }
 }
 
