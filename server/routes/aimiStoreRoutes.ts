@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
+import { createPool } from '../../src/db/index.ts';
 import {
   appendAimiEvent,
   getOrCreateUser,
@@ -51,6 +52,21 @@ function parseOptionalDate(value: unknown): Date | null {
 }
 
 aimiStoreRouter.use(requireAuth);
+
+/** Read-only PostgreSQL readiness probe; never exposes connection details. */
+aimiStoreRouter.get('/health', adminAuth.requireAdminAuth, async (_req, res) => {
+  const startedAt = Date.now();
+  try {
+    await createPool().query('SELECT 1');
+    res.json({ status: 'READY', database: 'reachable', latencyMs: Date.now() - startedAt });
+  } catch {
+    res.status(503).json({
+      status: 'UNAVAILABLE',
+      database: 'unreachable',
+      latencyMs: Date.now() - startedAt,
+    });
+  }
+});
 
 aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
   try {
