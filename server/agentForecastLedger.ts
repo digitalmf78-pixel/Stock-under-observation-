@@ -45,6 +45,8 @@ export interface AgentForecastIssue {
   asOfSessionDate: string;
   baselineClose: number;
   featureSchemaVersion: string;
+  trainingDataCutoffDate: string;
+  trainingDatasetHash: string;
   featureSnapshot: Record<string, unknown>;
   evidenceRefs: AgentForecastEvidenceRef[];
   sampleCount: number;
@@ -169,7 +171,7 @@ function isEvidenceRef(value: unknown): value is AgentForecastEvidenceRef {
     isSafeText(value.refId, 200) && isSafeText(value.source, 100) &&
     (value.sourceEventTimeUtc === null || isIsoUtc(value.sourceEventTimeUtc)) &&
     isIsoUtc(value.observedAtUtc) &&
-    (value.sourceUrl === null || (typeof value.sourceUrl === 'string' && value.sourceUrl.length <= 2048)) &&
+    (value.sourceUrl === null || (typeof value.sourceUrl === 'string' && value.sourceUrl.length <= 2048 && (() => { try { const u = new URL(value.sourceUrl); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; } })())) &&
     (value.contentHash === null || (typeof value.contentHash === 'string' && /^[a-f0-9]{64}$/i.test(value.contentHash))) &&
     ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED', 'NOT_APPLICABLE'].includes(String(value.verification)) &&
     ['FRESH', 'STALE', 'UNAVAILABLE'].includes(String(value.freshness));
@@ -188,6 +190,9 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     value.probabilityBasis === 'DETERMINISTIC_MODEL' &&
     isIsoUtc(value.issuedAtUtc) && isValidIsoCalendarDateFast(value.asOfSessionDate) &&
     isPositiveFinite(value.baselineClose) && isSafeText(value.featureSchemaVersion, 100) &&
+    isValidIsoCalendarDateFast(value.trainingDataCutoffDate) && value.trainingDataCutoffDate <= value.asOfSessionDate &&
+    typeof value.trainingDatasetHash === 'string' && /^[a-f0-9]{64}$/i.test(value.trainingDatasetHash) &&
+    value.evidenceRefs.every((e) => Date.parse(e.observedAtUtc) <= Date.parse(value.issuedAtUtc as string)) &&
     featureBytes <= AGENT_FORECAST_MAX_FEATURE_BYTES &&
     Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS && value.evidenceRefs.every(isEvidenceRef) &&
     Number.isInteger(value.sampleCount) && Number(value.sampleCount) >= 0 &&
@@ -210,6 +215,7 @@ function isResolution(value: unknown): value is AgentForecastResolvedPayload {
     value.forwardSessionDates.every((d) => isValidIsoCalendarDateFast(d)) &&
     value.forwardSessionDates.every((d, i, all) => i === 0 || all[i - 1] < d) &&
     value.forwardSessionDates[value.forwardSessionDates.length - 1] === value.exitSessionDate &&
+    value.outcome === ((value.exitClose as number) > (value.baselineClose as number) ? 1 : 0) &&
     value.priceSource === 'EXISTING_NSE_BHAVCOPY_EOD' && isIsoUtc(value.resolvedAtUtc);
 }
 
@@ -280,7 +286,11 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       const stamp = nowUtc();
       const doc = loadDocument(ledgerPath, maxEvents, stamp);
       if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
-      if (doc.events.some((e) => e.recordId === event.recordId)) return doc.events.find((e) => e.recordId === event.recordId)!;
+      const prior = doc.events.find((e) => e.recordId === event.recordId);
+      if (prior) {
+        if (stableHash(prior) !== stableHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
+        return prior;
+      }
       const next: AgentForecastLedgerDocument = {
         ...doc,
         revision: doc.revision + 1,
@@ -325,7 +335,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     if (baselineRows.length !== 1 || !isPositiveFinite(baselineRows[0].close)) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_EQ_SESSION_MISSING_OR_AMBIGUOUS' };
     }
-    if (Math.abs((baselineRows[0].close as number) - issue.baselineClose) > 0.0001) {
+    if (issue.horizon !== AGENT_FORECAST_HORIZONS.find((h) => h === issue.horizon) || Math.abs((baselineRows[0].close as number) - issue.baselineClose) > 0.0001) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_CLOSE_MISMATCH' };
     }
 
@@ -363,7 +373,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     };
     const event: AgentForecastLedgerEvent = {
       schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
-      recordId: stableHash({ forecastId, eventType: 'RESOLVED', resolution }),
+      recordId: stableHash({ forecastId, eventType: 'RESOLVED' }),
       forecastId,
       eventType: 'RESOLVED',
       recordedAtUtc: nowUtc(),
@@ -380,7 +390,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     if (terminal && terminal.eventType !== 'ISSUED') throw new Error('FORECAST_ALREADY_TERMINAL');
     const event: AgentForecastLedgerEvent = {
       schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
-      recordId: stableHash({ forecastId, eventType: 'INVALIDATED', reason }),
+      recordId: stableHash({ forecastId, eventType: 'INVALIDATED' }),
       forecastId,
       eventType: 'INVALIDATED',
       recordedAtUtc: nowUtc(),
@@ -397,7 +407,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     if (terminal && terminal.eventType !== 'ISSUED') throw new Error('FORECAST_ALREADY_TERMINAL');
     const event: AgentForecastLedgerEvent = {
       schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
-      recordId: stableHash({ forecastId, eventType: 'SUPERSEDED', supersededByForecastId }),
+      recordId: stableHash({ forecastId, eventType: 'SUPERSEDED' }),
       forecastId,
       eventType: 'SUPERSEDED',
       recordedAtUtc: nowUtc(),
