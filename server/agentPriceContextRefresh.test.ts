@@ -88,6 +88,52 @@ test('refreshes symbol evidence in bounded batches and resumes its cursor after 
 });
 
 
+
+test('stable evidence cursor does not skip records when older evidence is inserted before the cursor', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-price-refresh-insert-'));
+  const statePath = path.join(dir, 'state.json');
+  const ids = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(64));
+  const evidence = [
+    { eventId: ids[0], eventType: 'NEWS_ITEM', source: 'GNEWS', eventTimeUtc: '2026-12-25T10:00:00.000Z', observedAtUtc: '2026-12-25T10:01:00.000Z', sourceUrl: null, headline: 'A' },
+    { eventId: ids[1], eventType: 'NEWS_ITEM', source: 'GNEWS', eventTimeUtc: '2026-12-25T11:00:00.000Z', observedAtUtc: '2026-12-25T11:01:00.000Z', sourceUrl: null, headline: 'B' },
+    { eventId: ids[2], eventType: 'NEWS_ITEM', source: 'GNEWS', eventTimeUtc: '2026-12-25T12:00:00.000Z', observedAtUtc: '2026-12-25T12:01:00.000Z', sourceUrl: null, headline: 'C' },
+  ];
+  const record = {
+    schemaVersion: 1, caseId: 'f'.repeat(64), scopeType: 'SYMBOL', scopeKey: 'ABC',
+    symbols: ['ABC'], sectors: [], anchorEventId: ids[0], evidence,
+    firstEventTimeUtc: evidence[0]!.eventTimeUtc, lastEventTimeUtc: evidence[2]!.eventTimeUtc,
+    lastObservedAtUtc: evidence[2]!.observedAtUtc, updatedAtUtc: '2026-12-25T12:02:00.000Z',
+    assessmentStatus: 'EVIDENCE_LINKED', causalStatus: 'NOT_ESTABLISHED',
+  } as unknown as AgentEventCaseRecord;
+  const evaluated: string[] = [];
+  const casebook = {
+    async listCases() { return [record]; },
+    async attachPriceContext(_caseId: string, eventId: string) { return true; },
+    async getStats() { return { revision: 0, totalCases: 1, evidenceLinks: evidence.length, scopes: 1 }; },
+  };
+  const refresher = createAgentPriceContextRefresher({
+    casebook, statePath, pageSize: 10, maxEvaluations: 1,
+    provider: {
+      evaluateEventSymbol(input) { evaluated.push(input.eventId); return makeContext(input.eventId, input.eventTimeUtc); },
+    },
+    now: () => new Date('2026-12-31T12:00:00.000Z'),
+  });
+  try {
+    await refresher.runCycle();
+    evidence.unshift({
+      eventId: ids[3], eventType: 'NEWS_ITEM', source: 'GNEWS',
+      eventTimeUtc: '2026-12-25T09:00:00.000Z', observedAtUtc: '2026-12-25T09:01:00.000Z',
+      sourceUrl: null, headline: 'Inserted older evidence',
+    });
+    await refresher.runCycle();
+    await refresher.runCycle();
+    await refresher.runCycle();
+    assert.deepEqual(evaluated, [ids[0], ids[1], ids[2], ids[3]]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('separate refresher instances serialize cursor reads and avoid duplicate evidence evaluation', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-price-refresh-concurrent-'));
   const statePath = path.join(dir, 'state.json');
