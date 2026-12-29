@@ -175,13 +175,12 @@ export function createAgentBrainForecastContextBuilder(
       const forecasts = [...latestBySymbolHorizon.values()]
         .sort((a, b) => a.symbol.localeCompare(b.symbol) || a.horizon - b.horizon);
 
-      const modelKeys = new Set(forecasts.map((item) => [item.horizon, item.modelId, item.modelVersion].join('|')));
-      const calibration = ledger.calibrationSummaries().filter((item) =>
-        modelKeys.has([item.horizon, item.modelId, item.modelVersion].join('|')),
-      );
+      // Current ledger calibration API is aggregate-only and has no as-of cutoff.
+      // Withhold it rather than leak outcomes recorded after this context's PIT cutoff.
+      const calibration: AgentForecastCalibrationSummary[] = [];
       const limitations = [
         'Forecast target is P(CLOSE_ABOVE_BASELINE) after the stated number of validated EQ sessions; it is not trade profitability or benchmark outperformance.',
-        'Calibration metrics are descriptive diagnostics only and do not prove the model is calibrated.',
+        'Calibration summary withheld: the current aggregate calibration API does not support this point-in-time cutoff. Descriptive metrics are not proof of calibration.',
         'Linked event evidence is point-in-time association only; it does not establish causation or issuer exposure beyond the exact-symbol linkage.',
       ];
       if (truncated) limitations.push('Forecast ledger scan reached its configured event cap; older records may be absent.');
