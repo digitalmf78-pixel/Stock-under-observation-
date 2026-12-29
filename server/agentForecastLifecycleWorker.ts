@@ -1,4 +1,5 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
+import { aimiWorkerCheckpointMirror } from './agentWorkerCheckpointMirror.ts';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import {
@@ -222,6 +223,20 @@ export function startAgentForecastLifecycleScheduler(options: {
     tickInFlight = worker.runCycle();
     try {
       const result = await tickInFlight;
+      void aimiWorkerCheckpointMirror.record({
+        workerName: 'aimi-forecast-lifecycle',
+        resultStatus: result.status,
+        completedAtUtc: result.completedAtUtc,
+        lastSessionDate: result.asOfSessionDate,
+        metadata: {
+          scanned: result.scanned,
+          resolved: result.resolved,
+          waitingForMaturity: result.waitingForMaturity,
+          dataQualityBlocked: result.dataQualityBlocked,
+          alreadyTerminal: result.alreadyTerminal,
+        },
+        errors: result.errors,
+      });
       options.onCycle?.(result);
       return result;
     } catch (error) {
