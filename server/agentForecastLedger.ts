@@ -528,3 +528,6 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
 
   return { issue, resolveFromBars, invalidate, supersede, read, list, calibrationSummaries };
 }
+
+
+export const agentForecastLedger = createAgentForecastLedger();
