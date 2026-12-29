@@ -166,3 +166,32 @@ test('consumer integrates real event store and persistent casebook before queue 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+test('event consumer scheduler stop drains its active cycle', async () => {
+  let release: (() => void) | undefined;
+  let started: (() => void) | undefined;
+  const startedPromise = new Promise<void>((resolve) => { started = resolve; });
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const consumer = {
+    async runCycle() {
+      started?.();
+      await gate;
+      return { claimed: 0, processed: 0, retried: 0, terminalFailed: 0, lostLease: 0, errors: [], completedAtUtc: '2026-12-28T10:05:00.000Z' };
+    },
+    async getStatus() { return {}; },
+  };
+  const { startAgentEventConsumerScheduler } = await import('./agentEventConsumer.ts');
+  const scheduler = startAgentEventConsumerScheduler({
+    consumer: consumer as unknown as ReturnType<typeof import('./agentEventConsumer.ts').createAgentEventConsumer>,
+    intervalMs: 60_000,
+  });
+  await startedPromise;
+  let drained = false;
+  const stopping = scheduler.stop().then(() => { drained = true; });
+  await Promise.resolve();
+  assert.equal(drained, false);
+  release?.();
+  await stopping;
+  assert.equal(drained, true);
+  assert.equal(await scheduler.runNow(), null);
+});
+
