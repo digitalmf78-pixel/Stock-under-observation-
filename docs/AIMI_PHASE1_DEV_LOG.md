@@ -919,3 +919,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Registered AIMI-24-58 and replaced the Price Context Refresh numeric-only resume position with a backward-compatible stable case/evidence identity cursor. Added insertion-order regression test; older newly inserted evidence is deferred to the next cursor wrap rather than permanently skipped.
 
 - Registered AIMI-24-59. Event Consumer now renews an owned, unexpired lease during slow casebook writes; added owner/expiry fencing and a real-store slow-write heartbeat regression test. Lost lease prevents acknowledgement/failure mutation. Cross-host distributed lease remains open.
+
+- Registered AIMI-24-59. Event Consumer now renews an owned, unexpired lease during slow casebook writes; added owner/expiry fencing and a real-store slow-write heartbeat regression test. Initial CI TypeScript diagnostics also exposed closure-narrowing issues in heartbeat/test assertions; both were corrected using explicit mutable state holders. Latest code awaits a fresh exact-head CI run.
