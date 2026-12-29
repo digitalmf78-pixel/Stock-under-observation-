@@ -29,6 +29,8 @@ export interface AgentCaseEvidenceRef {
   source: string;
   eventTimeUtc: string;
   observedAtUtc: string;
+  ingestedAtUtc?: string;
+  casebookLinkedAtUtc?: string;
   sourceUrl: string | null;
   headline: string | null;
   sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
@@ -104,6 +106,8 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     typeof value.eventType === 'string' && (AGENT_EVENT_TYPES as readonly string[]).includes(value.eventType) &&
     typeof value.source === 'string' &&
     isIsoUtc(value.eventTimeUtc) && isIsoUtc(value.observedAtUtc) &&
+    (value.ingestedAtUtc === undefined || isIsoUtc(value.ingestedAtUtc)) &&
+    (value.casebookLinkedAtUtc === undefined || isIsoUtc(value.casebookLinkedAtUtc)) &&
     (value.sourceUrl === null || typeof value.sourceUrl === 'string') &&
     (value.headline === null || typeof value.headline === 'string') &&
     (value.sourceVerification === undefined || ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(value.sourceVerification))) &&
@@ -165,13 +169,15 @@ function caseIdFor(scopeType: AgentEventCaseScopeType, scopeKey: string, eventId
   return crypto.createHash('sha256').update(scopeType + ':' + scopeKey + ':' + eventId).digest('hex');
 }
 
-function toEvidence(event: AgentEventRecord): AgentCaseEvidenceRef {
+function toEvidence(event: AgentEventRecord, casebookLinkedAtUtc: string): AgentCaseEvidenceRef {
   return {
     eventId: event.eventId,
     eventType: event.eventType,
     source: event.source,
     eventTimeUtc: event.eventTimeUtc,
     observedAtUtc: event.observedAtUtc,
+    ingestedAtUtc: event.ingestedAtUtc,
+    casebookLinkedAtUtc,
     sourceUrl: event.sourceUrl,
     headline: headlineOf(event),
     sourceVerification: ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED'].includes(String(event.payload.sourceVerification))
@@ -223,7 +229,11 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       const observedNowUtc = now().toISOString();
       return withFileLock(casebookPath, () => {
         const document = readDocument();
-        const evidence = toEvidence(event);
+        const priorCasebookLinkTime = document.cases
+          .flatMap((item) => item.evidence)
+          .find((ref) => ref.eventId === event.eventId)?.casebookLinkedAtUtc;
+        const casebookLinkedAtUtc = priorCasebookLinkTime ?? observedNowUtc;
+        const evidence = toEvidence(event, casebookLinkedAtUtc);
         let createdCases = 0;
         let linkedCases = 0;
         let changed = false;
@@ -310,6 +320,43 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
           });
         }
         return { createdCases, linkedCases, revision: document.revision };
+      });
+    },
+
+    async listSymbolEvidence(
+      symbolInput: string,
+      options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
+    ): Promise<AgentCaseEvidenceRef[]> {
+      const symbol = symbolInput.trim().toUpperCase();
+      const { eventCutoffUtc, observedCutoffUtc, sinceEventUtc } = options;
+      const limit = options.limit ?? 50;
+      if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol) ||
+          !isIsoUtc(eventCutoffUtc) || !isIsoUtc(observedCutoffUtc) || !isIsoUtc(sinceEventUtc) ||
+          Date.parse(sinceEventUtc) > Date.parse(eventCutoffUtc) ||
+          !Number.isInteger(limit) || limit < 1 || limit > 50) {
+        throw new Error('Invalid point-in-time symbol evidence query');
+      }
+      return withFileLock(casebookPath, () => {
+        const document = readDocument();
+        const unique = new Map<string, AgentCaseEvidenceRef>();
+        for (const item of document.cases) {
+          if (item.scopeType !== 'SYMBOL' || item.scopeKey !== symbol) continue;
+          for (const evidence of item.evidence) {
+            // Only records with an actual local ingestion timestamp can prove the system knew about them by the forecast issue time.
+            // Legacy casebook entries without this field are intentionally excluded from PIT forecast evidence.
+            if (!evidence.ingestedAtUtc || !evidence.casebookLinkedAtUtc ||
+                Date.parse(evidence.eventTimeUtc) > Date.parse(eventCutoffUtc) ||
+                Date.parse(evidence.eventTimeUtc) < Date.parse(sinceEventUtc) ||
+                Date.parse(evidence.observedAtUtc) > Date.parse(observedCutoffUtc) ||
+                Date.parse(evidence.ingestedAtUtc) > Date.parse(observedCutoffUtc) ||
+                Date.parse(evidence.casebookLinkedAtUtc) > Date.parse(observedCutoffUtc)) continue;
+            const prior = unique.get(evidence.eventId);
+            if (!prior || evidence.observedAtUtc > prior.observedAtUtc) unique.set(evidence.eventId, structuredClone(evidence));
+          }
+        }
+        return [...unique.values()]
+          .sort((a, b) => b.eventTimeUtc.localeCompare(a.eventTimeUtc) || a.eventId.localeCompare(b.eventId))
+          .slice(0, limit);
       });
     },
 

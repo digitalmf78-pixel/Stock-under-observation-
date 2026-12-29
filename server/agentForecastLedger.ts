@@ -27,6 +27,8 @@ export interface AgentForecastEvidenceRef {
   source: string;
   sourceEventTimeUtc: string | null;
   observedAtUtc: string;
+  ingestedAtUtc?: string;
+  casebookLinkedAtUtc?: string;
   sourceUrl: string | null;
   contentHash: string | null;
   verification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' | 'NOT_APPLICABLE';
@@ -187,6 +189,8 @@ function isEvidenceRef(value: unknown): value is AgentForecastEvidenceRef {
     isSafeText(value.refId, 200) && isSafeText(value.source, 100) &&
     (value.sourceEventTimeUtc === null || isIsoUtc(value.sourceEventTimeUtc)) &&
     isIsoUtc(value.observedAtUtc) &&
+    (value.ingestedAtUtc === undefined || isIsoUtc(value.ingestedAtUtc)) &&
+    (value.casebookLinkedAtUtc === undefined || isIsoUtc(value.casebookLinkedAtUtc)) &&
     (value.sourceUrl === null || (typeof value.sourceUrl === 'string' && value.sourceUrl.length <= 2048 && (() => { try { const u = new URL(value.sourceUrl); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; } })())) &&
     (value.contentHash === null || (typeof value.contentHash === 'string' && /^[a-f0-9]{64}$/i.test(value.contentHash))) &&
     ['OFFICIAL_PRIMARY', 'INDEPENDENT_CORROBORATED', 'UNVERIFIED', 'NOT_APPLICABLE'].includes(String(value.verification)) &&
@@ -214,6 +218,8 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS &&
     value.evidenceRefs.every(isEvidenceRef) &&
     value.evidenceRefs.every((e) => Date.parse(e.observedAtUtc) <= Date.parse(value.issuedAtUtc as string)) &&
+    value.evidenceRefs.every((e) => e.ingestedAtUtc === undefined || Date.parse(e.ingestedAtUtc) <= Date.parse(value.issuedAtUtc as string)) &&
+    value.evidenceRefs.every((e) => e.casebookLinkedAtUtc === undefined || Date.parse(e.casebookLinkedAtUtc) <= Date.parse(value.issuedAtUtc as string)) &&
     Number.isInteger(value.sampleCount) && Number(value.sampleCount) >= 0 &&
     Number.isInteger(value.distinctSymbolCount) && Number(value.distinctSymbolCount) >= 0 &&
     Number(value.distinctSymbolCount) <= Number(value.sampleCount) &&

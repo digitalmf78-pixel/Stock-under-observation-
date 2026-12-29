@@ -5,6 +5,7 @@ import {
   type AgentForecastIssue,
 } from './agentForecastLedger.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import { agentEventCasebook, type AgentCaseEvidenceRef } from './agentEventCasebook.ts';
 import {
   buildHistoricalAnalogueForecast,
   type HistoricalPriceHistory,
@@ -20,10 +21,28 @@ type ForecastLedgerPort = {
   issue(input: AgentForecastIssue): Promise<{ duplicate: boolean; event: { forecastId: string; eventType: string } }>;
 };
 
+export interface AgentForecastEvidenceSource {
+  listSymbolEvidence(
+    symbol: string,
+    options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
+  ): Promise<AgentCaseEvidenceRef[]>;
+}
+
 export interface AgentHistoricalAnalogueServiceDependencies {
   priceSource?: PriceHistorySource;
   ledger?: ForecastLedgerPort;
+  casebook?: AgentForecastEvidenceSource;
   now?: () => Date;
+}
+
+function safeEvidenceSourceUrl(value: string | null, unsafe: boolean | undefined): string | null {
+  if (unsafe || typeof value !== 'string' || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface AgentHistoricalAnalogueGenerationResult {
@@ -38,6 +57,7 @@ export function createAgentHistoricalAnalogueService(
 ) {
   const priceSource = deps.priceSource ?? nsePipeline;
   const ledger = deps.ledger ?? agentForecastLedger;
+  const casebook = deps.casebook ?? agentEventCasebook;
   const now = deps.now ?? (() => new Date());
 
   async function generateForSymbol(
@@ -83,6 +103,38 @@ export function createAgentHistoricalAnalogueService(
       }
 
       const issuedAtUtc = now().toISOString();
+      const sessionCloseCutoffUtc = new Date(Date.parse(asOfSessionDate + 'T10:00:00.000Z')).toISOString();
+      const pointInTimeEventCutoffUtc = new Date(Math.min(
+        Date.parse(sessionCloseCutoffUtc),
+        Date.parse(issuedAtUtc),
+      )).toISOString();
+      const evidenceSinceUtc = new Date(Date.parse(pointInTimeEventCutoffUtc) - 7 * 24 * 60 * 60 * 1000).toISOString();
+      let evidenceRefs: AgentForecastIssue['evidenceRefs'] = [];
+      let evidenceCaptureWarning: string | null = null;
+      try {
+        const captured = await casebook.listSymbolEvidence(symbol, {
+          eventCutoffUtc: pointInTimeEventCutoffUtc,
+          observedCutoffUtc: issuedAtUtc,
+          sinceEventUtc: evidenceSinceUtc,
+          limit: 50,
+        });
+        evidenceRefs = captured.map((item) => ({
+          refType: 'AGENT_EVENT' as const,
+          refId: item.eventId,
+          source: item.source,
+          sourceEventTimeUtc: item.eventTimeUtc,
+          observedAtUtc: item.observedAtUtc,
+          ingestedAtUtc: item.ingestedAtUtc,
+          casebookLinkedAtUtc: item.casebookLinkedAtUtc,
+          sourceUrl: safeEvidenceSourceUrl(item.sourceUrl, item.unsafeOrMissingSourceUrl),
+          contentHash: null,
+          verification: item.sourceVerification ?? 'UNVERIFIED',
+          freshness: item.stale === true || ['STALE', 'UNDATED', 'FUTURE', 'UNAVAILABLE'].includes(String(item.macroFreshnessStatus))
+            ? 'STALE' as const : 'FRESH' as const,
+        }));
+      } catch (error) {
+        evidenceCaptureWarning = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
+      }
       const issue: AgentForecastIssue = {
         forecastId: createAgentForecastId({
           symbol, horizon, target: 'CLOSE_ABOVE_BASELINE',
@@ -108,11 +160,15 @@ export function createAgentHistoricalAnalogueService(
         trainingDatasetHash: forecast.trainingDatasetHash,
         trainingWindowDefinition: 'Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.',
         featureSnapshot: forecast.featureSnapshot,
-        evidenceRefs: [],
+        evidenceRefs,
         sampleCount: forecast.sampleCount,
         distinctSymbolCount: forecast.distinctSymbolCount,
         sampleQuality: forecast.sampleQuality,
-        limitations: forecast.limitations,
+        limitations: [
+          ...forecast.limitations,
+          ...(evidenceCaptureWarning ? ['Point-in-time event evidence could not be read at issue time; no event links were attached.'] : []),
+          ...(!evidenceCaptureWarning && evidenceRefs.length === 0 ? ['No qualifying same-symbol event evidence was available within the seven-day pre-close window.'] : []),
+        ],
         counterEvidence: forecast.counterEvidence,
         invalidationConditions: forecast.invalidationConditions,
       };
