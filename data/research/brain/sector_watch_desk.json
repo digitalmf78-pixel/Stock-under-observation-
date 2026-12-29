@@ -1,42 +1,49 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-24",
-  "lastUpdatedUtc": "2026-12-28T15:44:57.044Z",
-  "sessionsProcessed": 5,
+  "lastProcessedSessionDate": "2026-12-28",
+  "lastUpdatedUtc": "2026-12-29T01:33:29.876Z",
+  "sessionsProcessed": 6,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-28T15:44:54.483Z",
-  "heavyweightDampedCount": 0,
-  "dampedSectors": [],
+  "feedAsOf": "2026-12-29T01:33:27.745Z",
+  "heavyweightDampedCount": 6,
+  "dampedSectors": [
+    "E-Retail/ E-Commerce",
+    "Private Sector Bank",
+    "Hotels & Resorts",
+    "Hospital",
+    "LPG/CNG/PNG/LNG Supplier",
+    "Metals & Mining"
+  ],
   "topSectors": [
     {
-      "sector": "Technology",
-      "primaryChangePct": 0.92,
-      "indexChangePct": 0.92,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 41,
-      "avgDeliveryPct": 53.1,
-      "rotationStatus": "LAGGING"
+      "sector": "Private Sector Bank",
+      "primaryChangePct": 2.07,
+      "indexChangePct": 0.66,
+      "universeAvgChangePct": 3.01,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 71.4,
+      "avgDeliveryPct": 44.3,
+      "rotationStatus": "LEADING"
     },
     {
-      "sector": "Information Technology",
-      "primaryChangePct": 0.92,
-      "indexChangePct": 0.92,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 27.3,
-      "avgDeliveryPct": 60.8,
-      "rotationStatus": "LAGGING"
+      "sector": "Hotels & Resorts",
+      "primaryChangePct": 1.51,
+      "indexChangePct": 0.57,
+      "universeAvgChangePct": 2.14,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 100,
+      "avgDeliveryPct": 49.2,
+      "rotationStatus": "LEADING"
     },
     {
-      "sector": "IT Enabled Services",
-      "primaryChangePct": 0.92,
-      "indexChangePct": 0.92,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 50.1,
-      "rotationStatus": "WEAKENING"
+      "sector": "E-Retail/ E-Commerce",
+      "primaryChangePct": 0.98,
+      "indexChangePct": 0.25,
+      "universeAvgChangePct": 1.47,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 100,
+      "avgDeliveryPct": 41.1,
+      "rotationStatus": "LEADING"
     },
     {
       "sector": "Computers - Software & Consulting",
@@ -44,40 +51,40 @@
       "indexChangePct": 0.92,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 8.3,
-      "avgDeliveryPct": 43.9,
-      "rotationStatus": "LAGGING"
+      "breadthPct": 66.7,
+      "avgDeliveryPct": 35.6,
+      "rotationStatus": "NEUTRAL"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Holding Company",
+      "sector": "Sugar",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 41.6,
+      "avgDeliveryPct": 42.2,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Services",
+      "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 10,
-      "avgDeliveryPct": 64,
-      "rotationStatus": "IMPROVING"
+      "breadthPct": 0,
+      "avgDeliveryPct": 42.7,
+      "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Textiles",
+      "sector": "Compressors, Pumps & Diesel Engines",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 68.2,
+      "breadthPct": 0,
+      "avgDeliveryPct": 47.8,
       "rotationStatus": "LAGGING"
     },
     {
@@ -87,24 +94,17 @@
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 38.3,
-      "rotationStatus": "WEAKENING"
+      "avgDeliveryPct": 43.4,
+      "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 15,
+  "announcementRiskCount": 11,
   "announcementRedFlags": [
     {
-      "symbol": "VAML",
-      "headline": "Resignation of Director/KMP/SMP",
-      "publishedAtUtc": "2026-12-28T13:27:59.000Z",
-      "source": "NSE_FILING",
-      "verified": true
-    },
-    {
-      "symbol": "VAML",
-      "headline": "Resignation",
-      "publishedAtUtc": "2026-12-28T13:15:41.000Z",
-      "source": "NSE_FILING",
+      "symbol": "ZOTA",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
       "verified": true
     },
     {
@@ -134,12 +134,19 @@
       "publishedAtUtc": "2026-12-21T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-28T15:44:54.483Z), covering 82 sector(s).",
-    "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement/news risk watch: 15 item(s) tracked (2 verified exchange filings, 0 unverified RSS/news items)."
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T01:33:27.745Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: E-Retail/ E-Commerce, Private Sector Bank, Hotels & Resorts, Hospital, LPG/CNG/PNG/LNG Supplier, Metals & Mining.",
+    "Announcement/news risk watch: 11 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -176,6 +183,13 @@
       "heavyweightDampedCount": 0,
       "announcementRiskCount": 15,
       "topSector": "Technology"
+    },
+    {
+      "sessionDate": "2026-12-28",
+      "feedSource": "LIVE_DAMPED",
+      "heavyweightDampedCount": 6,
+      "announcementRiskCount": 11,
+      "topSector": "Private Sector Bank"
     }
   ]
 }
