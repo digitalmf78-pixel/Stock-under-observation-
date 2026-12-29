@@ -192,9 +192,10 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     isPositiveFinite(value.baselineClose) && isSafeText(value.featureSchemaVersion, 100) &&
     isValidIsoCalendarDateFast(value.trainingDataCutoffDate) && value.trainingDataCutoffDate <= value.asOfSessionDate &&
     typeof value.trainingDatasetHash === 'string' && /^[a-f0-9]{64}$/i.test(value.trainingDatasetHash) &&
-    value.evidenceRefs.every((e) => Date.parse(e.observedAtUtc) <= Date.parse(value.issuedAtUtc as string)) &&
     featureBytes <= AGENT_FORECAST_MAX_FEATURE_BYTES &&
-    Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS && value.evidenceRefs.every(isEvidenceRef) &&
+    Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS &&
+    value.evidenceRefs.every(isEvidenceRef) &&
+    value.evidenceRefs.every((e) => Date.parse(e.observedAtUtc) <= Date.parse(value.issuedAtUtc as string)) &&
     Number.isInteger(value.sampleCount) && Number(value.sampleCount) >= 0 &&
     Number.isInteger(value.distinctSymbolCount) && Number(value.distinctSymbolCount) >= 0 &&
     Number(value.distinctSymbolCount) <= Number(value.sampleCount) &&
