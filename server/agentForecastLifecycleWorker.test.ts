@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAgentForecastLifecycleWorker } from './agentForecastLifecycleWorker.ts';
+import {
+  createAgentForecastLifecycleWorker,
+  getDefaultAgentForecastLifecycleStatus,
+  startAgentForecastLifecycleScheduler,
+} from './agentForecastLifecycleWorker.ts';
 import type { AgentForecastLedgerDocument, AgentForecastResolveResult } from './agentForecastLedger.ts';
 
 function makeDoc(): AgentForecastLedgerDocument {
@@ -85,4 +89,19 @@ test('lifecycle worker bounds work per cycle and serializes overlapping calls', 
   assert.equal(calls, 1);
   release?.();
   await Promise.all([first, second]);
+});
+
+
+test('default lifecycle status does not claim the scheduler is enabled before startup', () => {
+  const status = getDefaultAgentForecastLifecycleStatus();
+  assert.deepEqual(status.scheduler, { enabled: false, running: false, intervalMs: null });
+});
+
+test('lifecycle scheduler rejects intervals outside its supported bounds', () => {
+  const worker = createAgentForecastLifecycleWorker({
+    ledger: { read: makeDoc, async resolveFromBars() { return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 0 }; } },
+    priceSource: { getLatestSessionRefIso: () => '2026-12-28', getHistoryForSymbol: () => [] },
+  });
+  assert.throws(() => startAgentForecastLifecycleScheduler({ worker, intervalMs: 9_999 }), /between 10 seconds and 1 hour/);
+  assert.throws(() => startAgentForecastLifecycleScheduler({ worker, intervalMs: 3_600_001 }), /between 10 seconds and 1 hour/);
 });
