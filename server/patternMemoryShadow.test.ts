@@ -15,6 +15,7 @@ import {
   derivePatternFlags,
   loadPatternMemoryStore,
   normalizePatternMemoryEntry,
+  resolvePatternMemoryIngestCutoff,
   summarizePatternMemoryClusters,
   type PatternMemoryEntryInput,
 } from './patternMemoryShadow.ts';
@@ -502,4 +503,24 @@ test('resolved Pattern Memory skips a horizon containing duplicate EQ symbol-ses
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
+});
+
+
+test('Pattern Memory ingest cutoff fails closed on unavailable Scanner session and invalid requested dates', () => {
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff(null),
+    { ok: false, status: 503, error: 'VALIDATED_SCANNER_SESSION_UNAVAILABLE' }
+  );
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff('2026-12-22', '2026-02-30'),
+    { ok: false, status: 400, error: 'INVALID_AS_OF_DATE' }
+  );
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff('2026-12-22', '2026-12-29'),
+    { ok: true, maxAsOfDate: '2026-12-22' }
+  );
+  assert.deepEqual(
+    resolvePatternMemoryIngestCutoff('2026-12-22'),
+    { ok: true, maxAsOfDate: '2026-12-22' }
+  );
 });
