@@ -913,3 +913,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Registered AIMI-24-55 (Forecast Generation concurrent cursor race) and AIMI-24-56 (Feed Poller concurrent cursor race). Both are coded with same-process cycle serialization and two-instance regression tests; distributed host locking remains open.
 
 - Worker Recovery audit follow-up: added concurrent separate-instance regression tests for Forecast Lifecycle cursor serialization and Event Consumer queue claiming. These verify the existing same-process file-lock/lease behavior; they do not prove cross-host safety. No new defect is claimed from these two paths at this stage.
+
+- Registered AIMI-24-57 and fixed consumer batch lease starvation by claiming events just-in-time, one at a time, while preserving the configured maximum work per cycle. Added slow-batch real-store regression coverage. Single-operation lease heartbeat and cross-host coordination remain open.
