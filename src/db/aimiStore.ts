@@ -1,5 +1,6 @@
 import { and, desc, eq, lte, type SQL } from 'drizzle-orm';
 import { db } from './index.ts';
+import { maskImmatureCasebookOutcomes } from './aimiStoreSafety.ts';
 import {
   aimiEvents,
   casebookEntries,
@@ -160,12 +161,13 @@ export async function listCasebookEntries(params: {
     if (params.cutoffDate) conditions.push(lte(casebookEntries.spikeDate, params.cutoffDate));
     const safeLimit = Math.min(400, Math.max(1, params.limit ?? 100));
 
-    return await db
+    const rows = await db
       .select()
       .from(casebookEntries)
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(casebookEntries.spikeDate), desc(casebookEntries.id))
       .limit(safeLimit);
+    return rows.map((row) => maskImmatureCasebookOutcomes(row, params.cutoffDate));
   } catch (error) {
     console.error('Database casebook_entries query failed:', error);
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
