@@ -14,6 +14,13 @@ export function parseOptionalFiniteNumber(value: unknown): ParseResult<number | 
     : { valid: false };
 }
 
+export function parseOptionalPercentage(value: unknown): ParseResult<number | null> {
+  const parsed = parseOptionalFiniteNumber(value);
+  if (!parsed.valid) return parsed;
+  if (parsed.value === null || (parsed.value >= 0 && parsed.value <= 100)) return parsed;
+  return { valid: false };
+}
+
 export function parseOptionalBoolean(value: unknown): ParseResult<boolean | undefined> {
   if (value === undefined) return { valid: true, value: undefined };
   return typeof value === 'boolean' ? { valid: true, value } : { valid: false };
