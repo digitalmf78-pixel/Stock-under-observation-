@@ -2104,16 +2104,42 @@ test('loadCachedBrainBrief rejects malformed anomalies, shortlist debate and emb
 test('Silent Brain Coordinator includes exact immutable forecast context in brief and Gemini evidence payload', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-context-'));
   let suppliedSymbols: string[] = [];
-  let capturedPrompt = '';
   try {
     const brief = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        forecastContextBuilder: (symbols, options) => {
+          suppliedSymbols = [...symbols];
+          const context = makeForecastContext(63, [...symbols]);
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+      },
+    );
+    assert.deepEqual(suppliedSymbols.sort(), ['SYM1', 'SYM2', 'SYM3']);
+    assert.equal(brief.forecastContext?.forecasts[0]?.probabilityPct, 63);
+    assert.match(brief.executiveBrief, /SYM1 T\+1: 63%/);
+    const cached = loadCachedBrainBrief(tmpDir);
+    assert.equal(cached.forecastContext?.forecasts[0]?.probabilityPct, 63);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Silent Brain Gemini receives forecasts as immutable deterministic evidence', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-forecast-gemini-'));
+  let capturedPrompt = '';
+  try {
+    await runSilentBrainCoordinator(
       { force: true, sendTelegram: false },
       {
         brainDir: tmpDir,
         apiKey: 'mock-forecast-key',
         loadInputs: async () => makeSampleInputs('2026-12-18'),
         forecastContextBuilder: (symbols, options) => {
-          suppliedSymbols = [...symbols];
           const context = makeForecastContext(63, [...symbols]);
           if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
           return context;
@@ -2128,11 +2154,6 @@ test('Silent Brain Coordinator includes exact immutable forecast context in brie
         }),
       },
     );
-    assert.deepEqual(suppliedSymbols.sort(), ['SYM1', 'SYM2', 'SYM3']);
-    assert.equal(brief.forecastContext?.forecasts[0]?.probabilityPct, 63);
-    assert.match(brief.executiveBrief, /SYM1 T\+1: 63%/);
-    const cached = loadCachedBrainBrief(tmpDir);
-    assert.equal(cached.forecastContext?.forecasts[0]?.probabilityPct, 63);
     const jsonStart = capturedPrompt.indexOf('{');
     assert.ok(jsonStart >= 0);
     const payload = JSON.parse(capturedPrompt.slice(jsonStart));
