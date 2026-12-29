@@ -174,6 +174,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
       let scannerSymbols = 0;
       let stockSymbolsAttempted = 0;
 
+      let uniqueSymbols: PollerSymbol[] = [];
       try {
         const symbols = await deps.loadScannerSymbols();
         const uniqueBySymbol = new Map<string, PollerSymbol>();
@@ -182,9 +183,13 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
           if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol)) continue;
           uniqueBySymbol.set(symbol, { symbol, companyName: item.companyName.trim() });
         }
-        const uniqueSymbols = Array.from(uniqueBySymbol.values());
+        uniqueSymbols = Array.from(uniqueBySymbol.values());
         scannerSymbols = uniqueSymbols.length;
+      } catch (error) {
+        errors.push('Scanner symbols unavailable: ' + (error instanceof Error ? error.message : String(error)));
+      }
 
+      try {
         const [announcementsResult, macroResult] = await Promise.allSettled([
           deps.fetchAnnouncements(),
           deps.fetchMacroNews(),
