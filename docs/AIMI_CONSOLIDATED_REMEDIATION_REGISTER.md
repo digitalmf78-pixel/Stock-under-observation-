@@ -218,3 +218,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 ### S0-23 remediation update (2026-12-29)
 - **S0-23 — MEDIUM — CODED / CI PENDING**: added `parseRequiredBoundedString` and applied explicit limits: Event `eventKey` 256, `eventType` 64, `source` 128; Casebook `symbol` 32; Forecast `forecastKey` 256, `symbol` 32, `modelVersion` 64, `thesis` 2000 characters. Casebook and Forecast symbols are normalized uppercase consistently. Invalid, blank, wrong-type and overlong required values return HTTP 400 before user lookup/storage; values are never silently truncated.
 - Added HTTP boundary tests for exact maximum and one-character-over cases across the affected routes. Exact-head CI must confirm the new route tests and all existing tests.
+
+
+## Exact-head verification and migration preflight follow-up (2026-12-29)
+
+- **Verified CI for commit `8c23c31ecc30d8ec4d95faa1f4967ed72ab3e518`**: workflow run `52499663011` completed successfully. Typecheck, lint, unit/regression tests, build, production server runner verification, and Module 12 frozen replay all passed. This verifies the code present at that commit, including the S0-06, S0-14, S0-15, S0-17, S0-18, S0-19, S0-20 and S0-23 remediation work. It does not verify later commits.
+- **S0-22 — HIGH — PREFLIGHT CODED / NEW CI PENDING**: the incremental shadow migration now checks all five required legacy base tables in the active schema via `to_regclass` before its first `ALTER TABLE`. Missing prerequisites stop with SQLSTATE `42P01` and a clear message naming the missing tables; no base tables are created or modified by this guard.
+- Added `tests/aimiMigrationContract.test.ts` to statically verify that every prerequisite is checked before the first ALTER and that the migration fails clearly when prerequisites are absent.
+- Added `docs/AIMI_SQL_MIGRATION_BASELINE.md` documenting existing-database adoption requirements and explicitly stating that a fresh database remains unsupported until a complete separately reviewed baseline exists.
+- The migration preflight and new contract test have not yet passed CI. The previous successful run is not treated as evidence for these later commits.
+- No SQL statement was executed against Cloud SQL; no migration, backfill, production DB write, merge, AI Studio sync, or publish was performed.
