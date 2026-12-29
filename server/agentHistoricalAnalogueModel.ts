@@ -203,51 +203,51 @@ export function buildHistoricalAnalogueForecast(input: {
       ![1, 3, 5, 10, 20].includes(horizon)) {
     return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
   }
-  const targetHistory = input.histories.find(item => item.symbol.trim().toUpperCase() === symbol)?.bars;
-  if (!targetHistory) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
+  const targetMatches = input.histories.filter(item => item.symbol.trim().toUpperCase() === symbol);
+  if (targetMatches.length !== 1) return baseResult(symbol, horizon, asOfSessionDate, targetMatches.length ? 'DATA_QUALITY_BLOCKED' : 'INSUFFICIENT_HISTORY');
+  const targetHistory = targetMatches[0]!.bars;
   const targetBars = targetHistory.filter(bar => bar && bar.date <= asOfSessionDate && bar.series?.trim().toUpperCase() === 'EQ')
     .slice().sort((a, b) => a.date.localeCompare(b.date));
-  if (targetBars.some((bar, i) => !validBar(bar, symbol) || (i > 0 && targetBars[i - 1]!.date >= bar.date))) {
-    return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
-  }
-  const asOfMatches = targetBars.filter(bar => bar.date === asOfSessionDate);
-  if (asOfMatches.length !== 1 || targetBars.length < MIN_LOOKBACK + 1) {
-    return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
-  }
+  if (targetBars.length < MIN_LOOKBACK + 1) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
   const targetIndex = targetBars.length - 1;
   if (targetBars[targetIndex]!.date !== asOfSessionDate) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
   const targetWindow = targetBars.slice(targetIndex - MIN_LOOKBACK, targetIndex + 1);
-  if (detectUnadjustedDiscontinuityQuarantine(targetWindow, asOfSessionDate)?.quarantined) {
+  if (targetWindow.length !== MIN_LOOKBACK + 1 ||
+      targetWindow.some((bar, i) => !validBar(bar, symbol) || (i > 0 && targetWindow[i - 1]!.date >= bar.date))) {
     return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
   }
   const targetFeatures = buildHistoricalAnalogueFeatures(targetBars, targetIndex);
   if (!targetFeatures) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
 
   const samples: AnalogueSample[] = [];
+  const seenSymbols = new Set<string>();
+  const seenSampleIds = new Set<string>();
   for (const item of input.histories) {
     const sampleSymbol = item.symbol.trim().toUpperCase();
-    if (!/^[A-Z0-9&.-]{1,30}$/.test(sampleSymbol)) continue;
+    if (!/^[A-Z0-9&.-]{1,30}$/.test(sampleSymbol) || seenSymbols.has(sampleSymbol)) continue;
+    seenSymbols.add(sampleSymbol);
     const bars = item.bars.filter(bar => bar && bar.date <= asOfSessionDate && bar.series?.trim().toUpperCase() === 'EQ')
       .slice().sort((a, b) => a.date.localeCompare(b.date));
     if (bars.length < MIN_LOOKBACK + horizon + 1) continue;
-    let malformed = false;
-    for (let i = 0; i < bars.length; i++) {
-      if (!validBar(bars[i]!, sampleSymbol) || (i > 0 && bars[i - 1]!.date >= bars[i]!.date)) { malformed = true; break; }
-    }
-    if (malformed) continue;
     const stride = horizon;
     for (let index = MIN_LOOKBACK; index + horizon < bars.length; index += stride) {
       const baseline = bars[index]!;
       const forward = bars.slice(index + 1, index + horizon + 1);
-      if (forward.length !== horizon || forward.some(bar => bar.date > asOfSessionDate)) continue;
-      if (baseline.date >= asOfSessionDate || forward.at(-1)!.date > asOfSessionDate) continue;
       const featureWindow = bars.slice(index - MIN_LOOKBACK, index + 1);
+      if (baseline.date >= asOfSessionDate || forward.length !== horizon ||
+          forward.at(-1)!.date > asOfSessionDate ||
+          featureWindow.length !== MIN_LOOKBACK + 1 ||
+          featureWindow.some((bar, i) => !validBar(bar, sampleSymbol) || (i > 0 && featureWindow[i - 1]!.date >= bar.date)) ||
+          forward.some((bar, i) => !validBar(bar, sampleSymbol) || (i > 0 && forward[i - 1]!.date >= bar.date))) continue;
       if (detectUnadjustedDiscontinuityQuarantine([...featureWindow, ...forward], asOfSessionDate)?.quarantined) continue;
       const features = buildHistoricalAnalogueFeatures(bars, index);
       if (!features) continue;
+      const id = `${sampleSymbol}:${baseline.date}`;
+      if (seenSampleIds.has(id)) continue;
+      seenSampleIds.add(id);
       const exitClose = forward.at(-1)!.close!;
       samples.push({
-        id: `${sampleSymbol}:${baseline.date}`,
+        id,
         symbol: sampleSymbol,
         date: baseline.date,
         features,
