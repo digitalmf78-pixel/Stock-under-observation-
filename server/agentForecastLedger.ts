@@ -239,8 +239,8 @@ function isLedgerEvent(value: unknown): value is AgentForecastLedgerEvent {
       typeof value.recordId !== 'string' || !/^[a-f0-9]{64}$/i.test(value.recordId) ||
       typeof value.forecastId !== 'string' || !/^[a-f0-9]{64}$/i.test(value.forecastId) ||
       !isIsoUtc(value.recordedAtUtc)) return false;
-  if (value.eventType === 'ISSUED') return value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'ISSUED' }) &&
-    isForecastIssue(value.issue) && value.issue.forecastId === value.forecastId &&
+  if (value.eventType === 'ISSUED') return isForecastIssue(value.issue) &&
+    value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'ISSUED' }) && value.issue.forecastId === value.forecastId &&
     value.resolution === undefined && value.reason === undefined && value.supersededByForecastId === undefined;
   if (value.eventType === 'RESOLVED') return value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'RESOLVED' }) && isResolution(value.resolution) &&
     value.issue === undefined && value.reason === undefined && value.supersededByForecastId === undefined;
