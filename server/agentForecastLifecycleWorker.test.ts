@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   createAgentForecastLifecycleWorker,
   getDefaultAgentForecastLifecycleStatus,
@@ -104,4 +107,53 @@ test('lifecycle scheduler rejects intervals outside its supported bounds', () =>
   });
   assert.throws(() => startAgentForecastLifecycleScheduler({ worker, intervalMs: 9_999 }), /between 10 seconds and 1 hour/);
   assert.throws(() => startAgentForecastLifecycleScheduler({ worker, intervalMs: 3_600_001 }), /between 10 seconds and 1 hour/);
+});
+
+
+test('forecast lifecycle cursor resumes after process restart without rescanning the first pending batch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-lifecycle-cursor-'));
+  const cursorPath = path.join(dir, 'cursor.json');
+  const doc = {
+    schemaVersion: 1,
+    revision: 3,
+    updatedAtUtc: '2026-12-29T01:00:00.000Z',
+    events: ['a', 'b', 'c'].map((id) => ({
+      schemaVersion: 1,
+      recordId: 'record-' + id,
+      forecastId: id.repeat(64),
+      eventType: 'ISSUED',
+      recordedAtUtc: '2026-12-29T01:00:00.000Z',
+      issue: { symbol: id.toUpperCase() + 'AA' },
+    })),
+  } as unknown as AgentForecastLedgerDocument;
+  const calls: string[] = [];
+  const makeWorker = () => createAgentForecastLifecycleWorker({
+    cursorPath,
+    maxPerCycle: 1,
+    ledger: {
+      read: () => doc,
+      async resolveFromBars(id): Promise<AgentForecastResolveResult> {
+        calls.push(id);
+        return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 1 };
+      },
+    },
+    priceSource: {
+      getLatestSessionRefIso: () => '2026-12-28',
+      getHistoryForSymbol: () => [],
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  });
+
+  try {
+    assert.equal((await makeWorker().runCycle()).scanned, 1);
+    assert.equal(calls[0], 'a'.repeat(64));
+    assert.equal((await makeWorker().runCycle()).scanned, 1);
+    assert.equal(calls[1], 'b'.repeat(64));
+    assert.equal((await makeWorker().runCycle()).scanned, 1);
+    assert.equal(calls[2], 'c'.repeat(64));
+    const persisted = JSON.parse(fs.readFileSync(cursorPath, 'utf8')) as { lastProcessedForecastId: string };
+    assert.equal(persisted.lastProcessedForecastId, 'c'.repeat(64));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
