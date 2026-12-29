@@ -309,7 +309,7 @@ test('scheduler stop awaits its in-flight feed cycle and prevents later ticks', 
     stockSymbolsAttempted: 0,
     marketAnnouncements: null,
     macroNews: null,
-    stockNews: emptyBatch(),
+    stockNews: { received: 0, accepted: 0, duplicates: 0, skippedMissingTimestamp: 0, rejected: 0, errors: [] },
     errors: [],
     completedAtUtc: '2026-12-28T10:05:00.000Z',
   };
