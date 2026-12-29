@@ -909,3 +909,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Follow-up: Price Context Refresh now serializes complete cycles across separate refresher instances within one Node process. Added a concurrent two-instance regression test to prevent duplicate cursor evaluation. This does not provide distributed locking or multi-host recovery.
 
 - Follow-up: Forecast Generation and Feed Poller now serialize full cycles across separate worker instances in one Node process when sharing a state path. Added concurrent two-instance regression coverage for cursor advancement and duplicate avoidance. Multi-host coordination/recovery remains unresolved.
+
+- Registered AIMI-24-55 (Forecast Generation concurrent cursor race) and AIMI-24-56 (Feed Poller concurrent cursor race). Both are coded with same-process cycle serialization and two-instance regression tests; distributed host locking remains open.
