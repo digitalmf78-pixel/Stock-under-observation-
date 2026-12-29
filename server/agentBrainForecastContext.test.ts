@@ -115,8 +115,8 @@ test('Brain context includes latest eligible forecast, evidence and calibration 
   assert.equal(result.forecasts.length, 1);
   assert.equal(result.forecasts[0]?.forecastId, latest.forecastId);
   assert.equal(result.forecasts[0]?.probabilityPct, 62);
-  assert.equal(result.forecasts[0]?.lifecycle, 'RESOLVED');
-  assert.equal(result.forecasts[0]?.resolvedOutcome, 1);
+  assert.equal(result.forecasts[0]?.lifecycle, 'ISSUED');
+  assert.equal(result.forecasts[0]?.resolvedOutcome, null);
   assert.equal(result.forecasts[0]?.evidenceRefs[0]?.refId, 'event-1');
   assert.equal(result.calibration.length, 0);
   assert.ok(result.limitations.some((item) => item.includes('does not support this point-in-time cutoff')));
