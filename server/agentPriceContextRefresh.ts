@@ -42,6 +42,7 @@ type CasebookPort = {
 };
 
 type PriceProviderPort = {
+  isReady?(): boolean;
   evaluateEventSymbol(
     event: { eventId: string; eventTimeUtc: string },
     symbol: string
@@ -122,6 +123,13 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
 
   async function runCycle(): Promise<AgentPriceContextRefreshResult> {
     if (inFlight) return inFlight;
+    if (provider.isReady && !provider.isReady()) {
+      return {
+        status: 'PARTIAL', casesScanned: 0, evaluated: 0, attached: 0, skippedNonSymbolCases: 0,
+        errors: ['Validated NSE EOD history is not ready; price-context refresh deferred.'],
+        completedAtUtc: now().toISOString(),
+      };
+    }
     inFlight = (async () => {
       const startedAtUtc = now().toISOString();
       const state = await withFileLock(statePath, () => {
