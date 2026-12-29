@@ -213,3 +213,8 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Required fix: define documented per-field maximum lengths consistent with symbol/provider formats and legitimate thesis content; use shared required-string parsers, normalize symbols consistently, and reject overlong input with HTTP 400 before user lookup/storage. Do not truncate values silently.
 - Required HTTP regressions: exact maximum accepted, one character over rejected for each field, whitespace rejected, valid symbol normalized, and storage/user lookup not called on invalid input.
 - No code behavior changed in this audit step. No SQL migration, live query, or database write was performed.
+
+
+### S0-23 remediation update (2026-12-29)
+- **S0-23 — MEDIUM — CODED / CI PENDING**: added `parseRequiredBoundedString` and applied explicit limits: Event `eventKey` 256, `eventType` 64, `source` 128; Casebook `symbol` 32; Forecast `forecastKey` 256, `symbol` 32, `modelVersion` 64, `thesis` 2000 characters. Casebook and Forecast symbols are normalized uppercase consistently. Invalid, blank, wrong-type and overlong required values return HTTP 400 before user lookup/storage; values are never silently truncated.
+- Added HTTP boundary tests for exact maximum and one-character-over cases across the affected routes. Exact-head CI must confirm the new route tests and all existing tests.
