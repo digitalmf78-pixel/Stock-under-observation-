@@ -690,3 +690,11 @@ Branch: `audit/aimi-consolidated-remediation`
 
 
 - Exact code commits for the final shutdown hardening batch: `a6558b45cd4655831311a135b6f4c2e8faa4a07c` (rejected drain handling), `b9c2ad2cbbd2fae9757efcc9a58904bee6602f51` (rejected-stop regression), `f3c89fc5a591dc0f974dbad966a75d6ff148971d` (synchronous stop/Vite failure isolation), `1b0479adbc3fdf9fbb0d2d1ab520692df40d2f28` (failure-path regression), `36771eb1383d23299301639a37624a0a973f1724` (HTTP close error handling), and `b71d043fa658cb96abccc1e6e445238e9c142268` (HTTP close error regression).
+
+## 2026-12-29 — Vite shutdown failure path
+
+- Added **AIMI-24-36 (LOW)** to the consolidated remediation register.
+- Corrected shutdown status handling so a Vite close rejection is logged, HTTP close still proceeds, and the process exits non-zero even when worker drain and HTTP close succeed.
+- Added a Vite-only failure regression asserting HTTP close is attempted and exit code is 1.
+- Code commit: `3a28c18dbd8c6089d70f8782307f2ff0315641b2`; regression test commit: `e0087a9d96dc32e37d5f1d8fa18045bcbc2ca682`; register commit: `0bdbc3e48c9bfb612cb057ada1cfc900f02c51af`.
+- Exact-head CI for the updated branch must pass before this item is considered verified. No merge, live SQL operation, AI Studio sync, or publish.
