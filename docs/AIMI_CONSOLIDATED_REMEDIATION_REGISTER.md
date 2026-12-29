@@ -29,7 +29,7 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 | AIMI-24-12 / 24-19 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Mutable SQL forecast row cannot preserve append-only JSON lifecycle history. | Separate `forecast_ledger_events` stores record ID, forecast ID, type, timestamp, schema version and full event JSON; migration and parity remain unexecuted. |
 | AIMI-24-13 | HIGH | OPEN | `src/db/aimiStore.ts`, worker checkpoint routes/workers | Checkpoint CRUD exists but workers do not consistently use it. | Keep SQL shadow-only; later add non-blocking checkpoint mirror and DB failure isolation tests. |
 | AIMI-24-14 | HIGH | PARTIAL | `server/routes/aimiStoreRoutes.ts` | Firebase authentication alone allowed ordinary authenticated users to mutate shared checkpoint/event/casebook/forecast state. | Checkpoint and shared POST routes now require Admin passcode; route integration tests and ownership policy still needed. |
-| AIMI-24-15 | HIGH | PARTIAL | `server/routes/aimiStoreValidation.ts`, `server/routes/aimiStoreRoutes.ts` | Invalid dates, limits, coercions and malformed values could become valid-looking queries/writes. | Strict limit/date/number/boolean/object/timestamp/status/horizon validation committed with parser tests; string-size, enum completeness, request-body bounds and integration tests remain. |
+| AIMI-24-15 | HIGH | PARTIAL | `server/routes/aimiStoreValidation.ts`, `server/routes/aimiStoreRoutes.ts` | Invalid dates, limits, coercions and malformed values could become valid-looking queries/writes. | Strict limit/date/number/boolean/object/timestamp/status/horizon validation and 64 KiB JSON payload cap committed with parser tests; complete string limits/enums and route integration tests remain. |
 | AIMI-24-16 / 24-24 | HIGH | CODED — CI pending | `server.ts` route mounting | SQL router was mounted after generic Scanner warmup middleware and was unnecessarily blocked by Scanner readiness. | Router now mounts before warmup; exact-head route/startup test and CI remain. |
 | AIMI-24-17 | MEDIUM | CODED — CI pending | `drizzle/`, `src/db/drizzle.config.ts` | No tracked migration history existed. | Additive versioned SQL migration, Drizzle journal and safety README committed; validate with CI/Drizzle tooling, but do not apply live without explicit approval. |
 | AIMI-24-18 | HIGH | OPEN / UNVERIFIED | `src/db/index.ts`, `src/db/drizzle.config.ts`, AI Studio runtime config | Repository source does not prove the actual Cloud SQL connector/SSL path. | Verify runtime connection path and certificate/connector behavior from the actual host; do not infer insecurity from `ssl: false` in Drizzle CLI config alone. |
@@ -48,7 +48,7 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 | S0-04 | HIGH | PARTIAL | SQL route validators | NaN limits and impossible dates could pass weak validation. | Strict digit-only limits and real calendar date roundtrip added; exact-head CI pending. |
 | S0-05 | HIGH | PARTIAL | SQL routes | Enum, range and size validation was incomplete. | Status/horizon and several field types now validated; full field limits/enums/body cap remain. |
 | S0-06 | HIGH | PARTIAL | SQL routes | Boolean/numeric/date coercion could silently alter values. | Strict parsers added for selected fields; remaining string and checkpoint optional fields need strict contracts. |
-| S0-07 | MEDIUM | OPEN | SQL write routes | No modest shared-write rate limit was established. | Add bounded per-user/IP rate limits without adding sign-in friction to ordinary reads; test limits and reset behavior. |
+| S0-07 | MEDIUM | CODED — CI pending | SQL write routes | No modest shared-write rate limit was established. | 30 writes/identity/minute added to privileged POST routes with HTTP 429; pure tests added. Limiter is per-process, not distributed; exact-head CI pending. |
 | S0-08 | HIGH | PARTIAL | `src/db/schema.ts`, `src/db/aimiStore.ts` | Same event key with different payload could silently appear as duplicate. | Canonical SHA-256 hash and HTTP 409 conflict behavior added; DB integration/concurrency test remains. |
 | S0-09 | HIGH | OPEN | JSON/SQL dual-write boundary | SQL failure isolation from authoritative JSON writes is not implemented/proven. | Implement async outbox/shadow writes only after approval; prove SQL timeout/outage never blocks or corrupts JSON. |
 | S0-10 | HIGH | OPEN | GitHub Actions trigger | No safe M2M trigger authentication exists. | Resolve with OIDC/WIF or signed one-use HMAC, expiry and replay protection. |
@@ -64,3 +64,10 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 - No Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trade formulas, portfolio limits, Deep View, or automated-order behavior changes.
 - No paid service or billing enablement.
 - Before one consolidated PR: reconcile every row, run exact-head typecheck/lint/full regression/build/Module12 replay, add route/DB-failure tests, and verify all changed files at the final head.
+
+
+## Register follow-up (2026-12-29)
+
+- S0-07 moved to CODED — CI pending after adding the per-identity fixed-window limiter (30 privileged writes/minute) and regression tests. It remains process-local, not distributed.
+- AIMI-24-15 remains PARTIAL: a 64 KiB JSON payload cap is now implemented, but full string-field lengths, all enum/range contracts and route integration tests remain.
+- Latest supporting commits: `b09ad2a2cedcbcadff1b4f467ab6db35beb94ad1`, `c9e0af3756c8c85c733466a4423d750b1bdb6068`, `88e774e01907ef39e6bdc0bae947af5946a822df`, `0afba0142ca5713eacc5db0cd1f39a5ddaad0dd8`.
