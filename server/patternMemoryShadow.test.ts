@@ -331,3 +331,58 @@ test('Pattern Memory store rejects malformed individual entries and nested entry
     fs.rmSync(path.dirname(file), { recursive: true, force: true });
   }
 });
+
+test('ALL horizon summaries keep T+5/T+10/T+21 clusters separate and use distinct symbols for sample quality', async () => {
+  const { dir, file } = makeTmpStorePath();
+  try {
+    const inputs: PatternMemoryEntryInput[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      const sessionDate = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      const exitDate = new Date(Date.UTC(2026, 0, 8 + i)).toISOString().slice(0, 10);
+      inputs.push({
+        symbol: 'REPEAT',
+        sessionDate,
+        exitDate,
+        horizon: 'T+5',
+        outcome: 'WIN',
+        forwardReturnPct: 3,
+        maePct: -1,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 1.2, delivPer: 65, rsi14: 52, distFromEma21Pct: 2 },
+      });
+    }
+    for (const [symbol, horizon, exitDate] of [
+      ['H5', 'T+5', '2026-06-08'],
+      ['H10', 'T+10', '2026-06-15'],
+      ['H21', 'T+21', '2026-07-01'],
+    ] as const) {
+      inputs.push({
+        symbol,
+        sessionDate: '2026-06-01',
+        exitDate,
+        horizon,
+        outcome: 'WIN',
+        forwardReturnPct: 3,
+        maePct: -1,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 1.2, delivPer: 65, rsi14: 52, distFromEma21Pct: 2 },
+      });
+    }
+    const ingested = await appendPatternMemoryEntries(inputs, {
+      storePath: file,
+      maxAsOfDate: '2026-12-22',
+    });
+    assert.equal(ingested.appendedCount, 33);
+
+    const summary = summarizePatternMemoryClusters(loadPatternMemoryStore(file).entries, { horizon: 'ALL' });
+    assert.equal(summary.clusters.length, 3);
+    assert.deepEqual(new Set(summary.clusters.map((row) => row.horizon)), new Set(['T+5', 'T+10', 'T+21']));
+
+    const t5 = summary.clusters.find((row) => row.horizon === 'T+5');
+    assert.equal(t5?.n, 31);
+    assert.equal(t5?.uniqueSymbolCount, 2);
+    assert.equal(t5?.sampleFlag, 'LOW_SAMPLE');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
