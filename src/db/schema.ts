@@ -53,6 +53,7 @@ export const agentEventRecords = pgTable(
   'agent_event_records',
   {
     id: serial('id').primaryKey(),
+    schemaVersion: integer('schema_version').notNull(),
     eventId: text('event_id').notNull(),
     dedupeKey: text('dedupe_key').notNull(),
     eventType: text('event_type').notNull(),
@@ -90,6 +91,7 @@ export const agentEventCaseRecords = pgTable(
   'agent_event_case_records',
   {
     id: serial('id').primaryKey(),
+    schemaVersion: integer('schema_version').notNull(),
     caseId: text('case_id').notNull(),
     scopeType: text('scope_type').notNull(),
     scopeKey: text('scope_key').notNull(),
