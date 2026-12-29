@@ -726,3 +726,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - GitHub public-repository Actions standard runners are free, but scheduled events can be delayed/dropped, run only from the default branch, and are disabled after 60 days without repository activity. New confirmed finding AIMI-24-39 added to register.
 - Candidate design only: keep execution in AI Studio; make GitHub Actions a trigger-only public-repo workflow requesting a short-lived GitHub OIDC JWT; verify signature/JWKS plus issuer, fixed audience, repository, ref, exact workflow, event, exp/nbf server-side. This does not assume Firebase tokens or Google WIF are available. Require durable unique-JTI replay receipts and stable run-id idempotency in verified shared storage, then an idempotent due-cycle planner with catch-up, checkpoints, heartbeat and alerts. If durable receipt storage cannot be proven, do not activate.
 - No code/workflow/secret/runtime/DB change, no new app, no billing, no SQL operation, no migration/backfill, no trigger call, no merge, no AI Studio sync or publish.
+
+
+## 2026-12-29 — Scanner snapshot validated-session date correction
+
+- Confirmed from the live AI Studio logs that Forecast Generation receives `sessionDate: null` and `scannerSymbols: 0`; Feed Poller likewise receives zero Scanner symbols despite independent announcement ingestion.
+- Source audit identified a date-contract mismatch: `getLatestSessionRefIso()` is an audit/calendar reference date (today in IST when no newer session exists), not the latest validated Bhavcopy session. The old adapter compared Scanner `row.latestDate` against that calendar date and discarded rows from the most recent completed EOD session.
+- PR #232 now exposes `getLatestValidatedSessionDate()` from the validated Bhavcopy session set and the read-only AIMI adapter uses that value. Added a regression with audit reference 2026-12-29 and validated EOD session 2026-12-28.
+- Recorded as AIMI-24-40 in the consolidated remediation register. Exact PR head `ff9d65f6e7d01327b9f09da2995135c8292e37a6`: main CI run 52515039939, Dashboard focused run 52515039893, and EMA21/RSI14 focused run 52515039930 all SUCCESS.
+- The PR remains Draft/unmerged and AI Studio remains synced to main. This code correction is therefore not yet active in the live AI Studio runtime. No merge, AI Studio sync, publish, or deploy.
