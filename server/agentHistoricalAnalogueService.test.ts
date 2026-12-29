@@ -64,6 +64,17 @@ test('historical analogue service appends a deterministic issue to the immutable
           headline: 'Verified company filing',
           sourceVerification: 'OFFICIAL_PRIMARY',
           stale: false,
+        }, {
+          eventId: 'b'.repeat(64),
+          eventType: 'NEWS_ITEM',
+          source: 'GNEWS',
+          eventTimeUtc: new Date(Date.parse(options.eventCutoffUtc) - 30 * 60_000).toISOString(),
+          observedAtUtc: '2026-12-29T01:00:00.000Z',
+          sourceUrl: 'http://unsafe.example/article',
+          headline: 'Unverified syndicated item',
+          sourceVerification: 'UNVERIFIED',
+          unsafeOrMissingSourceUrl: true,
+          stale: true,
         }];
       },
     },
@@ -81,11 +92,14 @@ test('historical analogue service appends a deterministic issue to the immutable
   assert.ok((recorded[0]!.effectiveSampleSize ?? 0) > 0);
   assert.equal(recorded[0]!.asOfSessionDate, asOf);
   assert.equal(recorded[0]!.trainingDataCutoffDate, asOf);
-  assert.equal(recorded[0]!.evidenceRefs.length, 1);
+  assert.equal(recorded[0]!.evidenceRefs.length, 2);
   assert.equal(recorded[0]!.evidenceRefs[0]!.refType, 'AGENT_EVENT');
   assert.equal(recorded[0]!.evidenceRefs[0]!.refId, 'a'.repeat(64));
   assert.equal(recorded[0]!.evidenceRefs[0]!.verification, 'OFFICIAL_PRIMARY');
   assert.equal(recorded[0]!.evidenceRefs[0]!.freshness, 'FRESH');
+  assert.equal(recorded[0]!.evidenceRefs[1]!.sourceUrl, null);
+  assert.equal(recorded[0]!.evidenceRefs[1]!.verification, 'UNVERIFIED');
+  assert.equal(recorded[0]!.evidenceRefs[1]!.freshness, 'STALE');
   assert.match(recorded[0]!.trainingDatasetHash, /^[a-f0-9]{64}$/);
 });
 
