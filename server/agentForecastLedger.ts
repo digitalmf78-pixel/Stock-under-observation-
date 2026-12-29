@@ -554,12 +554,21 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     return doc.events.slice(offset, offset + limit);
   }
 
-  function calibrationSummaries(): AgentForecastCalibrationSummary[] {
+  function calibrationSummaries(options: { asOfCutoffUtc?: string } = {}): AgentForecastCalibrationSummary[] {
     const doc = read();
+    const cutoff = options.asOfCutoffUtc;
+    if (cutoff !== undefined && !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(cutoff)) return [];
+    const eligibleEvents = doc.events.filter((event) =>
+      cutoff === undefined || (
+        event.recordedAtUtc <= cutoff &&
+        (event.eventType !== 'ISSUED' || !event.issue || event.issue.issuedAtUtc <= cutoff) &&
+        (event.eventType !== 'RESOLVED' || !event.resolution || event.resolution.resolvedAtUtc <= cutoff)
+      ),
+    );
     const issued = new Map<string, AgentForecastIssue>();
     const resolved = new Map<string, AgentForecastResolvedPayload>();
     const terminal = new Map<string, AgentForecastLifecycle>();
-    for (const event of doc.events) {
+    for (const event of eligibleEvents) {
       if (event.eventType === 'ISSUED' && event.issue) issued.set(event.forecastId, event.issue);
       if (event.eventType === 'RESOLVED' && event.resolution) resolved.set(event.forecastId, event.resolution);
       if (event.eventType === 'INVALIDATED' || event.eventType === 'SUPERSEDED') terminal.set(event.forecastId, event.eventType);
