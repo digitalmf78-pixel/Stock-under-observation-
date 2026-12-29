@@ -52,3 +52,26 @@ export function parseOptionalIsoUtcTimestamp(value: unknown): ParseResult<Date |
     ? { valid: true, value: new Date(parsed) }
     : { valid: false };
 }
+
+
+export function parseOptionalBoundedString(
+  value: unknown,
+  maxLength: number,
+  options: { uppercase?: boolean } = {},
+): ParseResult<string | undefined> {
+  if (value === undefined) return { valid: true, value: undefined };
+  if (typeof value !== 'string') return { valid: false };
+  const normalized = value.trim();
+  if (!normalized || normalized.length > maxLength) return { valid: false };
+  return { valid: true, value: options.uppercase ? normalized.toUpperCase() : normalized };
+}
+
+export function parseOptionalEnum<const T extends readonly string[]>(
+  value: unknown,
+  allowed: T,
+): ParseResult<T[number] | undefined> {
+  if (value === undefined) return { valid: true, value: undefined };
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
+    ? { valid: true, value: value as T[number] }
+    : { valid: false };
+}
