@@ -454,3 +454,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Raw CSV content checks were performed on selected files, including 2026-12-28 (3,600 rows; required columns present; 2,834 EQ rows), 2026-11-30, 2026-07-31 and 2026-08-31 (required columns present; single matching DATE1; no malformed rows or duplicate SYMBOL|SERIES pairs in these samples).
 - **Limit**: this is repository archive evidence, not a live AI Studio filesystem/validator result. All 220 CSV payloads have not been independently revalidated in this check; no `BhavcopyAudit status=COMPLETE` or live `getAllScreenerRows().length` evidence was exposed by the current AI Studio logs. Runtime archive readiness therefore remains **BLOCKED / NOT PROVEN**.
 - No additional code defect is declared from this evidence alone. The immediate confirmed cause remains AIMI-24-40 (calendar reference date used instead of validated EOD session date). The live app remains on main and does not contain the PR #232 adapter correction.
+
+
+## Scanner adapter real-pipeline integration regression — 2026-12-29
+
+- Added an integration regression in `server/agentScannerAdapter.test.ts` that constructs a real `NsePipelineEngine` over a temporary archive containing 100 security-master-matched EQ rows dated 2026-12-28, while the audit reference date is 2026-12-29 and EOD is not yet closed.
+- The test calls the real read-only adapter and asserts READY, validated session date 2026-12-28, all 100 expected symbols, matching row as-of dates, and `readOnly=true`. Temporary test data is removed in a finally block.
+- This supplements the adapter mock regression for AIMI-24-40; it verifies the adapter-to-pipeline integration contract but does not prove the live AI Studio archive/runtime is ready.
+- Code commit: `d986b4e1b457be48cf51843e80bbb96f35d7f66c`.
+- Exact commit CI run `52518319438`: verify job PASS (including typecheck, lint, unit/regression suite, build, production runner check); Module 12 frozen replay PASS. Focused Dashboard run `52518319430` and EMA21/RSI14 run `52518319864` also SUCCESS.
+- PR #232 remains Draft/unmerged. No AI Studio sync, publish, deployment, SQL migration, or live DB operation. AIMI-24-40 remains not active in the live app until the user explicitly approves the required merge/sync sequence.
