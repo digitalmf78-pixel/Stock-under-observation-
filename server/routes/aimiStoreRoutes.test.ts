@@ -348,3 +348,49 @@ test('Checkpoint POST accepts bounded strings and explicit nullable values witho
     assert.equal(captured?.lastError, 'temporary upstream timeout');
   });
 });
+
+
+test('AIMI write routes enforce documented maximum lengths for required identifiers and text', async () => {
+  const writes: string[] = [];
+  let userLookups = 0;
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    getOrCreateUser: async () => { userLookups += 1; return { id: 7 } as never; },
+    appendAimiEvent: async (input) => { writes.push('event'); return { eventKey: input.eventKey } as never; },
+    upsertCasebookEntry: async (input) => { writes.push('casebook'); return { symbol: input.symbol } as never; },
+    recordForecastEntry: async (input) => { writes.push('forecast'); return { forecastKey: input.forecastKey } as never; },
+  });
+  await withServer(router, async (request) => {
+    const post = (path: string, body: Record<string, unknown>) => request(path, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const validEvent = await post('/events', {
+      eventKey: 'K'.repeat(256), eventType: 'E'.repeat(64), source: 'S'.repeat(128), asOfDate: '2026-12-29',
+    });
+    assert.equal(validEvent.status, 201);
+    for (const body of [
+      { eventKey: 'K'.repeat(257), eventType: 'ANNOUNCEMENT', source: 'NSE', asOfDate: '2026-12-29' },
+      { eventKey: 'K', eventType: 'E'.repeat(65), source: 'NSE', asOfDate: '2026-12-29' },
+      { eventKey: 'K', eventType: 'ANNOUNCEMENT', source: 'S'.repeat(129), asOfDate: '2026-12-29' },
+    ]) assert.equal((await post('/events', body)).status, 400);
+
+    assert.equal((await post('/casebook', { symbol: 'r'.repeat(32), spikeDate: '2026-12-29' })).status, 200);
+    assert.equal((await post('/casebook', { symbol: 'R'.repeat(33), spikeDate: '2026-12-29' })).status, 400);
+    assert.equal((await post('/casebook', { symbol: '   ', spikeDate: '2026-12-29' })).status, 400);
+
+    const validForecast = await post('/forecasts', {
+      forecastKey: 'F'.repeat(256), symbol: 'r'.repeat(32), asOfDate: '2026-12-29',
+      modelVersion: 'M'.repeat(64), thesis: 'T'.repeat(2000),
+    });
+    assert.equal(validForecast.status, 201);
+    for (const body of [
+      { forecastKey: 'F'.repeat(257), symbol: 'RELIANCE', asOfDate: '2026-12-29', modelVersion: 'v1', thesis: 'thesis' },
+      { forecastKey: 'F', symbol: 'R'.repeat(33), asOfDate: '2026-12-29', modelVersion: 'v1', thesis: 'thesis' },
+      { forecastKey: 'F', symbol: 'RELIANCE', asOfDate: '2026-12-29', modelVersion: 'M'.repeat(65), thesis: 'thesis' },
+      { forecastKey: 'F', symbol: 'RELIANCE', asOfDate: '2026-12-29', modelVersion: 'v1', thesis: 'T'.repeat(2001) },
+    ]) assert.equal((await post('/forecasts', body)).status, 400);
+  });
+  assert.deepEqual(writes, ['event', 'casebook', 'casebook', 'forecast']);
+  assert.equal(userLookups, 4);
+});
