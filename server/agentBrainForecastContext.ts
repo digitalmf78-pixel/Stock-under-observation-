@@ -146,7 +146,7 @@ export function createAgentBrainForecastContextBuilder(
         offset += page.length;
         if (page.length < Math.min(500, maxLedgerEvents - (offset - page.length))) break;
       }
-      const truncated = offset >= maxLedgerEvents;
+      const truncated = offset >= maxLedgerEvents && ledger.list({ limit: 1, offset: maxLedgerEvents }).length > 0;
       const issues = new Map<string, AgentForecastIssue>();
       const latestLifecycle = new Map<string, AgentForecastLedgerEvent>();
       for (const event of events) {
@@ -163,7 +163,10 @@ export function createAgentBrainForecastContextBuilder(
 
       const latestBySymbolHorizon = new Map<string, AgentBrainForecastItem>();
       for (const issue of issues.values()) {
-        const lifecycle = latestLifecycle.get(issue.forecastId);
+        const candidateLifecycle = latestLifecycle.get(issue.forecastId);
+        const lifecycle = candidateLifecycle && candidateLifecycle.recordedAtUtc >= issue.issuedAtUtc
+          ? candidateLifecycle
+          : undefined;
         const item = toItem(issue, lifecycle);
         const key = issue.symbol + '|' + issue.horizon;
         const prior = latestBySymbolHorizon.get(key);
