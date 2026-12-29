@@ -546,3 +546,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - The new SQL table is schema-only at this stage. There is still no tracked migration history; do not apply schema changes to the live Cloud SQL database until the versioned migration plan and review are complete.
 - No SQL dual-write, live readiness query, production DB migration/backfill, JSON ledger mutation, AI Studio sync, publish, merge, or PR creation has occurred.
 - Existing lifecycle worker restart cursor, durable orchestration, SQL schema parity for Event Store/Casebook, route test coverage, and other reconciled AIMI-24 findings remain open.
+
+
+## Forecast lifecycle restart cursor remediation (2026-12-29)
+
+- Updated `server/agentForecastLifecycleWorker.ts` to persist the last processed forecast ID in `data/research/agent_forecast_lifecycle_cursor.json`, using the existing schema-validated safe JSON read, atomic write, backup, and process-local file-lock primitives.
+- The worker reloads its cursor on every cycle, so a process restart no longer resets a bounded batch to the first still-pending forecasts. Cursor state is committed only after the cycle finishes; if a process crashes before that write, replay is safe because the Forecast Ledger resolver already treats terminal lifecycle records idempotently.
+- Added an injectable cursor path for isolated tests. A single process-local file lock serializes workers sharing that cursor path; this does not establish cross-host/distributed locking or guarantee host filesystem persistence.
+- Added `server/agentForecastLifecycleWorker.test.ts` regression coverage that constructs a fresh worker for each cycle and verifies the second/third workers resume after the prior forecast rather than repeating the first pending batch.
+- Commit: `700d8dda5f616ca21cadcbb4557ad4908d47920b` (worker) and `1c60e764a6455eef36a31db581f6ac486f480643` (restart regression test).
+- Verification remains pending exact-head CI; no local test execution is claimed. No SQL checkpoint usage, live database write, AI Studio sync, publish, PR, or merge.
