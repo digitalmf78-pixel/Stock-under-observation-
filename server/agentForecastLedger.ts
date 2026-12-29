@@ -48,6 +48,7 @@ export interface AgentForecastIssue {
   featureSchemaVersion: string;
   trainingDataCutoffDate: string;
   trainingDatasetHash: string;
+  trainingWindowDefinition: string;
   featureSnapshot: Record<string, unknown>;
   evidenceRefs: AgentForecastEvidenceRef[];
   sampleCount: number;
@@ -206,6 +207,7 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     isPositiveFinite(value.baselineClose) && isSafeText(value.featureSchemaVersion, 100) &&
     typeof value.trainingDataCutoffDate === 'string' && isValidIsoCalendarDateFast(value.trainingDataCutoffDate) && value.trainingDataCutoffDate <= value.asOfSessionDate &&
     typeof value.trainingDatasetHash === 'string' && /^[a-f0-9]{64}$/i.test(value.trainingDatasetHash) &&
+    isSafeText(value.trainingWindowDefinition, 200) &&
     featureBytes <= AGENT_FORECAST_MAX_FEATURE_BYTES &&
     Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS &&
     value.evidenceRefs.every(isEvidenceRef) &&
