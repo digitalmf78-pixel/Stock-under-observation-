@@ -298,6 +298,17 @@ export async function upsertWorkerCheckpoint(input: {
 }) {
   try {
     const now = new Date();
+    const updateValues: Record<string, unknown> = {
+      lastStatus: input.lastStatus,
+      updatedAt: now,
+    };
+    if (input.lastRunId !== undefined) updateValues.lastRunId = input.lastRunId;
+    if (input.lastSessionDate !== undefined) updateValues.lastSessionDate = input.lastSessionDate;
+    if (input.cursorJson !== undefined) updateValues.cursorJson = input.cursorJson;
+    if (input.lastError !== undefined) updateValues.lastError = input.lastError;
+    if (input.lastStartedAt !== undefined) updateValues.lastStartedAt = input.lastStartedAt;
+    if (input.lastCompletedAt !== undefined) updateValues.lastCompletedAt = input.lastCompletedAt;
+
     const rows = await db
       .insert(workerCheckpoints)
       .values({
@@ -313,16 +324,7 @@ export async function upsertWorkerCheckpoint(input: {
       })
       .onConflictDoUpdate({
         target: workerCheckpoints.workerName,
-        set: {
-          lastRunId: input.lastRunId ?? null,
-          lastSessionDate: input.lastSessionDate ?? null,
-          lastStatus: input.lastStatus,
-          cursorJson: input.cursorJson ?? {},
-          lastError: input.lastError ?? null,
-          lastStartedAt: input.lastStartedAt ?? null,
-          lastCompletedAt: input.lastCompletedAt ?? null,
-          updatedAt: now,
-        },
+        set: updateValues,
       })
       .returning();
     return rows[0];
