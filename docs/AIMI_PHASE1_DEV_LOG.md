@@ -821,3 +821,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed the lockfile resolves nested `esbuild@0.18.20` through `drizzle-kit@0.31.11` and the legacy `@esbuild-kit/esm-loader` chain; `drizzle-kit` is in production dependencies while the app's direct esbuild dependency is `^0.25.0`.
 - GitHub Advisory GHSA-67mh-4wv8-2f99 marks esbuild versions through 0.24.2 affected and 0.25.0 patched. The advisory specifically describes cross-origin access to the esbuild development server. No direct `esbuild.serve` call was found in repository source, so dependency presence is confirmed but runtime exploitability is not.
 - S0-13 remains open for dependency-surface cleanup and compatibility verification; no lockfile or dependency changes made.
+
+
+### 2026-12-29 — Brain coordinator idempotency audit
+
+- Confirmed **AIMI-24-46**: the fast return path in `runSilentBrainCoordinatorUnlocked` checks the EOD session date and five desk sidecars, then refreshes only forecast context. It does not fingerprint announcements, Catalyst Sidecar, stock-news, macro/event-feed snapshots, or a report-cycle window. A newly arrived catalyst can therefore be skipped when the five desk sidecars remain unchanged.
+- Required regression: hold session date and all five desk sidecars constant, mutate only a report-relevant news/Catalyst snapshot, and assert the coordinator does not take the fast cached return.
+- No code change; no live DB operation, merge, AI Studio sync, or publish.
