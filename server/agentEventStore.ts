@@ -313,6 +313,24 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       });
     },
 
+    async renewLease(eventId: string, workerId: string, leaseMs = 60_000): Promise<boolean> {
+      if (!Number.isInteger(leaseMs) || leaseMs < 1_000 || leaseMs > 3_600_000) {
+        throw new Error('Lease duration must be between 1 second and 1 hour');
+      }
+      return withFileLock(storePath, () => {
+        const store = readStore();
+        const event = store.events.find((item) => item.eventId === eventId);
+        const renewedAt = now();
+        if (!event || event.status !== 'PROCESSING' || event.leaseOwner !== workerId ||
+          event.leaseExpiresAtUtc === null || Date.parse(event.leaseExpiresAtUtc) <= renewedAt.getTime()) return false;
+        event.leaseExpiresAtUtc = new Date(renewedAt.getTime() + leaseMs).toISOString();
+        store.revision += 1;
+        store.updatedAtUtc = renewedAt.toISOString();
+        atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
+        return true;
+      });
+    },
+
     async acknowledge(eventId: string, workerId: string): Promise<boolean> {
       return withFileLock(storePath, () => {
         const store = readStore();
