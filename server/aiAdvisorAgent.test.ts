@@ -384,6 +384,42 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
     },
     memory: aggregateMemoryFromLogbook(makeEmptyLogbook([])),
     recentBulkDeals: [],
+    forecastContext: {
+      schemaVersion: 1,
+      status: 'AVAILABLE',
+      generatedAtUtc: '2026-12-18T11:00:00.000Z',
+      asOfCutoffUtc: '2026-12-18T11:00:00.000Z',
+      requestedSymbols: ['RELIANCE'],
+      forecasts: [{
+        forecastId: 'f'.repeat(64),
+        symbol: 'RELIANCE',
+        horizon: 3,
+        target: 'CLOSE_ABOVE_BASELINE',
+        probabilityPct: 62,
+        confidenceInterval95Pct: { lowerPct: 48, upperPct: 74 },
+        effectiveSampleSize: 54,
+        sampleCount: 120,
+        distinctSymbolCount: 30,
+        sampleQuality: 'PROVISIONAL',
+        modelId: 'price-analogue',
+        modelVersion: 'v1',
+        issuedAtUtc: '2026-12-18T10:00:00.000Z',
+        asOfSessionDate: '2026-12-18',
+        trainingDataCutoffDate: '2026-12-18',
+        trainingDatasetHash: 'a'.repeat(64),
+        lifecycle: 'ISSUED',
+        resolvedOutcome: null,
+        resolvedAtUtc: null,
+        exitSessionDate: null,
+        evidenceRefs: [],
+        limitations: ['price-only model'],
+        counterEvidence: ['mixed market breadth'],
+        invalidationConditions: ['data quality failure'],
+      }],
+      calibration: [],
+      truncated: false,
+      limitations: ['Calibration diagnostics are descriptive only.'],
+    },
   });
 
   // 1) Missing GEMINI_API_KEY -> graceful deterministic fallback
@@ -402,6 +438,10 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
   assert.match(fallbackRes.answer, /RELIANCE/);
   assert.match(fallbackRes.answer, /UNAVAILABLE/);
   assert.match(fallbackRes.answer, /heavyweight-damped/);
+  assert.match(fallbackRes.answer, /AIMI Forecast Context/);
+  assert.match(fallbackRes.answer, /RELIANCE 3 sessions: 62%/);
+  assert.match(fallbackRes.answer, /CLOSE_ABOVE_BASELINE/);
+  assert.match(fallbackRes.answer, /Calibration diagnostics are descriptive only/);
 
   // 2) Configured GEMINI_API_KEY + web grounding -> Interactions API url_citation separation
   const aiRes = await handleAdvisorChat(
@@ -415,6 +455,8 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
             assert.equal(params.model, 'gemini-3.5-flash-lite');
             assert.deepEqual(params.tools, [{ type: 'google_search' }]);
             assert.equal(params.store, false);
+            assert.match(JSON.stringify(params.input), /CLOSE_ABOVE_BASELINE/);
+            assert.match(JSON.stringify(params.input), /62/);
             return {
               output_text:
                 '[SCANNER DATA] Energy is +1.1% (heavyweight-damped).\n[LIVE WEB] Crude oil eased modestly.',

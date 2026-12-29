@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { buildAgentBrainForecastContext, type AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import {
   updateMemoryFromLogbook,
@@ -258,6 +259,7 @@ export interface AdvisorSectorOverviewItem {
 }
 
 export interface AdvisorScannerContext {
+  forecastContext?: AgentBrainForecastContext;
   latestSessionDate: string;
   marketRegime: string;
   topRadarPicks: AdvisorToolRadarPick[];
@@ -1198,6 +1200,7 @@ export function buildZeroFabricationContext(params: {
   };
   memory: AgentEpisodicMemory;
   recentBulkDeals: AdvisorScannerContext['recentBulkDeals'];
+  forecastContext?: AgentBrainForecastContext;
 }): AdvisorScannerContext {
   const unavailableFields = new Set<string>();
 
@@ -1236,6 +1239,7 @@ export function buildZeroFabricationContext(params: {
     }));
 
   return {
+    forecastContext: params.forecastContext,
     latestSessionDate: valOrUnavailable(params.latestSessionDate),
     marketRegime: valOrUnavailable(params.marketRegime),
     topRadarPicks: params.radarPicks,
@@ -1425,7 +1429,15 @@ export async function gatherScannerContextPayload(
     confidenceCapApplied: filingsUnavailable ? 65 : null,
   };
 
+  const forecastSymbols = Array.from(new Set([
+    ...symbols,
+    ...radarRes.picks.map((pick) => pick.symbol),
+    ...requestedStocks.map((stock) => stock.symbol),
+  ])).slice(0, 60);
+  const forecastContext = buildAgentBrainForecastContext(forecastSymbols);
+
   return buildZeroFabricationContext({
+    forecastContext,
     latestSessionDate: radarRes.latestDate,
     marketRegime: radarRes.marketRegime,
     radarPicks: radarRes.picks,
@@ -1690,7 +1702,12 @@ export function buildDeterministicAdvisorAnswer(
           .join('\n')
       : '';
 
-  return `${headerNote}
+  const forecastLines = context.forecastContext
+    ? context.forecastContext.forecasts.slice(0, 30).map((item) => `- ${item.symbol} ${item.horizon} sessions: ${item.probabilityPct}% P(CLOSE_ABOVE_BASELINE), 95% CI ${item.confidenceInterval95Pct ? `${item.confidenceInterval95Pct.lowerPct}-${item.confidenceInterval95Pct.upperPct}%` : 'UNAVAILABLE'}, ${item.sampleQuality}, lifecycle=${item.lifecycle}, sample n=${item.sampleCount}, symbols=${item.distinctSymbolCount}; resolved outcome=${item.resolvedOutcome ?? 'PENDING'}; evidence=${item.evidenceRefs.slice(0, 3).map((ref) => `${ref.source}/${ref.verification}/${ref.freshness}@${ref.sourceEventTimeUtc ?? 'TIME_UNAVAILABLE'}`).join('; ') || 'UNAVAILABLE'}; counter-evidence=${item.counterEvidence.slice(0, 2).join('; ') || 'UNAVAILABLE'}`).join('\n')
+    : 'Forecast context: UNAVAILABLE.';
+  const forecastSection = `\n\n### AIMI Forecast Context [DETERMINISTIC LEDGER]\nStatus: ${context.forecastContext?.status ?? 'UNAVAILABLE'}\n${forecastLines}\n${(context.forecastContext?.limitations ?? ['Forecast ledger context unavailable.']).map((item) => `- Limitation: ${item}`).join('\n')}`;
+
+  return `${headerNote}${forecastSection}
 
 ### Market Regime & Radar [SCANNER DATA]
 - **Latest Session**: ${context.latestSessionDate}
@@ -1844,7 +1861,8 @@ Rules:
 7. Respect supportBuyGate: for WHIPSAW_PRONE names recommend a 2-bar hold and wider structural stop beyond historical pullback depth instead of blind 1% stop-outs, and cap/downgrade confidence on LOW_SAMPLE or unverified/no-catalyst spikes.
 8. When avwapProxy is present, surface it explicitly as EOD_TYPICAL_PRICE_AVWAP_PROXY (never tick/intraday VWAP) for structural context and invalidation anchoring only — NEVER use it to override WHIPSAW_PRONE (55%), LOW_SAMPLE (60%), FILINGS_UNAVAILABLE (55%), or UNVERIFIED_SPIKE (50%) confidence caps. If avwapProxy.status is QUARANTINED, state QUARANTINED with zero analog credit.
 9. Adhere strictly to the generated RiskPlan: for clean RETEST_RECLAIM setups apply 30/70 tranche split (30% 1-bar, 70% 2-bar hold) with ATR invalidation floor; for capped setups apply 2-bar hold / reduced size while strictly preserving existing confidence caps (WHIPSAW_PRONE 55%, LOW_SAMPLE 60%, FILINGS_UNAVAILABLE 55%/65%, UNVERIFIED_SPIKE 50%). If QUARANTINED, emit QUARANTINED / UNAVAILABLE — no tranche sizing or analog credit.
-10. Surface brainDiagnostic telemetry (structureState, divergenceState, trapFlags, emotionProxy, observationVerdict) using one compact line per stock: BrainDiag[<SYM>]: flow=<STATE> div=<NONE|REG_BULL|HID_BULL|BOTH> traps=<FLAGS|none> emotion=<TAGS> cap=<CAP|NONE>. Flag FOMO_CHASE, CHOP_WHIPSAW, and STREAK_TILT; explicitly block Martingale / 5x loss-streak scaling; never invent win-rate boosts for RSI Divergence (cite strategyShadowVerdicts only); mark strategies lacking exact rules MISSING_EXACT_RULES; and treat SHADOW_UNVERIFIED heuristics as <= 50% capped until 30-session PIT walk-forward proof completes.`;
+10. Forecast figures, horizon, lifecycle, sample quality, confidence intervals and evidence refs MUST be copied exactly from [AIMI FORECAST CONTEXT]. Never calculate, interpolate or invent a probability. LOW_SAMPLE must be explicitly qualified. Forecast target is P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions, NOT a trading return, benchmark outperformance or trade-profit probability. Linked events are associations only and do NOT prove cause. Calibration metrics are descriptive, not proof of calibration. If context status is UNAVAILABLE/PARTIAL, state that limitation.
+11. Surface brainDiagnostic telemetry (structureState, divergenceState, trapFlags, emotionProxy, observationVerdict) using one compact line per stock: BrainDiag[<SYM>]: flow=<STATE> div=<NONE|REG_BULL|HID_BULL|BOTH> traps=<FLAGS|none> emotion=<TAGS> cap=<CAP|NONE>. Flag FOMO_CHASE, CHOP_WHIPSAW, and STREAK_TILT; explicitly block Martingale / 5x loss-streak scaling; never invent win-rate boosts for RSI Divergence (cite strategyShadowVerdicts only); mark strategies lacking exact rules MISSING_EXACT_RULES; and treat SHADOW_UNVERIFIED heuristics as <= 50% capped until 30-session PIT walk-forward proof completes.`;
 
   const priorTurns = Array.isArray(req.history)
     ? req.history
@@ -1934,6 +1952,9 @@ Rules:
 
   const contextMessage = `[SCANNER DATA & LOGBOOK MEMORY]:
 ${JSON.stringify(compactPromptContext)}
+
+[AIMI FORECAST CONTEXT]:
+${JSON.stringify(scannerData.forecastContext ?? { status: 'UNAVAILABLE', forecasts: [], calibration: [], limitations: ['Forecast context unavailable.'] })}
 
 User Question: ${userPrompt}`;
 
