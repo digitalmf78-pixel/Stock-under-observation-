@@ -602,3 +602,12 @@ Branch: `audit/aimi-consolidated-remediation`
   - `677cddb702a599203a55b399bb20e33cbc838258` — lossless Event Store and Casebook shadow tables.
   - `4126500cfba7fb6528125db3b4ebcfc3cf0f533a` — explicit schema-version columns.
 - Exact-head CI and migration review remain pending. Versioned migration history and rollback design must be established before applying these tables to the live database.
+
+
+## AIMI shadow schema migration history (2026-12-29)
+
+- Added `drizzle/0000_aimi_shadow_contract.sql`, `drizzle/meta/_journal.json`, and `drizzle/README.md`, using the existing Drizzle output path configured by `src/db/drizzle.config.ts`.
+- The versioned migration is additive only: nullable `aimi_events.content_hash`, plus separate AIMI Event Store, Event Casebook, and append-only Forecast Ledger shadow tables and indexes. Existing legacy tables are not dropped or rewritten; no JSON backfill is included.
+- Documented the future Drizzle migrate command, explicit-approval gate, backup requirement, JSON-authoritative rule, and prohibition on automatic destructive rollback.
+- Commits: `d92afcbe2f75b22ade4b81cdbf1633af3aa1ff57` (SQL migration), `ab6f13bb977276d8ff3364b903ac80220068a23f` (Drizzle journal), `19fee7f85837a08cc27f8dd3337c64abae436d3f` (migration safety documentation).
+- Migration has not been executed. No connection to Cloud SQL, schema creation, live row write, backfill, or rollback was performed. Exact-head CI plus migration/schema parity review remains pending.
