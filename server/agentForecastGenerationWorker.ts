@@ -241,13 +241,13 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
 
       for (const symbol of errors.length === 0 ? selected : []) {
         const missing = AGENT_FORECAST_HORIZONS.filter(horizon => !existing.has(forecastKey(symbol, horizon, sessionDate)));
+        alreadyIssued += AGENT_FORECAST_HORIZONS.length - missing.length;
         if (missing.length === 0) {
-          alreadyIssued += AGENT_FORECAST_HORIZONS.length;
           symbolsAttempted += 1;
         } else {
           try {
             const results = await generator.generateForSymbol(symbol, missing);
-            if (results.length !== missing.length || results.some(item => !missing.includes(item.forecast.horizon))) {
+            if (results.length !== missing.length || new Set(results.map(item => item.forecast.horizon)).size !== missing.length || results.some(item => !missing.includes(item.forecast.horizon))) {
               throw new Error('FORECAST_GENERATOR_RETURNED_INCOMPLETE_HORIZON_SET');
             }
             symbolsAttempted += 1;
