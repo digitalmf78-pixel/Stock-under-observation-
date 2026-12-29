@@ -1,0 +1,55 @@
+import { drainAgentWorkersWithinDeadline } from './agentWorkerShutdown.ts';
+import { registerAgentServerShutdownSignals, type AgentShutdownSignalSource } from './agentServerLifecycle.ts';
+
+export interface AgentServerStoppable {
+  stop(): Promise<void>;
+}
+
+export interface AgentServerShutdownOptions {
+  signalSource: AgentShutdownSignalSource;
+  beginShutdown: () => boolean;
+  getSchedulers: () => readonly AgentServerStoppable[];
+  closeVite: () => Promise<void> | void;
+  closeHttpServer: (callback: () => void) => void;
+  exit: (code: number) => void;
+  logError: (message: string) => void;
+  drainDeadlineMs?: number;
+  hardStopMs?: number;
+}
+
+export function registerAgentServerShutdown(options: AgentServerShutdownOptions): () => void {
+  const drainDeadlineMs = options.drainDeadlineMs ?? 9_000;
+  const hardStopMs = options.hardStopMs ?? 10_000;
+
+  const shutdown = () => {
+    if (!options.beginShutdown()) return;
+
+    const schedulers = [...options.getSchedulers()];
+    const hardStop = setTimeout(() => {
+      options.logError('[AIMI shutdown] worker drain deadline exceeded; forcing process exit.');
+      options.exit(1);
+    }, hardStopMs);
+    hardStop.unref();
+
+    void (async () => {
+      const drainCompleted = await drainAgentWorkersWithinDeadline(
+        schedulers.map((scheduler) => scheduler.stop()),
+        drainDeadlineMs,
+      );
+      if (!drainCompleted) {
+        options.logError('[AIMI shutdown] one or more workers did not drain before deadline.');
+      }
+
+      await Promise.resolve(options.closeVite()).catch(() => undefined);
+      options.closeHttpServer(() => {
+        clearTimeout(hardStop);
+        options.exit(drainCompleted ? 0 : 1);
+      });
+    })().catch((error) => {
+      options.logError(`[shutdown] cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  };
+
+  registerAgentServerShutdownSignals(options.signalSource, shutdown);
+  return shutdown;
+}
