@@ -424,3 +424,13 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Enforces point-in-time forecast issue and lifecycle visibility; lifecycle events recorded after the requested cutoff are not exposed.
 - Added focused tests for latest-per-horizon selection, evidence preservation, calibration matching, post-cutoff issue/lifecycle exclusion, unavailable reads, and bounded scan status.
 - This is a reusable foundation only; AI Advisor and Silent Brain Coordinator wiring remains pending after Forecast Event Evidence and Calibration PRs are merged and rebased. No Scanner, trading, portfolio or Deep View behavior is changed.
+
+
+### AI Advisor Forecast Context Wiring — in progress
+
+- Wired the bounded forecast projection into `aiAdvisorAgent.ts` for the exact shortlist/requested Scanner symbols (maximum 60).
+- The deterministic Advisor brief now displays the immutable model probability, exact horizon/target, confidence interval, sample quality, lifecycle, sample counts, up to three evidence provenance descriptors, and counter-evidence.
+- Gemini receives a separately labelled `[AIMI FORECAST CONTEXT]` JSON block. Its instructions require copying deterministic probability/lifecycle/evidence fields exactly; no probability calculation or causal claim is permitted.
+- Existing Scanner/Logbook context and Advisor fallback behavior remain intact when Forecast context is unavailable.
+- Calibration summaries are deliberately withheld in this integration revision because the current aggregate ledger calibration API does not accept an as-of cutoff. Showing all-time outcomes inside a point-in-time Brain context could leak future information. Re-enable only after the calibration API itself supports and tests a strict cutoff.
+- Regression coverage added for deterministic fallback output and the Gemini payload containing the same forecast context. Full CI has not yet run on this branch.
