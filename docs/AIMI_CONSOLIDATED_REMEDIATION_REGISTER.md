@@ -22,7 +22,7 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 | AIMI-24-05 | HIGH | OPEN | Brain route, feed poller, event consumer, forecast workers | No single ordered, resumable research cycle orchestrates all stages. | Add idempotent cycle coordinator, durable stage checkpoints, retries and partial-run recovery; test interruption/restart. |
 | AIMI-24-06 | HIGH | OPEN | Forecast generation worker/state file | Progress is local JSON and lacks demonstrated cross-host durability. | Retain JSON authority; later add non-blocking shadow persistence and restart/DB-outage tests. |
 | AIMI-24-07 / 24-21 | HIGH | CODED — CI pending | `server/agentScannerAdapter.ts`, adapter tests | Scanner adapter hid load failures without useful safe diagnostics. | Safe error-name diagnostic committed; run exact-head CI and ensure no sensitive exception text leaks. |
-| AIMI-24-08 | HIGH | PARTIAL | `server/agentForecastLifecycleWorker.ts`, lifecycle tests | In-memory lifecycle cursor resets after restart. | Cursor now persists in validated atomic JSON with restart regression; still process-local/filesystem only, not distributed durability. |
+| AIMI-24-08 | HIGH | CODED — CI pending | `server/agentForecastLifecycleWorker.ts`, lifecycle tests | In-memory lifecycle cursor resets after restart. | Cursor persists in atomic JSON; rotation now uses append-only ISSUED ordering so terminal cursor rows cannot reset the scan and starve later forecasts. Restart and terminal-cursor fairness regressions added; still process-local/filesystem only. |
 | AIMI-24-09 | HIGH | OPEN | Feed/event/forecast worker schedulers | Independent timers lack ordered orchestration and missed-run recovery. | Covered by cycle coordinator and external trigger; test idempotency and every restart boundary. |
 | AIMI-24-10 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Legacy `aimi_events` cannot represent full Event Store queue/provenance/lease contract. | Separate `agent_event_records` shadow table and migration added; no live migration/dual-write or parity test yet. |
 | AIMI-24-11 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Legacy `casebook_entries` is not the newer scoped evidence Casebook contract. | Separate `agent_event_case_records` table retains full evidence JSON; migration and parity remain unexecuted. |
@@ -53,7 +53,7 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 | S0-09 | HIGH | OPEN | JSON/SQL dual-write boundary | SQL failure isolation from authoritative JSON writes is not implemented/proven. | Implement async outbox/shadow writes only after approval; prove SQL timeout/outage never blocks or corrupts JSON. |
 | S0-10 | HIGH | OPEN | GitHub Actions trigger | No safe M2M trigger authentication exists. | Resolve with OIDC/WIF or signed one-use HMAC, expiry and replay protection. |
 | S0-11 | HIGH | PARTIAL | SQL schema and JSON stores | Legacy SQL tables did not match Event Store, Casebook and Forecast Ledger contracts. | Separate lossless shadow schemas and versioned migration committed; migration/parity tests pending. |
-| S0-12 | HIGH | CODED — CI pending | `src/db/aimiStore.ts`, `src/db/aimiStoreSafety.ts` | PIT casebook query could expose outcomes before maturity cutoff. | Forward outcome and MAE now masked unless valid maturity date is <= cutoff; regression tests added. |
+| S0-12 | HIGH | CODED — CI pending | `src/db/aimiStore.ts`, `src/db/aimiStoreSafety.ts` | PIT casebook query could expose outcomes before maturity cutoff. | Forward outcome and MAE masked unless a valid cutoff AND valid maturity date are present and maturity <= cutoff. Missing-cutoff fail-closed regression added. |
 | S0-13 | MEDIUM | OPEN | `package.json`, lockfile dependency graph | Drizzle toolchain dependency advisory/maintenance needs review. | Recheck current dependency tree and advisory applicability; upgrade only with compatibility tests. |
 
 ## Global guardrails
@@ -71,3 +71,11 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 - S0-07 moved to CODED — CI pending after adding the per-identity fixed-window limiter (30 privileged writes/minute) and regression tests. It remains process-local, not distributed.
 - AIMI-24-15 remains PARTIAL: a 64 KiB JSON payload cap is now implemented, but full string-field lengths, all enum/range contracts and route integration tests remain.
 - Latest supporting commits: `b09ad2a2cedcbcadff1b4f467ab6db35beb94ad1`, `c9e0af3756c8c85c733466a4423d750b1bdb6068`, `88e774e01907ef39e6bdc0bae947af5946a822df`, `0afba0142ca5713eacc5db0cd1f39a5ddaad0dd8`.
+
+
+## Final-review corrections (2026-12-29)
+
+- AIMI-24-08: found a cursor starvation edge case after a forecast becomes terminal. Cursor rotation now searches the full append-only ISSUED sequence before filtering terminal rows, so a resolved cursor ID remains a stable anchor. Added regression: one resolved forecast followed by later waiting forecasts must process in order across cycles.
+- S0-12: found the prior helper returned forward outcomes unchanged when cutoffDate was omitted, contradicting its fail-closed contract. Missing/invalid cutoff now masks forward outcome and MAE and forces LOW_SAMPLE. Added explicit regression.
+- Supporting commits: `c04c841614253f1b487bd5d39594dc02b612070b`, `bbaeff5b4c7ace63606a813eec323c559cd586f5`, `b12b14dc53036ee8a3df56dd808ef4c5c530062e`, `37e548f67239766671fbe72d6204c17291b25d56`.
+- CI for the updated head is pending. Prior run is not sufficient evidence for these latest changes.
