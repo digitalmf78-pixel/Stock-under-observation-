@@ -8,6 +8,8 @@ import {
   parseOptionalIsoDate,
   parseOptionalRecord,
   parseOptionalIsoUtcTimestamp,
+  parseOptionalBoundedString,
+  parseOptionalEnum,
 } from './routes/aimiStoreValidation.ts';
 
 test('SQL limit parser accepts digits and rejects malformed, unsafe, zero and excessive values', () => {
@@ -66,4 +68,20 @@ test('canonical content hashes ignore object key order but detect changed event 
     createCanonicalContentHash({ eventKey: 'k', payloadJson: { a: 1 } }),
     createCanonicalContentHash({ eventKey: 'k', payloadJson: { a: 2 } }),
   );
+});
+
+
+test('optional bounded strings reject wrong types, blank values and overlong values', () => {
+  assert.deepEqual(parseOptionalBoundedString('  info  ', 32, { uppercase: true }), { valid: true, value: 'INFO' });
+  assert.equal(parseOptionalBoundedString('x'.repeat(33), 32).valid, false);
+  assert.equal(parseOptionalBoundedString('   ', 32).valid, false);
+  assert.equal(parseOptionalBoundedString(7, 32).valid, false);
+  assert.deepEqual(parseOptionalBoundedString(undefined, 32), { valid: true, value: undefined });
+});
+
+test('optional enum parser rejects unknown values instead of silently downgrading them', () => {
+  const allowed = ['OK', 'LOW_SAMPLE'] as const;
+  assert.deepEqual(parseOptionalEnum('OK', allowed), { valid: true, value: 'OK' });
+  assert.equal(parseOptionalEnum('UNKNOWN', allowed).valid, false);
+  assert.deepEqual(parseOptionalEnum(undefined, allowed), { valid: true, value: undefined });
 });
