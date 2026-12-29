@@ -790,3 +790,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **S0-15**: Casebook `deliveryPct` accepts any finite number, including values outside the valid percentage range, because it does not use the existing percentage parser.
 - Confirmed existing **S0-03** source gap: Firebase `requireAuth` calls `verifyIdToken(token)` without revoked-token checking; current security tests only verify revocation for the separate Admin HMAC token.
 - No code fix was made in this audit pass. No live SQL query, migration, backfill, or write; no merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Admin logout and Casebook outcome integrity review
+
+- Confirmed **S0-16**: unauthenticated `POST /api/auth/logout` passes any Bearer string to `revokeToken`; the function trusts unverified payload `exp` / `jti` values for revocation-map retention and performs persistent writes. No logout rate limiter is wired. This creates a revocation-store growth/write-amplification path.
+- Confirmed **S0-17**: `saveRevocationStore` swallows persistence errors and the logout route still returns success. If persistence fails, an in-memory revocation is lost after restart.
+- Confirmed **S0-18**: Casebook outcome values can be written without a maturity date, then become write-once via SQL `COALESCE`; a later corrected outcome is ignored even though the premature value was masked while immature.
+- These are audit findings only; no code was changed. No live DB operation, migration, merge, AI Studio sync, or publish.
