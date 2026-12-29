@@ -18,7 +18,20 @@ export const aimiStoreRouter = Router();
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isIsoDate(value: unknown): value is string {
-  return typeof value === 'string' && ISO_DATE_RE.test(value);
+  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function parseLimit(value: unknown, max: number): number | undefined | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !/^\\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= max ? parsed : null;
+}
+
+function invalidQueryDate(value: unknown): boolean {
+  return value !== undefined && (typeof value !== 'string' || !isIsoDate(value));
 }
 
 function finiteOrNull(value: unknown): number | null {
@@ -42,11 +55,16 @@ aimiStoreRouter.use(requireAuth);
 aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
   try {
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
-    const asOfDate =
-      typeof req.query.asOfDate === 'string' && isIsoDate(req.query.asOfDate)
-        ? req.query.asOfDate
-        : undefined;
-    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+    if (invalidQueryDate(req.query.asOfDate)) {
+      res.status(400).json({ error: 'asOfDate must be a valid YYYY-MM-DD date.' });
+      return;
+    }
+    const limit = parseLimit(req.query.limit, 200);
+    if (limit === null) {
+      res.status(400).json({ error: 'limit must be an integer between 1 and 200.' });
+      return;
+    }
+    const asOfDate = typeof req.query.asOfDate === 'string' ? req.query.asOfDate : undefined;
     const rows = await listAimiEvents({ symbol, asOfDate, limit });
     res.json({ events: rows });
   } catch (error) {
@@ -87,11 +105,16 @@ aimiStoreRouter.post('/events', async (req: AuthRequest, res) => {
 aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
   try {
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
-    const cutoffDate =
-      typeof req.query.cutoffDate === 'string' && isIsoDate(req.query.cutoffDate)
-        ? req.query.cutoffDate
-        : undefined;
-    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+    if (invalidQueryDate(req.query.cutoffDate)) {
+      res.status(400).json({ error: 'cutoffDate must be a valid YYYY-MM-DD date.' });
+      return;
+    }
+    const limit = parseLimit(req.query.limit, 400);
+    if (limit === null) {
+      res.status(400).json({ error: 'limit must be an integer between 1 and 400.' });
+      return;
+    }
+    const cutoffDate = typeof req.query.cutoffDate === 'string' ? req.query.cutoffDate : undefined;
     const rows = await listCasebookEntries({ symbol, cutoffDate, limit });
     res.json({ cases: rows });
   } catch (error) {
@@ -141,7 +164,11 @@ aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
   try {
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
     const status = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
-    const limit = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+    const limit = parseLimit(req.query.limit, 200);
+    if (limit === null) {
+      res.status(400).json({ error: 'limit must be an integer between 1 and 200.' });
+      return;
+    }
     const rows = await listForecastLedgerEntries({ symbol, status, limit });
     res.json({ forecasts: rows });
   } catch (error) {
