@@ -917,3 +917,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Registered AIMI-24-57 and fixed consumer batch lease starvation by claiming events just-in-time, one at a time, while preserving the configured maximum work per cycle. Added slow-batch real-store regression coverage. Single-operation lease heartbeat and cross-host coordination remain open.
 
 - Registered AIMI-24-58 and replaced the Price Context Refresh numeric-only resume position with a backward-compatible stable case/evidence identity cursor. Added insertion-order regression test; older newly inserted evidence is deferred to the next cursor wrap rather than permanently skipped.
+
+- Registered AIMI-24-59. Event Consumer now renews an owned, unexpired lease during slow casebook writes; added owner/expiry fencing and a real-store slow-write heartbeat regression test. Lost lease prevents acknowledgement/failure mutation. Cross-host distributed lease remains open.
