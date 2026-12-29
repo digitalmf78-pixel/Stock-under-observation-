@@ -1,4 +1,6 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
+import path from 'node:path';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import {
   agentForecastLedger,
   type AgentForecastLedgerDocument,
@@ -8,6 +10,26 @@ import { nsePipeline } from './nsePipeline.ts';
 
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 const DEFAULT_MAX_PER_CYCLE = 100;
+const DEFAULT_CURSOR_PATH = path.join(process.cwd(), 'data', 'research', 'agent_forecast_lifecycle_cursor.json');
+
+interface AgentForecastLifecycleCursor {
+  schemaVersion: 1;
+  lastProcessedForecastId: string | null;
+  updatedAtUtc: string;
+}
+
+function isCursor(value: unknown): value is AgentForecastLifecycleCursor {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return v.schemaVersion === 1 &&
+    (v.lastProcessedForecastId === null || (typeof v.lastProcessedForecastId === 'string' && /^[a-f0-9]{64}$/i.test(v.lastProcessedForecastId))) &&
+    typeof v.updatedAtUtc === 'string' && Number.isFinite(Date.parse(v.updatedAtUtc)) &&
+    new Date(Date.parse(v.updatedAtUtc)).toISOString() === v.updatedAtUtc;
+}
+
+function emptyCursor(): AgentForecastLifecycleCursor {
+  return { schemaVersion: 1, lastProcessedForecastId: null, updatedAtUtc: new Date(0).toISOString() };
+}
 
 type LedgerPort = {
   read(): AgentForecastLedgerDocument;
@@ -40,6 +62,7 @@ export interface AgentForecastLifecycleWorkerDependencies {
   priceSource?: PriceSourcePort;
   maxPerCycle?: number;
   now?: () => Date;
+  cursorPath?: string;
 }
 
 export function createAgentForecastLifecycleWorker(
@@ -49,6 +72,7 @@ export function createAgentForecastLifecycleWorker(
   const priceSource = deps.priceSource ?? nsePipeline;
   const maxPerCycle = deps.maxPerCycle ?? DEFAULT_MAX_PER_CYCLE;
   const now = deps.now ?? (() => new Date());
+  const cursorPath = deps.cursorPath ?? DEFAULT_CURSOR_PATH;
   if (!Number.isInteger(maxPerCycle) || maxPerCycle < 1 || maxPerCycle > 1000) {
     throw new Error('Forecast lifecycle batch must be between 1 and 1000');
   }
@@ -62,7 +86,9 @@ export function createAgentForecastLifecycleWorker(
 
   async function runCycle(): Promise<AgentForecastLifecycleCycleResult> {
     if (inFlight) return inFlight;
-    inFlight = (async () => {
+    inFlight = withFileLock(cursorPath, async () => {
+      const cursor = readJsonSafe(cursorPath, emptyCursor(), { validate: isCursor, throwOnCorruptWithoutBackup: true });
+      lastProcessedForecastId = cursor.lastProcessedForecastId;
       const asOfSessionDate = priceSource.getLatestSessionRefIso();
       const doc = ledger.read();
       const issued = new Map<string, { symbol: string }>();
@@ -108,7 +134,14 @@ export function createAgentForecastLifecycleWorker(
         }
       }
 
-      if (pending.length > 0) lastProcessedForecastId = pending[pending.length - 1]![0];
+      if (pending.length > 0) {
+        lastProcessedForecastId = pending[pending.length - 1]![0];
+        atomicWriteJsonSync(cursorPath, {
+          schemaVersion: 1,
+          lastProcessedForecastId,
+          updatedAtUtc: now().toISOString(),
+        } satisfies AgentForecastLifecycleCursor, { pretty: true, preserveBackup: true, validate: isCursor });
+      }
       const completedAtUtc = now().toISOString();
       const result: AgentForecastLifecycleCycleResult = {
         status: errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
@@ -126,7 +159,7 @@ export function createAgentForecastLifecycleWorker(
       lastResult = result;
       lastError = errors.length ? errors.join('; ').slice(0, 2000) : null;
       return result;
-    })().finally(() => {
+    }).finally(() => {
       inFlight = null;
     });
     return inFlight;
