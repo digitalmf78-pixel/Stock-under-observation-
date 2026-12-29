@@ -2013,11 +2013,20 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
       ],
     } as unknown as BrainDeskInputs['announcementsSnapshot'];
 
+    let geminiCalls = 0;
     const second = await runSilentBrainCoordinator(
       { force: false, sendTelegram: false, refreshRiskWatch: true },
       {
         brainDir: tmpDir,
-        apiKey: '',
+        apiKey: 'test-gemini-key',
+        geminiClientFactory: () => {
+          geminiCalls += 1;
+          return {
+            interactions: {
+              create: async () => ({ output_text: 'Unexpected six-hour Gemini synthesis.' }),
+            },
+          };
+        },
         getSessionDate: () => '2026-12-18',
         loadInputs: async () => {
           loadCalls += 1;
@@ -2034,6 +2043,8 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
     assert.equal(second.departments.institutionalDesk?.sessionsProcessed, 1);
     assert.equal(second.departments.volatilityBreakoutDesk?.sessionsProcessed, 1);
     assert.equal(second.departments.strategyDiscoveryDesk?.sessionsProcessed, 1);
+    assert.equal(geminiCalls, 0, 'six-hour risk refresh must not invoke Gemini synthesis');
+    assert.equal(second.synthesisMode, 'DETERMINISTIC_FALLBACK');
     assert.equal(second.telegramDigestSent, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
