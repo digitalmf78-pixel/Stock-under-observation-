@@ -1,80 +1,78 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-28",
-  "lastUpdatedUtc": "2026-12-29T01:33:29.876Z",
-  "sessionsProcessed": 6,
+  "lastProcessedSessionDate": "2026-12-29",
+  "lastUpdatedUtc": "2026-12-29T14:40:43.084Z",
+  "sessionsProcessed": 7,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-29T01:33:27.745Z",
-  "heavyweightDampedCount": 6,
+  "feedAsOf": "2026-12-29T14:40:39.872Z",
+  "heavyweightDampedCount": 4,
   "dampedSectors": [
-    "E-Retail/ E-Commerce",
-    "Private Sector Bank",
-    "Hotels & Resorts",
-    "Hospital",
-    "LPG/CNG/PNG/LNG Supplier",
-    "Metals & Mining"
+    "Dairy Products",
+    "2/3 Wheelers",
+    "Chemicals",
+    "IT Enabled Services"
   ],
   "topSectors": [
     {
-      "sector": "Private Sector Bank",
-      "primaryChangePct": 2.07,
-      "indexChangePct": 0.66,
-      "universeAvgChangePct": 3.01,
+      "sector": "2/3 Wheelers",
+      "primaryChangePct": 0.76,
+      "indexChangePct": -0.1,
+      "universeAvgChangePct": 1.34,
       "heavyweightDivergenceDamped": true,
-      "breadthPct": 71.4,
-      "avgDeliveryPct": 44.3,
+      "breadthPct": 80,
+      "avgDeliveryPct": 33.5,
+      "rotationStatus": "NEUTRAL"
+    },
+    {
+      "sector": "Dairy Products",
+      "primaryChangePct": 0.56,
+      "indexChangePct": -0.35,
+      "universeAvgChangePct": 1.17,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 50,
+      "avgDeliveryPct": 62.9,
       "rotationStatus": "LEADING"
     },
     {
-      "sector": "Hotels & Resorts",
-      "primaryChangePct": 1.51,
-      "indexChangePct": 0.57,
-      "universeAvgChangePct": 2.14,
-      "heavyweightDivergenceDamped": true,
-      "breadthPct": 100,
-      "avgDeliveryPct": 49.2,
-      "rotationStatus": "LEADING"
-    },
-    {
-      "sector": "E-Retail/ E-Commerce",
-      "primaryChangePct": 0.98,
-      "indexChangePct": 0.25,
-      "universeAvgChangePct": 1.47,
-      "heavyweightDivergenceDamped": true,
-      "breadthPct": 100,
-      "avgDeliveryPct": 41.1,
-      "rotationStatus": "LEADING"
-    },
-    {
-      "sector": "Computers - Software & Consulting",
-      "primaryChangePct": 0.92,
-      "indexChangePct": 0.92,
-      "universeAvgChangePct": null,
+      "sector": "Healthcare Service Provider",
+      "primaryChangePct": 0.54,
+      "indexChangePct": 0.54,
+      "universeAvgChangePct": 0.06,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 66.7,
-      "avgDeliveryPct": 35.6,
+      "avgDeliveryPct": 53.8,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Pharmaceuticals",
+      "primaryChangePct": 0.54,
+      "indexChangePct": 0.54,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 37.5,
+      "avgDeliveryPct": 53.1,
       "rotationStatus": "NEUTRAL"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Sugar",
+      "sector": "Castings & Forgings",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 42.2,
+      "avgDeliveryPct": 41.3,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
+      "sector": "Diversified Commercial Services",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 42.7,
+      "avgDeliveryPct": 61.7,
       "rotationStatus": "LAGGING"
     },
     {
@@ -84,22 +82,29 @@
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 47.8,
+      "avgDeliveryPct": 62.8,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Castings & Forgings",
+      "sector": "Forest Materials",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 43.4,
+      "avgDeliveryPct": 80.7,
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 11,
+  "announcementRiskCount": 12,
   "announcementRedFlags": [
+    {
+      "symbol": "DIVISLAB",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
     {
       "symbol": "ZOTA",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
@@ -134,19 +139,12 @@
       "publishedAtUtc": "2026-12-21T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T01:33:27.745Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: E-Retail/ E-Commerce, Private Sector Bank, Hotels & Resorts, Hospital, LPG/CNG/PNG/LNG Supplier, Metals & Mining.",
-    "Announcement/news risk watch: 11 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T14:40:39.872Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Dairy Products, 2/3 Wheelers, Chemicals, IT Enabled Services.",
+    "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -190,6 +188,13 @@
       "heavyweightDampedCount": 6,
       "announcementRiskCount": 11,
       "topSector": "Private Sector Bank"
+    },
+    {
+      "sessionDate": "2026-12-29",
+      "feedSource": "LIVE_DAMPED",
+      "heavyweightDampedCount": 4,
+      "announcementRiskCount": 12,
+      "topSector": "2/3 Wheelers"
     }
   ]
 }

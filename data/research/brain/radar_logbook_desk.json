@@ -1,26 +1,26 @@
 {
   "department": "radarLogbookDesk",
-  "lastProcessedSessionDate": "2026-12-28",
-  "lastUpdatedUtc": "2026-12-29T01:33:29.865Z",
-  "sessionsProcessed": 6,
-  "windowStartDate": "2026-12-07",
-  "windowEndDate": "2026-12-28",
-  "totalObservations21d": 82,
+  "lastProcessedSessionDate": "2026-12-29",
+  "lastUpdatedUtc": "2026-12-29T14:40:43.073Z",
+  "sessionsProcessed": 7,
+  "windowStartDate": "2026-12-08",
+  "windowEndDate": "2026-12-29",
+  "totalObservations21d": 72,
   "observingCount": 4,
-  "triggeredCount": 64,
+  "triggeredCount": 58,
   "newTransitionsTodayCount": 0,
   "newTransitionSymbols": [],
-  "t1HitCount": 9,
-  "t2HitCount": 3,
-  "slHitCount": 26,
-  "missedExpiredCount": 14,
+  "t1HitCount": 6,
+  "t2HitCount": 2,
+  "slHitCount": 25,
+  "missedExpiredCount": 10,
   "invalidatedCount": 0,
-  "triggeredWinRatePct": 43.75,
-  "avgTriggeredReturnPct": -0.22,
+  "triggeredWinRatePct": 32.76,
+  "avgTriggeredReturnPct": -0.76,
   "findings": [
-    "21-session logbook tracks 82 observation(s): 4 observing, 64 triggered, 14 missed/expired, 0 invalidated.",
-    "Outcomes: T1 hit 9, T2 hit 3, SL hit 26. Triggered win rate: 43.75%.",
-    "No new OBSERVING -> ENTRY_TRIGGERED transitions recorded on 2026-12-28."
+    "21-session logbook tracks 72 observation(s): 4 observing, 58 triggered, 10 missed/expired, 0 invalidated.",
+    "Outcomes: T1 hit 6, T2 hit 2, SL hit 25. Triggered win rate: 32.76%.",
+    "No new OBSERVING -> ENTRY_TRIGGERED transitions recorded on 2026-12-29."
   ],
   "rollingHistory": [
     {
@@ -82,6 +82,16 @@
       "t2HitCount": 3,
       "slHitCount": 26,
       "missedExpiredCount": 14
+    },
+    {
+      "sessionDate": "2026-12-29",
+      "observingCount": 4,
+      "triggeredCount": 58,
+      "newTransitionsTodayCount": 0,
+      "t1HitCount": 6,
+      "t2HitCount": 2,
+      "slHitCount": 25,
+      "missedExpiredCount": 10
     }
   ]
 }

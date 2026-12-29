@@ -1,13 +1,13 @@
 {
   "department": "institutionalDesk",
-  "lastProcessedSessionDate": "2026-12-28",
-  "lastUpdatedUtc": "2026-12-29T01:33:29.871Z",
-  "sessionsProcessed": 6,
-  "footprintAsOfDate": "2026-12-28",
-  "footprintTotalAnalyzed": 716,
-  "earlyAccumulationCount": 0,
+  "lastProcessedSessionDate": "2026-12-29",
+  "lastUpdatedUtc": "2026-12-29T14:40:43.079Z",
+  "sessionsProcessed": 7,
+  "footprintAsOfDate": "2026-12-29",
+  "footprintTotalAnalyzed": 706,
+  "earlyAccumulationCount": 1,
   "confirmedSwingCount": 0,
-  "distributionTrapCount": 510,
+  "distributionTrapCount": 494,
   "selectedFinalCount": 0,
   "officialFundamentalsCount": 173,
   "secondaryFundamentalsCount": 919,
@@ -26,12 +26,12 @@
   "fiiNetCr": null,
   "diiNetCr": null,
   "anomalies": [
-    "Elevated distribution traps: 510/716 analyzed stocks flagged."
+    "Elevated distribution traps: 494/706 analyzed stocks flagged."
   ],
   "findings": [
     "Fundamental provenance: 173 official XBRL/BSE, 919 secondary Screener, 1550 unverified/blocked.",
     "30D Bulk/Block: 3289 fetched; 3270 verified; 19 unverified; latest verified date 2026-12-24 · 3289 deal(s) (verified 3270, unverified 19) (Buy ₹54186.08 Cr / Sell ₹75893.74 Cr).",
-    "Institutional Footprint (2026-12-28): 0 early accumulation, 0 confirmed swing, 510 distribution traps, 0 final allocated.",
+    "Institutional Footprint (2026-12-29): 1 early accumulation, 0 confirmed swing, 494 distribution traps, 0 final allocated.",
     "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
   ],
   "rollingHistory": [
@@ -73,6 +73,13 @@
     {
       "sessionDate": "2026-12-28",
       "distributionTrapCount": 510,
+      "confirmedSwingCount": 0,
+      "bulkSellValueCr": 75893.74,
+      "fiiDiiStatus": "DATA NOT AVAILABLE"
+    },
+    {
+      "sessionDate": "2026-12-29",
+      "distributionTrapCount": 494,
       "confirmedSwingCount": 0,
       "bulkSellValueCr": 75893.74,
       "fiiDiiStatus": "DATA NOT AVAILABLE"
