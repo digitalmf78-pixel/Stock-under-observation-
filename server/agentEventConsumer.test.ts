@@ -168,6 +168,40 @@ test('consumer integrates real event store and persistent casebook before queue 
   }
 });
 
+
+test('consumer claims sequential events just in time so later items do not lose their lease in a slow batch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-consumer-just-in-time-'));
+  let currentTime = new Date('2026-12-28T10:00:00.000Z');
+  try {
+    const eventStore = createAgentEventStore({ storePath: path.join(dir, 'events.json'), now: () => currentTime });
+    const casebook = createAgentEventCasebook({ casebookPath: path.join(dir, 'cases.json') });
+    for (const id of ['slow-one', 'slow-two']) {
+      await eventStore.ingest({
+        eventType: 'NEWS_ITEM', source: 'GNEWS', sourceEventId: id,
+        eventTimeUtc: '2026-12-28T09:00:00.000Z', observedAtUtc: '2026-12-28T09:01:00.000Z',
+        symbols: ['ABC'], payload: { headline: id },
+      });
+    }
+    const original = casebook.upsertEvent.bind(casebook);
+    (casebook as unknown as { upsertEvent: typeof casebook.upsertEvent }).upsertEvent = async eventRecord => {
+      const result = await original(eventRecord);
+      currentTime = new Date(currentTime.getTime() + 40_000);
+      return result;
+    };
+    const consumer = createAgentEventConsumer({
+      eventStore, casebook, workerId: 'slow-batch-worker',
+      batchSize: 2, leaseMs: 60_000, now: () => currentTime,
+    });
+    const result = await consumer.runCycle();
+    assert.equal(result.claimed, 2);
+    assert.equal(result.processed, 2);
+    assert.equal(result.lostLease, 0);
+    assert.equal((await eventStore.getStats()).processed, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('separate consumers cannot claim the same pending event concurrently in one process', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-consumer-concurrent-'));
   try {
