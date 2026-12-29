@@ -236,7 +236,7 @@ export function buildHistoricalAnalogueForecast(input: {
     const bars = item.bars.filter(bar => bar && typeof bar.date === 'string' && bar.date <= asOfSessionDate && typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ')
       .slice().sort((a, b) => a.date.localeCompare(b.date));
     if (bars.length < MIN_LOOKBACK + horizon + 1) continue;
-    const stride = horizon;
+    const stride = Math.max(5, horizon);
     for (let index = MIN_LOOKBACK; index + horizon < bars.length; index += stride) {
       const baseline = bars[index]!;
       const forward = bars.slice(index + 1, index + horizon + 1);
