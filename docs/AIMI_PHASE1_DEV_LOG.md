@@ -664,6 +664,6 @@ Branch: `audit/aimi-consolidated-remediation`
   - Launches a child with a never-settling worker stop, sends OS SIGTERM, and asserts bounded drain timeout, HTTP close, and exit code 1.
   - Skips these POSIX-signal integration cases on Windows; CI runner is Ubuntu.
 - Tests are included by the existing `server/*.test.ts` glob. No local test run is claimed.
-- Commits: `fc0490bdcbedb0efad77e2fbfa48c574f955a9b6` (controller), `76cd68ccad792fe31a6e88a67858d99536151eef` (integration tests), `2fc53fc50023a63095413c1b2cbdf9c90cc63a40` (server wiring), `559559254412684a48ecca593bb2dc50402914fe` (branch controller source reconciliation).
+- Branch commits: `76cd68ccad792fe31a6e88a67858d99536151eef` (child-process integration tests), `2fc53fc50023a63095413c1b2cbdf9c90cc63a40` (server wiring), `559559254412684a48ecca593bb2dc50402914fe` (controller source added to the remediation branch).
 - Exact-head CI for `559559254412684a48ecca593bb2dc50402914fe`: main `verify` and `module12-frozen-replay`, Dashboard focused tests/build, and EMA21/RSI14 focused tests/build were QUEUED at the last check. No PASS claimed.
 - No merge, SQL migration/query/backfill/write, AI Studio sync, or publish.
