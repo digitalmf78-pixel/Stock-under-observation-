@@ -2342,6 +2342,7 @@ test('same-session Silent Brain cache refreshes when point-in-time calibration c
     const build = (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
       builderCalls += 1;
       const context = makeForecastContext(61, [...symbols]);
+      context.forecasts[0]!.issuedAtUtc = '2026-12-18T10:00:00.000Z';
       context.calibration[0]!.expectedCalibrationErrorPct = builderCalls === 1 ? 8.5 : 4.2;
       if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
       return context;
@@ -2383,6 +2384,7 @@ test('same-session Silent Brain cache refreshes when forecast lifecycle or proba
     const build = (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => {
       builderCalls += 1;
       const context = makeForecastContext(builderCalls === 1 ? 61 : 72, [...symbols]);
+      context.forecasts[0]!.issuedAtUtc = '2026-12-18T10:00:00.000Z';
       if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
       return context;
     };
