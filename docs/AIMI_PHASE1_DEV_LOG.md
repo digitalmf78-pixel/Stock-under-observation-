@@ -742,3 +742,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - Inspected GitHub main tree at `b0e894ce87a12ae71d66c62897de0d6c5d778e40`: 220 canonical Bhavcopy archive filenames, 2026-02-05 through 2026-12-28; filename dates align with 220 expected NSE weekday/special sessions using the repository calendar, with no missing dates or non-canonical filenames.
 - Selected CSV payload checks (including 2026-12-28) passed required-header, single DATE1, row-shape, duplicate SYMBOL|SERIES, and delivery-row spot checks.
 - This does not prove the AI Studio runtime filesystem or all 220 CSV payloads passed `auditBhavcopyArchiveContinuityAsync`. Current logs still lack an explicit BhavcopyAudit COMPLETE line and a live Scanner row count. Runtime archive readiness remains unproven; no code/data was changed and no refresh, migration, sync, or publish was performed.
+
+
+## Scanner adapter real-pipeline integration regression — 2026-12-29
+
+- Added a real `NsePipelineEngine` integration test to `server/agentScannerAdapter.test.ts`. It creates a temporary archive with 100 EQ rows matching the checked-in security master, with Bhavcopy session 2026-12-28 and audit reference 2026-12-29 (`asOfEodClosed=false`).
+- Invokes `createAgentScannerAdapter(pipeline).readSnapshot()` and asserts READY, validated EOD session 2026-12-28, rowCount 100, exact expected symbol set, each row's `asOfSessionDate`, and read-only status. Temporary files are cleaned in finally.
+- Commit: `d986b4e1b457be48cf51843e80bbb96f35d7f66c`.
+- Exact commit verification: CI run `52518319438` SUCCESS; both `verify` and `module12-frozen-replay` jobs completed successfully. Dashboard focused run `52518319430` and EMA21/RSI14 focused run `52518319864` also SUCCESS.
+- This proves the tested source integration path only. It does not prove live AI Studio Scanner snapshot readiness or activate the fix there; PR #232 remains Draft/unmerged. No merge, sync, publish, SQL migration, or live DB operation.
