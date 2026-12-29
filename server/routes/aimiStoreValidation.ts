@@ -36,3 +36,12 @@ export function parseOptionalRecord(value: unknown): ParseResult<Record<string, 
     ? { valid: true, value: value as Record<string, unknown> }
     : { valid: false };
 }
+
+export function parseOptionalIsoUtcTimestamp(value: unknown): ParseResult<Date | null> {
+  if (value === undefined || value === null) return { valid: true, value: null };
+  if (typeof value !== 'string') return { valid: false };
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value
+    ? { valid: true, value: new Date(parsed) }
+    : { valid: false };
+}
