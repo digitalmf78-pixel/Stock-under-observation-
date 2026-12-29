@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export interface CasebookOutcomeFields {
   forwardOutcome5dPct: number | null;
   maxAdverseExcursionPct: number | null;
@@ -33,4 +35,19 @@ export function maskImmatureCasebookOutcomes<T extends CasebookOutcomeFields>(
     sampleFlag: 'LOW_SAMPLE',
     lowSample: true,
   };
+}
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(record).sort().map((key) => [key, canonicalize(record[key])]));
+  }
+  return value;
+}
+
+export function createCanonicalContentHash(value: unknown): string {
+  const serialized = JSON.stringify(canonicalize(value));
+  if (serialized === undefined) throw new Error('CONTENT_HASH_VALUE_NOT_SERIALIZABLE');
+  return crypto.createHash('sha256').update(serialized).digest('hex');
 }
