@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import type { AuthRequest, requireAuth } from '../../src/middleware/auth.ts';
-import { adminAuth } from '../adminAuth.ts';
+import { adminAuth, createAdminAuthManager } from '../adminAuth.ts';
 import { createAimiStoreRouter } from './aimiStoreRoutes.ts';
 
 async function withServer(
@@ -191,6 +195,52 @@ test('AIMI event key conflicts map to HTTP 409 and database errors map to HTTP 5
     const payload = await failure.json() as { error: string };
     assert.equal(payload.error, 'Database query failed. Please try again later.');
   });
+});
+
+
+test('AIMI health route accepts Firebase and Admin credentials in separate headers', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-store-auth-'));
+  try {
+    const manager = createAdminAuthManager({
+      storePath: path.join(directory, 'admin.json'),
+      revocationStorePath: path.join(directory, 'revoked.json'),
+      getEnvPasscode: () => 'test-admin-passcode',
+      getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+      isProduction: false,
+    });
+    const login = manager.loginWithPasscode('test-admin-passcode');
+    assert.equal(login.ok, true);
+    assert.ok(login.token);
+
+    let queryText = '';
+    const router = createAimiStoreRouter({
+      requireAuth: (async (req, _res, next) => {
+        assert.equal(req.headers.authorization, 'Bearer firebase-user-id-token');
+        (req as AuthRequest).user = { uid: 'test-user', email: 'test@example.com' } as AuthRequest['user'];
+        next();
+      }) as typeof requireAuth,
+      requireAdminAuth: manager.requireAdminAuth,
+      createPool: (() => ({
+        query: async (sql: string) => {
+          queryText = sql;
+          return { rows: [{ '?column?': 1 }] };
+        },
+      })) as never,
+    });
+
+    await withServer(router, async (request) => {
+      const response = await request('/health', {
+        headers: {
+          authorization: 'Bearer firebase-user-id-token',
+          'x-admin-token': login.token!,
+        },
+      });
+      assert.equal(response.status, 200);
+      assert.equal(queryText, 'SELECT 1');
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('AIMI readiness route is admin-only and performs only the read-only SELECT 1 probe', async () => {
