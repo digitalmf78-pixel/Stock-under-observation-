@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   buildHistoricalAnalogueForecast,
@@ -44,15 +45,15 @@ describe('AIMI historical analogue estimator', () => {
     const first = buildHistoricalAnalogueForecast(input);
     const second = buildHistoricalAnalogueForecast(input);
 
-    expect(first.status).toBe('READY');
-    expect(first.probabilityAboveBaselinePct).toBeGreaterThanOrEqual(0);
-    expect(first.probabilityAboveBaselinePct).toBeLessThanOrEqual(100);
-    expect(first.sampleCount).toBeGreaterThanOrEqual(30);
-    expect(first.distinctSymbolCount).toBeGreaterThanOrEqual(10);
-    expect(first.trainingDataCutoffDate).toBe(asOf);
-    expect(first.trainingDatasetHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(first.trainingDatasetHash).toBe(second.trainingDatasetHash);
-    expect(first.probabilityAboveBaselinePct).toBe(second.probabilityAboveBaselinePct);
+    assert.equal(first.status, 'READY');
+    assert.ok((first.probabilityAboveBaselinePct ?? -1) >= 0);
+    assert.ok((first.probabilityAboveBaselinePct ?? 101) <= 100);
+    assert.ok(first.sampleCount >= 30);
+    assert.ok(first.distinctSymbolCount >= 10);
+    assert.equal(first.trainingDataCutoffDate, asOf);
+    assert.match(first.trainingDatasetHash ?? '', /^[a-f0-9]{64}$/);
+    assert.equal(first.trainingDatasetHash, second.trainingDatasetHash);
+    assert.equal(first.probabilityAboveBaselinePct, second.probabilityAboveBaselinePct);
   });
 
   test('future bars beyond the as-of cutoff cannot change the training dataset', () => {
@@ -76,8 +77,8 @@ describe('AIMI historical analogue estimator', () => {
     const after = buildHistoricalAnalogueForecast({
       symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories: withFuture,
     });
-    expect(after.trainingDatasetHash).toBe(before.trainingDatasetHash);
-    expect(after.probabilityAboveBaselinePct).toBe(before.probabilityAboveBaselinePct);
+    assert.equal(after.trainingDatasetHash, before.trainingDatasetHash);
+    assert.equal(after.probabilityAboveBaselinePct, before.probabilityAboveBaselinePct);
   });
 
   test('insufficient cross-sectional breadth does not emit a probability', () => {
@@ -87,8 +88,8 @@ describe('AIMI historical analogue estimator', () => {
     const result = buildHistoricalAnalogueForecast({
       symbol: 'SYM00', horizon: 20, asOfSessionDate: asOf, histories,
     });
-    expect(result.status).toBe('INSUFFICIENT_ANALOGUES');
-    expect(result.probabilityAboveBaselinePct).toBeNull();
+    assert.equal(result.status, 'INSUFFICIENT_ANALOGUES');
+    assert.equal(result.probabilityAboveBaselinePct, null);
   });
 
   test('unverified discontinuity in the target feature window fails closed', () => {
@@ -112,13 +113,13 @@ describe('AIMI historical analogue estimator', () => {
       symbol: target.symbol, horizon: 3, asOfSessionDate: last.date,
       histories: [altered, ...histories.slice(1)],
     });
-    expect(result.status).toBe('DATA_QUALITY_BLOCKED');
+    assert.equal(result.status, 'DATA_QUALITY_BLOCKED');
     expect(result.probabilityAboveBaselinePct).toBeNull();
   });
 
   test('feature extraction requires a complete 60-session lookback', () => {
     const history = makeHistory('SYM00', 0, 60);
-    expect(buildHistoricalAnalogueFeatures(history.bars, 59)).toBeNull();
-    expect(buildHistoricalAnalogueFeatures(history.bars, 60)).not.toBeNull();
+    assert.equal(buildHistoricalAnalogueFeatures(history.bars, 59), null);
+    assert.ok(buildHistoricalAnalogueFeatures(history.bars, 60));
   });
 });
