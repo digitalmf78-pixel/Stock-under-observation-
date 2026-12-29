@@ -319,6 +319,11 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       const memoryBlocked = await fetch(`${baseUrl}/api/advisor/memory`);
       assert.equal(memoryBlocked.status, 401);
 
+      const forecastLedgerBlocked = await fetch(`${baseUrl}/api/agent/forecast-ledger`);
+      assert.equal(forecastLedgerBlocked.status, 401);
+      const forecastCalibrationBlocked = await fetch(`${baseUrl}/api/agent/forecast-calibration`);
+      assert.equal(forecastCalibrationBlocked.status, 401);
+
       const annRefreshBlocked = await fetch(`${baseUrl}/api/market-announcements?refresh=1`);
       assert.equal(annRefreshBlocked.status, 401);
 
@@ -343,6 +348,15 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
         headers: { Authorization: `Bearer ${loginJson.token}` },
       });
       assert.equal(memoryAuthed.status, 200);
+
+      const forecastLedgerAuthed = await fetch(`${baseUrl}/api/agent/forecast-ledger`, {
+        headers: { Authorization: `Bearer ${loginJson.token}` },
+      });
+      assert.equal(forecastLedgerAuthed.status, 200);
+      const forecastCalibrationAuthed = await fetch(`${baseUrl}/api/agent/forecast-calibration`, {
+        headers: { Authorization: `Bearer ${loginJson.token}` },
+      });
+      assert.equal(forecastCalibrationAuthed.status, 200);
 
       const invalidThresholds = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`, {
         headers: { Authorization: `Bearer ${loginJson.token}` },
