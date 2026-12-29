@@ -882,3 +882,12 @@ Branch: `audit/aimi-consolidated-remediation`
 
 - Confirmed **AIMI-24-54**: `AuthRateLimiter` keeps login and setup attempts in process-local `Map` stores. Restart clears them; separate Cloud Run instances do not share counts. Existing tests prove per-process IP normalization and attempt thresholds, not cross-instance or restart behavior.
 - Required remediation must remain no-cost/compatible with the AI Studio Starter Tier; do not add a paid service. No code change or runtime configuration change performed.
+
+
+### 2026-12-29 — Consolidated remediation work started (Draft PR only)
+
+- **S0-25:** Added dedicated `X-Admin-Token` support to Admin token extraction. Firebase `Authorization: Bearer` remains untouched. Updated the browser Admin helper to use the dedicated header while retaining Authorization fallback for legacy Admin-only calls; Firebase-authenticated fetches add the Admin header only when a valid in-memory Admin session exists. Added Admin verifier unit tests and HTTP route integration coverage. Live Firebase token verification remains unperformed.
+- **AIMI-24-49:** The deterministic six-hour risk-watch refresh now skips Gemini synthesis even when `GEMINI_API_KEY` is configured. Added a regression assertion that the Gemini client is never invoked and synthesis remains deterministic. The six-hour workflow still runs the deterministic Brain coordinator and does not yet persist feed observations through the AI Studio Event Store; therefore this finding is only partially remediated.
+- **AIMI-24-53:** Added runtime SQL and migration-admin variable documentation to `.env.example` and `AIMI_SQL_MIGRATION_BASELINE.md`, including least-privilege separation and the unverified Cloud SQL connector/TLS contract. Runtime env values and DB reachability remain unverified.
+- **AIMI-24-13:** Clarified that local JSON state/cursors are read by the stateful workers for same-filesystem resume; the optional SQL mirror is write-only. Cross-instance/host recovery remains open and requires a verified shared durable store.
+- Exact-head CI for the latest code is running; no merge, AI Studio sync/publish, live SQL query, migration, or secret change performed.
