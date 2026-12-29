@@ -71,6 +71,32 @@ test('canonical content hashes ignore object key order but detect changed event 
 });
 
 
+test('forecast content hashes distinguish changed immutable forecast fields', async () => {
+  const { createCanonicalContentHash } = await import('../src/db/aimiStoreSafety.ts');
+  const base = {
+    forecastKey: 'forecast-1',
+    symbol: 'RELIANCE',
+    asOfDate: '2026-12-28',
+    horizonDays: 5,
+    modelVersion: 'v1',
+    thesis: 'Positive relative strength',
+    confidencePct: 72,
+    payloadJson: { evidence: ['scanner', 'news'] },
+  };
+  assert.equal(
+    createCanonicalContentHash(base),
+    createCanonicalContentHash({ ...base, payloadJson: { evidence: ['scanner', 'news'] } }),
+  );
+  assert.notEqual(
+    createCanonicalContentHash(base),
+    createCanonicalContentHash({ ...base, thesis: 'Different thesis' }),
+  );
+  assert.notEqual(
+    createCanonicalContentHash(base),
+    createCanonicalContentHash({ ...base, confidencePct: 73 }),
+  );
+});
+
 test('optional bounded strings reject wrong types, blank values and overlong values', () => {
   assert.deepEqual(parseOptionalBoundedString('  info  ', 32, { uppercase: true }), { valid: true, value: 'INFO' });
   assert.equal(parseOptionalBoundedString('x'.repeat(33), 32).valid, false);
