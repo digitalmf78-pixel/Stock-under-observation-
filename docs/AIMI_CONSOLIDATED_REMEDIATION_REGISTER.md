@@ -45,6 +45,7 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 | AIMI-24-32 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerLifecycle.ts`, lifecycle tests | `process.once` removed a signal listener after the first SIGTERM/SIGINT; a repeated same signal could fall through to Node's default immediate termination during graceful drain. | Persistent signal handlers now remain installed until process exit; the shared shutdown guard keeps cleanup idempotent. EventEmitter regression emits SIGTERM twice and then SIGINT, asserting one shutdown start and retained listeners. Exact-head CI pending. |
 | AIMI-24-33 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerShutdownController.ts`, shutdown controller tests | Server shutdown's signal/drain/close/exit sequence was embedded in `startServer()` and lacked real process-level verification of graceful and forced-deadline behavior. | Extracted the exact production shutdown sequence into an injectable controller used by `server.ts`; added child-process tests that send real SIGTERM, verify successful worker drain and clean exit, and verify a hung worker triggers bounded drain timeout, HTTP close, and non-zero exit. CI pending. |
 | AIMI-24-34 | MEDIUM | CODED — CI PENDING | `server/agentWorkerShutdown.ts`, `server/agentServerShutdownController.ts`, shutdown tests | `Promise.allSettled` treated rejected scheduler stops as a successful drain; synchronous stop/Vite-close throws could also bypass orderly HTTP close. | Drain succeeds only when every stop fulfills; scheduler stops are promise-wrapped to capture synchronous throws, and Vite close is wrapped so HTTP close still runs. Added rejected-stop and synchronous stop/Vite failure regressions. |
+| AIMI-24-35 | LOW | CODED — CI PENDING | `server/agentServerShutdownController.ts`, `server.ts`, shutdown controller tests | HTTP server close callback errors were ignored, so shutdown could report exit code 0 even when HTTP close failed. | Close callback now accepts the Node error argument, logs close failures, and exits non-zero if either worker drain or HTTP close fails. Added callback-error regression. |
 
 ## Additional integrity findings
 
@@ -369,3 +370,12 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Regression tests: rejected scheduler stop returns false; synchronous worker stop plus synchronous Vite close still reaches HTTP close and exits non-zero. Existing real child-process SIGTERM/drain and forced-deadline tests exercise the production controller.
 - Latest code-bearing commit is the current branch head at the time of final verification; exact-head CI must be checked after the final code change.
 - No merge, live SQL operation, AI Studio sync, or publish.
+
+
+## HTTP server close callback error handling (2026-12-29)
+
+- **AIMI-24-35 — LOW — CODED / exact-head CI pending**: `server/agentServerShutdownController.ts` and `server.ts`.
+- Root cause: Node's `httpServer.close(callback)` may pass an error to its callback, but the shutdown abstraction accepted a zero-argument callback and always selected exit code from worker drain only. A failed HTTP close could therefore be reported as a successful shutdown.
+- Fix: close callback now accepts optional `Error`, logs HTTP close failure, clears the hard-stop timer, and exits non-zero if either worker drain or HTTP close fails.
+- Regression: controller test injects an HTTP close callback error and asserts exit code 1 plus diagnostic logging.
+- Exact-head CI pending; no local test execution claimed. No merge, SQL operation, AI Studio sync, or publish.
