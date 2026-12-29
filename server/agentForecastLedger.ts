@@ -212,6 +212,7 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     Number.isInteger(value.distinctSymbolCount) && Number(value.distinctSymbolCount) >= 0 &&
     Number(value.distinctSymbolCount) <= Number(value.sampleCount) &&
     ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(value.sampleQuality)) &&
+    (value.sampleQuality !== 'PROVISIONAL' || (Number(value.sampleCount) >= 30 && Number(value.distinctSymbolCount) >= 10)) &&
     Array.isArray(value.limitations) && value.limitations.length <= 50 && value.limitations.every((x) => typeof x === 'string' && x.length <= 500) &&
     Array.isArray(value.counterEvidence) && value.counterEvidence.length <= 50 && value.counterEvidence.every((x) => typeof x === 'string' && x.length <= 500) &&
     Array.isArray(value.invalidationConditions) && value.invalidationConditions.length <= 50 && value.invalidationConditions.every((x) => typeof x === 'string' && x.length <= 500);
@@ -454,7 +455,10 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     const doc = read();
     if (!getIssuedForecast(doc.events, forecastId)) throw new Error('FORECAST_NOT_FOUND');
     const terminal = latestLifecycle(doc.events, forecastId);
-    if (terminal && terminal.eventType !== 'ISSUED') throw new Error('FORECAST_ALREADY_TERMINAL');
+    if (terminal && terminal.eventType !== 'ISSUED') {
+      if (terminal.eventType === 'INVALIDATED' && terminal.reason === reason) return terminal;
+      throw new Error('FORECAST_ALREADY_TERMINAL');
+    }
     const event: AgentForecastLedgerEvent = {
       schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
       recordId: stableHash({ forecastId, eventType: 'INVALIDATED' }),
@@ -471,7 +475,10 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     const doc = read();
     if (!getIssuedForecast(doc.events, forecastId) || !getIssuedForecast(doc.events, supersededByForecastId)) throw new Error('FORECAST_NOT_FOUND');
     const terminal = latestLifecycle(doc.events, forecastId);
-    if (terminal && terminal.eventType !== 'ISSUED') throw new Error('FORECAST_ALREADY_TERMINAL');
+    if (terminal && terminal.eventType !== 'ISSUED') {
+      if (terminal.eventType === 'SUPERSEDED' && terminal.supersededByForecastId === supersededByForecastId) return terminal;
+      throw new Error('FORECAST_ALREADY_TERMINAL');
+    }
     const event: AgentForecastLedgerEvent = {
       schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
       recordId: stableHash({ forecastId, eventType: 'SUPERSEDED' }),
