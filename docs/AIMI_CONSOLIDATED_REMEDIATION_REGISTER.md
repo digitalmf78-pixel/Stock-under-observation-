@@ -3,7 +3,7 @@
 Updated: 2026-12-29  
 Branch: `audit/aimi-consolidated-remediation`  
 Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
-Latest code-bearing commit: `b71d043fa658cb96abccc1e6e445238e9c142268`; subsequent branch-head commits reconcile audit documentation only.
+Latest code-bearing commit: `e0087a9d96dc32e37d5f1d8fa18045bcbc2ca682`; exact-head CI must be checked after this final code change.
 
 Status meanings:
 - **CODED — CI pending:** source change committed, but exact-head CI has not run.
@@ -46,6 +46,7 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 | AIMI-24-33 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerShutdownController.ts`, shutdown controller tests | Server shutdown's signal/drain/close/exit sequence was embedded in `startServer()` and lacked real process-level verification of graceful and forced-deadline behavior. | Extracted the exact production shutdown sequence into an injectable controller used by `server.ts`; added child-process tests that send real SIGTERM, verify successful worker drain and clean exit, and verify a hung worker triggers bounded drain timeout, HTTP close, and non-zero exit. CI pending. |
 | AIMI-24-34 | MEDIUM | CODED — CI PENDING | `server/agentWorkerShutdown.ts`, `server/agentServerShutdownController.ts`, shutdown tests | `Promise.allSettled` treated rejected scheduler stops as a successful drain; synchronous stop/Vite-close throws could also bypass orderly HTTP close. | Drain succeeds only when every stop fulfills; scheduler stops are promise-wrapped to capture synchronous throws, and Vite close is wrapped so HTTP close still runs. Added rejected-stop and synchronous stop/Vite failure regressions. |
 | AIMI-24-35 | LOW | CODED — CI PENDING | `server/agentServerShutdownController.ts`, `server.ts`, shutdown controller tests | HTTP server close callback errors were ignored, so shutdown could report exit code 0 even when HTTP close failed. | Close callback now accepts the Node error argument, logs close failures, and exits non-zero if either worker drain or HTTP close fails. Added callback-error regression. |
+| AIMI-24-36 | LOW | CODED — CI PENDING | `server/agentServerShutdownController.ts`, shutdown controller tests | Vite close failures were logged/absorbed without affecting final exit status, so shutdown could report success despite an incomplete Vite shutdown. | Track Vite close failure, continue to HTTP close, and exit non-zero if Vite close fails. Added a Vite-only failure regression asserting HTTP close still runs and exit code is 1. |
 
 ## Additional integrity findings
 
@@ -379,3 +380,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Fix: close callback now accepts optional `Error`, logs HTTP close failure, clears the hard-stop timer, and exits non-zero if either worker drain or HTTP close fails.
 - Regression: controller test injects an HTTP close callback error and asserts exit code 1 plus diagnostic logging.
 - Exact-head CI pending; no local test execution claimed. No merge, SQL operation, AI Studio sync, or publish.
+
+## Vite shutdown failure exit-status correction (2026-12-29)
+
+- **AIMI-24-36 — LOW — CODED / exact-head CI pending**: `server/agentServerShutdownController.ts`.
+- Root cause: Vite close was awaited through a catch that intentionally continued to HTTP close, but the caught failure was discarded. If all workers drained and HTTP close succeeded, the process exited 0 even though Vite failed to close.
+- Fix: retain a `viteCloseFailed` flag, log the Vite close error, continue HTTP close, and select exit code 1 when Vite close failed.
+- Regression: a Vite-only synchronous failure asserts HTTP close still runs, the final exit code is 1, and the Vite diagnostic is recorded.
+- Exact-head CI pending; no local test execution claimed. No merge, live SQL operation, AI Studio sync, or publish.
