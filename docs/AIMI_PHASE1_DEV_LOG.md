@@ -751,3 +751,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Commit: `d986b4e1b457be48cf51843e80bbb96f35d7f66c`.
 - Exact commit verification: CI run `52518319438` SUCCESS; both `verify` and `module12-frozen-replay` jobs completed successfully. Dashboard focused run `52518319430` and EMA21/RSI14 focused run `52518319864` also SUCCESS.
 - This proves the tested source integration path only. It does not prove live AI Studio Scanner snapshot readiness or activate the fix there; PR #232 remains Draft/unmerged. No merge, sync, publish, SQL migration, or live DB operation.
+
+
+## AIMI-24-41 — Forecast session-date contract alignment — 2026-12-29
+
+- Source audit found two additional consumers of the calendar audit reference date: historical analogue forecast issuance and forecast lifecycle resolution.
+- Changed both to consume the explicit validated EOD session date from `NsePipelineEngine.getLatestValidatedSessionDate()`. Both fail closed when no valid date is available.
+- Added regression tests for the calendar-reference-date-is-newer-than-validated-session scenario; updated dependency mocks to the new read-only validated-session contract.
+- Commits: `1ca50c62`, `d32f6800`, `fc00beab`, `57b3fb34`, `73faf615`, `3aa2c00e`.
+- Exact-head CI is not yet visible/verified. Test outcome remains PENDING.
+- PR #232 remains Draft/unmerged; no AI Studio sync or publish.
