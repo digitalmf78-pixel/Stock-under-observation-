@@ -828,3 +828,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **AIMI-24-46**: the fast return path in `runSilentBrainCoordinatorUnlocked` checks the EOD session date and five desk sidecars, then refreshes only forecast context. It does not fingerprint announcements, Catalyst Sidecar, stock-news, macro/event-feed snapshots, or a report-cycle window. A newly arrived catalyst can therefore be skipped when the five desk sidecars remain unchanged.
 - Required regression: hold session date and all five desk sidecars constant, mutate only a report-relevant news/Catalyst snapshot, and assert the coordinator does not take the fast cached return.
 - No code change; no live DB operation, merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Brain run endpoint abuse and force-flag review
+
+- Confirmed **AIMI-24-47**: `POST /api/brain/run` is Admin-protected but has no rate limit/cycle idempotency. A caller with a valid Admin token can repeatedly force full coordinator runs; the coordinator file lock serializes runs but does not deduplicate distinct forced requests, allowing compute/Gemini quota amplification.
+- Confirmed **AIMI-24-48**: `Boolean(req.body?.force)` treats strings such as `"false"` as true, unintentionally bypassing the cached idempotency path.
+- No code change; no merge, live DB operation, AI Studio sync, or publish.
