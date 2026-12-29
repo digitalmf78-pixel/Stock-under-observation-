@@ -555,8 +555,14 @@ function buildDeterministicExecutiveBrief(params: {
     `• स्ट्रैटेजी डिस्कवरी (${params.strategyDiscovery.activated ? 'सक्रिय' : 'निष्क्रिय'}): ${readyCount} तैयार, ${shadowCount} शैडो टेस्टिंग`,
     ...(params.trendTemplateSummary ? [`• ट्रेंड टेम्पलेट: ${params.trendTemplateSummary.hinglishOverview}`] : []),
     ...(params.forecastContext
-      ? [`• AIMI Forecast (${params.forecastContext.status}): ${params.forecastContext.forecasts.length} symbol-horizon estimates; ${params.forecastContext.forecasts.filter((f) => f.lifecycle === 'RESOLVED').length} resolved. Target: P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions; not a trade signal.`]
-      : ['• AIMI Forecast: UNAVAILABLE']),
+      ? [
+          `• AIMI Forecast (${params.forecastContext.status}): ${params.forecastContext.forecasts.length} symbol-horizon estimates; target P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions (not trade profitability or a trade signal).`,
+          ...params.forecastContext.forecasts.slice(0, 5).map((f) =>
+            `  - ${f.symbol} T+${f.horizon}: ${f.probabilityPct}% [${f.confidenceInterval95Pct ? `${f.confidenceInterval95Pct.lowerPct}-${f.confidenceInterval95Pct.upperPct}%` : 'CI UNAVAILABLE'}], ${f.sampleQuality}, n=${f.sampleCount}/${f.distinctSymbolCount} symbols, ${f.lifecycle}${f.resolvedOutcome === null ? '' : `, outcome=${f.resolvedOutcome}`}`,
+          ),
+          ...params.forecastContext.limitations.slice(0, 2).map((limitation) => `  - Limitation: ${limitation}`),
+        ]
+      : ['• AIMI Forecast: UNAVAILABLE; no probability supplied.']),
     ...(params.anomalies.length > 0
       ? params.anomalies.slice(0, 3).map((a) => `  - चेतावनी: ${a.title}`)
       : ['• इस सत्र में कोई बड़ी असंगति नहीं मिली']),
