@@ -490,3 +490,16 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - **Code commits:** `065b98fd`, `d7595307`.
 - **Verification:** Exact-head CI is not yet visible/verified; do not mark tests PASS until the workflow executes against the final code head.
 - **Activation:** PR #232 remains Draft/unmerged; fix is not active in AI Studio main. No merge, sync, publish, or live DB operation.
+
+
+## AIMI-24-42 — Price Context uses audit reference date instead of validated EOD session
+
+- **Status:** CONFIRMED; FIX CODED IN DRAFT PR; typecheck/lint/build and focused checks passing; full CI pending.
+- **Affected files:** `server/agentPriceContext.ts`, `server/agentPriceContext.test.ts`.
+- **Root cause:** Provider readiness/evaluation used `getLatestSessionRefIso()`, which can be a later audit/calendar reference rather than the latest validated NSE EOD Bhavcopy session.
+- **Impact:** Event Price Context could advertise an as-of session for which no validated Bhavcopy exists, weakening point-in-time accuracy of Casebook context.
+- **Fix:** Require `getLatestValidatedSessionDate()` for readiness and evaluation; fail closed if unavailable/invalid. No price formulas, Scanner selection, or trading rules changed.
+- **Regression:** Validated session 2026-12-28 while a later 2026-12-29 row exists; asserts as-of, event and last-observed session remain bounded to 2026-12-28.
+- **Commits:** `065b98fd`, `d7595307`; lifecycle typing follow-up `c4c23bce`.
+- **Verification:** Full CI run `52537311793` still running; focused EMA21/RSI14 run `52537311817` PASS; Dashboard run `52537311878` PASS. The full CI typecheck and lint have passed; full unit/regression suite and production build are pending.
+- **Activation:** PR #232 remains Draft/unmerged; not active in AI Studio main.
