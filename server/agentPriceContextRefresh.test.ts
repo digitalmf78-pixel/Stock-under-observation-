@@ -112,6 +112,46 @@ test('scheduler stop drains its active cycle', async () => {
   assert.equal(await scheduler.runNow(), null);
 });
 
+
+test('scheduler records a non-blocking price-context checkpoint projection', async () => {
+  let recorded: Record<string, unknown> | null = null;
+  let resolveRecorded: (() => void) | undefined;
+  const recordedPromise = new Promise<void>((resolve) => { resolveRecorded = resolve; });
+  const refresher = {
+    async runCycle() {
+      return {
+        status: 'PARTIAL' as const, casesScanned: 8, evaluated: 3, attached: 2,
+        skippedNonSymbolCases: 1, errors: ['one evidence item unavailable'],
+        completedAtUtc: '2026-12-29T10:05:00.000Z',
+      };
+    },
+    getStatus() { return {}; },
+  };
+  const { startAgentPriceContextRefreshScheduler } = await import('./agentPriceContextRefresh.ts');
+  const scheduler = startAgentPriceContextRefreshScheduler({
+    refresher: refresher as unknown as ReturnType<typeof import('./agentPriceContextRefresh.ts').createAgentPriceContextRefresher>,
+    intervalMs: 60_000,
+    checkpointMirror: {
+      async record(input) {
+        recorded = input as unknown as Record<string, unknown>;
+        resolveRecorded?.();
+        return true;
+      },
+    },
+  });
+  try {
+    await recordedPromise;
+    assert.equal(recorded?.workerName, 'aimi-price-context-refresh');
+    assert.equal(recorded?.resultStatus, 'PARTIAL');
+    assert.deepEqual(recorded?.metadata, {
+      casesScanned: 8, evaluated: 3, attached: 2,
+      skippedNonSymbolCases: 1, errors: ['one evidence item unavailable'],
+    });
+  } finally {
+    await scheduler.stop();
+  }
+});
+
 test('price context refresher defers without scanning cases until EOD history is ready', async () => {
   let casesRead = false;
   const refresher = createAgentPriceContextRefresher({
