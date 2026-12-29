@@ -99,6 +99,7 @@ import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, t
 import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefreshScheduler, type AgentPriceContextRefreshScheduler } from './server/agentPriceContextRefresh.ts';
 import { agentCauseAssessmentService } from './server/agentCauseAssessmentService.ts';
 import { agentForecastLedger } from './server/agentForecastLedger.ts';
+import { agentHistoricalAnalogueService } from './server/agentHistoricalAnalogueService.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1111,10 +1112,11 @@ export async function createExpressApp(
         totalEvents: document.events.length,
         revision: document.revision,
         events: document.events.slice(offset, offset + limit),
-        probabilityGeneration: 'NOT_ENABLED',
+        probabilityGeneration: 'ENABLED_ON_DEMAND',
         limitations: [
-          'Ledger records deterministic probabilities only; no forecast generator is enabled in this stage.',
-          'No calibrated-probability claim is made until matured forecast outcomes provide sufficient evidence.',
+          'Forecast generation is available only through the admin-authenticated request endpoint; no automatic forecast scheduler is enabled.',
+          'The historical-analogue estimator is experimental and price-only; no empirically calibrated-probability claim is made.',
+          'Forecasts are resolved only after the exact requested number of subsequent validated EQ bars matures.',
           'Filesystem persistence is process-local and does not prove cross-host or 24/7 durability.',
         ],
       });
@@ -1134,6 +1136,30 @@ export async function createExpressApp(
           'Forecast horizons and model versions are never pooled.',
         ],
       });
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.post('/api/agent/forecast-generate', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
+      const horizon = body?.horizon;
+      if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol) ||
+          typeof horizon !== 'number' ||
+          !Number.isInteger(horizon) ||
+          ![1, 3, 5, 10, 20].includes(horizon)) {
+        return res.status(400).json({ error: 'Provide a valid symbol and numeric horizon (1, 3, 5, 10, or 20).' });
+      }
+      const result = await agentHistoricalAnalogueService.generateAndRecord(
+        symbol,
+        horizon as 1 | 3 | 5 | 10 | 20,
+      );
+      if (result.status !== 'RECORDED') {
+        return res.status(422).json(result);
+      }
+      return res.json(result);
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }

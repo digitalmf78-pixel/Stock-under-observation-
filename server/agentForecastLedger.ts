@@ -39,6 +39,8 @@ export interface AgentForecastIssue {
   horizon: AgentForecastHorizon;
   target: AgentForecastTarget;
   pPositivePct: number;
+  confidenceInterval95Pct?: { lowerPct: number; upperPct: number };
+  effectiveSampleSize?: number;
   modelId: string;
   modelVersion: string;
   probabilityBasis: 'DETERMINISTIC_MODEL';
@@ -215,6 +217,22 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     Number.isInteger(value.sampleCount) && Number(value.sampleCount) >= 0 &&
     Number.isInteger(value.distinctSymbolCount) && Number(value.distinctSymbolCount) >= 0 &&
     Number(value.distinctSymbolCount) <= Number(value.sampleCount) &&
+    (value.confidenceInterval95Pct === undefined || (
+      isRecord(value.confidenceInterval95Pct) &&
+      typeof value.confidenceInterval95Pct.lowerPct === 'number' &&
+      Number.isFinite(value.confidenceInterval95Pct.lowerPct) &&
+      typeof value.confidenceInterval95Pct.upperPct === 'number' &&
+      Number.isFinite(value.confidenceInterval95Pct.upperPct) &&
+      value.confidenceInterval95Pct.lowerPct >= 0 &&
+      value.confidenceInterval95Pct.upperPct <= 100 &&
+      value.confidenceInterval95Pct.lowerPct <= value.confidenceInterval95Pct.upperPct
+    )) &&
+    (value.effectiveSampleSize === undefined || (
+      typeof value.effectiveSampleSize === 'number' &&
+      Number.isFinite(value.effectiveSampleSize) &&
+      value.effectiveSampleSize > 0 &&
+      value.effectiveSampleSize <= Number(value.sampleCount)
+    )) &&
     ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(value.sampleQuality)) &&
     (value.sampleQuality !== 'PROVISIONAL' || (Number(value.sampleCount) >= 30 && Number(value.distinctSymbolCount) >= 10)) &&
     Array.isArray(value.limitations) && value.limitations.length <= 50 && value.limitations.every((x) => typeof x === 'string' && x.length <= 500) &&

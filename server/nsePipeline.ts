@@ -7974,6 +7974,14 @@ export class NsePipelineEngine {
     return this.historyBySymbol.get(symbol.trim().toUpperCase()) ?? [];
   }
 
+  /** Read-only enumeration of every symbol observed in the retained validated Bhavcopy archive.
+   * Includes historical symbols outside today's Scanner universe; does not change Scanner eligibility.
+   */
+  public getAllHistoricalPriceHistories(): Array<{ symbol: string; bars: ReadonlyArray<DailyBhavRow> }> {
+    this.ensureLoaded();
+    return Array.from(this.historyBySymbol.entries(), ([symbol, bars]) => ({ symbol, bars }));
+  }
+
   public getSector1mReturnMap(): Map<string, number> {
     this.ensureLoaded();
     const sums = new Map<string, { sum: number; count: number }>();

@@ -49,6 +49,8 @@ function makeIssue(horizon: 1 | 3 | 5 | 10 | 20 = 1, pPositivePct = 60): AgentFo
     forecastId: createAgentForecastId(base),
     ...base,
     pPositivePct,
+    confidenceInterval95Pct: { lowerPct: 30, upperPct: 80 },
+    effectiveSampleSize: 42,
     probabilityBasis: 'DETERMINISTIC_MODEL',
     baselineClose: 100,
     featureSchemaVersion: 'scanner-feature-v1',
@@ -65,6 +67,22 @@ function makeIssue(horizon: 1 | 3 | 5 | 10 | 20 = 1, pPositivePct = 60): AgentFo
     invalidationConditions: ['Unverified price discontinuity'],
   };
 }
+
+test('forecast ledger validates and persists uncertainty diagnostics', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const issue = makeIssue();
+    await ledger.issue(issue);
+    const persisted = ledger.read().events[0]?.issue;
+    assert.deepEqual(persisted?.confidenceInterval95Pct, { lowerPct: 30, upperPct: 80 });
+    assert.equal(persisted?.effectiveSampleSize, 42);
+    const invalid = { ...makeIssue(), confidenceInterval95Pct: { lowerPct: 90, upperPct: 10 } };
+    await assert.rejects(() => ledger.issue(invalid), /INVALID_FORECAST_ISSUE/);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
 
 test('forecast issue is append-only and duplicate issue is idempotent', async () => {
   const tmp = makeTmpLedger();
