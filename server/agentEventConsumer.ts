@@ -73,14 +73,19 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
       let retried = 0;
       let terminalFailed = 0;
       let lostLease = 0;
-      const claimed = await eventStore.claimPending(workerId, {
-        limit: batchSize,
-        leaseMs,
-        maxAttempts,
-        retryBaseMs,
-      });
-
-      for (const event of claimed) {
+      // Claim just-in-time, one event at a time. A batch-wide lease starts
+      // expiring before later sequential items begin processing.
+      let claimedCount = 0;
+      for (let index = 0; index < batchSize; index += 1) {
+        const nextClaim = await eventStore.claimPending(workerId, {
+          limit: 1,
+          leaseMs,
+          maxAttempts,
+          retryBaseMs,
+        });
+        const event = nextClaim[0];
+        if (!event) break;
+        claimedCount += 1;
         try {
           // Durable, idempotent evidence linking happens before acknowledgement.
           // If the lease expires after persistence, replay safely upserts the same event IDs.
@@ -106,7 +111,7 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
       }
 
       return {
-        claimed: claimed.length,
+        claimed: claimedCount,
         processed,
         retried,
         terminalFailed,
