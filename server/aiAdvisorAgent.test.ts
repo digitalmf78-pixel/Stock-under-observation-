@@ -454,7 +454,7 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
             assert.equal(params.model, 'gemini-3.5-flash-lite');
             assert.deepEqual(params.tools, [{ type: 'google_search' }]);
             assert.equal(params.store, false);
-            assert.match(JSON.stringify(params.input), /agentForecastContext/);
+            assert.match(JSON.stringify(params.input), /CLOSE_ABOVE_BASELINE/);
             assert.match(JSON.stringify(params.input), /62/);
             return {
               output_text:
