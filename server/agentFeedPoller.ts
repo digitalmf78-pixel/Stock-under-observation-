@@ -237,8 +237,9 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
         Boolean(marketAnnouncements?.rejected || marketAnnouncements?.skippedMissingTimestamp) ||
         Boolean(macroNews?.rejected || macroNews?.skippedMissingTimestamp) ||
         stockNews.rejected > 0 || stockNews.skippedMissingTimestamp > 0;
+      const anyNonScannerFeedSucceeded = marketAnnouncements !== null || macroNews !== null;
       const status: AgentFeedPollCycleResult['status'] = scannerSymbols === 0
-        ? 'UNAVAILABLE'
+        ? anyNonScannerFeedSucceeded ? 'PARTIAL' : 'UNAVAILABLE'
         : hasAnyFailure ? 'PARTIAL' : 'SUCCESS';
       await withFileLock(statePath, () => {
         const current = readState();
