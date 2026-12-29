@@ -70,12 +70,12 @@ function positive(value: unknown): value is number {
 }
 
 function validBar(bar: DailyBhavRow, symbol: string): boolean {
-  return bar.symbol.trim().toUpperCase() === symbol &&
-    bar.series.trim().toUpperCase() === 'EQ' &&
+  return Boolean(bar && typeof bar.symbol === 'string' && bar.symbol.trim().toUpperCase() === symbol &&
+    typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ' &&
     isIsoDate(bar.date) && positive(bar.open) && positive(bar.high) &&
     positive(bar.low) && positive(bar.close) && positive(bar.volume) &&
     bar.high! >= bar.low! && bar.close! >= bar.low! && bar.close! <= bar.high! &&
-    (bar.trades === null || (Number.isFinite(bar.trades) && bar.trades > 0));
+    (bar.trades === null || (typeof bar.trades === 'number' && Number.isFinite(bar.trades) && bar.trades > 0)));
 }
 
 function ema(values: number[], period: number): number {
@@ -203,10 +203,10 @@ export function buildHistoricalAnalogueForecast(input: {
       ![1, 3, 5, 10, 20].includes(horizon)) {
     return baseResult(symbol, horizon, asOfSessionDate, 'DATA_QUALITY_BLOCKED');
   }
-  const targetMatches = input.histories.filter(item => item.symbol.trim().toUpperCase() === symbol);
+  const targetMatches = input.histories.filter(item => typeof item?.symbol === 'string' && item.symbol.trim().toUpperCase() === symbol);
   if (targetMatches.length !== 1) return baseResult(symbol, horizon, asOfSessionDate, targetMatches.length ? 'DATA_QUALITY_BLOCKED' : 'INSUFFICIENT_HISTORY');
   const targetHistory = targetMatches[0]!.bars;
-  const targetBars = targetHistory.filter(bar => bar && bar.date <= asOfSessionDate && bar.series?.trim().toUpperCase() === 'EQ')
+  const targetBars = targetHistory.filter(bar => bar && typeof bar.date === 'string' && bar.date <= asOfSessionDate && typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ')
     .slice().sort((a, b) => a.date.localeCompare(b.date));
   if (targetBars.length < MIN_LOOKBACK + 1) return baseResult(symbol, horizon, asOfSessionDate, 'INSUFFICIENT_HISTORY');
   const targetIndex = targetBars.length - 1;
@@ -223,10 +223,11 @@ export function buildHistoricalAnalogueForecast(input: {
   const seenSymbols = new Set<string>();
   const seenSampleIds = new Set<string>();
   for (const item of input.histories) {
+    if (!item || typeof item.symbol !== 'string' || !Array.isArray(item.bars)) continue;
     const sampleSymbol = item.symbol.trim().toUpperCase();
     if (!/^[A-Z0-9&.-]{1,30}$/.test(sampleSymbol) || seenSymbols.has(sampleSymbol)) continue;
     seenSymbols.add(sampleSymbol);
-    const bars = item.bars.filter(bar => bar && bar.date <= asOfSessionDate && bar.series?.trim().toUpperCase() === 'EQ')
+    const bars = item.bars.filter(bar => bar && typeof bar.date === 'string' && bar.date <= asOfSessionDate && typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ')
       .slice().sort((a, b) => a.date.localeCompare(b.date));
     if (bars.length < MIN_LOOKBACK + horizon + 1) continue;
     const stride = horizon;
