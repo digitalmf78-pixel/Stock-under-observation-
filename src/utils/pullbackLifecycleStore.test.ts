@@ -121,7 +121,7 @@ describe('Persistent pullback tracker lifecycle', () => {
     assert.equal(item.observationState, 'OBSERVING');
     
     // Session 1: price drops into entry zone [98, 101] -> should trigger entry
-    const evaluated = evaluateObservationState(item, 100, 1);
+    const evaluated = evaluateObservationState(item, 100, 1, { now: new Date('2026-12-18T04:45:00.000Z') });
     assert.equal(evaluated.observationState, 'ENTRY_TRIGGERED');
     assert.equal(evaluated.entryTriggerPrice, 100);
     assert.equal(evaluated.sessionsWaitedForEntry, 1);
@@ -268,18 +268,29 @@ describe('Persistent pullback tracker lifecycle', () => {
     assert.equal(nextDayPoll.lastEvaluatedSessionDate, '2026-12-18');
 
     // Same-day repeat syncCandidatesFromSwingRadar must also keep count and return updated observationState directly
-    const [radarTriggered] = syncCandidatesFromSwingRadar(
-      [
-        radar({
-          symbol: 'POLLTEST',
-          closePrice: 100,
-          ema21RetestBounce: true,
-          actionStance: 'BUY_IN_ZONE',
-          tradePlan: { entryLow: 98, entryHigh: 101, stopLoss: 94, target1: 112, target2: 120 } as SwingRadarItem['tradePlan'],
-        }),
-      ],
-      '2026-12-18'
-    );
+    const RealDate = globalThis.Date;
+    globalThis.Date = class extends RealDate {
+      constructor(value?: string | number) {
+        super(value ?? '2026-12-18T04:45:00.000Z');
+      }
+    } as DateConstructor;
+    let radarTriggered: ReturnType<typeof syncCandidatesFromSwingRadar>[number];
+    try {
+      [radarTriggered] = syncCandidatesFromSwingRadar(
+        [
+          radar({
+            symbol: 'POLLTEST',
+            closePrice: 100,
+            ema21RetestBounce: true,
+            actionStance: 'BUY_IN_ZONE',
+            tradePlan: { entryLow: 98, entryHigh: 101, stopLoss: 94, target1: 112, target2: 120 } as SwingRadarItem['tradePlan'],
+          }),
+        ],
+        '2026-12-18'
+      );
+    } finally {
+      globalThis.Date = RealDate;
+    }
     assert.equal(radarTriggered.sessionsWaitedForEntry, 1);
     assert.equal(radarTriggered.observationState, 'ENTRY_TRIGGERED');
     assert.equal(radarTriggered.entryTriggerPrice, 100);

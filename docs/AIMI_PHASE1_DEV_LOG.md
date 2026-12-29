@@ -374,3 +374,16 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Exact-head CI exposed a missed guard: the analogue pool quarantined discontinuities, but the current target feature window did not. The target could therefore emit READY despite an unverified >=45% seam. Added a fail-closed quarantine check on the complete target feature window and retained the regression asserting DATA_QUALITY_BLOCKED.
 - Targeted code review found two data-integrity edge cases before merge: a duplicated baseline-date row could be mistaken for the first future horizon bar, and duplicate history objects for a symbol could silently choose the first copy. Both now fail closed for the affected sample/symbol.
 - Status: implementation branch opened; exact-head CI/review pending. No AI Studio sync or publish.
+
+
+## Forecast lifecycle automation v1 (2026-12-29)
+- Added a bounded background lifecycle worker that scans the immutable forecast ledger, identifies issued forecasts without a terminal lifecycle event, and attempts exact-horizon resolution using the existing validated NSE EQ Bhavcopy history.
+- Resolved outcomes are appended through the existing ledger resolver; immature forecasts remain pending; duplicate/invalid/ambiguous price data remains fail-closed as DATA_QUALITY_BLOCKED. The worker does not issue or alter forecasts and does not change Scanner or trading rules.
+- Added an admin-authenticated lifecycle status endpoint and a server-process scheduler with configurable interval and disable switch (`AIMI_FORECAST_LIFECYCLE_ENABLED`, `AIMI_FORECAST_LIFECYCLE_INTERVAL_MS`). The scheduler is stopped during graceful shutdown.
+- Added regression coverage for bounded processing, terminal-event skipping, waiting-for-maturity behavior, and overlapping cycle suppression.
+- Runtime remains dependent on the Node process staying alive; this does not prove 24/7 hosting, cross-process locking, or multi-host durability. Forecast generation itself remains on-demand.
+- Targeted review correction: lifecycle status initially reported the worker as enabled even when the server-process scheduler had not started (for example, when disabled by environment configuration). Status now separately reports actual default scheduler enabled/running state and configured interval; added regression coverage for the pre-start disabled state and scheduler interval bounds.
+- Exact-head CI before this correction passed; the corrected head is undergoing a fresh full CI and focused regression run.
+- No AI Studio sync or publish.
+
+- CI follow-up: the full suite exposed two pre-existing pullback lifecycle tests that depended on the wall-clock time and failed during the 09:15–09:45 IST opening-noise window. Made those test fixtures deterministic with a fixed post-window timestamp; production pullback behavior and Scanner rules are unchanged. Re-run full exact-head CI before merge.

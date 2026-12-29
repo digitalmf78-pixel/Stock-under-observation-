@@ -100,6 +100,7 @@ import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefresh
 import { agentCauseAssessmentService } from './server/agentCauseAssessmentService.ts';
 import { agentForecastLedger } from './server/agentForecastLedger.ts';
 import { agentHistoricalAnalogueService } from './server/agentHistoricalAnalogueService.ts';
+import { getDefaultAgentForecastLifecycleStatus, startAgentForecastLifecycleScheduler, type AgentForecastLifecycleScheduler } from './server/agentForecastLifecycleWorker.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1094,6 +1095,10 @@ export async function createExpressApp(
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }
+  });
+
+  app.get('/api/agent/forecast-lifecycle-status', adminAuth.requireAdminAuth, async (_req, res) => {
+    return res.json(getDefaultAgentForecastLifecycleStatus());
   });
 
   app.get('/api/agent/forecast-ledger', adminAuth.requireAdminAuth, async (req, res) => {
@@ -4525,6 +4530,7 @@ export async function startServer() {
   let agentFeedScheduler: AgentFeedScheduler | null = null;
   let agentEventConsumerScheduler: AgentEventConsumerScheduler | null = null;
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
+  let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4770,6 +4776,36 @@ export async function startServer() {
           }
         }
 
+        const forecastLifecycleEnabled = (process.env.AIMI_FORECAST_LIFECYCLE_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (forecastLifecycleEnabled && !agentForecastLifecycleScheduler) {
+          try {
+            const configuredInterval = Number(process.env.AIMI_FORECAST_LIFECYCLE_INTERVAL_MS);
+            agentForecastLifecycleScheduler = startAgentForecastLifecycleScheduler({
+              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                if (result.scanned > 0 || result.errors.length > 0) {
+                  console.log('[AIMI forecast lifecycle]', JSON.stringify({
+                    status: result.status,
+                    scanned: result.scanned,
+                    resolved: result.resolved,
+                    waitingForMaturity: result.waitingForMaturity,
+                    dataQualityBlocked: result.dataQualityBlocked,
+                    errors: result.errors.length,
+                    asOfSessionDate: result.asOfSessionDate,
+                    completedAtUtc: result.completedAtUtc,
+                  }));
+                }
+              },
+              onError: (error) => {
+                console.error('[AIMI forecast lifecycle] cycle failed:', error instanceof Error ? error.message : String(error));
+              },
+            });
+            console.log('[AIMI forecast lifecycle] scheduler started.');
+          } catch (error) {
+            console.error('[AIMI forecast lifecycle] scheduler could not start:', error instanceof Error ? error.message : String(error));
+          }
+        }
+
         const priceContextEnabled = (process.env.AIMI_PRICE_CONTEXT_REFRESH_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (priceContextEnabled && !agentPriceContextRefreshScheduler) {
           try {
@@ -4810,6 +4846,8 @@ export async function startServer() {
     agentFeedScheduler = null;
     agentEventConsumerScheduler?.stop();
     agentEventConsumerScheduler = null;
+    agentForecastLifecycleScheduler?.stop();
+    agentForecastLifecycleScheduler = null;
     agentPriceContextRefreshScheduler?.stop();
     agentPriceContextRefreshScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
