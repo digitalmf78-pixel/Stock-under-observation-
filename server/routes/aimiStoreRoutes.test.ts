@@ -30,7 +30,7 @@ async function withServer(
   }
 }
 
-const authenticated: typeof requireAuth = (req, _res, next) => {
+const authenticated: typeof requireAuth = async (req, _res, next) => {
   (req as AuthRequest).user = { uid: 'test-user', email: 'test@example.com' } as AuthRequest['user'];
   next();
 };
