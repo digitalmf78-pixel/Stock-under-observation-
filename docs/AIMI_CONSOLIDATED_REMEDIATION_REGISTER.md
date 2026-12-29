@@ -3,7 +3,7 @@
 Updated: 2026-12-29  
 Branch: `audit/aimi-consolidated-remediation`  
 Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
-Latest code-bearing commit: `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`; exact-head CI must be checked after this final code change.
+Latest code-bearing commit: `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`; exact-head CI PASS (`52537311793`).
 
 Status meanings:
 - **CODED — CI pending:** source change committed, but exact-head CI has not run.
@@ -11,7 +11,7 @@ Status meanings:
 - **OPEN:** no verified remediation yet.
 - **CLOSED:** explicitly resolved with evidence/confirmation.
 
-Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384` passed exact-head Main CI run `52537311793` (Typecheck, Lint, Unit/Regression Tests, Build, production runner check, and Module 12 Frozen Replay). Dashboard focused run `52537311878` and EMA21/RSI14 focused run `52537311817` also passed all jobs. Current PR head `5522d33f866375eaecfcd9f6400a2a6285c60292` contains documentation-only commits after that code-bearing commit (verified by compare). These results verify CI, not live SQL connectivity, runtime deployment, or AI Studio activation. PR #232 remains Draft/unmerged.
+Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384` passed exact-head Main CI run `52537311793` (Typecheck, Lint, Unit/Regression Tests, Build, production runner check, and Module 12 Frozen Replay). Dashboard focused run `52537311878` and EMA21/RSI14 focused run `52537311817` also passed all jobs. Current PR head `1b96fc5e417350e538c13b18a02f994f031fc448` contains documentation-only commits after that code-bearing commit (verified by compare). These results verify CI, not live SQL connectivity, runtime deployment, or AI Studio activation. PR #232 remains Draft/unmerged.
 
 | ID | Severity | Status | Affected files / call-sites | Root cause and impact | Required remaining fix / regression evidence |
 |---|---|---|---|---|---|
