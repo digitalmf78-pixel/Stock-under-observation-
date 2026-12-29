@@ -94,12 +94,14 @@ export interface PatternMemoryEntryInput {
 
 export interface PatternMemoryClusterRow {
   clusterKey: string;
+  horizon: PatternMemoryHorizon;
   regime: PatternMemoryRegime;
   quietAccumulation: boolean;
   climaxRvolFlag: boolean;
   overextensionFlag: PatternMemoryOverextensionFlag;
   catalystCacheBiasFlag: CatalystCacheBiasFlag;
   n: number;
+  uniqueSymbolCount: number;
   winCount: number;
   slHitCount: number;
   flatCount: number;
@@ -128,6 +130,7 @@ export interface PatternMemorySummary {
     PatternMemoryHorizon,
     {
       n: number;
+      uniqueSymbolCount: number;
       winRatePct: number | null;
       slHitRatePct: number | null;
       avgReturnPct: number | null;
@@ -575,6 +578,7 @@ export function summarizePatternMemoryClusters(
   for (const h of ['T+5', 'T+10', 'T+21'] as PatternMemoryHorizon[]) {
     const sub = entries.filter((e) => e.horizon === h);
     const n = sub.length;
+    const uniqueSymbolCount = new Set(sub.map((e) => e.symbol)).size;
     const wins = sub.filter((e) => e.outcome === 'WIN').length;
     const sls = sub.filter((e) => e.outcome === 'SL_HIT').length;
     const rets = sub
@@ -582,16 +586,18 @@ export function summarizePatternMemoryClusters(
       .filter((v): v is number => v !== null && Number.isFinite(v));
     byHorizon[h] = {
       n,
+      uniqueSymbolCount,
       winRatePct: n > 0 ? round2((wins * 100) / n) : null,
       slHitRatePct: n > 0 ? round2((sls * 100) / n) : null,
       avgReturnPct: meanOrNull(rets),
-      sampleFlag: classifySampleFlag(n),
+      sampleFlag: classifySampleFlag(uniqueSymbolCount),
     };
   }
 
   const groups = new Map<
     string,
     {
+      horizon: PatternMemoryHorizon;
       regime: PatternMemoryRegime;
       quietAccumulation: boolean;
       climaxRvolFlag: boolean;
@@ -603,6 +609,7 @@ export function summarizePatternMemoryClusters(
 
   for (const e of filtered) {
     const key = [
+      e.horizon,
       e.regime,
       e.quietAccumulation ? 'QUIET' : 'NON_QUIET',
       e.climaxRvolFlag ? 'CLIMAX' : 'NORMAL_RVOL',
@@ -612,6 +619,7 @@ export function summarizePatternMemoryClusters(
     let g = groups.get(key);
     if (!g) {
       g = {
+        horizon: e.horizon,
         regime: e.regime,
         quietAccumulation: e.quietAccumulation,
         climaxRvolFlag: e.climaxRvolFlag,
@@ -627,6 +635,7 @@ export function summarizePatternMemoryClusters(
   const clusters: PatternMemoryClusterRow[] = Array.from(groups.entries())
     .map(([clusterKey, g]) => {
       const n = g.items.length;
+      const uniqueSymbolCount = new Set(g.items.map((e) => e.symbol)).size;
       const winCount = g.items.filter((e) => e.outcome === 'WIN').length;
       const slHitCount = g.items.filter((e) => e.outcome === 'SL_HIT').length;
       const flatCount = g.items.filter((e) => e.outcome === 'FLAT').length;
@@ -638,12 +647,14 @@ export function summarizePatternMemoryClusters(
         .filter((v): v is number => v !== null && Number.isFinite(v));
       return {
         clusterKey,
+        horizon: g.horizon,
         regime: g.regime,
         quietAccumulation: g.quietAccumulation,
         climaxRvolFlag: g.climaxRvolFlag,
         overextensionFlag: g.overextensionFlag,
         catalystCacheBiasFlag: g.catalystCacheBiasFlag,
         n,
+        uniqueSymbolCount,
         winCount,
         slHitCount,
         flatCount,
@@ -652,7 +663,7 @@ export function summarizePatternMemoryClusters(
         avgReturnPct: meanOrNull(rets),
         medianReturnPct: medianOrNull(rets),
         avgMaePct: meanOrNull(maes),
-        sampleFlag: classifySampleFlag(n),
+        sampleFlag: classifySampleFlag(uniqueSymbolCount),
         biasWarning:
           g.catalystCacheBiasFlag === 'ROLLING_CACHE_BIASED'
             ? 'ROLLING_CACHE_BIASED: Do not treat as unbiased historical alpha'
@@ -870,6 +881,8 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
   if (trackedSymbols.size === 0) return { candidates: [], quarantinedSkippedCount: 0 };
 
   const histBySym = new Map<string, DailyBhavRow[]>();
+  const seenEqDatesBySym = new Map<string, Set<string>>();
+  const ambiguousEqDatesBySym = new Map<string, Set<string>>();
   const secDaily = new Map<string, Map<string, { sum: number; n: number }>>();
 
   // Bounded file-by-file parsing to keep peak VmRSS/VmHWM low
@@ -886,7 +899,17 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
       const sym = cols[0].trim().toUpperCase();
       if (!trackedSymbols.has(sym)) continue;
       const series = cols[1].trim().toUpperCase();
-      if (series !== 'EQ' && series !== 'BE') continue;
+      // Pattern horizons are measured only on canonical EQ trading bars.
+      if (series !== 'EQ') continue;
+      const seenDates = seenEqDatesBySym.get(sym) ?? new Set<string>();
+      if (seenDates.has(bf.date)) {
+        const ambiguousDates = ambiguousEqDatesBySym.get(sym) ?? new Set<string>();
+        ambiguousDates.add(bf.date);
+        ambiguousEqDatesBySym.set(sym, ambiguousDates);
+        continue;
+      }
+      seenDates.add(bf.date);
+      seenEqDatesBySym.set(sym, seenDates);
       const prevClose = Number.parseFloat(cols[3]);
       const open = Number.parseFloat(cols[4]);
       const high = Number.parseFloat(cols[5]);
@@ -1013,6 +1036,11 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
       if (!sym) continue;
       const fullHist = histBySym.get(sym);
       if (!fullHist || fullHist.length === 0) continue;
+      const ambiguousDates = ambiguousEqDatesBySym.get(sym);
+      if (ambiguousDates?.has(sessionDate)) {
+        quarantinedSkippedCount += 1;
+        continue;
+      }
       const eIdx = fullHist.findIndex((b) => b.date === sessionDate);
       if (eIdx === -1) continue;
 
@@ -1074,6 +1102,11 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
         const days = HORIZON_TO_DAYS[horizon];
         if (eIdx + days >= fullHist.length) continue;
         const windowHist = fullHist.slice(0, eIdx + days + 1);
+        const forwardWindowDates = new Set(windowHist.slice(eIdx).map((bar) => bar.date));
+        if (ambiguousDates && Array.from(ambiguousDates).some((date) => forwardWindowDates.has(date))) {
+          quarantinedSkippedCount += 1;
+          continue;
+        }
         if (detectUnadjustedDiscontinuityQuarantine(windowHist)?.quarantined) {
           quarantinedSkippedCount += 1;
           continue;
