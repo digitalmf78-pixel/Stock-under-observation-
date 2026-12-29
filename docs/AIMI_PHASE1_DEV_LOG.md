@@ -786,25 +786,25 @@ Branch: `audit/aimi-consolidated-remediation`
 ## 2026-12-29 — Exact-head CI reconciliation and additional SQL/auth audit
 
 - Verified latest code-bearing commit `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`: Main CI run `52537311793` passed Typecheck, Lint, Unit/Regression Tests, Build, production server runner verification, and Module 12 Frozen Replay. Dashboard focused run `52537311878` and EMA21/RSI14 focused run `52537311817` also completed successfully. PR head `0d8ba8b0b8dea156ff02e00e17512818597b94fe` is documentation-only after the code-bearing commit.
-- Confirmed **S0-14**: the AIMI SQL router composes Firebase `requireAuth` and Admin `requireAdminAuth` on the same `Authorization` header. These middleware validate different token formats, so protected SQL endpoints cannot pass both checks. Existing router tests mock both middlewares independently and do not cover the real chain.
-- Confirmed **S0-15**: Casebook `deliveryPct` accepts any finite number, including values outside the valid percentage range, because it does not use the existing percentage parser.
+- Confirmed **S0-25**: the AIMI SQL router composes Firebase `requireAuth` and Admin `requireAdminAuth` on the same `Authorization` header. These middleware validate different token formats, so protected SQL endpoints cannot pass both checks. Existing router tests mock both middlewares independently and do not cover the real chain.
+- Confirmed **S0-26**: Casebook `deliveryPct` accepts any finite number, including values outside the valid percentage range, because it does not use the existing percentage parser.
 - Confirmed existing **S0-03** source gap: Firebase `requireAuth` calls `verifyIdToken(token)` without revoked-token checking; current security tests only verify revocation for the separate Admin HMAC token.
 - No code fix was made in this audit pass. No live SQL query, migration, backfill, or write; no merge, AI Studio sync, or publish.
 
 
 ### 2026-12-29 — Admin logout and Casebook outcome integrity review
 
-- Confirmed **S0-16**: unauthenticated `POST /api/auth/logout` passes any Bearer string to `revokeToken`; the function trusts unverified payload `exp` / `jti` values for revocation-map retention and performs persistent writes. No logout rate limiter is wired. This creates a revocation-store growth/write-amplification path.
-- Confirmed **S0-17**: `saveRevocationStore` swallows persistence errors and the logout route still returns success. If persistence fails, an in-memory revocation is lost after restart.
-- Confirmed **S0-18**: Casebook outcome values can be written without a maturity date, then become write-once via SQL `COALESCE`; a later corrected outcome is ignored even though the premature value was masked while immature.
+- Confirmed **S0-27**: unauthenticated `POST /api/auth/logout` passes any Bearer string to `revokeToken`; the function trusts unverified payload `exp` / `jti` values for revocation-map retention and performs persistent writes. No logout rate limiter is wired. This creates a revocation-store growth/write-amplification path.
+- Confirmed **S0-28**: `saveRevocationStore` swallows persistence errors and the logout route still returns success. If persistence fails, an in-memory revocation is lost after restart.
+- Confirmed **S0-29**: Casebook outcome values can be written without a maturity date, then become write-once via SQL `COALESCE`; a later corrected outcome is ignored even though the premature value was masked while immature.
 - These are audit findings only; no code was changed. No live DB operation, migration, merge, AI Studio sync, or publish.
 
 
 ### 2026-12-29 — Event Casebook capacity and Event Store size review
 
-- Confirmed **S0-19**: `AgentEventCasebook.upsertEvent` creates one case per event/scope and appends each new event to every nearby same-scope case in a seven-day window. The 250-evidence cap is therefore reached for the oldest case at the 251st same-scope event in-window; the upsert throws, and Event Consumer retries then can terminal-fail the event. Existing Casebook tests do not cover the 250/251 boundary.
-- Confirmed **S0-20**: Casebook adds new event/scope case records up to 20,000, then throws; no archival or compaction path exists in the reviewed module. This becomes a hard stop for new Casebook linking once capacity is reached.
-- Confirmed **S0-21**: Event Store allows up to 10,000 records with payloads up to 64 KiB each, but has no aggregate document byte cap. Payload bytes alone can approach 625 MiB; each mutation rewrites the full JSON document. This is a bounded-count but excessive aggregate-size risk for the lightweight runtime.
+- Confirmed **S0-30**: `AgentEventCasebook.upsertEvent` creates one case per event/scope and appends each new event to every nearby same-scope case in a seven-day window. The 250-evidence cap is therefore reached for the oldest case at the 251st same-scope event in-window; the upsert throws, and Event Consumer retries then can terminal-fail the event. Existing Casebook tests do not cover the 250/251 boundary.
+- Confirmed **S0-31**: Casebook adds new event/scope case records up to 20,000, then throws; no archival or compaction path exists in the reviewed module. This becomes a hard stop for new Casebook linking once capacity is reached.
+- Confirmed **S0-32**: Event Store allows up to 10,000 records with payloads up to 64 KiB each, but has no aggregate document byte cap. Payload bytes alone can approach 625 MiB; each mutation rewrites the full JSON document. This is a bounded-count but excessive aggregate-size risk for the lightweight runtime.
 - Audit-only: no code change, no live DB operation, migration, merge, AI Studio sync, or publish.
 
 
