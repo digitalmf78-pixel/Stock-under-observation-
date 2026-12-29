@@ -153,10 +153,10 @@ export function createAgentBrainForecastContextBuilder(
         if (event.eventType === 'ISSUED' && event.issue &&
             wanted.has(event.issue.symbol) && event.issue.issuedAtUtc <= cutoff) {
           issues.set(event.forecastId, event.issue);
-        } else if (event.eventType !== 'ISSUED' && latestLifecycle.has(event.forecastId)) {
+        } else if (event.eventType !== 'ISSUED' && event.recordedAtUtc <= cutoff && latestLifecycle.has(event.forecastId)) {
           const prior = latestLifecycle.get(event.forecastId)!;
           if (event.recordedAtUtc >= prior.recordedAtUtc) latestLifecycle.set(event.forecastId, event);
-        } else if (event.eventType !== 'ISSUED') {
+        } else if (event.eventType !== 'ISSUED' && event.recordedAtUtc <= cutoff) {
           latestLifecycle.set(event.forecastId, event);
         }
       }
