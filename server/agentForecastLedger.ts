@@ -51,7 +51,7 @@ export interface AgentForecastIssue {
   evidenceRefs: AgentForecastEvidenceRef[];
   sampleCount: number;
   distinctSymbolCount: number;
-  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL' | 'RESEARCH_GRADE';
+  sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
   limitations: string[];
   counterEvidence: string[];
   invalidationConditions: string[];
@@ -201,7 +201,7 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     Number.isInteger(value.sampleCount) && Number(value.sampleCount) >= 0 &&
     Number.isInteger(value.distinctSymbolCount) && Number(value.distinctSymbolCount) >= 0 &&
     Number(value.distinctSymbolCount) <= Number(value.sampleCount) &&
-    ['LOW_SAMPLE', 'PROVISIONAL', 'RESEARCH_GRADE'].includes(String(value.sampleQuality)) &&
+    ['LOW_SAMPLE', 'PROVISIONAL'].includes(String(value.sampleQuality)) &&
     Array.isArray(value.limitations) && value.limitations.length <= 50 && value.limitations.every((x) => typeof x === 'string' && x.length <= 500) &&
     Array.isArray(value.counterEvidence) && value.counterEvidence.length <= 50 && value.counterEvidence.every((x) => typeof x === 'string' && x.length <= 500) &&
     Array.isArray(value.invalidationConditions) && value.invalidationConditions.length <= 50 && value.invalidationConditions.every((x) => typeof x === 'string' && x.length <= 500);
@@ -520,7 +520,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         resolvedCount: rows.length,
         distinctSymbolCount: uniqueSymbols,
         brierScore: Number(brierScore.toFixed(6)),
-        sampleQuality: uniqueSymbols >= 30 && rows.length >= 100 ? 'RESEARCH_GRADE' : uniqueSymbols >= 10 && rows.length >= 30 ? 'PROVISIONAL' : 'LOW_SAMPLE',
+        sampleQuality: uniqueSymbols >= 10 && rows.length >= 30 ? 'PROVISIONAL' : 'LOW_SAMPLE',
         bins,
       });
     }
