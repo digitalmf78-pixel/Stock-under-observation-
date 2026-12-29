@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { EventEmitter } from 'node:events';
+import { registerAgentServerShutdown } from './agentServerShutdownController.ts';
 
 const childProcessSignalTestsSupported = process.platform !== 'win32';
 
@@ -103,4 +105,35 @@ test('hung worker hits bounded drain deadline and exits non-zero after HTTP clos
   assert.equal(signal, null);
   assert.equal(code, 1, child.getStderr());
   assert.match(child.getStderr(), /did not drain before deadline/);
+});
+
+
+test('synchronous worker and Vite shutdown failures still close HTTP and return failure', async () => {
+  const signalSource = new EventEmitter();
+  let httpClosed = false;
+  let exitCode: number | null = null;
+  const errors: string[] = [];
+  const shutdown = registerAgentServerShutdown({
+    signalSource,
+    beginShutdown: () => true,
+    getSchedulers: () => [{
+      stop: () => { throw new Error('synchronous stop failure'); },
+    }],
+    closeVite: () => { throw new Error('synchronous Vite close failure'); },
+    closeHttpServer: (callback) => {
+      httpClosed = true;
+      callback();
+    },
+    exit: (code) => { exitCode = code; },
+    logError: (message) => errors.push(message),
+    drainDeadlineMs: 100,
+    hardStopMs: 500,
+  });
+
+  shutdown();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  assert.equal(httpClosed, true);
+  assert.equal(exitCode, 1);
+  assert.ok(errors.some((message) => message.includes('did not drain before deadline')));
 });
