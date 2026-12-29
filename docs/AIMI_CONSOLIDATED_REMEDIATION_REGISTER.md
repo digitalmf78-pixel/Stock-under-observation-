@@ -238,3 +238,20 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - A narrow `@esbuild-kit/core-utils` esbuild override is discussed upstream, but changing it would force a different esbuild version outside the dependency's declared `~0.18.20` range. It still requires a regenerated Bun lockfile and successful Drizzle CLI/config/migration tests. No override, lockfile edit, or dependency replacement was made.
 - **S0-13 remains MEDIUM / OPEN** pending a reproducible package-manager-generated lockfile change and migration-tool compatibility verification. This is a dev-tooling transitive dependency exposure; no evidence was found that the app launches esbuild's vulnerable development server in production.
 - Sources reviewed: upstream Drizzle issues/PRs #5481, #6470, and #5689; archived `esbuild-kit/esm-loader` repository. This is dependency research only, not a code remediation.
+
+
+
+## Worker checkpoint status-contract audit (2026-12-29)
+
+- **S0-24 — MEDIUM — CONFIRMED / OPEN**: `server/routes/aimiStoreRoutes.ts`, `src/db/aimiStore.ts`, `server/agentFeedPoller.ts`, `server/agentEventConsumer.ts`, `server/agentForecastLifecycleWorker.ts`, `server/agentForecastGenerationWorker.ts`, and `server.ts`.
+- Root cause: the checkpoint POST route accepts only `IDLE`, `RUNNING`, `OK`, and `FAILED`, while the workers report different result vocabularies (`SUCCESS`, `PARTIAL`, `UNAVAILABLE`, `SESSION_COMPLETE`; the event consumer exposes counts without a normalized cycle status). There is no shared typed mapping/adapter because workers do not yet call checkpoint CRUD.
+- Impact: a naive checkpoint integration that forwards worker result status directly will receive HTTP 400 for valid worker outcomes, or may incorrectly collapse partial/unavailable outcomes into success/failure. This can make recovery dashboards misleading and break checkpoint updates.
+- Required fix: define a typed, documented worker-to-checkpoint status mapping that preserves partial/unavailable distinctions in cursor/metadata while mapping to the bounded SQL status vocabulary; keep JSON authoritative and SQL writes best-effort/non-blocking. Add tests for every worker result state, unknown status rejection, SQL outage isolation, and no change to worker result semantics.
+- Evidence: inspected the exact PR head `103c19affa11a0e1645b53572020c1c21e7e1d68`; route enum and four worker result contracts were compared with server scheduler wiring. Existing checkpoint route tests validate route inputs but do not test worker-to-checkpoint mapping.
+- This is separate from **AIMI-24-13**: AIMI-24-13 tracks missing worker checkpoint usage; S0-24 tracks the incompatible status contract that must be resolved before such usage is safely added.
+- No worker behavior or SQL code changed in this audit step. No live SQL query, migration, or database write was performed.
+
+## Exact-head CI update (2026-12-29)
+
+- Workflow run `52500954785` for PR #232 exact head `103c19affa11a0e1645b53572020c1c21e7e1d68` completed with both jobs successful: `verify` and `module12-frozen-replay`.
+- PR #232 remains open, Draft, and unmerged. CI PASS does not authorize merge, live SQL operations, AI Studio sync, or publish.
