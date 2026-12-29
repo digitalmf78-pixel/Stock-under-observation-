@@ -781,3 +781,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - Code commits: `065b98fd`, `d7595307`, `c4c23bce`.
 - Verification: focused Dashboard and EMA21/RSI14 checks PASS; Full CI typecheck/lint PASS; full unit/regression suite and production build still running.
 - PR #232 remains Draft/unmerged; no AI Studio sync/publish.
+
+
+## 2026-12-29 — Exact-head CI reconciliation and additional SQL/auth audit
+
+- Verified latest code-bearing commit `e0087a9d96dc32e37d5f1d8fa18045bcbc2ca682`: Main CI run `52511360710` passed Typecheck, Lint, Unit/Regression Tests, Build, production server runner verification, and Module 12 Frozen Replay. Dashboard focused run `52511360653` and EMA21/RSI14 focused run `52511360608` also completed successfully. PR head `0d8ba8b0b8dea156ff02e00e17512818597b94fe` is documentation-only after the code-bearing commit.
+- Confirmed **S0-14**: the AIMI SQL router composes Firebase `requireAuth` and Admin `requireAdminAuth` on the same `Authorization` header. These middleware validate different token formats, so protected SQL endpoints cannot pass both checks. Existing router tests mock both middlewares independently and do not cover the real chain.
+- Confirmed **S0-15**: Casebook `deliveryPct` accepts any finite number, including values outside the valid percentage range, because it does not use the existing percentage parser.
+- Confirmed existing **S0-03** source gap: Firebase `requireAuth` calls `verifyIdToken(token)` without revoked-token checking; current security tests only verify revocation for the separate Admin HMAC token.
+- No code fix was made in this audit pass. No live SQL query, migration, backfill, or write; no merge, AI Studio sync, or publish.
