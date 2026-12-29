@@ -169,6 +169,37 @@ test('attaches validated PIT price context only to matching symbol evidence and 
   }
 });
 
+test('forecast evidence query enforces same-symbol event-time and observation-time cutoffs', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('eligible'));
+    await ctx.casebook.upsertEvent(event('after-close', {
+      eventTimeUtc: '2026-12-28T10:01:00.000Z',
+      observedAtUtc: '2026-12-28T10:02:00.000Z',
+      ingestedAtUtc: '2026-12-28T10:02:01.000Z',
+    }));
+    await ctx.casebook.upsertEvent(event('late-observed', {
+      eventTimeUtc: '2026-12-28T08:00:00.000Z',
+      observedAtUtc: '2026-12-28T10:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T10:02:01.000Z',
+    }));
+    await ctx.casebook.upsertEvent(event('too-old', {
+      eventTimeUtc: '2026-12-20T09:00:00.000Z',
+      observedAtUtc: '2026-12-20T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-20T09:01:01.000Z',
+    }));
+    const evidence = await ctx.casebook.listSymbolEvidence('abc', {
+      eventCutoffUtc: '2026-12-28T10:00:00.000Z',
+      observedCutoffUtc: '2026-12-28T10:00:00.000Z',
+      sinceEventUtc: '2026-12-21T10:00:00.000Z',
+      limit: 50,
+    });
+    assert.deepEqual(evidence.map(item => item.eventId), ['eligible'.padEnd(64, '0')]);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test('casebook paginates case records without dropping older pages', async () => {
   const ctx = setup();
   try {
