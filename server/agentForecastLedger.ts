@@ -308,16 +308,26 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
 
   const nowUtc = () => now().toISOString();
 
-  async function appendEvent(event: AgentForecastLedgerEvent): Promise<AgentForecastLedgerEvent> {
+  const lifecyclePayloadHash = (event: AgentForecastLedgerEvent): string => {
+    if (event.eventType === 'ISSUED') return stableHash(event.issue);
+    if (event.eventType === 'RESOLVED') {
+      const resolution = event.resolution!;
+      return stableHash({ ...resolution, resolvedAtUtc: null });
+    }
+    if (event.eventType === 'INVALIDATED') return stableHash(event.reason);
+    return stableHash(event.supersededByForecastId);
+  };
+
+  async function appendEvent(event: AgentForecastLedgerEvent): Promise<{ event: AgentForecastLedgerEvent; duplicate: boolean }> {
     return withFileLock(ledgerPath, () => {
       const stamp = nowUtc();
       const doc = loadDocument(ledgerPath, maxEvents, stamp);
-      if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
       const prior = doc.events.find((e) => e.recordId === event.recordId);
       if (prior) {
-        if (stableHash(prior) !== stableHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
-        return prior;
+        if (lifecyclePayloadHash(prior) !== lifecyclePayloadHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
+        return { event: prior, duplicate: true };
       }
+      if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
       const next: AgentForecastLedgerDocument = {
         ...doc,
         revision: doc.revision + 1,
@@ -325,12 +335,13 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         events: [...doc.events, event],
       };
       atomicWriteJsonSync(ledgerPath, next, { pretty: true, preserveBackup: true });
-      return event;
+      return { event, duplicate: false };
     });
   }
 
   async function issue(input: AgentForecastIssue): Promise<{ duplicate: boolean; event: AgentForecastLedgerEvent }> {
     validateIssue(input);
+    if (Date.parse(input.issuedAtUtc) > Date.parse(nowUtc())) throw new Error('FORECAST_ISSUED_AT_IN_FUTURE');
     const existing = read();
     const prior = getIssuedForecast(existing.events, input.forecastId);
     if (prior) {
@@ -346,7 +357,8 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc,
       issue: input,
     };
-    return { duplicate: false, event: await appendEvent(event) };
+    const appended = await appendEvent(event);
+    return { duplicate: appended.duplicate, event: appended.event };
   }
 
   async function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>, resolutionAsOfDate: string): Promise<AgentForecastResolveResult> {
@@ -409,7 +421,8 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc: nowUtc(),
       resolution,
     };
-    return { status: 'RESOLVED', event: await appendEvent(event) };
+    const appended = await appendEvent(event);
+    return { status: 'RESOLVED', event: appended.event };
   }
 
   async function invalidate(forecastId: string, reason: string): Promise<AgentForecastLedgerEvent> {
@@ -426,7 +439,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc: nowUtc(),
       reason,
     };
-    return await appendEvent(event);
+    return (await appendEvent(event)).event;
   }
 
   async function supersede(forecastId: string, supersededByForecastId: string): Promise<AgentForecastLedgerEvent> {
