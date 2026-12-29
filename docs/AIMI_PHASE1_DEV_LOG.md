@@ -628,3 +628,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - This trigger applies only to the new shadow lifecycle-event table; the legacy mutable `forecast_ledger` projection remains unchanged.
 - Commit: `1e9eb1788ff7439269650086811695556223f7f1`.
 - Migration remains unexecuted and requires exact-head CI, SQL syntax review, and explicit user approval before any live DB operation.
+
+
+## Final review: PIT cutoff fail-closed and lifecycle cursor fairness (2026-12-29)
+
+- Corrected `maskImmatureCasebookOutcomes`: absent cutoff now masks forward outcome and MAE, sets `LOW_SAMPLE`, and marks `lowSample=true`. This closes a fail-open path when the Casebook API is queried without `cutoffDate`.
+- Corrected Forecast Lifecycle cursor rotation: the saved cursor is now located in the complete append-only ISSUED forecast sequence before terminal forecasts are filtered. A forecast that resolves and disappears from the pending set therefore remains a valid rotation anchor; later pending forecasts are not starved by a reset to the first row.
+- Added regression tests for missing PIT cutoff and for a terminal forecast followed by later waiting forecasts across bounded cycles.
+- Commits: `c04c841614253f1b487bd5d39594dc02b612070b`, `bbaeff5b4c7ace63606a813eec323c559cd586f5`, `b12b14dc53036ee8a3df56dd808ef4c5c530062e`, `37e548f67239766671fbe72d6204c17291b25d56`, `1067519a84e54a5e822ef6e3d2095e1d4c532d480`.
+- All checks for this newer head remain pending. No merge, migration, DB operation, AI Studio sync or publish.
