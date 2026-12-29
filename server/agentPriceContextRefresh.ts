@@ -236,7 +236,7 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
 }
 
 export interface AgentPriceContextRefreshScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentPriceContextRefreshResult | null>;
 }
 
@@ -274,10 +274,11 @@ export function startAgentPriceContextRefreshScheduler(options: {
   timer = setInterval(() => { void tick(); }, intervalMs);
   timer.unref?.();
   return {
-    stop() {
+    async stop(): Promise<void> {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      if (tickInFlight) await tickInFlight.then(() => undefined, () => undefined);
     },
     runNow: tick,
   };
