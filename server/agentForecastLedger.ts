@@ -200,9 +200,9 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     typeof value.pPositivePct === 'number' && Number.isFinite(value.pPositivePct) && value.pPositivePct >= 0 && value.pPositivePct <= 100 &&
     isSafeText(value.modelId, 100) && isSafeText(value.modelVersion, 100) &&
     value.probabilityBasis === 'DETERMINISTIC_MODEL' &&
-    isIsoUtc(value.issuedAtUtc) && isValidIsoCalendarDateFast(value.asOfSessionDate) &&
+    isIsoUtc(value.issuedAtUtc) && typeof value.asOfSessionDate === 'string' && isValidIsoCalendarDateFast(value.asOfSessionDate) &&
     isPositiveFinite(value.baselineClose) && isSafeText(value.featureSchemaVersion, 100) &&
-    isValidIsoCalendarDateFast(value.trainingDataCutoffDate) && value.trainingDataCutoffDate <= value.asOfSessionDate &&
+    typeof value.trainingDataCutoffDate === 'string' && isValidIsoCalendarDateFast(value.trainingDataCutoffDate) && value.trainingDataCutoffDate <= value.asOfSessionDate &&
     typeof value.trainingDatasetHash === 'string' && /^[a-f0-9]{64}$/i.test(value.trainingDatasetHash) &&
     featureBytes <= AGENT_FORECAST_MAX_FEATURE_BYTES &&
     Array.isArray(value.evidenceRefs) && value.evidenceRefs.length <= AGENT_FORECAST_MAX_EVIDENCE_REFS &&
@@ -221,8 +221,8 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
 function isResolution(value: unknown): value is AgentForecastResolvedPayload {
   if (!isRecord(value)) return false;
   return (value.outcome === 0 || value.outcome === 1) &&
-    isValidIsoCalendarDateFast(value.baselineSessionDate) &&
-    isValidIsoCalendarDateFast(value.exitSessionDate) &&
+    typeof value.baselineSessionDate === 'string' && isValidIsoCalendarDateFast(value.baselineSessionDate) &&
+    typeof value.exitSessionDate === 'string' && isValidIsoCalendarDateFast(value.exitSessionDate) &&
     isPositiveFinite(value.baselineClose) && isPositiveFinite(value.exitClose) &&
     Number.isInteger(value.forwardSessionCount) && Number(value.forwardSessionCount) > 0 &&
     Array.isArray(value.forwardSessionDates) && value.forwardSessionDates.length === value.forwardSessionCount &&
