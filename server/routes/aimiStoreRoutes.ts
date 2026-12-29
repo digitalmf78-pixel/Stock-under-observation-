@@ -353,10 +353,18 @@ aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRat
       return;
     }
 
-    const lastSessionDate = parseOptionalIsoDate(body.lastSessionDate);
-    const cursorJson = parseOptionalRecord(body.cursorJson);
-    const lastStartedAt = parseOptionalIsoUtcTimestamp(body.lastStartedAt);
-    const lastCompletedAt = parseOptionalIsoUtcTimestamp(body.lastCompletedAt);
+    const lastSessionDate = body.lastSessionDate === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalIsoDate(body.lastSessionDate);
+    const cursorJson = body.cursorJson === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalRecord(body.cursorJson);
+    const lastStartedAt = body.lastStartedAt === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalIsoUtcTimestamp(body.lastStartedAt);
+    const lastCompletedAt = body.lastCompletedAt === undefined
+      ? { valid: true as const, value: undefined }
+      : parseOptionalIsoUtcTimestamp(body.lastCompletedAt);
     if (!['IDLE', 'RUNNING', 'OK', 'FAILED'].includes(lastStatus.value) ||
         !lastSessionDate.valid || !cursorJson.valid || !lastStartedAt.valid || !lastCompletedAt.valid) {
       res.status(400).json({ error: 'Checkpoint status, session date, cursor JSON, and timestamps must be valid.' });
