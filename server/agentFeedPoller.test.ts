@@ -233,7 +233,8 @@ test('poller exposes unavailable status when Scanner and all market-wide feeds a
     const result = await poller.runCycle();
     assert.equal(result.status, 'UNAVAILABLE');
     assert.equal((await poller.getStatus()).lastCycleStatus, 'UNAVAILABLE');
-    assert.equal(result.errors.length, 2);
+    assert.equal(result.errors.length, 3);
+    assert.ok(result.errors.some((error) => error.includes('stock-news polling skipped')));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
