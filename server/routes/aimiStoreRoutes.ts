@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
+import { adminAuth } from '../adminAuth.ts';
 import {
   appendAimiEvent,
   getOrCreateUser,
@@ -185,7 +186,7 @@ aimiStoreRouter.post('/forecasts', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.get('/checkpoints', async (_req: AuthRequest, res) => {
+aimiStoreRouter.get('/checkpoints', adminAuth.requireAdminAuth, async (_req: AuthRequest, res) => {
   try {
     const rows = await listWorkerCheckpoints();
     res.json({ checkpoints: rows });
@@ -195,7 +196,7 @@ aimiStoreRouter.get('/checkpoints', async (_req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/checkpoints', async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const workerName = typeof body.workerName === 'string' ? body.workerName.trim() : '';
