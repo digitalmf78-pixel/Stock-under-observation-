@@ -5,6 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
+import { createAgentServerLifecycle } from './server/agentServerLifecycle.ts';
 import { aimiStoreRouter } from './server/routes/aimiStoreRoutes.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
 import {
@@ -4549,11 +4550,10 @@ export async function startServer() {
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
-  let shuttingDown = false;
-  let startupTimer: ReturnType<typeof setTimeout> | null = null;
+  const serverLifecycle = createAgentServerLifecycle();
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
-    if (shuttingDown) return;
+    if (serverLifecycle.isShuttingDown()) return;
 
     // Bootstrap AIMI workers independently of the long NSE catch-up queue. Scanner-dependent workers
     // fail closed while the validated Scanner snapshot is unavailable; market-wide feeds remain independent.
@@ -4710,9 +4710,8 @@ export async function startServer() {
     }
 
     // Single sequential background queue after port 3000 binds so heavy tasks never overlap and spike VmHWM
-    startupTimer = setTimeout(() => {
-      startupTimer = null;
-      if (shuttingDown) return;
+    serverLifecycle.scheduleStartup(() => {
+      if (serverLifecycle.isShuttingDown()) return;
       void (async () => {
         const rootDir = process.cwd();
         const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -4896,7 +4895,7 @@ export async function startServer() {
           console.error('Startup background sync warning:', (err as Error).message);
         }
 
-        if (shuttingDown) return;
+        if (serverLifecycle.isShuttingDown()) return;
 
 
       })();
@@ -4907,13 +4906,8 @@ export async function startServer() {
     console.error('HTTP server bind/runtime error:', err);
   });
 
-  let shutdownStarted = false;
   const shutdown = () => {
-    if (shutdownStarted) return;
-    shutdownStarted = true;
-    shuttingDown = true;
-    if (startupTimer) clearTimeout(startupTimer);
-    startupTimer = null;
+    if (!serverLifecycle.beginShutdown()) return;
 
     const schedulers = [
       agentFeedScheduler,
