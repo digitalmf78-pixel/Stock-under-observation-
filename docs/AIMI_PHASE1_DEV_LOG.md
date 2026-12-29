@@ -411,3 +411,14 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Added regression coverage for symbol scoping, event-time close cutoff, observation-time cutoff, lookback window, and issue-time evidence provenance. Additional tests cover forecasts issued before the session close (the evidence event-time cutoff is capped at issue time), delayed Event Store ingestion and delayed Casebook processing after forecast issuance (both excluded even when source-observed time is earlier), availability timestamp persistence, and Casebook read failures (price-only forecast can still be recorded with an explicit limitation).
 - No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or automated trading. No AI Studio sync/publish.
 - Verification: pending exact-head typecheck, lint, unit/regression suite, production build, Module 12 Frozen Replay, and focused workflows.
+
+
+## Forecast calibration diagnostics v2 (2026-12-29)
+- Extended each horizon/model-version calibration summary with expected calibration error (ECE), independent resolved sample count, and overlapping forecast count.
+- Resolved forecasts remain included in aggregate Brier/ECE/reliability scoring, but same-symbol forecasts whose exact forward EQ outcome windows overlap are not double-counted in the conservative independent-sample diagnostic. Selection is deterministic: chronological per symbol, retaining the earliest window and then only windows whose baseline is after the prior selected exit session.
+- Provisional sample quality now requires at least 30 non-overlapping resolved windows and at least 10 distinct symbols; a large raw forecast count alone cannot qualify when repeated overlapping forecasts dominate.
+- Reliability bins now include Wilson 95% binomial intervals for observed positive rate. These are descriptive intervals only; they do not adjust for cross-symbol dependence or common market shocks.
+- The admin calibration endpoint documents these limits. No probability is recalibrated or altered; no forecast is generated or invalidated by this diagnostics-only change.
+- Regression tests cover Brier/ECE, Wilson interval bounds, horizon/model isolation, and same-symbol overlapping-window undercount prevention.
+- This does not establish empirical calibration or validate the underlying experimental analogue estimator.
+- No AI Studio sync/publish.

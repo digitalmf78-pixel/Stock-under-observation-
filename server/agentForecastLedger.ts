@@ -107,6 +107,7 @@ export interface AgentForecastCalibrationBin {
   distinctSymbolCount: number;
   meanPredictedPct: number | null;
   observedPositiveRatePct: number | null;
+  observedPositiveRate95Pct: { lowerPct: number; upperPct: number } | null;
 }
 
 export interface AgentForecastCalibrationSummary {
@@ -115,6 +116,9 @@ export interface AgentForecastCalibrationSummary {
   modelVersion: string;
   resolvedCount: number;
   distinctSymbolCount: number;
+  independentResolvedCount: number;
+  overlappingForecastCount: number;
+  expectedCalibrationErrorPct: number | null;
   brierScore: number | null;
   sampleQuality: 'LOW_SAMPLE' | 'PROVISIONAL';
   overlappingWindowCorrelationWarning: true;
@@ -550,52 +554,102 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     return doc.events.slice(offset, offset + limit);
   }
 
-  function calibrationSummaries(): AgentForecastCalibrationSummary[] {
+  function calibrationSummaries(options: { asOfCutoffUtc?: string } = {}): AgentForecastCalibrationSummary[] {
     const doc = read();
+    const cutoff = options.asOfCutoffUtc;
+    if (cutoff !== undefined && !isIsoUtc(cutoff)) return [];
+    const eligibleEvents = doc.events.filter((event) =>
+      cutoff === undefined || (
+        event.recordedAtUtc <= cutoff &&
+        (event.eventType !== 'ISSUED' || !event.issue || event.issue.issuedAtUtc <= cutoff) &&
+        (event.eventType !== 'RESOLVED' || !event.resolution || event.resolution.resolvedAtUtc <= cutoff)
+      ),
+    );
     const issued = new Map<string, AgentForecastIssue>();
     const resolved = new Map<string, AgentForecastResolvedPayload>();
     const terminal = new Map<string, AgentForecastLifecycle>();
-    for (const event of doc.events) {
+    for (const event of eligibleEvents) {
       if (event.eventType === 'ISSUED' && event.issue) issued.set(event.forecastId, event.issue);
       if (event.eventType === 'RESOLVED' && event.resolution) resolved.set(event.forecastId, event.resolution);
       if (event.eventType === 'INVALIDATED' || event.eventType === 'SUPERSEDED') terminal.set(event.forecastId, event.eventType);
     }
-    const groups = new Map<string, Array<{ issue: AgentForecastIssue; outcome: number }>>();
+    const groups = new Map<string, Array<{ issue: AgentForecastIssue; resolution: AgentForecastResolvedPayload; outcome: number }>>();
     for (const [forecastId, resolution] of resolved) {
       if (terminal.has(forecastId)) continue;
       const issue = issued.get(forecastId);
       if (!issue) continue;
       const key = [issue.horizon, issue.modelId, issue.modelVersion].join('|');
       const rows = groups.get(key) ?? [];
-      rows.push({ issue, outcome: resolution.outcome });
+      rows.push({ issue, resolution, outcome: resolution.outcome });
       groups.set(key, rows);
     }
     const summaries: AgentForecastCalibrationSummary[] = [];
+    const wilsonInterval = (successes: number, count: number) => {
+      if (count <= 0) return null;
+      const z = 1.959963984540054;
+      const p = successes / count;
+      const denominator = 1 + (z * z) / count;
+      const center = (p + (z * z) / (2 * count)) / denominator;
+      const margin = (z * Math.sqrt((p * (1 - p) / count) + (z * z) / (4 * count * count))) / denominator;
+      return {
+        lowerPct: Number(Math.max(0, (center - margin) * 100).toFixed(2)),
+        upperPct: Number(Math.min(100, (center + margin) * 100).toFixed(2)),
+      };
+    };
     for (const rows of groups.values()) {
       const first = rows[0].issue;
+      // Forecast outcomes for the same symbol are statistically dependent when their forward EQ windows overlap.
+      // Greedily retain the earliest forecast, then only forecasts whose baseline is after the prior selected exit.
+      const bySymbol = new Map<string, typeof rows>();
+      for (const row of rows) {
+        const symbolRows = bySymbol.get(row.issue.symbol) ?? [];
+        symbolRows.push(row);
+        bySymbol.set(row.issue.symbol, symbolRows);
+      }
+      const independentRows: typeof rows = [];
+      for (const symbolRows of bySymbol.values()) {
+        symbolRows.sort((a, b) =>
+          a.issue.asOfSessionDate.localeCompare(b.issue.asOfSessionDate) ||
+          a.issue.issuedAtUtc.localeCompare(b.issue.issuedAtUtc) ||
+          a.issue.forecastId.localeCompare(b.issue.forecastId));
+        let lastSelectedExitDate: string | null = null;
+        for (const row of symbolRows) {
+          if (lastSelectedExitDate !== null && row.issue.asOfSessionDate <= lastSelectedExitDate) continue;
+          independentRows.push(row);
+          lastSelectedExitDate = row.resolution.exitSessionDate;
+        }
+      }
       const brierScore = rows.reduce((sum, row) => sum + Math.pow(row.issue.pPositivePct / 100 - row.outcome, 2), 0) / rows.length;
       const bins = Array.from({ length: 10 }, (_v, i) => {
         const low = i * 10;
         const high = (i + 1) * 10;
         const members = rows.filter((row) => row.issue.pPositivePct >= low && (i === 9 ? row.issue.pPositivePct <= high : row.issue.pPositivePct < high));
+        const positiveCount = members.reduce((sum, row) => sum + row.outcome, 0);
         return {
           binStartPct: low,
           binEndPct: high,
           forecastCount: members.length,
           distinctSymbolCount: new Set(members.map((m) => m.issue.symbol)).size,
           meanPredictedPct: members.length ? Number((members.reduce((sum, m) => sum + m.issue.pPositivePct, 0) / members.length).toFixed(2)) : null,
-          observedPositiveRatePct: members.length ? Number((members.reduce((sum, m) => sum + m.outcome, 0) / members.length * 100).toFixed(2)) : null,
+          observedPositiveRatePct: members.length ? Number((positiveCount / members.length * 100).toFixed(2)) : null,
+          observedPositiveRate95Pct: wilsonInterval(positiveCount, members.length),
         };
       });
       const uniqueSymbols = new Set(rows.map((row) => row.issue.symbol)).size;
+      const expectedCalibrationError = bins.reduce((sum, bin) =>
+        sum + (bin.forecastCount / rows.length) *
+          Math.abs((bin.meanPredictedPct ?? 0) - (bin.observedPositiveRatePct ?? 0)), 0);
       summaries.push({
         horizon: first.horizon,
         modelId: first.modelId,
         modelVersion: first.modelVersion,
         resolvedCount: rows.length,
         distinctSymbolCount: uniqueSymbols,
+        independentResolvedCount: independentRows.length,
+        overlappingForecastCount: rows.length - independentRows.length,
+        expectedCalibrationErrorPct: Number(expectedCalibrationError.toFixed(2)),
         brierScore: Number(brierScore.toFixed(6)),
-        sampleQuality: uniqueSymbols >= 10 && rows.length >= 30 ? 'PROVISIONAL' : 'LOW_SAMPLE',
+        sampleQuality: uniqueSymbols >= 10 && independentRows.length >= 30 ? 'PROVISIONAL' : 'LOW_SAMPLE',
         overlappingWindowCorrelationWarning: true,
         bins,
       });
