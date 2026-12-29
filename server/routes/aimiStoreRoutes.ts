@@ -372,11 +372,11 @@ aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRat
     }
     const saved = await dependencies.upsertWorkerCheckpoint({
       workerName: workerName.value,
-      lastRunId: lastRunId.value ?? null,
+      lastRunId: lastRunId.value,
       lastSessionDate: lastSessionDate.value,
       lastStatus: lastStatus.value,
       cursorJson: cursorJson.value,
-      lastError: lastError.value ?? null,
+      lastError: lastError.value,
       lastStartedAt: lastStartedAt.value,
       lastCompletedAt: lastCompletedAt.value,
     });
