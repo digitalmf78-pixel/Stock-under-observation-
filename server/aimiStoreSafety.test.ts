@@ -31,6 +31,10 @@ test('PIT casebook fails closed when maturity date is missing or malformed', () 
   assert.equal(maskImmatureCasebookOutcomes({ ...row, forwardOutcomeMaturityDate: '2026-99-99' }, '2026-01-10').maxAdverseExcursionPct, null);
 });
 
-test('casebook outcome visibility is unchanged without an explicit PIT cutoff', () => {
-  assert.equal(maskImmatureCasebookOutcomes(row).forwardOutcome5dPct, 4.5);
+test('PIT casebook fails closed when cutoff is absent', () => {
+  const result = maskImmatureCasebookOutcomes(row);
+  assert.equal(result.forwardOutcome5dPct, null);
+  assert.equal(result.maxAdverseExcursionPct, null);
+  assert.equal(result.sampleFlag, 'LOW_SAMPLE');
+  assert.equal(result.lowSample, true);
 });
