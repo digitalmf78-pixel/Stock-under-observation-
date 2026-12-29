@@ -5,7 +5,7 @@ import { agentEventStore } from './agentEventStore.ts';
 import { agentEventCasebook } from './agentEventCasebook.ts';
 
 export interface AgentEventConsumerStorePort {
-  claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number }): Promise<AgentEventRecord[]>;
+  claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number; retryBaseMs?: number }): Promise<AgentEventRecord[]>;
   acknowledge(eventId: string, workerId: string): Promise<boolean>;
   fail(eventId: string, workerId: string, error: string, options?: { retryDelayMs?: number; maxAttempts?: number }): Promise<boolean>;
   getStats(): ReturnType<typeof agentEventStore.getStats>;
@@ -77,6 +77,7 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
         limit: batchSize,
         leaseMs,
         maxAttempts,
+        retryBaseMs,
       });
 
       for (const event of claimed) {
