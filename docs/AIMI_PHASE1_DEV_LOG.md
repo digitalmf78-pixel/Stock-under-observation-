@@ -653,3 +653,17 @@ Branch: `audit/aimi-consolidated-remediation`
 - Latest observed code-head workflows: main CI `52509102856`, focused Dashboard `52509102834`, and focused EMA21/RSI14 `52509102818`; all jobs were still QUEUED at the latest poll. No PASS or local test execution is claimed. The later register/dev-log commits are documentation-only.
 - Remaining gates: full child-process SIGTERM/SIGINT and forced-deadline integration, exact-head CI completion, PostgreSQL upsert/parity/outage tests, runtime Cloud SQL connection verification, and durable external orchestration/M2M trigger architecture.
 - No SQL migration, live DB query/backfill/write, merge, AI Studio sync, or publish was performed. Scanner selection rules, trading formulas, portfolio limits, Deep View, and automated-order behavior remain unchanged.
+
+
+## Server shutdown child-process integration (2026-12-29)
+
+- Extracted the production shutdown sequence into `server/agentServerShutdownController.ts`, preserving the shared lifecycle's idempotent shutdown gate, the five worker stop promises, the 9-second worker drain deadline, 10-second hard-stop fallback, Vite close, HTTP close, and final exit status.
+- `server.ts` now wires the real server lifecycle, scheduler instances, Vite close, HTTP close, process exit, and logging into this controller; the same controller is exercised by child-process tests.
+- Added `server/agentServerShutdownController.test.ts`:
+  - Launches a real Node child with the TypeScript loader, sends OS SIGTERM, waits for a delayed worker drain, and asserts clean exit code 0.
+  - Launches a child with a never-settling worker stop, sends OS SIGTERM, and asserts bounded drain timeout, HTTP close, and exit code 1.
+  - Skips these POSIX-signal integration cases on Windows; CI runner is Ubuntu.
+- Tests are included by the existing `server/*.test.ts` glob. No local test run is claimed.
+- Commits: `fc0490bdcbedb0efad77e2fbfa48c574f955a9b6` (controller), `76cd68ccad792fe31a6e88a67858d99536151eef` (integration tests), `2fc53fc50023a63095413c1b2cbdf9c90cc63a40` (server wiring), `559559254412684a48ecca593bb2dc50402914fe` (branch controller source reconciliation).
+- Exact-head CI for `559559254412684a48ecca593bb2dc50402914fe`: main `verify` and `module12-frozen-replay`, Dashboard focused tests/build, and EMA21/RSI14 focused tests/build were QUEUED at the last check. No PASS claimed.
+- No merge, SQL migration/query/backfill/write, AI Studio sync, or publish.
