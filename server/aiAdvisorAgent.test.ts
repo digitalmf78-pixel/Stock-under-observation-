@@ -454,8 +454,8 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
             assert.equal(params.model, 'gemini-3.5-flash-lite');
             assert.deepEqual(params.tools, [{ type: 'google_search' }]);
             assert.equal(params.store, false);
-            assert.match(String(params.input), /agentForecastContext/);
-            assert.match(String(params.input), /62/);
+            assert.match(JSON.stringify(params.input), /agentForecastContext/);
+            assert.match(JSON.stringify(params.input), /62/);
             return {
               output_text:
                 '[SCANNER DATA] Energy is +1.1% (heavyweight-damped).\n[LIVE WEB] Crude oil eased modestly.',
