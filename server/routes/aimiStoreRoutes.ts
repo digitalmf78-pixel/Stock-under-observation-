@@ -336,10 +336,17 @@ aimiStoreRouter.get('/checkpoints', dependencies.requireAdminAuth, async (_req: 
 aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
-    const workerName = typeof body.workerName === 'string' ? body.workerName.trim() : '';
-    const lastStatus = typeof body.lastStatus === 'string' ? body.lastStatus.trim().toUpperCase() : '';
-    if (!workerName || !lastStatus) {
-      res.status(400).json({ error: 'workerName and lastStatus are required.' });
+    const workerName = parseOptionalBoundedString(body.workerName, 128);
+    const lastStatus = parseOptionalBoundedString(body.lastStatus, 16, { uppercase: true });
+    const lastRunId = body.lastRunId === undefined || body.lastRunId === null
+      ? { valid: true as const, value: body.lastRunId }
+      : parseOptionalBoundedString(body.lastRunId, 128);
+    const lastError = body.lastError === undefined || body.lastError === null
+      ? { valid: true as const, value: body.lastError }
+      : parseOptionalBoundedString(body.lastError, 500);
+    if (!workerName.valid || !workerName.value || !lastStatus.valid || !lastStatus.value ||
+        !lastRunId.valid || !lastError.valid) {
+      res.status(400).json({ error: 'workerName (1-128 chars), lastStatus, lastRunId (max 128 chars), and lastError (max 500 chars) must use valid values.' });
       return;
     }
 
@@ -347,18 +354,18 @@ aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRat
     const cursorJson = parseOptionalRecord(body.cursorJson);
     const lastStartedAt = parseOptionalIsoUtcTimestamp(body.lastStartedAt);
     const lastCompletedAt = parseOptionalIsoUtcTimestamp(body.lastCompletedAt);
-    if (!['IDLE', 'RUNNING', 'OK', 'FAILED'].includes(lastStatus) ||
+    if (!['IDLE', 'RUNNING', 'OK', 'FAILED'].includes(lastStatus.value) ||
         !lastSessionDate.valid || !cursorJson.valid || !lastStartedAt.valid || !lastCompletedAt.valid) {
       res.status(400).json({ error: 'Checkpoint status, session date, cursor JSON, and timestamps must be valid.' });
       return;
     }
     const saved = await dependencies.upsertWorkerCheckpoint({
-      workerName,
-      lastRunId: typeof body.lastRunId === 'string' ? body.lastRunId.trim() : null,
+      workerName: workerName.value,
+      lastRunId: lastRunId.value ?? null,
       lastSessionDate: lastSessionDate.value,
-      lastStatus,
+      lastStatus: lastStatus.value,
       cursorJson: cursorJson.value,
-      lastError: typeof body.lastError === 'string' ? body.lastError.slice(0, 500) : null,
+      lastError: lastError.value ?? null,
       lastStartedAt: lastStartedAt.value,
       lastCompletedAt: lastCompletedAt.value,
     });
