@@ -3,7 +3,7 @@
 Updated: 2026-12-29  
 Branch: `audit/aimi-consolidated-remediation`  
 Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
-Current recorded HEAD at register creation: `97a1c262b42b3bc5fb827e97bef1bb377a2088f9`
+Current recorded HEAD before latest strict-field validation batch: `b5bd60d62900b8191f25da0142277898eb7b955a`
 
 Status meanings:
 - **CODED — CI pending:** source change committed, but exact-head CI has not run.
@@ -55,6 +55,7 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 | S0-11 | HIGH | PARTIAL | SQL schema and JSON stores | Legacy SQL tables did not match Event Store, Casebook and Forecast Ledger contracts. | Separate lossless shadow schemas and versioned migration committed; migration/parity tests pending. |
 | S0-12 | HIGH | CODED — CI pending | `src/db/aimiStore.ts`, `src/db/aimiStoreSafety.ts` | PIT casebook query could expose outcomes before maturity cutoff. | Forward outcome and MAE masked unless a valid cutoff AND valid maturity date are present and maturity <= cutoff. Missing-cutoff fail-closed regression added. |
 | S0-13 | MEDIUM | OPEN | `package.json`, lockfile dependency graph | Drizzle toolchain dependency advisory/maintenance needs review. | Recheck current dependency tree and advisory applicability; upgrade only with compatibility tests. |
+| AIMI-24-26 | MEDIUM | CODED — CI pending | `server/routes/aimiStoreRoutes.ts`, `server/routes/aimiStoreValidation.ts` | Event severity silently defaulted to INFO for wrong-type input; Casebook sampleFlag silently downgraded unknown values to LOW_SAMPLE. | Bounded severity parser and explicit `OK` / `LOW_SAMPLE` enum validation added with pure parser regressions; exact-head CI pending. |
 
 ## Global guardrails
 
@@ -79,3 +80,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - S0-12: found the prior helper returned forward outcomes unchanged when cutoffDate was omitted, contradicting its fail-closed contract. Missing/invalid cutoff now masks forward outcome and MAE and forces LOW_SAMPLE. Added explicit regression.
 - Supporting commits: `c04c841614253f1b487bd5d39594dc02b612070b`, `bbaeff5b4c7ace63606a813eec323c559cd586f5`, `b12b14dc53036ee8a3df56dd808ef4c5c530062e`, `37e548f67239766671fbe72d6204c17291b25d56`.
 - CI for the updated head is pending. Prior run is not sufficient evidence for these latest changes.
+
+
+## Strict field validation follow-up (2026-12-29)
+
+- AIMI-24-26: removed silent coercion for explicitly supplied Event severity and Casebook sampleFlag. Severity must now be a non-empty string <=32 characters and is normalized uppercase; omitted severity defaults to INFO. sampleFlag accepts only OK or LOW_SAMPLE; omitted value defaults to LOW_SAMPLE.
+- Added pure validator tests for wrong types, blank/overlong strings, and unknown enum values.
+- Note: Event and Forecast POST asOfDate were already required to pass real ISO calendar-date validation; they were not part of this new defect batch.
+- Latest route wiring commit: `85826032315e43aa368fcda92267fc5e2d1a9dd2`. Exact-head CI must be rerun for the final branch head.
