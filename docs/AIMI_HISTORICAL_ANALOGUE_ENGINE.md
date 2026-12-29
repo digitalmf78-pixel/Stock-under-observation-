@@ -5,6 +5,7 @@
 - The validated NSE delivery Bhavcopy archive currently retains **220 dated EQ-market files**, from **2026-02-05 through 2026-12-28** (about 83.5 MB in the repository tree).
 - The retention workflow explicitly targets 220 validated sessions. This is a rolling archive, not a multi-year history.
 - The repository also contains 242 data/signal_history/sessions JSON files from 2026-01-01 through 2026-12-24. These are not treated as a point-in-time training source: for example, the 2026-01-01 empty snapshot carries updatedAtUtc=2026-12-08, and the 2026-12-24 snapshot carries updatedAtUtc=2026-12-26. Their contents can be generated or refreshed after the represented EOD date.
+- The archive reader retains already-valid local CSVs and downloads only absent/invalid files, so the validated file contents are stable once archived. The model still does not carry a per-row first-observed timestamp; it enforces a strict bar-date cutoff, not a separate source-ingestion-time availability audit.
 - Therefore v1 trains only on validated historical NSE EQ Bhavcopy price/volume bars. It does not use historical Scanner snapshots, fundamentals, event/news labels, or mutable post-date fields.
 
 ## v1 estimator contract
@@ -22,7 +23,7 @@
 - The model is experimental, price-only, and not empirically calibrated. Its interval is a sampling diagnostic, not a guarantee.
 - The rolling 220-session archive spans less than one full market cycle and may under-represent regimes, delisted securities, and rare events. It is not sufficient to claim long-run robustness.
 - Price-only close outcomes ignore dividends and other cash distributions. No fundamental, corporate-news, geopolitical, sector-exposure, or Scanner eligibility input is inferred.
-- Historical windows overlap and outcomes across symbols can share market-wide shocks; samples are not independent. Per-symbol caps reduce concentration but do not eliminate dependence.
+- Historical windows overlap and outcomes across symbols can share market-wide shocks; samples are not independent. To reduce same-symbol overlap, sample dates are at least five EQ sessions apart. Per-symbol caps reduce concentration but do not eliminate dependence.
 - Missing or invalid histories, inadequate analogue breadth, duplicate/invalid EQ rows, and unverified price discontinuities fail closed. The service does not invent fallback probabilities.
 - Forecasts are written to the existing append-only ledger with model/version, as-of date, training cutoff/hash, sample counts, effective sample size, 95% confidence interval, feature snapshot, limitations, counter-evidence, and invalidation conditions.
 - The endpoint is admin-authenticated and request-driven. This is not a 24/7 forecast scheduler or proof of continuous worker availability.
