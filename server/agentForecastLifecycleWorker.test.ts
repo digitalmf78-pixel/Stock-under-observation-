@@ -232,6 +232,41 @@ test('lifecycle cursor advances past a forecast that becomes terminal without st
   }
 });
 
+
+test('separate lifecycle workers sharing a cursor serialize concurrent cycles', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-lifecycle-concurrent-'));
+  const cursorPath = path.join(dir, 'cursor.json');
+  const ids = ['a', 'b'].map(id => id.repeat(64));
+  const doc = {
+    schemaVersion: 1, revision: 2, updatedAtUtc: '2026-12-29T01:00:00.000Z',
+    events: ids.map((forecastId, index) => ({
+      schemaVersion: 1, recordId: 'record-' + index, forecastId,
+      eventType: 'ISSUED', recordedAtUtc: '2026-12-29T01:00:00.000Z',
+      issue: { symbol: index === 0 ? 'AAA' : 'BBB' },
+    })),
+  } as unknown as AgentForecastLedgerDocument;
+  const calls: string[] = [];
+  const makeWorker = () => createAgentForecastLifecycleWorker({
+    cursorPath, maxPerCycle: 1,
+    ledger: {
+      read: () => doc,
+      async resolveFromBars(id): Promise<AgentForecastResolveResult> {
+        calls.push(id);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 1 };
+      },
+    },
+    priceSource: { getLatestValidatedSessionDate: () => '2026-12-28', getHistoryForSymbol: () => [] },
+  });
+  try {
+    const results = await Promise.all([makeWorker().runCycle(), makeWorker().runCycle()]);
+    assert.deepEqual(calls, ids);
+    assert.deepEqual(results.map(result => result.scanned), [1, 1]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('scheduler stop drains its active cycle', async () => {
   let release: (() => void) | undefined;
   let started: (() => void) | undefined;
