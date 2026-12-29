@@ -254,8 +254,13 @@ function isLedgerDocument(value: unknown, maxEvents: number): value is AgentFore
   if (!isRecord(value) || value.schemaVersion !== AGENT_FORECAST_LEDGER_SCHEMA_VERSION ||
       !Number.isInteger(value.revision) || Number(value.revision) < 0 ||
       !isIsoUtc(value.updatedAtUtc) || !Array.isArray(value.events) ||
-      value.events.length > maxEvents || !value.events.every(isLedgerEvent)) return false;
+      value.events.length > maxEvents || value.revision !== value.events.length ||
+      !value.events.every(isLedgerEvent)) return false;
   const events = value.events as AgentForecastLedgerEvent[];
+  if (events.length > 0 && Date.parse(value.updatedAtUtc as string) < Date.parse(events[events.length - 1].recordedAtUtc)) return false;
+  for (let i = 1; i < events.length; i += 1) {
+    if (Date.parse(events[i].recordedAtUtc) < Date.parse(events[i - 1].recordedAtUtc)) return false;
+  }
   const recordIds = new Set<string>();
   const issues = new Map<string, AgentForecastIssue>();
   const terminal = new Set<string>();
