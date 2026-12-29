@@ -60,6 +60,7 @@ test('historical analogue service appends a deterministic issue to the immutable
           source: 'NSE',
           eventTimeUtc: new Date(Date.parse(options.eventCutoffUtc) - 60 * 60_000).toISOString(),
           observedAtUtc: '2026-12-29T01:00:00.000Z',
+          ingestedAtUtc: '2026-12-29T01:00:01.000Z',
           sourceUrl: 'https://www.nseindia.com/example',
           headline: 'Verified company filing',
           sourceVerification: 'OFFICIAL_PRIMARY',
@@ -70,6 +71,7 @@ test('historical analogue service appends a deterministic issue to the immutable
           source: 'GNEWS',
           eventTimeUtc: new Date(Date.parse(options.eventCutoffUtc) - 30 * 60_000).toISOString(),
           observedAtUtc: '2026-12-29T01:00:00.000Z',
+          ingestedAtUtc: '2026-12-29T01:00:02.000Z',
           sourceUrl: 'http://unsafe.example/article',
           headline: 'Unverified syndicated item',
           sourceVerification: 'UNVERIFIED',
@@ -96,6 +98,7 @@ test('historical analogue service appends a deterministic issue to the immutable
   assert.equal(recorded[0]!.evidenceRefs[0]!.refType, 'AGENT_EVENT');
   assert.equal(recorded[0]!.evidenceRefs[0]!.refId, 'a'.repeat(64));
   assert.equal(recorded[0]!.evidenceRefs[0]!.verification, 'OFFICIAL_PRIMARY');
+  assert.equal(recorded[0]!.evidenceRefs[0]!.ingestedAtUtc, '2026-12-29T01:00:01.000Z');
   assert.equal(recorded[0]!.evidenceRefs[0]!.freshness, 'FRESH');
   assert.equal(recorded[0]!.evidenceRefs[1]!.sourceUrl, null);
   assert.equal(recorded[0]!.evidenceRefs[1]!.verification, 'UNVERIFIED');
