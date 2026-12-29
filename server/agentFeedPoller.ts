@@ -159,7 +159,8 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
 
   async function runCycle(): Promise<AgentFeedPollCycleResult> {
     if (inFlight) return inFlight;
-    inFlight = (async () => {
+    // Serialize full cycles across separate worker instances sharing this state file (single process only).
+    inFlight = withFileLock(statePath + '.cycle', async () => {
       const startedAtUtc = now().toISOString();
       let state = await withFileLock(statePath, () => {
         const current = readState();
@@ -268,7 +269,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
         errors: errors.slice(0, 20),
         completedAtUtc,
       };
-    })().finally(() => {
+    }).finally(() => {
       inFlight = null;
     });
     return inFlight;
