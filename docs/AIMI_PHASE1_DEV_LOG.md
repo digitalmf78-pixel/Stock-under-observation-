@@ -863,3 +863,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **AIMI-24-52** source-level risk: `assertProductionSecurityConfig()` in production warns and auto-provisions `data/research/.session_secret` when `SESSION_SECRET` is missing/weak; if filesystem persistence is unavailable, it keeps an in-memory random key. `getSigningKey()` also falls back to the same file/runtime key. On an ephemeral or per-instance filesystem, Admin HMAC tokens may fail verification after cold starts or when requests land on another instance.
 - Actual AI Studio `SESSION_SECRET` configuration and whether any shared persistent mount exists were not observable from repository source; runtime impact is therefore not claimed as proven. Required gate: confirm a valid strong deployment secret exists without exposing its value, then make missing/invalid production configuration fail closed.
 - No secret value was read or changed; no code change, live DB operation, merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Live AI Studio Admin secret warning verification
+
+- Read-only inspection of the already-open AI Studio app's backend debug log showed the running production-mode server warning that `SESSION_SECRET` is only 6 characters and that it is auto-provisioning a fallback at `/app/applet/data/research/.session_secret`.
+- This confirms the weak runtime environment value and that the fallback path is active. The secret itself was not read, copied, changed, or exposed. The persistence/sharing behavior of that file across cold starts and multiple instances remains unverified, so cross-instance token breakage is a conditional risk rather than a confirmed runtime failure.
+- No settings or files were changed in AI Studio; no publish, pull/sync, merge, SQL query, or migration was performed.
