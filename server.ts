@@ -5,8 +5,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
-import { createAgentServerLifecycle, registerAgentServerShutdownSignals } from './server/agentServerLifecycle.ts';
-import { drainAgentWorkersWithinDeadline } from './server/agentWorkerShutdown.ts';
+import { createAgentServerLifecycle } from './server/agentServerLifecycle.ts';
+import { registerAgentServerShutdown } from './server/agentServerShutdownController.ts';
 import { aimiStoreRouter } from './server/routes/aimiStoreRoutes.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
 import {
@@ -4907,48 +4907,26 @@ export async function startServer() {
     console.error('HTTP server bind/runtime error:', err);
   });
 
-  const shutdown = () => {
-    if (!serverLifecycle.beginShutdown()) return;
-
-    const schedulers = [
+  registerAgentServerShutdown({
+    signalSource: process,
+    beginShutdown: () => serverLifecycle.beginShutdown(),
+    getSchedulers: () => [
       agentFeedScheduler,
       agentEventConsumerScheduler,
       agentForecastLifecycleScheduler,
       agentForecastGenerationScheduler,
       agentPriceContextRefreshScheduler,
-    ].filter((scheduler) => scheduler !== null);
-    agentFeedScheduler = null;
-    agentEventConsumerScheduler = null;
-    agentForecastLifecycleScheduler = null;
-    agentForecastGenerationScheduler = null;
-    agentPriceContextRefreshScheduler = null;
-
-    const hardStop = setTimeout(() => {
-      console.error('[AIMI shutdown] worker drain deadline exceeded; forcing process exit.');
-      process.exit(1);
-    }, 10_000);
-    hardStop.unref();
-
-    void (async () => {
-      const drainCompleted = await drainAgentWorkersWithinDeadline(
-        schedulers.map((scheduler) => scheduler.stop()),
-        9_000,
-      );
-      const drainTimedOut = !drainCompleted;
-      if (drainTimedOut) {
-        console.error('[AIMI shutdown] one or more workers did not drain before deadline.');
-      }
+    ].filter((scheduler): scheduler is NonNullable<typeof scheduler> => scheduler !== null),
+    closeVite: async () => {
       const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
-      await Promise.resolve(vite ? vite.close() : undefined).catch(() => undefined);
-      httpServer.close(() => {
-        clearTimeout(hardStop);
-        process.exit(drainTimedOut ? 1 : 0);
-      });
-    })().catch((error) => {
-      console.error('[shutdown] cleanup failed:', error instanceof Error ? error.message : String(error));
-    });
-  };
-  registerAgentServerShutdownSignals(process, shutdown);
+      await Promise.resolve(vite ? vite.close() : undefined);
+    },
+    closeHttpServer: (callback) => httpServer.close(callback),
+    exit: (code) => process.exit(code),
+    logError: (message) => console.error(message),
+    drainDeadlineMs: 9_000,
+    hardStopMs: 10_000,
+  });
 }
 
 const isDirectExecution =
