@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createAgentForecastLifecycleWorker } from './agentForecastLifecycleWorker.ts';
+import type { AgentForecastLedgerDocument, AgentForecastResolveResult } from './agentForecastLedger.ts';
+
+function makeDoc(): AgentForecastLedgerDocument {
+  const issue = (forecastId: string, symbol: string) => ({
+    schemaVersion: 1 as const,
+    recordId: 'r-' + forecastId,
+    forecastId,
+    eventType: 'ISSUED' as const,
+    recordedAtUtc: '2026-12-29T01:00:00.000Z',
+    issue: { symbol },
+  });
+  return {
+    schemaVersion: 1,
+    revision: 3,
+    updatedAtUtc: '2026-12-29T01:00:00.000Z',
+    events: [
+      issue('a'.repeat(64), 'AAA'),
+      issue('b'.repeat(64), 'BBB'),
+      issue('c'.repeat(64), 'CCC'),
+      {
+        schemaVersion: 1,
+        recordId: 'resolved-c',
+        forecastId: 'c'.repeat(64),
+        eventType: 'RESOLVED',
+        recordedAtUtc: '2026-12-29T01:00:00.000Z',
+      },
+    ],
+  } as unknown as AgentForecastLedgerDocument;
+}
+
+test('lifecycle worker resolves pending forecasts, leaves immature forecasts pending, and skips terminal rows', async () => {
+  const calls: string[] = [];
+  const results: Record<string, AgentForecastResolveResult> = {
+    ['a'.repeat(64)]: { status: 'RESOLVED', event: {} as never },
+    ['b'.repeat(64)]: { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 2 },
+  };
+  const worker = createAgentForecastLifecycleWorker({
+    ledger: {
+      read: makeDoc,
+      async resolveFromBars(id) {
+        calls.push(id);
+        return results[id]!;
+      },
+    },
+    priceSource: {
+      getLatestSessionRefIso: () => '2026-12-28',
+      getHistoryForSymbol: (symbol) => [{
+        date: '2026-12-28', symbol, series: 'EQ', open: 10, high: 11, low: 9,
+        close: 10, volume: 100, prevClose: 9, avgPrice: 10, turnoverLacs: 1,
+        trades: 10, delivQty: null, delivPer: null,
+      }],
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  });
+  const result = await worker.runCycle();
+  assert.equal(result.scanned, 2);
+  assert.equal(result.resolved, 1);
+  assert.equal(result.waitingForMaturity, 1);
+  assert.deepEqual(calls, ['a'.repeat(64), 'b'.repeat(64)]);
+  assert.equal(worker.getStatus().totalResolved, 1);
+});
+
+test('lifecycle worker bounds work per cycle and serializes overlapping calls', async () => {
+  let calls = 0;
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const doc = makeDoc();
+  const worker = createAgentForecastLifecycleWorker({
+    ledger: {
+      read: () => ({ ...doc, events: doc.events.slice(0, 3) }),
+      async resolveFromBars() { calls += 1; await gate; return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 0 }; },
+    },
+    priceSource: {
+      getLatestSessionRefIso: () => '2026-12-28',
+      getHistoryForSymbol: () => [],
+    },
+    maxPerCycle: 1,
+  });
+  const first = worker.runCycle();
+  const second = worker.runCycle();
+  assert.equal(first, second);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  release?.();
+  await Promise.all([first, second]);
+});
