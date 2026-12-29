@@ -9337,7 +9337,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -10859,7 +10859,7 @@
   },
   "PNB": {
     "symbol": "PNB",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/PNB/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -10877,11 +10877,11 @@
     "interestCoverage": 1.32,
     "operatingCashFlowInr": 256354100000,
     "freeCashFlowInr": null,
-    "trailingPE": 7.16,
-    "priceToBook": 1.01,
-    "marketCapInr": 1637630000000,
+    "trailingPE": 7.26,
+    "priceToBook": 1.03,
+    "marketCapInr": 1659580000000,
     "enterpriseValueInr": null,
-    "dividendYieldPct": 2.11,
+    "dividendYieldPct": 2.08,
     "promoterHoldingPct": 70.08,
     "epsPrev": 5.06,
     "epsCurr": 5.13,
@@ -10889,7 +10889,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 14.82,
     "epsTtmCurr": 19.89,
-    "fetchedAtUtc": "2026-12-26T12:06:43.187Z",
+    "fetchedAtUtc": "2026-12-29T00:00:03.123Z",
     "companyName": "Punjab National Bank",
     "firstTradeDateIso": "2002-07-01",
     "nextEarningsDate": "2027-01-19",
@@ -11065,14 +11065,14 @@
     },
     "bookValuePerShare": 140,
     "evToEbitda": null,
-    "sharesOutstanding": 11532605634,
+    "sharesOutstanding": 11520860812,
     "fiiHoldingPct": 6.66,
     "diiHoldingPct": 16.14,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 7.13,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:41.784Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:01.465Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -11245,25 +11245,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:43.187Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.123Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:43.187Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.123Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:43.187Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.123Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:43.187Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.123Z",
       "status": "REFRESHED"
     }
   },
@@ -15620,7 +15620,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": 391,
     "evToEbitda": null,
     "sharesOutstanding": 15411216907,
@@ -15802,31 +15802,7 @@
     ],
     "profitGrowthClassification": "COMPARABLE_GROWTH",
     "interestCoverageStatus": "COMPUTED",
-    "isFinancingFormat": true,
-    "epsPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:05:42.595Z",
-      "status": "REFRESHED"
-    },
-    "epsCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:05:42.595Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:42.595Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:42.595Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": true
   },
   "RELIANCE": {
     "symbol": "RELIANCE",
@@ -16417,7 +16393,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": 540,
     "evToEbitda": null,
     "sharesOutstanding": 7187051066,
@@ -16599,31 +16575,7 @@
     ],
     "profitGrowthClassification": "COMPARABLE_GROWTH",
     "interestCoverageStatus": "COMPUTED",
-    "isFinancingFormat": true,
-    "epsPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:05:43.866Z",
-      "status": "REFRESHED"
-    },
-    "epsCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:05:43.866Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:43.866Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:43.866Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": true
   },
   "BHARTIARTL": {
     "symbol": "BHARTIARTL",
@@ -17220,7 +17172,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": 244,
     "evToEbitda": null,
     "sharesOutstanding": 4064205176,
@@ -17397,25 +17349,7 @@
         "diiPct": 42.66
       }
     ],
-    "isFinancingFormat": false,
-    "epsCurrProvenance": {
-      "source": "NSE XBRL",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:05:50.222Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:50.222Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:50.222Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": false
   },
   "SBIN": {
     "symbol": "SBIN",
@@ -19068,7 +19002,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": 329,
     "evToEbitda": null,
     "sharesOutstanding": 3622330097,
@@ -19245,25 +19179,7 @@
         "diiPct": 13.57
       }
     ],
-    "isFinancingFormat": false,
-    "epsCurrProvenance": {
-      "source": "NSE XBRL",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:05:59.092Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:59.092Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:05:59.092Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": false
   },
   "ETERNAL": {
     "symbol": "ETERNAL",
@@ -19624,7 +19540,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -19893,31 +19809,7 @@
     ],
     "profitGrowthClassification": "COMPARABLE_GROWTH",
     "interestCoverageStatus": "COMPUTED",
-    "isFinancingFormat": true,
-    "epsPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:02.228Z",
-      "status": "REFRESHED"
-    },
-    "epsCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:02.228Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:02.228Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:02.228Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": true
   },
   "LT": {
     "symbol": "LT",
@@ -20177,7 +20069,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "500520",
     "quarterlyHistory": [
       {
@@ -20514,31 +20406,7 @@
     ],
     "profitGrowthClassification": "COMPARABLE_GROWTH",
     "interestCoverageStatus": "COMPUTED",
-    "isFinancingFormat": false,
-    "epsPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:11.571Z",
-      "status": "REFRESHED"
-    },
-    "epsCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:11.571Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:11.571Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:11.571Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": false
   },
   "DIVISLAB": {
     "symbol": "DIVISLAB",
@@ -21068,7 +20936,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -21337,31 +21205,7 @@
     ],
     "profitGrowthClassification": "COMPARABLE_GROWTH",
     "interestCoverageStatus": "COMPUTED",
-    "isFinancingFormat": true,
-    "epsPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:01.921Z",
-      "status": "REFRESHED"
-    },
-    "epsCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:01.921Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:01.921Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:01.921Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": true
   },
   "GROWW": {
     "symbol": "GROWW",
@@ -22347,7 +22191,7 @@
   },
   "ATHERENERG": {
     "symbol": "ATHERENERG",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1745733_26102026030758_WEB.xml",
     "reportingBasis": "CONSOLIDATED",
@@ -22357,7 +22201,7 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "bseFilingVerified": false,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:07:11.106Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:08.823Z",
     "bseQuoteMapped": true,
     "bseScripCode": "544397",
     "sources": [
@@ -22378,7 +22222,7 @@
     "trailingPE": null,
     "bookValuePerShare": null,
     "priceToBook": null,
-    "marketCapInr": 857530400000,
+    "marketCapInr": 858325200000,
     "enterpriseValueInr": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -22398,7 +22242,7 @@
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:07:12.750Z",
+      "fetchedAtUtc": "2026-12-29T00:00:09.847Z",
       "status": "REFRESHED"
     },
     "metricEvidence": {
@@ -22433,7 +22277,7 @@
         "calculationBasis": "NSE XBRL Interest Service Coverage (2026-09-30)"
       }
     },
-    "fetchedAtUtc": "2026-12-26T12:07:12.750Z",
+    "fetchedAtUtc": "2026-12-29T00:00:09.847Z",
     "firstTradeDateIso": "2025-05-06"
   },
   "APOLLO": {
@@ -23177,7 +23021,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -25757,7 +25601,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "532541",
     "quarterlyHistory": [
       {
@@ -26623,7 +26467,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -31234,7 +31078,7 @@
   },
   "UNIONBANK": {
     "symbol": "UNIONBANK",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/UNIONBANK/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -31252,11 +31096,11 @@
     "interestCoverage": 1.42,
     "operatingCashFlowInr": -357983500000,
     "freeCashFlowInr": -390221300000,
-    "trailingPE": 6.82,
+    "trailingPE": 6.83,
     "priceToBook": 1.03,
-    "marketCapInr": 1499550000000,
+    "marketCapInr": 1503060000000,
     "enterpriseValueInr": 2061750894592,
-    "dividendYieldPct": 2.55,
+    "dividendYieldPct": 2.54,
     "promoterHoldingPct": 74.76,
     "epsPrev": 7.39,
     "epsCurr": 7.57,
@@ -31264,7 +31108,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 24.22,
     "epsTtmCurr": 28.82,
-    "fetchedAtUtc": "2026-12-26T12:07:04.511Z",
+    "fetchedAtUtc": "2026-12-29T00:00:13.603Z",
     "companyName": "Union Bank of India",
     "firstTradeDateIso": "2002-09-24",
     "nextEarningsDate": "2027-01-14",
@@ -31440,14 +31284,14 @@
     ],
     "bookValuePerShare": 189,
     "evToEbitda": null,
-    "sharesOutstanding": 7688028711,
+    "sharesOutstanding": 7688286445,
     "fiiHoldingPct": 9.4,
     "diiHoldingPct": 11.63,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 4.19,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:07:01.510Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:11.601Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -31619,25 +31463,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:07:04.511Z",
+      "fetchedAtUtc": "2026-12-29T00:00:13.603Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:07:04.511Z",
+      "fetchedAtUtc": "2026-12-29T00:00:13.603Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:04.511Z",
+      "fetchedAtUtc": "2026-12-29T00:00:13.603Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:04.511Z",
+      "fetchedAtUtc": "2026-12-29T00:00:13.603Z",
       "status": "REFRESHED"
     }
   },
@@ -32557,7 +32401,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -37219,7 +37063,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -37486,25 +37330,7 @@
         "diiPct": 31.87
       }
     ],
-    "isFinancingFormat": false,
-    "epsCurrProvenance": {
-      "source": "NSE XBRL",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:46.115Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:46.115Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:46.115Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": false
   },
   "FEDERALBNK": {
     "symbol": "FEDERALBNK",
@@ -38345,7 +38171,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": 667,
     "evToEbitda": null,
     "sharesOutstanding": 106368668,
@@ -39231,7 +39057,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "publicationDate": "2026-10-23",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1744877_23102026062324_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -42566,7 +42392,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -43026,7 +42852,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "532504",
     "quarterlyHistory": [
       {
@@ -43462,7 +43288,7 @@
   },
   "PATANJALI": {
     "symbol": "PATANJALI",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/PATANJALI/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -43480,11 +43306,11 @@
     "interestCoverage": 7.63,
     "operatingCashFlowInr": -3330000000,
     "freeCashFlowInr": -13066527000,
-    "trailingPE": 15.6,
-    "priceToBook": 2.4,
-    "marketCapInr": 323550000000,
-    "enterpriseValueInr": 351440000000,
-    "dividendYieldPct": 1.68,
+    "trailingPE": 15.5,
+    "priceToBook": 2.39,
+    "marketCapInr": 320940000000,
+    "enterpriseValueInr": 348830000000,
+    "dividendYieldPct": 1.7,
     "promoterHoldingPct": 68.25,
     "epsPrev": 3.09,
     "epsCurr": 3.86,
@@ -43492,7 +43318,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 13.13,
     "epsTtmCurr": 17.23,
-    "fetchedAtUtc": "2026-12-26T12:06:41.336Z",
+    "fetchedAtUtc": "2026-12-29T00:00:00.058Z",
     "publicationDate": "2026-08-14",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1715101_14082026084119_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -43665,7 +43491,7 @@
       }
     },
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:38.844Z",
+    "bseAttemptedAtUtc": "2026-12-28T23:59:57.747Z",
     "annualYears": [
       {
         "asOfDate": "2017-03-31",
@@ -43836,7 +43662,7 @@
     "interestCoverageStatus": "COMPUTED",
     "bookValuePerShare": 124,
     "evToEbitda": null,
-    "sharesOutstanding": 1087197581,
+    "sharesOutstanding": 1082793522,
     "fiiHoldingPct": 7.24,
     "diiHoldingPct": 12.51,
     "mfHoldingPct": null,
@@ -43846,25 +43672,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:41.336Z",
+      "fetchedAtUtc": "2026-12-29T00:00:00.058Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:41.336Z",
+      "fetchedAtUtc": "2026-12-29T00:00:00.058Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:41.336Z",
+      "fetchedAtUtc": "2026-12-29T00:00:00.058Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:41.336Z",
+      "fetchedAtUtc": "2026-12-29T00:00:00.058Z",
       "status": "REFRESHED"
     }
   },
@@ -44194,7 +44020,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -45415,7 +45241,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -45628,7 +45454,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -47421,7 +47247,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z"
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "IOC": {
     "symbol": "IOC",
@@ -48347,7 +48173,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -49953,7 +49779,7 @@
   },
   "FORCEMOT": {
     "symbol": "FORCEMOT",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/FORCEMOT/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -49971,10 +49797,10 @@
     "interestCoverage": 186.19,
     "operatingCashFlowInr": 12970900000,
     "freeCashFlowInr": 7574700000,
-    "trailingPE": 33.5,
-    "priceToBook": 7.54,
-    "marketCapInr": 349500000000,
-    "enterpriseValueInr": 349500000000,
+    "trailingPE": 33.6,
+    "priceToBook": 7.56,
+    "marketCapInr": 350820000000,
+    "enterpriseValueInr": 350820000000,
     "dividendYieldPct": 0.19,
     "promoterHoldingPct": 61.63,
     "epsPrev": 164.36,
@@ -49983,7 +49809,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 817.39,
     "epsTtmCurr": 906.99,
-    "fetchedAtUtc": "2026-12-26T12:06:43.841Z",
+    "fetchedAtUtc": "2026-12-28T23:59:59.943Z",
     "publicationDate": "2026-10-28",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1748312_28102026092252_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -50161,14 +49987,14 @@
     ],
     "bookValuePerShare": 3520,
     "evToEbitda": null,
-    "sharesOutstanding": 13168802,
+    "sharesOutstanding": 13187061,
     "fiiHoldingPct": 7.1,
     "diiHoldingPct": 2.48,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 28.78,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:41.783Z",
+    "bseAttemptedAtUtc": "2026-12-28T23:59:57.748Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -50339,19 +50165,19 @@
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:43.841Z",
+      "fetchedAtUtc": "2026-12-28T23:59:59.943Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:43.841Z",
+      "fetchedAtUtc": "2026-12-28T23:59:59.943Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:43.841Z",
+      "fetchedAtUtc": "2026-12-28T23:59:59.943Z",
       "status": "REFRESHED"
     }
   },
@@ -52120,7 +51946,7 @@
   },
   "MAHABANK": {
     "symbol": "MAHABANK",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/MAHABANK/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -52138,11 +51964,11 @@
     "interestCoverage": 1.58,
     "operatingCashFlowInr": -113360341000,
     "freeCashFlowInr": -117576293000,
-    "trailingPE": 8.5,
-    "priceToBook": 1.82,
-    "marketCapInr": 680630000000,
+    "trailingPE": 8.42,
+    "priceToBook": 1.8,
+    "marketCapInr": 673780000000,
     "enterpriseValueInr": 840861745152,
-    "dividendYieldPct": 2.49,
+    "dividendYieldPct": 2.51,
     "promoterHoldingPct": 73.6,
     "epsPrev": 2.63,
     "epsCurr": 2.78,
@@ -52150,7 +51976,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 7.92,
     "epsTtmCurr": 10.41,
-    "fetchedAtUtc": "2026-12-26T12:06:40.795Z",
+    "fetchedAtUtc": "2026-12-29T00:00:03.030Z",
     "companyName": "Bank of Maharashtra",
     "firstTradeDateIso": "2004-04-12",
     "nextEarningsDate": "2025-07-18",
@@ -52326,14 +52152,14 @@
     },
     "bookValuePerShare": 48.6,
     "evToEbitda": null,
-    "sharesOutstanding": 7690734463,
+    "sharesOutstanding": 7717983963,
     "fiiHoldingPct": 6.5,
     "diiHoldingPct": 13.76,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 6.14,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:38.844Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:01.465Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -52505,25 +52331,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:40.795Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.030Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:40.795Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.030Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:40.795Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.030Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:40.795Z",
+      "fetchedAtUtc": "2026-12-29T00:00:03.030Z",
       "status": "REFRESHED"
     }
   },
@@ -54045,10 +53871,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:30.506Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -63238,7 +63064,7 @@
     "providerSector": "Industrials",
     "companyName": "Mahindra Logistics Limited",
     "firstTradeDateIso": "2017-11-10",
-    "nextEarningsDate": "2025-07-25",
+    "nextEarningsDate": "2027-01-25",
     "revenueGrowthPct": 14.651841247012612,
     "profitGrowthPct": 106.38772663877268,
     "roePct": 7.091,
@@ -63266,10 +63092,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-11-18T08:40:29.244Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -83180,7 +83006,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -88598,7 +88424,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "543235",
     "quarterlyHistory": [
       {
@@ -88936,25 +88762,7 @@
         "diiPct": 19.59
       }
     ],
-    "isFinancingFormat": false,
-    "epsCurrProvenance": {
-      "source": "NSE XBRL",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:34.503Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:34.503Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:34.503Z",
-      "status": "REFRESHED"
-    }
+    "isFinancingFormat": false
   },
   "SIKA": {
     "symbol": "SIKA",
@@ -92062,7 +91870,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z"
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "INDOFARM": {
     "symbol": "INDOFARM",
@@ -93680,7 +93488,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -93862,25 +93670,7 @@
       }
     },
     "fetchedAtUtc": "2026-12-26T12:06:15.044Z",
-    "firstTradeDateIso": "2002-07-01",
-    "epsCurrProvenance": {
-      "source": "NSE XBRL",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:15.044Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2025-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:15.044Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:15.044Z",
-      "status": "REFRESHED"
-    }
+    "firstTradeDateIso": "2002-07-01"
   },
   "ABAN": {
     "symbol": "ABAN",
@@ -98784,7 +98574,7 @@
   },
   "BANKBARODA": {
     "symbol": "BANKBARODA",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/BANKBARODA/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -98805,11 +98595,11 @@
     "interestCoverage": 1.41,
     "operatingCashFlowInr": 334261100000,
     "freeCashFlowInr": null,
-    "trailingPE": 6.43,
+    "trailingPE": 6.44,
     "priceToBook": 0.87,
-    "marketCapInr": 1522970000000,
+    "marketCapInr": 1525550000000,
     "enterpriseValueInr": null,
-    "dividendYieldPct": 2.89,
+    "dividendYieldPct": 2.88,
     "promoterHoldingPct": 63.97,
     "epsPrev": 3.45,
     "epsCurr": 13.03,
@@ -98817,7 +98607,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 37.2,
     "epsTtmCurr": 38.23,
-    "fetchedAtUtc": "2026-12-26T12:07:00.186Z",
+    "fetchedAtUtc": "2026-12-29T00:00:11.155Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -98990,14 +98780,14 @@
     ],
     "bookValuePerShare": 338,
     "evToEbitda": null,
-    "sharesOutstanding": 5197849829,
+    "sharesOutstanding": 5188945578,
     "fiiHoldingPct": 10.29,
     "diiHoldingPct": 17.83,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 7.81,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:56.497Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:08.822Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -99169,25 +98959,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:07:00.186Z",
+      "fetchedAtUtc": "2026-12-29T00:00:11.155Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:07:00.186Z",
+      "fetchedAtUtc": "2026-12-29T00:00:11.155Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:00.186Z",
+      "fetchedAtUtc": "2026-12-29T00:00:11.155Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:00.186Z",
+      "fetchedAtUtc": "2026-12-29T00:00:11.155Z",
       "status": "REFRESHED"
     }
   },
@@ -108941,7 +108731,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -110239,7 +110029,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "507488",
     "quarterlyHistory": [
       {
@@ -112329,7 +112119,7 @@
   },
   "CANBK": {
     "symbol": "CANBK",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CANBK/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -112350,9 +112140,9 @@
     "interestCoverage": 1.29,
     "operatingCashFlowInr": 79419400000,
     "freeCashFlowInr": null,
-    "trailingPE": 5.5,
-    "priceToBook": 0.87,
-    "marketCapInr": 1122400000000,
+    "trailingPE": 5.52,
+    "priceToBook": 0.88,
+    "marketCapInr": 1125300000000,
     "enterpriseValueInr": null,
     "dividendYieldPct": 3.39,
     "promoterHoldingPct": 62.93,
@@ -112362,7 +112152,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 19.11,
     "epsTtmCurr": 22.47,
-    "fetchedAtUtc": "2026-12-26T12:07:04.055Z",
+    "fetchedAtUtc": "2026-12-29T00:00:07.906Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -112535,14 +112325,14 @@
     },
     "bookValuePerShare": 141,
     "evToEbitda": null,
-    "sharesOutstanding": 9110389610,
+    "sharesOutstanding": 9085991118,
     "fiiHoldingPct": 12.27,
     "diiHoldingPct": 12.37,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 12.43,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:07:01.509Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:06.469Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -112714,25 +112504,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:07:04.055Z",
+      "fetchedAtUtc": "2026-12-29T00:00:07.906Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:07:04.055Z",
+      "fetchedAtUtc": "2026-12-29T00:00:07.906Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:04.055Z",
+      "fetchedAtUtc": "2026-12-29T00:00:07.906Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:04.055Z",
+      "fetchedAtUtc": "2026-12-29T00:00:07.906Z",
       "status": "REFRESHED"
     }
   },
@@ -116645,7 +116435,7 @@
   },
   "BHEL": {
     "symbol": "BHEL",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/BHEL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -116666,10 +116456,10 @@
     "interestCoverage": 9.58,
     "operatingCashFlowInr": 58373800000,
     "freeCashFlowInr": null,
-    "trailingPE": 54.6,
-    "priceToBook": 5.87,
-    "marketCapInr": 1572500000000,
-    "enterpriseValueInr": 1654370000000,
+    "trailingPE": 54.8,
+    "priceToBook": 5.85,
+    "marketCapInr": 1578770000000,
+    "enterpriseValueInr": 1660640000000,
     "dividendYieldPct": 0.31,
     "promoterHoldingPct": 58.17,
     "epsPrev": 1.08,
@@ -116678,7 +116468,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 1.61,
     "epsTtmCurr": 8.27,
-    "fetchedAtUtc": "2026-12-26T12:07:00.470Z",
+    "fetchedAtUtc": "2026-12-29T00:00:05.473Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -116852,7 +116642,7 @@
       }
     },
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:56.496Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:03.861Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -117021,7 +116811,7 @@
     ],
     "bookValuePerShare": 76.8,
     "evToEbitda": null,
-    "sharesOutstanding": 3486696231,
+    "sharesOutstanding": 3516191537,
     "fiiHoldingPct": 9.94,
     "diiHoldingPct": 21.8,
     "mfHoldingPct": null,
@@ -117031,19 +116821,19 @@
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:07:00.470Z",
+      "fetchedAtUtc": "2026-12-29T00:00:05.473Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:00.470Z",
+      "fetchedAtUtc": "2026-12-29T00:00:05.473Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:00.470Z",
+      "fetchedAtUtc": "2026-12-29T00:00:05.473Z",
       "status": "REFRESHED"
     }
   },
@@ -120336,7 +120126,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -123534,7 +123324,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -131472,7 +131262,7 @@
     "providerSector": "Integrated Power Utilities",
     "companyName": "Adani Power Limited",
     "firstTradeDateIso": "2009-08-20",
-    "nextEarningsDate": "2027-01-28",
+    "nextEarningsDate": "2027-01-20",
     "revenueGrowthPct": 44.45,
     "profitGrowthPct": 141.51,
     "roePct": 36.58,
@@ -131497,10 +131287,10 @@
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:33.308Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "publicationDate": "2026-10-23",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1744865_23102026062013_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -135745,7 +135535,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -136385,7 +136175,7 @@
     "providerSector": "Financial Services",
     "companyName": "SBFC Finance Limited",
     "firstTradeDateIso": "2023-08-16",
-    "nextEarningsDate": "2025-07-29",
+    "nextEarningsDate": "2027-01-23",
     "revenueGrowthPct": 32.3984880188343,
     "profitGrowthPct": 30.612629212441476,
     "roePct": 13.625000000000002,
@@ -136413,10 +136203,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-11-18T08:41:09.390Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -137136,7 +136926,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -141849,7 +141639,7 @@
     "providerSector": "Consumer Defensive",
     "companyName": "Globus Spirits Limited",
     "firstTradeDateIso": "2009-09-23",
-    "nextEarningsDate": "2025-08-15",
+    "nextEarningsDate": "2027-01-21",
     "revenueGrowthPct": 6.812632101390803,
     "profitGrowthPct": 293.35104673337764,
     "roePct": 7.88,
@@ -141877,10 +141667,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-11-18T08:42:09.816Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -144774,7 +144564,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -145763,7 +145553,7 @@
     "providerSector": "Financial Services",
     "companyName": "Star Health & Allied Insurance Company Ltd",
     "firstTradeDateIso": "2021-12-10",
-    "nextEarningsDate": "2027-01-29",
+    "nextEarningsDate": "2027-02-04",
     "revenueGrowthPct": 17.1,
     "profitGrowthPct": 231.25,
     "roePct": null,
@@ -145791,10 +145581,10 @@
     "reportingBasis": "STANDALONE",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:29.806Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -146065,30 +145855,6 @@
     "profitGrowthClassification": "COMPARABLE_GROWTH",
     "interestCoverageStatus": "DEBT_FREE",
     "isFinancingFormat": false,
-    "epsPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-22T20:38:11.416Z",
-      "status": "REFRESHED"
-    },
-    "epsCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-22T20:38:11.416Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmPrevProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-22T20:38:11.416Z",
-      "status": "REFRESHED"
-    },
-    "epsTtmCurrProvenance": {
-      "source": "Screener.in",
-      "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-22T20:38:11.416Z",
-      "status": "REFRESHED"
-    },
     "metricEvidence": {
       "revenueGrowthPct": {
         "period": "2026-09-30",
@@ -147226,7 +146992,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "publicationDate": "2026-10-29",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1749421_29102026084052_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -150813,7 +150579,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -157486,7 +157252,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -157875,7 +157641,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -158528,7 +158294,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "543238",
     "quarterlyHistory": [
       {
@@ -160807,7 +160573,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "500878",
     "quarterlyHistory": [
       {
@@ -161829,7 +161595,7 @@
     "providerSector": "Household Appliances",
     "companyName": "Blue Star Limited",
     "firstTradeDateIso": "2002-07-01",
-    "nextEarningsDate": "2027-01-27",
+    "nextEarningsDate": "2027-01-28",
     "revenueGrowthPct": 21.02,
     "profitGrowthPct": 25.25,
     "roePct": 17.2,
@@ -161925,10 +161691,10 @@
     "publicationDate": "2026-10-29",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1749053_29102026054251_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:32.624Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -166012,7 +165778,12 @@
     "diiHoldingPct": null,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": null,
+    "nextEarningsDate": "2027-01-11",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "RAYMONDREL": {
     "symbol": "RAYMONDREL",
@@ -167168,7 +166939,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -168669,7 +168440,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -171109,7 +170880,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -171834,10 +171605,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:31.481Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -176253,7 +176024,7 @@
     "providerSector": "Auto Components & Equipments",
     "companyName": "Exide Industries Limited",
     "firstTradeDateIso": "2002-07-01",
-    "nextEarningsDate": "2027-01-28",
+    "nextEarningsDate": "2027-01-29",
     "revenueGrowthPct": 21.24,
     "profitGrowthPct": 64.94,
     "roePct": 5.97,
@@ -176281,10 +176052,10 @@
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:32.300Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bseScripCode": "500086",
     "quarterlyHistory": [
       {
@@ -186237,7 +186008,7 @@
     "providerSector": "Basic Materials",
     "companyName": "Plastiblends India Limited",
     "firstTradeDateIso": "2006-12-28",
-    "nextEarningsDate": "2025-07-15",
+    "nextEarningsDate": "2027-01-08",
     "revenueGrowthPct": 1.0550604206262106,
     "profitGrowthPct": 9.705942157261441,
     "roePct": 9.706,
@@ -186265,10 +186036,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-11-18T10:35:17.398Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -195571,7 +195342,7 @@
     "providerSector": "Consumer Cyclical",
     "companyName": "Mahindra Holidays & Resorts India Limited",
     "firstTradeDateIso": "2009-07-16",
-    "nextEarningsDate": "2025-07-28",
+    "nextEarningsDate": "2027-01-28",
     "revenueGrowthPct": 9.34,
     "profitGrowthPct": 17.65,
     "roePct": 9.9,
@@ -195665,10 +195436,10 @@
         "calculationBasis": "Annual Cash from Operating Activities (2026-03-31)"
       }
     },
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-11-29T10:59:45.273Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -195718,10 +195489,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-20T15:39:30.506Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -196385,7 +196156,7 @@
   },
   "HEGAM": {
     "symbol": "HEGAM",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/HEGAM/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -196405,11 +196176,11 @@
     "interestCoverage": 15.13,
     "operatingCashFlowInr": 2130000000,
     "freeCashFlowInr": -394785000,
-    "trailingPE": 29.5,
-    "priceToBook": 4.28,
-    "marketCapInr": 106610000000,
-    "enterpriseValueInr": 114570000000,
-    "dividendYieldPct": 1.05,
+    "trailingPE": 31,
+    "priceToBook": 4.48,
+    "marketCapInr": 112260000000,
+    "enterpriseValueInr": 120220000000,
+    "dividendYieldPct": 1,
     "promoterHoldingPct": 60.72,
     "epsPrev": 2.04,
     "epsCurr": 6.64,
@@ -196417,7 +196188,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 13.76,
     "epsTtmCurr": 22.36,
-    "fetchedAtUtc": "2026-12-26T12:06:49.619Z",
+    "fetchedAtUtc": "2026-12-29T00:00:05.216Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752878_04112026061931_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -196586,14 +196357,14 @@
     ],
     "bookValuePerShare": 76,
     "evToEbitda": null,
-    "sharesOutstanding": 327980311,
+    "sharesOutstanding": 329836933,
     "fiiHoldingPct": 3.61,
     "diiHoldingPct": 12.96,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 22.69,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:47.361Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:03.860Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -196765,19 +196536,19 @@
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:06:49.619Z",
+      "fetchedAtUtc": "2026-12-29T00:00:05.216Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:49.619Z",
+      "fetchedAtUtc": "2026-12-29T00:00:05.216Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:06:49.619Z",
+      "fetchedAtUtc": "2026-12-29T00:00:05.216Z",
       "status": "REFRESHED"
     }
   },
@@ -199089,7 +198860,12 @@
     "diiHoldingPct": null,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": null,
+    "nextEarningsDate": "2027-01-14",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "SURANAT&P": {
     "symbol": "SURANAT&P",
@@ -201160,7 +200936,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -210031,7 +209807,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -214859,7 +214635,12 @@
     "diiHoldingPct": null,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": null,
+    "nextEarningsDate": "2026-12-31",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "TRAVELPLUS": {
     "symbol": "TRAVELPLUS",
@@ -215041,7 +214822,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z"
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "TANFACIND": {
     "symbol": "TANFACIND",
@@ -216765,7 +216546,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z"
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "JENBURPH": {
     "symbol": "JENBURPH",
@@ -217467,7 +217248,7 @@
   },
   "CGCL": {
     "symbol": "CGCL",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CGCL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -217489,7 +217270,7 @@
     "freeCashFlowInr": null,
     "trailingPE": 18.5,
     "priceToBook": 2.61,
-    "marketCapInr": 242520000000,
+    "marketCapInr": 241990000000,
     "enterpriseValueInr": null,
     "dividendYieldPct": 0.09,
     "promoterHoldingPct": 51.42,
@@ -217499,13 +217280,13 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 7.97,
     "epsTtmCurr": 13.61,
-    "fetchedAtUtc": "2026-12-26T12:07:08.546Z",
+    "fetchedAtUtc": "2026-12-29T00:00:08.127Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
     "bookValuePerShare": 82.7,
     "evToEbitda": null,
-    "sharesOutstanding": 1125121781,
+    "sharesOutstanding": 1122142360,
     "fiiHoldingPct": 20.35,
     "diiHoldingPct": 17.3,
     "mfHoldingPct": null,
@@ -217515,7 +217296,7 @@
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1747282_27102026092518_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:07:05.005Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:06.469Z",
     "bseScripCode": "531595",
     "quarterlyHistory": [
       {
@@ -217777,19 +217558,19 @@
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-26T12:07:08.546Z",
+      "fetchedAtUtc": "2026-12-29T00:00:08.127Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:08.546Z",
+      "fetchedAtUtc": "2026-12-29T00:00:08.127Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-26T12:07:08.546Z",
+      "fetchedAtUtc": "2026-12-29T00:00:08.127Z",
       "status": "REFRESHED"
     },
     "metricEvidence": {
@@ -218168,7 +217949,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z"
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "BEPL": {
     "symbol": "BEPL",
@@ -221878,7 +221659,12 @@
     "diiHoldingPct": null,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": null,
+    "nextEarningsDate": "2027-01-30",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "BHARATRAS": {
     "symbol": "BHARATRAS",
@@ -228729,7 +228515,7 @@
   },
   "LALBABA": {
     "symbol": "LALBABA",
-    "asOfDate": "2026-12-26",
+    "asOfDate": "2026-12-29",
     "source": "Screener.in (Secondary) + BSE Live Quote",
     "sourceUrl": "https://www.screener.in/company/LALBABA/consolidated/",
     "financialPeriodEnd": "2026-06-30",
@@ -228748,10 +228534,10 @@
     "interestCoverage": 3.11,
     "operatingCashFlowInr": 530000000,
     "freeCashFlowInr": null,
-    "trailingPE": 113,
+    "trailingPE": 117,
     "priceToBook": null,
-    "marketCapInr": 67180000000,
-    "enterpriseValueInr": 71000000000,
+    "marketCapInr": 69510000000,
+    "enterpriseValueInr": 73330000000,
     "dividendYieldPct": 0,
     "promoterHoldingPct": 77.92,
     "epsPrev": null,
@@ -228760,20 +228546,20 @@
     "epsCurrPeriod": "2026-06-30",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-26T12:06:45.950Z",
+    "fetchedAtUtc": "2026-12-29T00:00:12.775Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
     "bookValuePerShare": null,
     "evToEbitda": null,
-    "sharesOutstanding": 118734535,
+    "sharesOutstanding": 118365262,
     "fiiHoldingPct": 1.36,
     "diiHoldingPct": 10.91,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 9.81,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-26T12:06:44.312Z",
+    "bseAttemptedAtUtc": "2026-12-29T00:00:11.600Z",
     "bseScripCode": "545066",
     "quarterlyHistory": [
       {
@@ -228858,7 +228644,7 @@
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-26T12:06:45.950Z",
+      "fetchedAtUtc": "2026-12-29T00:00:12.775Z",
       "status": "REFRESHED"
     },
     "metricEvidence": {
@@ -229198,7 +228984,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z"
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z"
   },
   "MEHTAHITEC": {
     "symbol": "MEHTAHITEC",
@@ -229260,7 +229046,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -229307,7 +229093,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-26T12:05:34.549Z",
+    "resultDateUpdatedUtc": "2026-12-28T23:59:55.370Z",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
