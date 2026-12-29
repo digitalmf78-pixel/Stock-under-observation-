@@ -687,3 +687,6 @@ Branch: `audit/aimi-consolidated-remediation`
 - Updated `AgentServerShutdownOptions.closeHttpServer` to accept an optional `Error`; controller logs the failure and exits non-zero if worker drain failed or HTTP close reports an error. `server.ts` passes Node's callback through.
 - Added a controller regression injecting an HTTP close callback error and asserting exit code 1 plus diagnostic logging.
 - Audit finding AIMI-24-35 added to the consolidated register. Exact-head CI pending; no local test execution claimed.
+
+
+- Exact code commits for the final shutdown hardening batch: `a6558b45cd4655831311a135b6f4c2e8faa4a07c` (rejected drain handling), `b9c2ad2cbbd2fae9757efcc9a58904bee6602f51` (rejected-stop regression), `f3c89fc5a591dc0f974dbad966a75d6ff148971d` (synchronous stop/Vite failure isolation), `1b0479adbc3fdf9fbb0d2d1ab520692df40d2f28` (failure-path regression), `36771eb1383d23299301639a37624a0a973f1724` (HTTP close error handling), and `b71d043fa658cb96abccc1e6e445238e9c142268` (HTTP close error regression).
