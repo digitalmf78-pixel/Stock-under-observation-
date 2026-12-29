@@ -2,7 +2,7 @@ import { Router, type NextFunction } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
 import { createPool } from '../../src/db/index.ts';
-import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord } from './aimiStoreValidation.ts';
+import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord, parseOptionalBoundedString, parseOptionalEnum } from './aimiStoreValidation.ts';
 import { createFixedWindowRateLimiter } from './aimiStoreRateLimit.ts';
 import {
   appendAimiEvent,
@@ -93,8 +93,11 @@ aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, aimiWriteRateLimit, 
     }
 
     const payload = parseOptionalRecord(body.payloadJson);
-    if (!payload.valid) {
-      res.status(400).json({ error: 'payloadJson must be a JSON object.' });
+    const severity = body.severity === undefined
+      ? { valid: true as const, value: 'INFO' }
+      : parseOptionalBoundedString(body.severity, 32, { uppercase: true });
+    if (!payload.valid || !severity.valid) {
+      res.status(400).json({ error: 'payloadJson must be a JSON object and severity must be a non-empty string of at most 32 characters.' });
       return;
     }
     const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
@@ -104,7 +107,7 @@ aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, aimiWriteRateLimit, 
       symbol: typeof body.symbol === 'string' ? body.symbol.trim() : null,
       asOfDate: body.asOfDate,
       source,
-      severity: typeof body.severity === 'string' ? body.severity.trim().toUpperCase() : 'INFO',
+      severity: severity.value!,
       payloadJson: payload.value,
       createdByUserId: user.id,
     });
@@ -157,9 +160,10 @@ aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, aimiWriteRateLimit
     const lowSample = parseOptionalBoolean(body.lowSample);
     const maturityDate = parseOptionalIsoDate(body.forwardOutcomeMaturityDate);
     const metadata = parseOptionalRecord(body.metadataJson);
+    const sampleFlag = parseOptionalEnum(body.sampleFlag, ['OK', 'LOW_SAMPLE'] as const);
     if (!rvol.valid || !deliveryPct.valid || !forwardOutcome5dPct.valid || !maxAdverseExcursionPct.valid ||
-        !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid) {
-      res.status(400).json({ error: 'Casebook numeric, boolean, maturity-date, and metadata fields must use valid JSON types and values.' });
+        !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid || !sampleFlag.valid) {
+      res.status(400).json({ error: 'Casebook numeric, boolean, sampleFlag, maturity-date, and metadata fields must use valid JSON types and values.' });
       return;
     }
     const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
@@ -176,7 +180,7 @@ aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, aimiWriteRateLimit
       forwardOutcome5dPct: forwardOutcome5dPct.value,
       maxAdverseExcursionPct: maxAdverseExcursionPct.value,
       forwardOutcomeMaturityDate: maturityDate.value,
-      sampleFlag: body.sampleFlag === 'OK' ? 'OK' : 'LOW_SAMPLE',
+      sampleFlag: sampleFlag.value ?? 'LOW_SAMPLE',
       lowSample: lowSample.value ?? true,
       metadataJson: metadata.value,
       createdByUserId: user.id,
