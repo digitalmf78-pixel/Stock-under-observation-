@@ -894,7 +894,13 @@ async function runSilentBrainCoordinatorUnlocked(
     instRes.skippedAsDuplicate &&
     volRes.skippedAsDuplicate &&
     secRes.skippedAsDuplicate &&
-    stratRes.skippedAsDuplicate
+    stratRes.skippedAsDuplicate &&
+    previousBrief.forecastContext?.status === forecastContext.status &&
+    JSON.stringify(previousBrief.forecastContext?.requestedSymbols ?? []) === JSON.stringify(forecastContext.requestedSymbols) &&
+    JSON.stringify(previousBrief.forecastContext?.forecasts ?? []) === JSON.stringify(forecastContext.forecasts) &&
+    JSON.stringify(previousBrief.forecastContext?.calibration ?? []) === JSON.stringify(forecastContext.calibration) &&
+    JSON.stringify(previousBrief.forecastContext?.limitations ?? []) === JSON.stringify(forecastContext.limitations) &&
+    previousBrief.forecastContext?.truncated === forecastContext.truncated
   ) {
     return {
       ...previousBrief,
