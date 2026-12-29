@@ -520,3 +520,29 @@ Audit scope: Scanner adapter, feed polling, event consumer, forecast generation/
 - No paid services, billing enablement, new app, AI Studio sync or publish.
 - Branch `audit/aimi-consolidated-remediation` created from main commit `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`.
 - This checkpoint records audit findings only. Runtime code changes, tests, PR creation, merge and live Cloud SQL verification are still pending; no defect is marked FIXED.
+
+
+## AIMI consolidated remediation — SQL history and Casebook PIT slice (2026-12-29)
+
+Branch: `audit/aimi-consolidated-remediation`
+
+### Implemented on this branch
+- Added `forecast_ledger_events` to `src/db/schema.ts` as a separate append-only-intent shadow table with unique `record_id`, `forecast_id`, lifecycle event type, original UTC recorded timestamp, schema version, and the complete source event in `event_json`. The existing mutable `forecast_ledger` table remains untouched and is not treated as a lossless replacement.
+- JSON Forecast Ledger remains authoritative. This schema addition does not activate SQL writes, change runtime reads, run a migration, or touch any live database.
+- Added `src/db/aimiStoreSafety.ts` and wired `listCasebookEntries` to hide `forwardOutcome5dPct` and `maxAdverseExcursionPct` until `forwardOutcomeMaturityDate` is a valid ISO calendar date no later than the requested PIT cutoff. Missing/invalid maturity or cutoff dates fail closed; the case row and non-forward metadata remain available. Hidden outcomes are marked `LOW_SAMPLE`.
+- Added `server/aimiStoreSafety.test.ts` covering future maturity, maturity-date inclusion, missing/invalid maturity, and the no-cutoff compatibility path.
+
+### Exact commits
+- `8b936d41a181f4d5c5f7c8387454457d79cbad32` — append-only forecast event shadow schema.
+- `729d7443bde9894e253838f6599f085676819202` — Casebook PIT outcome masking helper.
+- `ea0d4502b8f27c3b7d6fb96e6af16dc714446ae2` — PIT regression tests.
+- `64eccc575fa3fd8476eae8e81e67195851e8538a` — wire PIT guard into SQL Casebook reads.
+- `49e8cc51876776e54d65380c4a95279b93118487` — validate actual calendar dates in PIT guard.
+
+### Verification and boundaries
+- Source files were re-fetched from the branch after commits; the table, read guard, and tests are present at the branch head.
+- No CI run or status is present for this branch head. The repository CI workflow is configured for pushes to `main/master` and pull requests targeting `main/master`; feature-branch pushes alone do not trigger it. Exact-head CI must run after the single consolidated PR is opened.
+- The added test file matches the existing `server/*.test.ts` test glob, but no local test execution is claimed.
+- The new SQL table is schema-only at this stage. There is still no tracked migration history; do not apply schema changes to the live Cloud SQL database until the versioned migration plan and review are complete.
+- No SQL dual-write, live readiness query, production DB migration/backfill, JSON ledger mutation, AI Studio sync, publish, merge, or PR creation has occurred.
+- Existing lifecycle worker restart cursor, durable orchestration, SQL schema parity for Event Store/Casebook, route test coverage, and other reconciled AIMI-24 findings remain open.
