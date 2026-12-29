@@ -11,11 +11,12 @@ test('Admin auth accepts X-Admin-Token alongside a Firebase Authorization bearer
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
+  const sessionSecret = crypto.randomBytes(32).toString('hex');
   const manager = createAdminAuthManager({
     storePath: path.join(directory, 'admin.json'),
     revocationStorePath: path.join(directory, 'revoked.json'),
     getEnvPasscode: () => 'test-admin-passcode',
-    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    getSessionSecret: () => sessionSecret,
     isProduction: false,
   });
   const login = manager.loginWithPasscode('test-admin-passcode');
@@ -52,11 +53,12 @@ test('Admin auth does not mistake a Firebase bearer token for an Admin session',
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
+  const sessionSecret = crypto.randomBytes(32).toString('hex');
   const manager = createAdminAuthManager({
     storePath: path.join(directory, 'admin.json'),
     revocationStorePath: path.join(directory, 'revoked.json'),
     getEnvPasscode: () => 'test-admin-passcode',
-    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    getSessionSecret: () => sessionSecret,
     isProduction: false,
   });
 
@@ -79,11 +81,12 @@ test('Admin auth retains Authorization bearer compatibility for existing Admin c
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
+  const sessionSecret = crypto.randomBytes(32).toString('hex');
   const manager = createAdminAuthManager({
     storePath: path.join(directory, 'admin.json'),
     revocationStorePath: path.join(directory, 'revoked.json'),
     getEnvPasscode: () => 'test-admin-passcode',
-    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    getSessionSecret: () => sessionSecret,
     isProduction: false,
   });
   const login = manager.loginWithPasscode('test-admin-passcode');
