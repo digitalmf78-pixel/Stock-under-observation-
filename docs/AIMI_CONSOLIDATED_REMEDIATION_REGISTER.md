@@ -97,3 +97,11 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Regression coverage: canonical forecast hashes are stable for identical content and differ when thesis or confidence changes. Database-level concurrent insert/conflict behavior still requires a route/DB integration test.
 - Commits: `ecbd0573cdc59a1aaae88465df6d846bec378982`, `4410a3a62209e15a532e131528c654c771d2c09a`, `2cc7e01f10d2b4bc43deb42f6135c9f0e25b75a0`.
 - This is source/test coverage only; no live SQL query, migration, or database write was performed. New exact-head CI is pending.
+
+
+## Forecast confidence range correction (2026-12-29)
+
+- **S0-15 — MEDIUM — CODED / CI pending**: the SQL Forecast API accepted any finite `confidencePct`, including values below 0 or above 100, although the field is a percentage.
+- Fix: `parseOptionalPercentage` accepts only finite numeric values in the inclusive 0–100 range; omitted/null remains null. Forecast POST now uses this parser and returns HTTP 400 for out-of-range values.
+- Regression coverage: boundaries 0 and 100 pass; negative, above-100, string, NaN and infinity values fail.
+- Exact-head CI is pending. No live SQL query or database write was performed.
