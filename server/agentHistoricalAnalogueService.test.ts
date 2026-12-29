@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { DailyBhavRow } from '../src/types/trading.ts';
+import {
+  createAgentHistoricalAnalogueService,
+  type AgentHistoricalAnalogueServiceDependencies,
+} from './agentHistoricalAnalogueService.ts';
+import type { AgentForecastIssue } from './agentForecastLedger.ts';
+import type { HistoricalPriceHistory } from './agentHistoricalAnalogueModel.ts';
+
+function dates(count: number): string[] {
+  const out: string[] = [];
+  const d = new Date('2026-01-01T00:00:00.000Z');
+  while (out.length < count) {
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.push(d.toISOString().slice(0, 10));
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
+}
+
+function histories(symbolCount: number): HistoricalPriceHistory[] {
+  const sessions = dates(160);
+  return Array.from({ length: symbolCount }, (_, s) => {
+    const symbol = `SYM${String(s).padStart(2, '0')}`;
+    const bars: DailyBhavRow[] = sessions.map((date, i) => {
+      const close = 100 + s * 3 + i * 0.1 + Math.sin(i / 4 + s) * 2 + Math.cos(i / 9) * 1.5;
+      return {
+        date, symbol, series: 'EQ', prevClose: close * 0.999,
+        open: close * 0.998, high: close * 1.01, low: close * 0.99,
+        close, avgPrice: close, volume: 10_000 + i * 10 + s * 30,
+        turnoverLacs: 100, trades: 500, delivQty: 5_000, delivPer: 50,
+      };
+    });
+    return { symbol, bars };
+  });
+}
+
+test('historical analogue service appends a deterministic issue to the immutable ledger', async () => {
+  const data = histories(40);
+  const asOf = data[0]!.bars.at(-1)!.date;
+  const recorded: AgentForecastIssue[] = [];
+  const deps: AgentHistoricalAnalogueServiceDependencies = {
+    priceSource: {
+      getLatestSessionRefIso: () => asOf,
+      getAllHistoricalPriceHistories: () => data,
+    },
+    ledger: {
+      issue: async input => {
+        recorded.push(input);
+        return { duplicate: false, event: { forecastId: input.forecastId, eventType: 'ISSUED' } };
+      },
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  };
+  const service = createAgentHistoricalAnalogueService(deps);
+  const result = await service.generateAndRecord('sym00', 20);
+  assert.equal(result.status, 'RECORDED');
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0]!.symbol, 'SYM00');
+  assert.equal(recorded[0]!.horizon, 20);
+  assert.equal(recorded[0]!.target, 'CLOSE_ABOVE_BASELINE');
+  assert.equal(recorded[0]!.probabilityBasis, 'DETERMINISTIC_MODEL');
+  assert.equal(recorded[0]!.asOfSessionDate, asOf);
+  assert.equal(recorded[0]!.trainingDataCutoffDate, asOf);
+  assert.equal(recorded[0]!.evidenceRefs.length, 0);
+  assert.match(recorded[0]!.trainingDatasetHash, /^[a-f0-9]{64}$/);
+});
+
+test('historical analogue service never writes a forecast when analogue breadth is inadequate', async () => {
+  const data = histories(5);
+  const asOf = data[0]!.bars.at(-1)!.date;
+  let writes = 0;
+  const service = createAgentHistoricalAnalogueService({
+    priceSource: {
+      getLatestSessionRefIso: () => asOf,
+      getAllHistoricalPriceHistories: () => data,
+    },
+    ledger: {
+      issue: async input => {
+        writes++;
+        return { duplicate: false, event: { forecastId: input.forecastId, eventType: 'ISSUED' } };
+      },
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  });
+  const result = await service.generateAndRecord('SYM00', 20);
+  assert.equal(result.status, 'INSUFFICIENT_ANALOGUES');
+  assert.equal(writes, 0);
+});
