@@ -529,3 +529,10 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - **Commits:** `065b98fd`, `d7595307`; lifecycle typing follow-up `c4c23bce`.
 - **Verification:** Full CI run `52537311793` still running; focused EMA21/RSI14 run `52537311817` PASS; Dashboard run `52537311878` PASS. The full CI typecheck and lint have passed; full unit/regression suite and production build are pending.
 - **Activation:** PR #232 remains Draft/unmerged; not active in AI Studio main.
+
+
+### AIMI-24-13 follow-up — Price Context checkpoint coverage
+- `server/agentPriceContextRefresh.ts` now submits a bounded diagnostic projection to the existing optional SQL checkpoint mirror after each completed scheduler cycle; includes cases scanned, evidence evaluated/attached, non-symbol skips and errors.
+- Mirror remains disabled by default, fire-and-forget, and non-authoritative. JSON cursor/state remains the sole resume source; no SQL readiness, shared-storage durability, lease fencing, or multi-instance recovery is implied.
+- Regression `server/agentPriceContextRefresh.test.ts` verifies worker identity, PARTIAL status and metrics reach the injected mirror without blocking the cycle.
+- Exact-head CI is required before marking this code change verified. No live SQL operation, migration, merge, AI Studio sync or publish.
