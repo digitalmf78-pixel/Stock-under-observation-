@@ -538,3 +538,5 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - Exact-head CI is required before marking this code change verified. No live SQL operation, migration, merge, AI Studio sync or publish.
 
 - Additional local concurrency hardening: Price Context Refresh serializes complete cycles across separately-created refresher instances sharing the same state path, using a dedicated process-local cycle lock. Regression runs two instances concurrently and proves each evidence item is evaluated/attached once. This is process-local only; it is not a cross-host lease or multi-instance Cloud Run guarantee.
+
+- Concurrent cursor-cycle follow-up: Forecast Generation and Feed Poller now serialize full cycles across separately-created worker instances sharing the same state path, using dedicated process-local cycle locks. Added two-instance concurrent regression tests proving forecast symbols advance without duplicate processing and feed polling rotates to the next symbol. This prevents same-process duplicate cycles only; it is not a distributed lock, durable lease, or multi-host Cloud Run recovery mechanism.
