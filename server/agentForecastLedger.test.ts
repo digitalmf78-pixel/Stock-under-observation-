@@ -125,6 +125,25 @@ test('forecast remains unresolved when horizon is not mature', async () => {
   }
 });
 
+test('resolution cutoff prevents using future bars beyond the caller as-of date', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const issue = makeIssue(3);
+    await ledger.issue(issue);
+    const result = await ledger.resolveFromBars(issue.forecastId, [
+      makeBar('2026-01-05', 100),
+      makeBar('2026-01-06', 101),
+      makeBar('2026-01-07', 102),
+      makeBar('2026-01-08', 103),
+    ], '2026-01-07');
+    assert.deepEqual(result, { status: 'WAITING_FOR_MATURITY', requiredSessions: 3, availableSessions: 2 });
+    assert.equal(ledger.read().events.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('duplicate EQ sessions block resolution but BE rows do not enter the horizon', async () => {
   const tmp = makeTmpLedger();
   try {
@@ -162,6 +181,7 @@ test('calibration uses Brier score and keeps horizon/model versions isolated', a
     const one = summaries.find((x) => x.horizon === 1);
     assert.equal(one?.brierScore, 0.16);
     assert.equal(one?.resolvedCount, 1);
+    assert.equal(one?.overlappingWindowCorrelationWarning, true);
     assert.equal(summaries.find((x) => x.horizon === 3)?.brierScore, 0.49);
   } finally {
     fs.rmSync(tmp.dir, { recursive: true, force: true });
