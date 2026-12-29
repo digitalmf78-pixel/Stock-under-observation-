@@ -814,3 +814,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **AIMI-24-44**: morning and EOD schedules pass no distinct cycle type or previous-report window; both invoke the same coordinator and the prompt is hard-coded to an EOD brief. No explicit intervening-24-hour review window is constructed.
 - Confirmed **AIMI-24-45**: full morning/EOD runs do not request a fresh announcement/sector snapshot; only the separate six-hour risk-watch path forces those fetches. Full reports may therefore use stale cached source data.
 - These are audit findings within the already requested AIMI capability; no new capability was implemented. No code change, live DB operation, merge, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Dependency advisory applicability check
+
+- Confirmed the lockfile resolves nested `esbuild@0.18.20` through `drizzle-kit@0.31.11` and the legacy `@esbuild-kit/esm-loader` chain; `drizzle-kit` is in production dependencies while the app's direct esbuild dependency is `^0.25.0`.
+- GitHub Advisory GHSA-67mh-4wv8-2f99 marks esbuild versions through 0.24.2 affected and 0.25.0 patched. The advisory specifically describes cross-origin access to the esbuild development server. No direct `esbuild.serve` call was found in repository source, so dependency presence is confirmed but runtime exploitability is not.
+- S0-13 remains open for dependency-surface cleanup and compatibility verification; no lockfile or dependency changes made.
