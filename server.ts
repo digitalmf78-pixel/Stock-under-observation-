@@ -4932,10 +4932,14 @@ export async function startServer() {
     void (async () => {
       const drain = Promise.allSettled(schedulers.map((scheduler) => scheduler.stop()));
       let drainTimedOut = false;
+      let drainDeadlineTimer: ReturnType<typeof setTimeout> | null = null;
       await Promise.race([
         drain,
-        new Promise<void>((resolve) => setTimeout(() => { drainTimedOut = true; resolve(); }, 9_000)),
+        new Promise<void>((resolve) => {
+          drainDeadlineTimer = setTimeout(() => { drainTimedOut = true; resolve(); }, 9_000);
+        }),
       ]);
+      if (drainDeadlineTimer) clearTimeout(drainDeadlineTimer);
       if (drainTimedOut) {
         console.error('[AIMI shutdown] one or more workers did not drain before deadline.');
       }
