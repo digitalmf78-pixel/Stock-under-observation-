@@ -4553,6 +4553,7 @@ export async function startServer() {
   let startupTimer: ReturnType<typeof setTimeout> | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
+    if (shuttingDown) return;
 
     // Bootstrap AIMI workers independently of the long NSE catch-up queue. Scanner-dependent workers
     // fail closed while the validated Scanner snapshot is unavailable; market-wide feeds remain independent.
