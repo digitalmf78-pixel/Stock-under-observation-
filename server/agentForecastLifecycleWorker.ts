@@ -160,6 +160,11 @@ export interface AgentForecastLifecycleScheduler {
 }
 
 const defaultWorker = createAgentForecastLifecycleWorker();
+const defaultSchedulerState: { enabled: boolean; running: boolean; intervalMs: number | null } = {
+  enabled: false,
+  running: false,
+  intervalMs: null,
+};
 
 export function startAgentForecastLifecycleScheduler(options: {
   worker?: ReturnType<typeof createAgentForecastLifecycleWorker>;
@@ -194,16 +199,27 @@ export function startAgentForecastLifecycleScheduler(options: {
   void tick();
   timer = setInterval(() => { void tick(); }, intervalMs);
   timer.unref?.();
+  if (worker === defaultWorker) {
+    defaultSchedulerState.enabled = true;
+    defaultSchedulerState.running = true;
+    defaultSchedulerState.intervalMs = intervalMs;
+  }
   return {
     stop() {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      if (worker === defaultWorker) {
+        defaultSchedulerState.running = false;
+      }
     },
     runNow: tick,
   };
 }
 
 export function getDefaultAgentForecastLifecycleStatus() {
-  return defaultWorker.getStatus();
+  return {
+    ...defaultWorker.getStatus(),
+    scheduler: { ...defaultSchedulerState },
+  };
 }
