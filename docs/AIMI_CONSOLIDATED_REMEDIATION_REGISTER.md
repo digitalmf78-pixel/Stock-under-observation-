@@ -228,3 +228,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Added `docs/AIMI_SQL_MIGRATION_BASELINE.md` documenting existing-database adoption requirements and explicitly stating that a fresh database remains unsupported until a complete separately reviewed baseline exists.
 - The migration preflight and new contract test have not yet passed CI. The previous successful run is not treated as evidence for these later commits.
 - No SQL statement was executed against Cloud SQL; no migration, backfill, production DB write, merge, AI Studio sync, or publish was performed.
+
+
+## S0-13 upstream dependency compatibility review (2026-12-29)
+
+- Confirmed the current branch still resolves `drizzle-kit@0.31.11` → `@esbuild-kit/esm-loader@2.6.5` → `@esbuild-kit/core-utils@3.3.2` → `esbuild@0.18.20`. The archived `@esbuild-kit/esm-loader` project itself says it has moved into `tsx`.
+- Upstream Drizzle PRs #6470 and #5689 both propose removing this unused/dead loader dependency and its stale build shebang. Both were still open and unmerged when checked on 2026-12-29; therefore no released stable package fix was verified.
+- Upstream discussion reports the published Drizzle Kit bundle does not reference the loader and that `tsx` already handles TypeScript config loading. This supports the view that the legacy package is likely dead weight, but it does not replace testing the exact installed package and Bun lockfile in this repository.
+- A narrow `@esbuild-kit/core-utils` esbuild override is discussed upstream, but changing it would force a different esbuild version outside the dependency's declared `~0.18.20` range. It still requires a regenerated Bun lockfile and successful Drizzle CLI/config/migration tests. No override, lockfile edit, or dependency replacement was made.
+- **S0-13 remains MEDIUM / OPEN** pending a reproducible package-manager-generated lockfile change and migration-tool compatibility verification. This is a dev-tooling transitive dependency exposure; no evidence was found that the app launches esbuild's vulnerable development server in production.
+- Sources reviewed: upstream Drizzle issues/PRs #5481, #6470, and #5689; archived `esbuild-kit/esm-loader` repository. This is dependency research only, not a code remediation.
