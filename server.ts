@@ -1146,13 +1146,14 @@ export async function createExpressApp(
       const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().toUpperCase() : '';
       const horizon = body?.horizon;
       if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol) ||
-          ![1, 3, 5, 10, 20].includes(Number(horizon)) ||
-          !Number.isInteger(Number(horizon))) {
-        return res.status(400).json({ error: 'Provide a valid symbol and horizon (1, 3, 5, 10, or 20).' });
+          typeof horizon !== 'number' ||
+          !Number.isInteger(horizon) ||
+          ![1, 3, 5, 10, 20].includes(horizon)) {
+        return res.status(400).json({ error: 'Provide a valid symbol and numeric horizon (1, 3, 5, 10, or 20).' });
       }
       const result = await agentHistoricalAnalogueService.generateAndRecord(
         symbol,
-        Number(horizon) as 1 | 3 | 5 | 10 | 20,
+        horizon as 1 | 3 | 5 | 10 | 20,
       );
       if (result.status !== 'RECORDED') {
         return res.status(422).json(result);
