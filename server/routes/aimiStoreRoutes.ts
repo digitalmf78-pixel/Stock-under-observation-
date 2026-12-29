@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
 import { createPool } from '../../src/db/index.ts';
+import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalIsoDate, parseOptionalRecord } from './aimiStoreValidation.ts';
 import {
   appendAimiEvent,
   getOrCreateUser,
@@ -16,27 +17,10 @@ import {
 
 export const aimiStoreRouter = Router();
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isIsoDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-}
-
-function parseLimit(value: unknown, max: number): number | undefined | null {
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string' || !/^\\d+$/.test(value)) return null;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= max ? parsed : null;
-}
+const isIsoDate = isIsoCalendarDate;
 
 function invalidQueryDate(value: unknown): boolean {
   return value !== undefined && (typeof value !== 'string' || !isIsoDate(value));
-}
-
-function finiteOrNull(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 function recordOrEmpty(value: unknown): Record<string, unknown> {
@@ -100,6 +84,11 @@ aimiStoreRouter.post('/events', async (req: AuthRequest, res) => {
       return;
     }
 
+    const payload = parseOptionalRecord(body.payloadJson);
+    if (!payload.valid) {
+      res.status(400).json({ error: 'payloadJson must be a JSON object.' });
+      return;
+    }
     const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const inserted = await appendAimiEvent({
       eventKey,
@@ -108,7 +97,7 @@ aimiStoreRouter.post('/events', async (req: AuthRequest, res) => {
       asOfDate: body.asOfDate,
       source,
       severity: typeof body.severity === 'string' ? body.severity.trim().toUpperCase() : 'INFO',
-      payloadJson: recordOrEmpty(body.payloadJson),
+      payloadJson: payload.value,
       createdByUserId: user.id,
     });
     res.status(inserted ? 201 : 200).json({ created: Boolean(inserted), event: inserted });
@@ -148,25 +137,36 @@ aimiStoreRouter.post('/casebook', async (req: AuthRequest, res) => {
       return;
     }
 
+    const rvol = parseOptionalFiniteNumber(body.rvol);
+    const deliveryPct = parseOptionalFiniteNumber(body.deliveryPct);
+    const forwardOutcome5dPct = parseOptionalFiniteNumber(body.forwardOutcome5dPct);
+    const maxAdverseExcursionPct = parseOptionalFiniteNumber(body.maxAdverseExcursionPct);
+    const catalystVerified = parseOptionalBoolean(body.catalystVerified);
+    const lowSample = parseOptionalBoolean(body.lowSample);
+    const maturityDate = parseOptionalIsoDate(body.forwardOutcomeMaturityDate);
+    const metadata = parseOptionalRecord(body.metadataJson);
+    if (![rvol, deliveryPct, forwardOutcome5dPct, maxAdverseExcursionPct].every(item => item.valid) ||
+        !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid) {
+      res.status(400).json({ error: 'Casebook numeric, boolean, maturity-date, and metadata fields must use valid JSON types and values.' });
+      return;
+    }
     const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const saved = await upsertCasebookEntry({
       symbol,
       spikeDate: body.spikeDate,
-      rvol: finiteOrNull(body.rvol),
-      deliveryPct: finiteOrNull(body.deliveryPct),
+      rvol: rvol.value,
+      deliveryPct: deliveryPct.value,
       sectorRank: typeof body.sectorRank === 'string' ? body.sectorRank.trim() : null,
       catalystTag: typeof body.catalystTag === 'string' ? body.catalystTag.trim() : null,
-      catalystVerified: Boolean(body.catalystVerified),
+      catalystVerified: catalystVerified.value ?? false,
       preSpikeEmaStructure:
         typeof body.preSpikeEmaStructure === 'string' ? body.preSpikeEmaStructure.trim() : null,
-      forwardOutcome5dPct: finiteOrNull(body.forwardOutcome5dPct),
-      maxAdverseExcursionPct: finiteOrNull(body.maxAdverseExcursionPct),
-      forwardOutcomeMaturityDate: isIsoDate(body.forwardOutcomeMaturityDate)
-        ? body.forwardOutcomeMaturityDate
-        : null,
+      forwardOutcome5dPct: forwardOutcome5dPct.value,
+      maxAdverseExcursionPct: maxAdverseExcursionPct.value,
+      forwardOutcomeMaturityDate: maturityDate.value,
       sampleFlag: body.sampleFlag === 'OK' ? 'OK' : 'LOW_SAMPLE',
-      lowSample: body.lowSample !== undefined ? Boolean(body.lowSample) : true,
-      metadataJson: recordOrEmpty(body.metadataJson),
+      lowSample: lowSample.value ?? true,
+      metadataJson: metadata.value,
       createdByUserId: user.id,
     });
     res.json({ caseEntry: saved });
@@ -207,19 +207,23 @@ aimiStoreRouter.post('/forecasts', async (req: AuthRequest, res) => {
       return;
     }
 
+    const confidencePct = parseOptionalFiniteNumber(body.confidencePct);
+    const payload = parseOptionalRecord(body.payloadJson);
+    const horizonDays = body.horizonDays === undefined ? 5 : body.horizonDays;
+    if (!confidencePct.valid || !payload.valid || !Number.isInteger(horizonDays) || Number(horizonDays) < 1 || Number(horizonDays) > 365) {
+      res.status(400).json({ error: 'horizonDays must be an integer from 1 to 365; confidencePct must be finite; payloadJson must be an object.' });
+      return;
+    }
     const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const inserted = await recordForecastEntry({
       forecastKey,
       symbol,
       asOfDate: body.asOfDate,
-      horizonDays:
-        typeof body.horizonDays === 'number' && Number.isInteger(body.horizonDays) && body.horizonDays > 0
-          ? body.horizonDays
-          : 5,
+      horizonDays: Number(horizonDays),
       modelVersion,
       thesis,
-      confidencePct: finiteOrNull(body.confidencePct),
-      payloadJson: recordOrEmpty(body.payloadJson),
+      confidencePct: confidencePct.value,
+      payloadJson: payload.value,
       createdByUserId: user.id,
     });
     res.status(inserted ? 201 : 200).json({ created: Boolean(inserted), forecast: inserted });
