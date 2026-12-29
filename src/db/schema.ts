@@ -102,6 +102,31 @@ export const forecastLedger = pgTable(
   ],
 );
 
+
+/**
+ * Lossless append-only mirror of the JSON Forecast Ledger lifecycle stream.
+ * The JSON file remains authoritative; this table is a future shadow-write target.
+ * eventJson stores the complete source event so no lifecycle fields are discarded.
+ */
+export const forecastLedgerEvents = pgTable(
+  'forecast_ledger_events',
+  {
+    id: serial('id').primaryKey(),
+    recordId: text('record_id').notNull(),
+    forecastId: text('forecast_id').notNull(),
+    eventType: text('event_type').notNull(), // ISSUED | RESOLVED | INVALIDATED | SUPERSEDED
+    recordedAtUtc: text('recorded_at_utc').notNull(),
+    schemaVersion: integer('schema_version').notNull(),
+    eventJson: jsonb('event_json').$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('forecast_ledger_events_record_id_uidx').on(table.recordId),
+    index('forecast_ledger_events_forecast_id_idx').on(table.forecastId, table.recordedAtUtc),
+    index('forecast_ledger_events_type_recorded_idx').on(table.eventType, table.recordedAtUtc),
+  ],
+);
+
 /** Worker Checkpoints: idempotent state tracking for scheduled jobs / GitHub Actions triggers. */
 export const workerCheckpoints = pgTable('worker_checkpoints', {
   workerName: text('worker_name').primaryKey(),
