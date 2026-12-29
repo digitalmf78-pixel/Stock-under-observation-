@@ -33,3 +33,18 @@ export function createAgentServerLifecycle(): AgentServerLifecycle {
     },
   };
 }
+
+
+export interface AgentShutdownSignalSource {
+  on(signal: 'SIGTERM' | 'SIGINT', listener: () => void): unknown;
+}
+
+export function registerAgentServerShutdownSignals(
+  signalSource: AgentShutdownSignalSource,
+  shutdown: () => void,
+): void {
+  // Keep handlers installed until process exit. The shutdown callback itself is idempotent,
+  // so repeated signals cannot fall through to Node's default immediate termination.
+  signalSource.on('SIGTERM', shutdown);
+  signalSource.on('SIGINT', shutdown);
+}
