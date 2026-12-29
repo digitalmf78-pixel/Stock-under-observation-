@@ -24,7 +24,7 @@
 - Price-only close outcomes ignore dividends and other cash distributions. No fundamental, corporate-news, geopolitical, sector-exposure, or Scanner eligibility input is inferred.
 - Historical windows overlap and outcomes across symbols can share market-wide shocks; samples are not independent. Per-symbol caps reduce concentration but do not eliminate dependence.
 - Missing or invalid histories, inadequate analogue breadth, duplicate/invalid EQ rows, and unverified price discontinuities fail closed. The service does not invent fallback probabilities.
-- Forecasts are written to the existing append-only ledger with model/version, as-of date, training cutoff/hash, sample counts, feature snapshot, limitations, counter-evidence, and invalidation conditions.
+- Forecasts are written to the existing append-only ledger with model/version, as-of date, training cutoff/hash, sample counts, effective sample size, 95% confidence interval, feature snapshot, limitations, counter-evidence, and invalidation conditions.
 - The endpoint is admin-authenticated and request-driven. This is not a 24/7 forecast scheduler or proof of continuous worker availability.
 
 ## Verification scope
