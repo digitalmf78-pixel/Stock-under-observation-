@@ -400,3 +400,14 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Limitations: only the existing Scanner universe is auto-generated; historical symbols outside the current Scanner universe are not automatically forecast. The scheduler runs inside the Node server process and does not establish 24/7 uptime, cross-host queue durability, or calibrated model quality. The estimator remains experimental and price-only; calibration diagnostics are not proof of empirical calibration.
 - Forecast evidence references remain empty until a separate verified event-to-forecast evidence attachment contract is implemented. No LLM-generated probabilities, trade signals, automatic order/portfolio actions, Scanner-rule changes, or AI Studio sync/publish.
 - Verification: pending exact-head typecheck, lint, full unit/regression tests, production build, Module 12 Frozen Replay, and focused workflows.
+
+
+## Forecast calibration diagnostics v2 (2026-12-29)
+- Extended each horizon/model-version calibration summary with expected calibration error (ECE), independent resolved sample count, and overlapping forecast count.
+- Resolved forecasts remain included in aggregate Brier/ECE/reliability scoring, but same-symbol forecasts whose exact forward EQ outcome windows overlap are not double-counted in the conservative independent-sample diagnostic. Selection is deterministic: chronological per symbol, retaining the earliest window and then only windows whose baseline is after the prior selected exit session.
+- Provisional sample quality now requires at least 30 non-overlapping resolved windows and at least 10 distinct symbols; a large raw forecast count alone cannot qualify when repeated overlapping forecasts dominate.
+- Reliability bins now include Wilson 95% binomial intervals for observed positive rate. These are descriptive intervals only; they do not adjust for cross-symbol dependence or common market shocks.
+- The admin calibration endpoint documents these limits. No probability is recalibrated or altered; no forecast is generated or invalidated by this diagnostics-only change.
+- Regression tests cover Brier/ECE, Wilson interval bounds, horizon/model isolation, and same-symbol overlapping-window undercount prevention.
+- This does not establish empirical calibration or validate the underlying experimental analogue estimator.
+- Exact-head CI, Module 12 Frozen Replay and focused workflow checks pending. No AI Studio sync/publish.
