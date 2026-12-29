@@ -11,7 +11,7 @@ Status meanings:
 - **OPEN:** no verified remediation yet.
 - **CLOSED:** explicitly resolved with evidence/confirmation.
 
-No item is marked CI-verified in this register. GitHub CI only triggers on pushes to main/master or pull requests targeting main/master; no PR is open yet.
+No item is marked CI-verified in this register. Draft PR #232 is open against main; exact-head CI is running, and statuses must be reconciled only after that run completes.
 
 | ID | Severity | Status | Affected files / call-sites | Root cause and impact | Required remaining fix / regression evidence |
 |---|---|---|---|---|---|
@@ -63,7 +63,7 @@ No item is marked CI-verified in this register. GitHub CI only triggers on pushe
 - Protected ledger files and their hashes have not been intentionally changed.
 - No Scanner eligibility/ranking, T1/T2/T3, Delivery A/B, trade formulas, portfolio limits, Deep View, or automated-order behavior changes.
 - No paid service or billing enablement.
-- Before one consolidated PR: reconcile every row, run exact-head typecheck/lint/full regression/build/Module12 replay, add route/DB-failure tests, and verify all changed files at the final head.
+- Before PR #232 is marked ready: reconcile every row, complete exact-head typecheck/lint/full regression/build/Module12 replay, add the remaining route/DB-failure tests, and verify all changed files at the final head.
 
 
 ## Register follow-up (2026-12-29)
