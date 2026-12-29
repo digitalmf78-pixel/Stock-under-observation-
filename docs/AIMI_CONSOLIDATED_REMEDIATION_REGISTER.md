@@ -27,7 +27,7 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 | AIMI-24-10 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Legacy `aimi_events` cannot represent full Event Store queue/provenance/lease contract. | Separate `agent_event_records` shadow table and migration added; no live migration/dual-write or parity test yet. |
 | AIMI-24-11 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Legacy `casebook_entries` is not the newer scoped evidence Casebook contract. | Separate `agent_event_case_records` table retains full evidence JSON; migration and parity remain unexecuted. |
 | AIMI-24-12 / 24-19 | HIGH | PARTIAL | `src/db/schema.ts`, `drizzle/0000_aimi_shadow_contract.sql` | Mutable SQL forecast row cannot preserve append-only JSON lifecycle history. | Separate `forecast_ledger_events` stores record ID, forecast ID, type, timestamp, schema version and full event JSON; migration and parity remain unexecuted. |
-| AIMI-24-13 | HIGH | OPEN | `src/db/aimiStore.ts`, worker checkpoint routes/workers | Checkpoint CRUD exists but workers do not consistently use it. | Keep SQL shadow-only; later add non-blocking checkpoint mirror and DB failure isolation tests. |
+| AIMI-24-13 | HIGH | PARTIAL — CODED / CI PENDING | `src/db/aimiStore.ts`, `server/agentWorkerCheckpointMirror.ts`, four worker schedulers | Checkpoint CRUD existed but workers did not use it. | Optional, non-blocking completion/error mirror is wired into the four worker schedulers behind `AIMI_SQL_CHECKPOINT_MIRROR_ENABLED`; JSON remains authoritative and the flag defaults off. No checkpoint read/recovery path or live SQL write is enabled; tests and recovery integration remain. |
 | AIMI-24-14 | HIGH | PARTIAL | `server/routes/aimiStoreRoutes.ts` | Firebase authentication alone allowed ordinary authenticated users to mutate shared checkpoint/event/casebook/forecast state. | Checkpoint and shared POST routes now require Admin passcode; route integration tests and ownership policy still needed. |
 | AIMI-24-15 | HIGH | PARTIAL | `server/routes/aimiStoreValidation.ts`, `server/routes/aimiStoreRoutes.ts` | Invalid dates, limits, coercions and malformed values could become valid-looking queries/writes. | Strict limit/date/number/boolean/object/timestamp/status/horizon validation and 64 KiB JSON payload cap committed with parser tests; complete string limits/enums and route integration tests remain. |
 | AIMI-24-16 / 24-24 | HIGH | CODED — CI pending | `server.ts` route mounting | SQL router was mounted after generic Scanner warmup middleware and was unnecessarily blocked by Scanner readiness. | Router now mounts before warmup; exact-head route/startup test and CI remain. |
@@ -241,15 +241,16 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 
 
 
-## Worker checkpoint status-contract audit (2026-12-29)
+## Worker checkpoint status-contract remediation (2026-12-29)
 
-- **S0-24 — MEDIUM — CONFIRMED / OPEN**: `server/routes/aimiStoreRoutes.ts`, `src/db/aimiStore.ts`, `server/agentFeedPoller.ts`, `server/agentEventConsumer.ts`, `server/agentForecastLifecycleWorker.ts`, `server/agentForecastGenerationWorker.ts`, and `server.ts`.
-- Root cause: the checkpoint POST route accepts only `IDLE`, `RUNNING`, `OK`, and `FAILED`, while the workers report different result vocabularies (`SUCCESS`, `PARTIAL`, `UNAVAILABLE`, `SESSION_COMPLETE`; the event consumer exposes counts without a normalized cycle status). There is no shared typed mapping/adapter because workers do not yet call checkpoint CRUD.
-- Impact: a naive checkpoint integration that forwards worker result status directly will receive HTTP 400 for valid worker outcomes, or may incorrectly collapse partial/unavailable outcomes into success/failure. This can make recovery dashboards misleading and break checkpoint updates.
-- Required fix: define a typed, documented worker-to-checkpoint status mapping that preserves partial/unavailable distinctions in cursor/metadata while mapping to the bounded SQL status vocabulary; keep JSON authoritative and SQL writes best-effort/non-blocking. Add tests for every worker result state, unknown status rejection, SQL outage isolation, and no change to worker result semantics.
-- Evidence: inspected the exact PR head `103c19affa11a0e1645b53572020c1c21e7e1d68`; route enum and four worker result contracts were compared with server scheduler wiring. Existing checkpoint route tests validate route inputs but do not test worker-to-checkpoint mapping.
-- This is separate from **AIMI-24-13**: AIMI-24-13 tracks missing worker checkpoint usage; S0-24 tracks the incompatible status contract that must be resolved before such usage is safely added.
-- No worker behavior or SQL code changed in this audit step. No live SQL query, migration, or database write was performed.
+- **S0-24 — MEDIUM — CODED / EXACT-HEAD CI PENDING**: `server/agentWorkerCheckpoint.ts`, `server/agentWorkerCheckpointMirror.ts`, their tests, and the four worker scheduler modules.
+- The shared typed mapper explicitly maps `SUCCESS` and `SESSION_COMPLETE` to SQL `OK`; `PARTIAL`, `UNAVAILABLE`, and `FAILED` to SQL `FAILED`; and preserves `IDLE` / `RUNNING`. Unknown statuses return no projection and are never sent to SQL.
+- The original worker result status and bounded metrics remain in `cursorJson`; errors are capped. The Event Consumer derives `IDLE`, `SUCCESS`, or `PARTIAL` from claimed/retried/terminal-failed/lost-lease/error counters; idle 15-second polls are skipped to avoid needless writes.
+- All four schedulers now send completed results and thrown-cycle failures to the mirror. The mirror is opt-in via `AIMI_SQL_CHECKPOINT_MIRROR_ENABLED=true`, defaults OFF, is fire-and-forget from the worker scheduler, and swallows SQL errors. JSON worker files/ledgers remain authoritative. It does not alter worker result semantics.
+- Regression tests cover all mapped states, unknown-status rejection, consumer counter classification, metadata retention, opt-in behavior, and SQL outage isolation.
+- Exact-head CI has not yet been observed for the current remediation commits; previous CI run `52500954785` covered the earlier code head only. Do not mark this closed until current exact-head typecheck/lint/tests/build/replay pass.
+- No live SQL query, migration, backfill, or production database write was performed. The mirror flag remains OFF unless explicitly enabled later.
+- This remains separate from the recovery portion of **AIMI-24-13**: checkpoint reads/resume and durable multi-host recovery are not implemented by this write-only shadow mirror.
 
 ## Exact-head CI update (2026-12-29)
 
