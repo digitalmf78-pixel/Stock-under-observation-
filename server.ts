@@ -6,6 +6,7 @@ import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
 import { createAgentServerLifecycle } from './server/agentServerLifecycle.ts';
+import { drainAgentWorkersWithinDeadline } from './server/agentWorkerShutdown.ts';
 import { aimiStoreRouter } from './server/routes/aimiStoreRoutes.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
 import {
@@ -4929,16 +4930,11 @@ export async function startServer() {
     hardStop.unref();
 
     void (async () => {
-      const drain = Promise.allSettled(schedulers.map((scheduler) => scheduler.stop()));
-      let drainTimedOut = false;
-      let drainDeadlineTimer: ReturnType<typeof setTimeout> | null = null;
-      await Promise.race([
-        drain,
-        new Promise<void>((resolve) => {
-          drainDeadlineTimer = setTimeout(() => { drainTimedOut = true; resolve(); }, 9_000);
-        }),
-      ]);
-      if (drainDeadlineTimer) clearTimeout(drainDeadlineTimer);
+      const drainCompleted = await drainAgentWorkersWithinDeadline(
+        schedulers.map((scheduler) => scheduler.stop()),
+        9_000,
+      );
+      const drainTimedOut = !drainCompleted;
       if (drainTimedOut) {
         console.error('[AIMI shutdown] one or more workers did not drain before deadline.');
       }
