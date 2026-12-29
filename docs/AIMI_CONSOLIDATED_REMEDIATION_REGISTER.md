@@ -193,3 +193,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Corrected in `server/routes/aimiStoreRoutes.ts`: the route now forwards both values unchanged. This allows the patch-safe store upsert to omit those columns from `ON CONFLICT DO UPDATE`; explicit JSON null remains an intentional clear.
 - Existing HTTP regression test `Checkpoint POST preserves omitted cursor and run metadata for patch-safe upserts` asserts all six optional fields, including `lastRunId` and `lastError`, remain undefined for a status-only update.
 - S0-20 remains CODED / exact-head CI pending. PostgreSQL upsert integration remains a separate verification gate.
+
+
+## Drizzle migration bootstrap contract gap (2026-12-29)
+
+- **S0-22 — HIGH — CONFIRMED / OPEN**: `drizzle/meta/_journal.json` contains only `0000_aimi_shadow_contract`, and `drizzle/0000_aimi_shadow_contract.sql` begins with `ALTER TABLE "aimi_events" ADD COLUMN ...` before creating the shadow tables. It assumes the pre-existing `users`, `aimi_events`, `casebook_entries`, `forecast_ledger`, and `worker_checkpoints` tables already exist.
+- Root cause: the repository's tracked migration history does not include the base-table creation schema. The new file is an incremental migration against the user's existing Cloud SQL schema, not a bootstrap migration for an empty database.
+- Impact: a fresh/empty PostgreSQL database cannot apply the current migration chain; the first statement fails because `aimi_events` does not exist. This does not prove the user's currently provisioned Cloud SQL instance is broken; user-reported existing tables satisfy this migration's prerequisite.
+- Required resolution: explicitly document and verify the existing-database baseline/adoption procedure, or add a separately reviewed baseline migration for new environments without recreating/altering existing tables. Never run a baseline or migration against the live database without explicit user approval.
+- Regression test: migration contract test validates the declared prerequisites and proves fresh-database setup is either supported by a baseline or explicitly blocked with a clear preflight error.
+- No migration, SQL query, database write, or live schema inspection was performed.
