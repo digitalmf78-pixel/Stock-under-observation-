@@ -445,3 +445,12 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - **Regression**: `server/agentScannerAdapter.test.ts` now explicitly sets audit reference date to 2026-12-29 while the latest validated session and Scanner row date are 2026-12-28, and asserts READY with the 2026-12-28 row. Existing no-session, no-rows, and load-failure tests remain.
 - **Verification**: current PR #232 head `ff9d65f6e7d01327b9f09da2995135c8292e37a6`; exact-head CI run `52515039939` (verify + Module 12 frozen replay) SUCCESS; Dashboard focused run `52515039893` (focused tests + independent build) SUCCESS; EMA21/RSI14 focused run `52515039930` (focused tests + independent build) SUCCESS.
 - **Deployment boundary**: the open PR remains Draft and unmerged. The AI Studio tab is synced with main, not this PR branch; therefore this correction is not active in the currently running AI Studio app. No merge, sync, publish, or deploy was performed.
+
+
+## Archive continuity evidence check (2026-12-29; read-only)
+
+- GitHub main tree at `b0e894ce87a12ae71d66c62897de0d6c5d778e40` contains 220 canonical `sec_bhavdata_full_DDMMYYYY.csv` archive filenames, spanning 2026-02-05 through 2026-12-28.
+- Compared the 220 filename dates against the repository NSE trading calendar: 220 expected weekday/special sessions, zero missing dates, zero non-canonical filenames. The 2026-11-08 special session is correctly present despite Sunday/holiday classification because the calendar marks it as a special session.
+- Raw CSV content checks were performed on selected files, including 2026-12-28 (3,600 rows; required columns present; 2,834 EQ rows), 2026-11-30, 2026-07-31 and 2026-08-31 (required columns present; single matching DATE1; no malformed rows or duplicate SYMBOL|SERIES pairs in these samples).
+- **Limit**: this is repository archive evidence, not a live AI Studio filesystem/validator result. All 220 CSV payloads have not been independently revalidated in this check; no `BhavcopyAudit status=COMPLETE` or live `getAllScreenerRows().length` evidence was exposed by the current AI Studio logs. Runtime archive readiness therefore remains **BLOCKED / NOT PROVEN**.
+- No additional code defect is declared from this evidence alone. The immediate confirmed cause remains AIMI-24-40 (calendar reference date used instead of validated EOD session date). The live app remains on main and does not contain the PR #232 adapter correction.
