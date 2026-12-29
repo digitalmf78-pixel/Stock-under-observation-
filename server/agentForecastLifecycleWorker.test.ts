@@ -38,6 +38,33 @@ function makeDoc(): AgentForecastLedgerDocument {
   } as unknown as AgentForecastLedgerDocument;
 }
 
+
+test('lifecycle resolves against validated EOD session when audit reference date is newer', async () => {
+  const validatedSession = '2026-12-28';
+  let receivedAsOf = '';
+  const worker = createAgentForecastLifecycleWorker({
+    ledger: {
+      read: makeDoc,
+      async resolveFromBars(_id, _history, resolutionAsOfDate) {
+        receivedAsOf = resolutionAsOfDate;
+        return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 2 };
+      },
+    },
+    priceSource: {
+      getLatestValidatedSessionDate: () => validatedSession,
+      getHistoryForSymbol: () => [{
+        date: validatedSession, symbol: 'AAA', series: 'EQ', open: 10, high: 11, low: 9,
+        close: 10, volume: 100, prevClose: 9, avgPrice: 10, turnoverLacs: 1,
+        trades: 10, delivQty: null, delivPer: null,
+      }],
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  });
+  const result = await worker.runCycle();
+  assert.equal(result.asOfSessionDate, validatedSession);
+  assert.equal(receivedAsOf, validatedSession);
+});
+
 test('lifecycle worker resolves pending forecasts, leaves immature forecasts pending, and skips terminal rows', async () => {
   const calls: string[] = [];
   const results: Record<string, AgentForecastResolveResult> = {
@@ -53,7 +80,7 @@ test('lifecycle worker resolves pending forecasts, leaves immature forecasts pen
       },
     },
     priceSource: {
-      getLatestSessionRefIso: () => '2026-12-28',
+      getLatestValidatedSessionDate: () => '2026-12-28',
       getHistoryForSymbol: (symbol) => [{
         date: '2026-12-28', symbol, series: 'EQ', open: 10, high: 11, low: 9,
         close: 10, volume: 100, prevClose: 9, avgPrice: 10, turnoverLacs: 1,
@@ -81,7 +108,7 @@ test('lifecycle worker bounds work per cycle and serializes overlapping calls', 
       async resolveFromBars() { calls += 1; await gate; return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 0 }; },
     },
     priceSource: {
-      getLatestSessionRefIso: () => '2026-12-28',
+      getLatestValidatedSessionDate: () => '2026-12-28',
       getHistoryForSymbol: () => [],
     },
     maxPerCycle: 1,
@@ -103,7 +130,7 @@ test('default lifecycle status does not claim the scheduler is enabled before st
 test('lifecycle scheduler rejects intervals outside its supported bounds', () => {
   const worker = createAgentForecastLifecycleWorker({
     ledger: { read: makeDoc, async resolveFromBars() { return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 0 }; } },
-    priceSource: { getLatestSessionRefIso: () => '2026-12-28', getHistoryForSymbol: () => [] },
+    priceSource: { getLatestValidatedSessionDate: () => '2026-12-28', getHistoryForSymbol: () => [] },
   });
   assert.throws(() => startAgentForecastLifecycleScheduler({ worker, intervalMs: 9_999 }), /between 10 seconds and 1 hour/);
   assert.throws(() => startAgentForecastLifecycleScheduler({ worker, intervalMs: 3_600_001 }), /between 10 seconds and 1 hour/);
@@ -138,7 +165,7 @@ test('forecast lifecycle cursor resumes after process restart without rescanning
       },
     },
     priceSource: {
-      getLatestSessionRefIso: () => '2026-12-28',
+      getLatestValidatedSessionDate: () => '2026-12-28',
       getHistoryForSymbol: () => [],
     },
     now: () => new Date('2026-12-29T02:00:00.000Z'),
@@ -190,7 +217,7 @@ test('lifecycle cursor advances past a forecast that becomes terminal without st
       },
     },
     priceSource: {
-      getLatestSessionRefIso: () => '2026-12-28',
+      getLatestValidatedSessionDate: () => '2026-12-28',
       getHistoryForSymbol: () => [],
     },
   });
@@ -239,7 +266,7 @@ test('lifecycle worker defers without reading ledger until NSE history is loaded
     },
     priceSource: {
       isLoaded: () => false,
-      getLatestSessionRefIso: () => '',
+      getLatestValidatedSessionDate: () => '',
       getHistoryForSymbol: () => [],
     },
   });
