@@ -3,7 +3,7 @@
 Updated: 2026-12-29  
 Branch: `audit/aimi-consolidated-remediation`  
 Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
-Current recorded HEAD: `6071e86c93ac5998a1b6999eb6b7dc5535b0f3d5`.
+Latest code-bearing commit: `6071e86c93ac5998a1b6999eb6b7dc5535b0f3d5`; the current branch head is this register-only reconciliation commit.
 
 Status meanings:
 - **CODED — CI pending:** source change committed, but exact-head CI has not run.
