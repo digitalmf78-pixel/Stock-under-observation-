@@ -133,3 +133,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Required fix: add a strict optional query-string parser; omitted symbol remains unfiltered, a single non-empty bounded symbol is normalized, and supplied wrong-type/blank/overlong values return HTTP 400. Apply consistently to all three list routes and any other optional string filters.
 - Required route regressions: omitted symbol remains unfiltered; a valid symbol is passed through normalized; repeated/array, blank, wrong-type and overlong values return 400 without calling the store query.
 - No code behavior changed in this audit step. No SQL migration, live query, or database write was performed.
+
+
+## SQL route integration remediation (2026-12-29)
+
+- **S0-18 — MEDIUM — CODED / CI PENDING**: strict `symbol` query validation now applied consistently to `GET /events`, `GET /casebook`, and `GET /forecasts`. Omitted remains unfiltered; a single non-empty string is trimmed and uppercased (maximum 32 chars); repeated/array, blank, wrong-type and overlong values return HTTP 400 before the store query.
+- Added `createAimiStoreRouter` with injectable auth, admin-auth, database readiness and store dependencies. Production export still uses the exact original dependencies by default; this is a testability seam only.
+- Added `server/routes/aimiStoreRoutes.test.ts` HTTP integration coverage for user-auth gating, admin-write gating, strict symbol filters, normalized symbol forwarding, event-key conflict mapping, database error mapping, and the read-only `SELECT 1` health probe. The root test script now includes `server/routes/*.test.ts`.
+- First focused CI run caught a missing `return aimiStoreRouter` in the factory (TypeScript TS2769 at `server.ts` mount); corrected in commit `3cafb5b09b91d23d5a0ae9a8d944996065968036`. Newest CI must confirm the correction and all route tests.
+- **S0-17 — HIGH — OPEN**: Casebook overwrite semantics remain unchanged pending a clear data contract; no destructive behavior change has been made.
+- No SQL migration, live SQL query, or database write was performed.
