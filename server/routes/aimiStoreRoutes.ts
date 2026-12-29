@@ -359,6 +359,7 @@ aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRat
   }
 });
 
+  return aimiStoreRouter;
 }
 
 export const aimiStoreRouter = createAimiStoreRouter();
