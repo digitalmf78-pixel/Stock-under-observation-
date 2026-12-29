@@ -337,7 +337,7 @@ function isValidCachedAgentBrainForecastContext(value: unknown): value is AgentB
       (bin.observedPositiveRate95Pct === null || (isBrainRecord(bin.observedPositiveRate95Pct) &&
         finite(bin.observedPositiveRate95Pct.lowerPct) && finite(bin.observedPositiveRate95Pct.upperPct) &&
         bin.observedPositiveRate95Pct.lowerPct >= 0 && bin.observedPositiveRate95Pct.upperPct <= 100 &&
-        bin.observedPositiveRate95Pct.lowerPct <= bin.observedPositiveRate95Pct.upperPct)));
+        bin.observedPositiveRate95Pct.lowerPct <= bin.observedPositiveRate95Pct.upperPct))));
   return forecastsValid && calibrationValid;
 }
 
