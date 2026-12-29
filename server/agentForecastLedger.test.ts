@@ -244,6 +244,47 @@ test('provisional issue sample quality requires conservative sample counts', asy
   }
 });
 
+test('superseded forecasts remain immutable and are excluded from calibration', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    const prior = makeIssue(1);
+    const newer = { ...makeIssue(1), modelVersion: 'v1.0.1', issuedAtUtc: '2026-01-05T11:05:00.000Z' };
+    newer.forecastId = createAgentForecastId(newer);
+    await ledger.issue(prior);
+    await ledger.issue(newer);
+    const event = await ledger.supersede(prior.forecastId, newer.forecastId);
+    assert.equal(event.eventType, 'SUPERSEDED');
+    assert.equal(ledger.read().events.length, 3);
+    assert.equal(ledger.calibrationSummaries().length, 0);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('parseable but schema-invalid persisted ledger fails closed', () => {
+  const tmp = makeTmpLedger();
+  try {
+    fs.writeFileSync(tmp.file, JSON.stringify({
+      schemaVersion: 1,
+      revision: 1,
+      updatedAtUtc: '2026-01-05T12:00:00.000Z',
+      events: [{
+        schemaVersion: 1,
+        recordId: 'a'.repeat(64),
+        forecastId: 'b'.repeat(64),
+        eventType: 'ISSUED',
+        recordedAtUtc: '2026-01-05T12:00:00.000Z',
+        issue: null,
+      }],
+    }), 'utf8');
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    assert.throws(() => ledger.read(), /FORECAST_LEDGER_SCHEMA_INVALID/);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('future-observed evidence is rejected by the issue validator', async () => {
   const tmp = makeTmpLedger();
   try {
