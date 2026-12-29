@@ -239,13 +239,15 @@ function isLedgerEvent(value: unknown): value is AgentForecastLedgerEvent {
       typeof value.recordId !== 'string' || !/^[a-f0-9]{64}$/i.test(value.recordId) ||
       typeof value.forecastId !== 'string' || !/^[a-f0-9]{64}$/i.test(value.forecastId) ||
       !isIsoUtc(value.recordedAtUtc)) return false;
-  if (value.eventType === 'ISSUED') return isForecastIssue(value.issue) && value.issue.forecastId === value.forecastId &&
+  if (value.eventType === 'ISSUED') return value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'ISSUED' }) &&
+    isForecastIssue(value.issue) && value.issue.forecastId === value.forecastId &&
     value.resolution === undefined && value.reason === undefined && value.supersededByForecastId === undefined;
-  if (value.eventType === 'RESOLVED') return isResolution(value.resolution) &&
+  if (value.eventType === 'RESOLVED') return value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'RESOLVED' }) && isResolution(value.resolution) &&
     value.issue === undefined && value.reason === undefined && value.supersededByForecastId === undefined;
-  if (value.eventType === 'INVALIDATED') return isSafeText(value.reason, 500) &&
+  if (value.eventType === 'INVALIDATED') return value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'INVALIDATED' }) && isSafeText(value.reason, 500) &&
     value.issue === undefined && value.resolution === undefined && value.supersededByForecastId === undefined;
-  if (value.eventType === 'SUPERSEDED') return typeof value.supersededByForecastId === 'string' &&
+  if (value.eventType === 'SUPERSEDED') return value.recordId === stableHash({ forecastId: value.forecastId, eventType: 'SUPERSEDED' }) &&
+    typeof value.supersededByForecastId === 'string' &&
     /^[a-f0-9]{64}$/i.test(value.supersededByForecastId) &&
     value.issue === undefined && value.resolution === undefined && value.reason === undefined;
   return false;
