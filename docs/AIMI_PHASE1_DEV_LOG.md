@@ -911,3 +911,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Follow-up: Forecast Generation and Feed Poller now serialize full cycles across separate worker instances in one Node process when sharing a state path. Added concurrent two-instance regression coverage for cursor advancement and duplicate avoidance. Multi-host coordination/recovery remains unresolved.
 
 - Registered AIMI-24-55 (Forecast Generation concurrent cursor race) and AIMI-24-56 (Feed Poller concurrent cursor race). Both are coded with same-process cycle serialization and two-instance regression tests; distributed host locking remains open.
+
+- Worker Recovery audit follow-up: added concurrent separate-instance regression tests for Forecast Lifecycle cursor serialization and Event Consumer queue claiming. These verify the existing same-process file-lock/lease behavior; they do not prove cross-host safety. No new defect is claimed from these two paths at this stage.
