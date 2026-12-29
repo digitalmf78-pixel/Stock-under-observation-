@@ -123,3 +123,13 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Required resolution before SQL writes are enabled: define whether Casebook rows are immutable snapshots, controlled enrichment, or full replacement; preserve immutable provenance and mature outcomes; reject conflicting writes or implement explicit patch semantics with field-presence tracking and optimistic concurrency. Do not silently convert omitted fields into destructive null/default updates.
 - Required regression tests: create a populated row, submit a partial update/retry, and prove omitted evidence is preserved or the request is rejected; prove explicitly supplied fields update only according to the agreed contract; verify concurrent conflicting updates cannot silently win; verify createdByUserId provenance remains stable.
 - No code behavior changed in this audit step. No SQL migration, live query, or database write was performed.
+
+
+## SQL query-filter type validation follow-up (2026-12-29)
+
+- **S0-18 — MEDIUM — OPEN**: `GET /events`, `GET /casebook`, and `GET /forecasts` in `server/routes/aimiStoreRoutes.ts`.
+- Confirmed root cause: each route reads `req.query.symbol` only when it is a string; array/object/wrong-type values are silently converted to `undefined`, which removes the symbol filter and executes a broader unfiltered list query rather than rejecting malformed input.
+- Impact: malformed or repeated query parameters such as `?symbol=A&symbol=B` can unexpectedly return the general list (within the route's row limit), instead of a clear client error. This is inconsistent with the strict status/date/limit validation already added.
+- Required fix: add a strict optional query-string parser; omitted symbol remains unfiltered, a single non-empty bounded symbol is normalized, and supplied wrong-type/blank/overlong values return HTTP 400. Apply consistently to all three list routes and any other optional string filters.
+- Required route regressions: omitted symbol remains unfiltered; a valid symbol is passed through normalized; repeated/array, blank, wrong-type and overlong values return 400 without calling the store query.
+- No code behavior changed in this audit step. No SQL migration, live query, or database write was performed.
