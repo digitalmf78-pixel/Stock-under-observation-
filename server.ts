@@ -121,7 +121,6 @@ import {
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import {
-  PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
   PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST,
   appendPatternMemoryEntries,
   buildResolvedPatternMemoryFromDiskReadOnly,
