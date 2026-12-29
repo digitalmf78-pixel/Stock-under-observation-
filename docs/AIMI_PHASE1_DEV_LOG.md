@@ -411,3 +411,16 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Added regression coverage for symbol scoping, event-time close cutoff, observation-time cutoff, lookback window, and issue-time evidence provenance. Additional tests cover forecasts issued before the session close (the evidence event-time cutoff is capped at issue time), delayed Event Store ingestion and delayed Casebook processing after forecast issuance (both excluded even when source-observed time is earlier), availability timestamp persistence, and Casebook read failures (price-only forecast can still be recorded with an explicit limitation).
 - No changes to Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or automated trading. No AI Studio sync/publish.
 - Verification: pending exact-head typecheck, lint, unit/regression suite, production build, Module 12 Frozen Replay, and focused workflows.
+
+
+## AIMI Brain Forecast Context — development foundation
+
+- Added `server/agentBrainForecastContext.ts`, a bounded, read-only projection from the immutable forecast ledger into Brain-ready context.
+- Projects the latest eligible forecast per exact symbol and horizon (1/3/5/10/20), preserving deterministic probability, confidence interval, effective sample size, sample quality, lifecycle state, resolved outcome, issue cutoff, evidence references, counter-evidence and invalidation conditions.
+- Includes calibration summaries only for the matching horizon/model/version; it explicitly states that calibration metrics are descriptive diagnostics, not proof of calibration.
+- Preserves the forecast target definition: probability of closing above baseline after the stated number of validated EQ sessions. It is not trade profitability or benchmark outperformance.
+- Event references are explicitly association-only; no causal inference or cross-symbol issuer exposure is added.
+- Uses a bounded 10,000-event scan and reports PARTIAL when the cap is reached. Ledger/calibration read failures fail closed to UNAVAILABLE rather than fabricating a forecast context.
+- Enforces point-in-time forecast issue and lifecycle visibility; lifecycle events recorded after the requested cutoff are not exposed.
+- Added focused tests for latest-per-horizon selection, evidence preservation, calibration matching, post-cutoff issue/lifecycle exclusion, unavailable reads, and bounded scan status.
+- This is a reusable foundation only; AI Advisor and Silent Brain Coordinator wiring remains pending after Forecast Event Evidence and Calibration PRs are merged and rebased. No Scanner, trading, portfolio or Deep View behavior is changed.
