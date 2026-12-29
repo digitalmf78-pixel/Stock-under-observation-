@@ -52,7 +52,7 @@ export interface AgentBrainForecastContext {
 export interface AgentBrainForecastContextDependencies {
   ledger?: {
     list(options?: { limit?: number; offset?: number }): AgentForecastLedgerEvent[];
-    calibrationSummaries(): AgentForecastCalibrationSummary[];
+    calibrationSummaries(options?: { asOfCutoffUtc?: string }): AgentForecastCalibrationSummary[];
   };
   now?: () => Date;
   maxLedgerEvents?: number;
@@ -175,12 +175,11 @@ export function createAgentBrainForecastContextBuilder(
       const forecasts = [...latestBySymbolHorizon.values()]
         .sort((a, b) => a.symbol.localeCompare(b.symbol) || a.horizon - b.horizon);
 
-      // Current ledger calibration API is aggregate-only and has no as-of cutoff.
-      // Withhold it rather than leak outcomes recorded after this context's PIT cutoff.
-      const calibration: AgentForecastCalibrationSummary[] = [];
+      // Calibration diagnostics are included only through the ledger's strict issue/resolution/recorded-at cutoff.
+      const calibration = ledger.calibrationSummaries({ asOfCutoffUtc: cutoff });
       const limitations = [
         'Forecast target is P(CLOSE_ABOVE_BASELINE) after the stated number of validated EQ sessions; it is not trade profitability or benchmark outperformance.',
-        'Calibration summary withheld: the current aggregate calibration API does not support this point-in-time cutoff. Descriptive metrics are not proof of calibration.',
+        'Calibration diagnostics are strictly point-in-time descriptive metrics; they do not prove empirical calibration or remove cross-symbol/common-shock dependence.',
         'Linked event evidence is point-in-time association only; it does not establish causation or issuer exposure beyond the exact-symbol linkage.',
       ];
       if (truncated) limitations.push('Forecast ledger scan reached its configured event cap; older records may be absent.');
