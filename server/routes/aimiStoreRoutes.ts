@@ -145,7 +145,7 @@ aimiStoreRouter.post('/casebook', async (req: AuthRequest, res) => {
     const lowSample = parseOptionalBoolean(body.lowSample);
     const maturityDate = parseOptionalIsoDate(body.forwardOutcomeMaturityDate);
     const metadata = parseOptionalRecord(body.metadataJson);
-    if (![rvol, deliveryPct, forwardOutcome5dPct, maxAdverseExcursionPct].every(item => item.valid) ||
+    if (!rvol.valid || !deliveryPct.valid || !forwardOutcome5dPct.valid || !maxAdverseExcursionPct.valid ||
         !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid) {
       res.status(400).json({ error: 'Casebook numeric, boolean, maturity-date, and metadata fields must use valid JSON types and values.' });
       return;
