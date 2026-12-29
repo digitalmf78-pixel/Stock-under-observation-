@@ -128,11 +128,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isIsoUtc(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed)) return false;
   const canonical = new Date(parsed).toISOString();
-  const normalized = value.replace(/\\.(\\d{1,3})Z$/, (_m, f: string) => '.' + f.padEnd(3, '0') + 'Z');
+  const normalized = value.replace(/\.(\d{1,3})Z$/, (_m, f: string) => '.' + f.padEnd(3, '0') + 'Z');
   return canonical === normalized || (!normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
 }
 
