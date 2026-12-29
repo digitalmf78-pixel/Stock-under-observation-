@@ -275,7 +275,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
 
   const nowUtc = () => now().toISOString();
 
-  function appendEvent(event: AgentForecastLedgerEvent): AgentForecastLedgerEvent {
+  async function appendEvent(event: AgentForecastLedgerEvent): Promise<AgentForecastLedgerEvent> {
     return withFileLock(ledgerPath, () => {
       const stamp = nowUtc();
       const doc = loadDocument(ledgerPath, maxEvents, stamp);
@@ -292,7 +292,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     });
   }
 
-  function issue(input: AgentForecastIssue): { duplicate: boolean; event: AgentForecastLedgerEvent } {
+  async function issue(input: AgentForecastIssue): Promise<{ duplicate: boolean; event: AgentForecastLedgerEvent }> {
     validateIssue(input);
     const existing = read();
     const prior = getIssuedForecast(existing.events, input.forecastId);
@@ -309,10 +309,10 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc,
       issue: input,
     };
-    return { duplicate: false, event: appendEvent(event) };
+    return { duplicate: false, event: await appendEvent(event) };
   }
 
-  function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>): AgentForecastResolveResult {
+  async function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>): Promise<AgentForecastResolveResult> {
     const doc = read();
     const issue = getIssuedForecast(doc.events, forecastId);
     if (!issue) throw new Error('FORECAST_NOT_FOUND');
@@ -369,10 +369,10 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc: nowUtc(),
       resolution,
     };
-    return { status: 'RESOLVED', event: appendEvent(event) };
+    return { status: 'RESOLVED', event: await appendEvent(event) };
   }
 
-  function invalidate(forecastId: string, reason: string): AgentForecastLedgerEvent {
+  async function invalidate(forecastId: string, reason: string): Promise<AgentForecastLedgerEvent> {
     if (!isSafeText(reason, 500)) throw new Error('INVALID_INVALIDATION_REASON');
     const doc = read();
     if (!getIssuedForecast(doc.events, forecastId)) throw new Error('FORECAST_NOT_FOUND');
@@ -386,10 +386,10 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       recordedAtUtc: nowUtc(),
       reason,
     };
-    return appendEvent(event);
+    return await appendEvent(event);
   }
 
-  function supersede(forecastId: string, supersededByForecastId: string): AgentForecastLedgerEvent {
+  async function supersede(forecastId: string, supersededByForecastId: string): Promise<AgentForecastLedgerEvent> {
     if (!/^[a-f0-9]{64}$/i.test(supersededByForecastId) || forecastId === supersededByForecastId) throw new Error('INVALID_SUPERSESSION_TARGET');
     const doc = read();
     if (!getIssuedForecast(doc.events, forecastId) || !getIssuedForecast(doc.events, supersededByForecastId)) throw new Error('FORECAST_NOT_FOUND');
