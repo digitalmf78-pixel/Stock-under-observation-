@@ -326,3 +326,8 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Added server/agentServerLifecycle.ts and integrated it into server.ts. One shared lifecycle owns the delayed startup timer and idempotent shutdown flag; shutdown cancels the pending timer, listen callback refuses worker bootstrap after shutdown, and the long warmup continuation checks the same lifecycle state before any post-warmup continuation.
 - Added server/agentServerLifecycle.test.ts covering cancellation before the delayed callback fires, idempotent beginShutdown(), and a deferred warmup released after shutdown that must not bootstrap workers.
 - Together with the five deferred scheduler drain tests and two readiness deferral tests, worker-level shutdown/readiness coverage is now present. Full startServer SIGTERM/SIGINT process integration and forced-deadline integration remain final test gates.
+
+## Bounded shutdown deadline test follow-up (2026-12-29)
+
+- Extracted `drainAgentWorkersWithinDeadline()` into `server/agentWorkerShutdown.ts` and wired the server shutdown path through this helper. The helper validates a finite 1–60,000 ms deadline, awaits all worker stop promises, returns `true` only when all settle before the deadline, and clears its timer on completion.
+- Added `server/agentWorkerShutdown.test.ts` for successful drain, hung-worker timeout, and invalid deadline bounds. This covers the previously missing unit-level bounded-deadline behavior; full OS signal/process integration remains a separate final gate.
