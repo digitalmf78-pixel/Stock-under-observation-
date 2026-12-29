@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
-import { createAgentServerLifecycle } from './server/agentServerLifecycle.ts';
+import { createAgentServerLifecycle, registerAgentServerShutdownSignals } from './server/agentServerLifecycle.ts';
 import { drainAgentWorkersWithinDeadline } from './server/agentWorkerShutdown.ts';
 import { aimiStoreRouter } from './server/routes/aimiStoreRoutes.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
@@ -4948,8 +4948,7 @@ export async function startServer() {
       console.error('[shutdown] cleanup failed:', error instanceof Error ? error.message : String(error));
     });
   };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  registerAgentServerShutdownSignals(process, shutdown);
 }
 
 const isDirectExecution =
