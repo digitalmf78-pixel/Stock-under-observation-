@@ -209,7 +209,7 @@ test('scheduler stop drains its active cycle', async () => {
 
 
 test('scheduler records a non-blocking price-context checkpoint projection', async () => {
-  let recorded: Record<string, unknown> | null = null;
+  const recorded: { current: Record<string, unknown> | null } = { current: null };
   let resolveRecorded: (() => void) | undefined;
   const recordedPromise = new Promise<void>((resolve) => { resolveRecorded = resolve; });
   const refresher = {
@@ -228,7 +228,7 @@ test('scheduler records a non-blocking price-context checkpoint projection', asy
     intervalMs: 60_000,
     checkpointMirror: {
       async record(input) {
-        recorded = input as unknown as Record<string, unknown>;
+        recorded.current = input as unknown as Record<string, unknown>;
         resolveRecorded?.();
         return true;
       },
@@ -236,9 +236,9 @@ test('scheduler records a non-blocking price-context checkpoint projection', asy
   });
   try {
     await recordedPromise;
-    assert.equal(recorded?.workerName, 'aimi-price-context-refresh');
-    assert.equal(recorded?.resultStatus, 'PARTIAL');
-    assert.deepEqual(recorded?.metadata, {
+    assert.equal(recorded.current?.workerName, 'aimi-price-context-refresh');
+    assert.equal(recorded.current?.resultStatus, 'PARTIAL');
+    assert.deepEqual(recorded.current?.metadata, {
       casesScanned: 8, evaluated: 3, attached: 2,
       skippedNonSymbolCases: 1, errors: ['one evidence item unavailable'],
     });
