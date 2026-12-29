@@ -234,3 +234,42 @@ test('casebook persists official exchange rule-classification provenance', async
     fs.rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+
+test('casebook persists validated macro provenance while keeping exposure unmapped', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('macro-one', {
+      eventType: 'GEOPOLITICAL_EVENT',
+      source: 'MACRO_NEWS',
+      symbols: [],
+      sectors: ['Energy'],
+      payload: {
+        title: 'Regional shipping disruption',
+        category: 'GEOPOLITICAL',
+        sourceVerification: 'UNVERIFIED',
+        impactDirection: 'UNKNOWN',
+        classificationProvenance: {
+          schemaVersion: 1,
+          ruleId: 'MIDDLE_EAST_CONFLICT_MATRIX',
+          ruleVersion: '1.0.0',
+          basis: 'EXPLICIT_EVENT_STATE_RULE',
+          rationale: 'Explicit escalation trigger matched.',
+          impactDirection: 'UNKNOWN',
+          exposureMappingStatus: 'UNMAPPED',
+        },
+        freshnessStatus: 'FRESH',
+      },
+    }));
+    const cases = await ctx.casebook.listCases();
+    assert.equal(cases.length, 1);
+    const evidence = cases[0].evidence[0];
+    assert.equal(evidence.sourceVerification, 'UNVERIFIED');
+    assert.equal(evidence.impactDirection, 'UNKNOWN');
+    assert.equal(evidence.companyExposureMappingStatus, 'UNMAPPED');
+    assert.equal(evidence.macroFreshnessStatus, 'FRESH');
+    assert.equal(evidence.macroClassificationProvenance?.ruleId, 'MIDDLE_EAST_CONFLICT_MATRIX');
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

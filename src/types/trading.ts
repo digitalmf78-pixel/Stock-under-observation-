@@ -2028,6 +2028,18 @@ export type NewsImpactCategory =
   | 'GLOBAL_MACRO'
   | 'GENERAL';
 
+export type MacroClassificationBasis = 'EXPLICIT_EVENT_STATE_RULE' | 'KEYWORD_FALLBACK' | 'UNAVAILABLE';
+export type MacroFreshnessStatus = 'FRESH' | 'STALE' | 'UNDATED' | 'FUTURE' | 'UNAVAILABLE';
+export interface MacroClassificationProvenance {
+  schemaVersion: 1;
+  ruleId: string | null;
+  ruleVersion: string;
+  basis: MacroClassificationBasis;
+  rationale: string;
+  impactDirection: 'UNKNOWN';
+  exposureMappingStatus: 'UNMAPPED';
+}
+
 export interface MacroNewsItem {
   title: string;
   url: string;
@@ -2039,6 +2051,8 @@ export interface MacroNewsItem {
   negativeSectors: string[];
   positiveSectors: string[];
   sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  classificationProvenance?: MacroClassificationProvenance;
+  freshnessStatus?: MacroFreshnessStatus;
 }
 
 export interface SectorNewsImpactSummary {
