@@ -46,7 +46,7 @@ export function createAgentHistoricalAnalogueService(
 
     const targetHistory = histories.find(item => item.symbol.trim().toUpperCase() === symbol);
     const baselineRows = targetHistory?.bars.filter(bar =>
-      bar.date === asOfSessionDate && bar.series.trim().toUpperCase() === 'EQ'
+      bar && bar.date === asOfSessionDate && typeof bar.series === 'string' && bar.series.trim().toUpperCase() === 'EQ'
     ) ?? [];
     if (baselineRows.length !== 1 || typeof baselineRows[0]!.close !== 'number' ||
         !Number.isFinite(baselineRows[0]!.close) || baselineRows[0]!.close <= 0) {
