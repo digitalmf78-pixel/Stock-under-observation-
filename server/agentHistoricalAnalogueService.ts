@@ -69,6 +69,10 @@ export function createAgentHistoricalAnalogueService(
       horizon,
       target: 'CLOSE_ABOVE_BASELINE',
       pPositivePct: forecast.probabilityAboveBaselinePct,
+      confidenceInterval95Pct: forecast.confidenceInterval95Pct
+        ? { lowerPct: forecast.confidenceInterval95Pct.lower, upperPct: forecast.confidenceInterval95Pct.upper }
+        : undefined,
+      effectiveSampleSize: forecast.effectiveSampleSize,
       modelId: forecast.modelId,
       modelVersion: forecast.modelVersion,
       probabilityBasis: 'DETERMINISTIC_MODEL',
