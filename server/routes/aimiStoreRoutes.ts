@@ -339,10 +339,10 @@ aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRat
     const workerName = parseOptionalBoundedString(body.workerName, 128);
     const lastStatus = parseOptionalBoundedString(body.lastStatus, 16, { uppercase: true });
     const lastRunId = body.lastRunId === undefined || body.lastRunId === null
-      ? { valid: true as const, value: body.lastRunId }
+      ? { valid: true as const, value: body.lastRunId as null | undefined }
       : parseOptionalBoundedString(body.lastRunId, 128);
     const lastError = body.lastError === undefined || body.lastError === null
-      ? { valid: true as const, value: body.lastError }
+      ? { valid: true as const, value: body.lastError as null | undefined }
       : parseOptionalBoundedString(body.lastError, 500);
     if (!workerName.valid || !workerName.value || !lastStatus.valid || !lastStatus.value ||
         !lastRunId.valid || !lastError.valid) {
