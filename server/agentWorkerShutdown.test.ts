@@ -16,6 +16,13 @@ test('worker drain reports false when a scheduler exceeds the bounded deadline',
   release?.();
 });
 
+test('worker drain reports false when a scheduler stop rejects', async () => {
+  assert.equal(await drainAgentWorkersWithinDeadline([
+    Promise.resolve(),
+    Promise.reject(new Error('stop failed')),
+  ], 100), false);
+});
+
 test('worker drain rejects invalid deadlines', async () => {
   await assert.rejects(drainAgentWorkersWithinDeadline([], 0), /between 1 and 60000/);
   await assert.rejects(drainAgentWorkersWithinDeadline([], 60_001), /between 1 and 60000/);
