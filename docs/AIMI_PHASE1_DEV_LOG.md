@@ -576,3 +576,18 @@ Branch: `audit/aimi-consolidated-remediation`
   - `62e3c8aa1b32a7236573fc8840aab3db8e2bf0bf` — checkpoint timestamp tests.
   - `bc1ad8589e86fba71b1a11c7cf82f6c7bbd12c68` — explicit numeric type guard for forecast horizon.
 - Verification pending exact-head CI and route integration tests. No local test execution is claimed. Public/shared write authorization, ownership/merge semantics, payload size bounds, rate limits, and canonical duplicate-key hash conflict handling remain open. No live SQL write or migration, PR, merge, AI Studio sync, or publish.
+
+
+## AIMI SQL shared-write integrity hardening (2026-12-29)
+
+- Added nullable `content_hash` to the SQL Event Store schema. New event rows store a SHA-256 hash over canonicalized event identity/content fields.
+- `appendAimiEvent` now treats an identical event-key/content replay as idempotent, but rejects the same event key with different content (or a legacy row with no verifiable hash) as `AIMI_EVENT_KEY_CONFLICT`. The route returns HTTP 409 for this conflict instead of silently reporting an ordinary duplicate.
+- Canonical JSON hashing sorts object keys recursively, so property insertion order does not create false conflicts. Added regression tests proving key-order stability and content-change detection.
+- Added the existing Admin passcode authorization middleware to SQL Event, Casebook, and Forecast POST routes. Authenticated ordinary app reads remain available under the router's existing Firebase auth; privileged shared writes now require admin authorization, matching the checkpoint-write protection. This reduces shared-store overwrite risk without requiring admin auth for ordinary reads.
+- Commits:
+  - `9853465df34db3d7fe2877b89e55155f48cfff7c` — canonical content hash helper.
+  - `89d236ee8d82c3fd07ced9a60916f711368646cd` — SQL Event Store content-hash column.
+  - `923baec8bd8e7de7b55cbd2f111accc85ae4867d` — idempotent replay vs content-conflict behavior.
+  - `beb5c1f347d6a5b1f85493f80a4344c172f9bf24` — admin-protected shared write routes and HTTP 409 conflict response.
+  - `2183fd91f1006afbe5f18afbfafdd51edd3f1c24` — canonical-hash regression test.
+- Verification pending exact-head CI and SQL integration tests. No live SQL writes/migrations, no production data touched, and JSON remains authoritative. Casebook upsert merge semantics, route integration coverage, payload-size bounds, modest rate limits, and full Event Store/Casebook SQL contract parity remain open.
