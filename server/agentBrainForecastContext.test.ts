@@ -155,11 +155,12 @@ test('Brain context excludes forecasts ingested into the ledger after the reques
     now: () => new Date('2026-12-31T11:00:00.000Z'),
     ledger: {
       list: () => [lateLedgerIssue],
-      calibrationSummaries: () => [calibration],
+      calibrationSummaries: () => [],
     },
   });
   const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T00:00:00.000Z' });
   assert.equal(result.forecasts.length, 0);
+  assert.equal(result.calibration.length, 0);
   assert.equal(result.status, 'PARTIAL');
 });
 
@@ -177,6 +178,7 @@ test('Brain context does not expose lifecycle outcomes recorded after its cutoff
   const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T00:00:00.000Z' });
   assert.equal(result.forecasts[0]?.lifecycle, 'ISSUED');
   assert.equal(result.forecasts[0]?.resolvedOutcome, null);
+  assert.equal(result.calibration.length, 0);
 });
 
 test('Brain context fails closed when ledger read fails', () => {
