@@ -18,6 +18,8 @@ interface RefreshState {
   schemaVersion: 1;
   nextCaseOffset: number;
   nextEvidenceIndex: number;
+  lastProcessedCaseId?: string | null;
+  lastProcessedEventId?: string | null;
   totalCycles: number;
   totalEvaluated: number;
   totalAttached: number;
@@ -73,6 +75,8 @@ function emptyState(): RefreshState {
     schemaVersion: 1,
     nextCaseOffset: 0,
     nextEvidenceIndex: 0,
+    lastProcessedCaseId: null,
+    lastProcessedEventId: null,
     totalCycles: 0,
     totalEvaluated: 0,
     totalAttached: 0,
@@ -88,6 +92,8 @@ function isRefreshState(value: unknown): value is RefreshState {
   return v.schemaVersion === 1 &&
     Number.isInteger(v.nextCaseOffset) && Number(v.nextCaseOffset) >= 0 &&
     Number.isInteger(v.nextEvidenceIndex) && Number(v.nextEvidenceIndex) >= 0 &&
+    (v.lastProcessedCaseId === undefined || v.lastProcessedCaseId === null || (typeof v.lastProcessedCaseId === 'string' && /^[a-f0-9]{64}$/.test(v.lastProcessedCaseId))) &&
+    (v.lastProcessedEventId === undefined || v.lastProcessedEventId === null || (typeof v.lastProcessedEventId === 'string' && /^[a-f0-9]{64}$/.test(v.lastProcessedEventId))) &&
     Number.isInteger(v.totalCycles) && Number(v.totalCycles) >= 0 &&
     Number.isInteger(v.totalEvaluated) && Number(v.totalEvaluated) >= 0 &&
     Number.isInteger(v.totalAttached) && Number(v.totalAttached) >= 0 &&
@@ -147,6 +153,8 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
       let casesScanned = 0;
       let offset = state.nextCaseOffset;
       let evidenceIndex = state.nextEvidenceIndex;
+      let lastProcessedCaseId = state.lastProcessedCaseId ?? null;
+      let lastProcessedEventId = state.lastProcessedEventId ?? null;
 
       try {
         const cases = await casebook.listCases(pageSize, offset, 'oldest');
@@ -154,6 +162,8 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
         if (cases.length === 0) {
           offset = 0;
           evidenceIndex = 0;
+          lastProcessedCaseId = null;
+          lastProcessedEventId = null;
         } else {
           const work: Array<{ item: AgentEventCaseRecord; evidence: AgentEventCaseRecord['evidence'][number] }> = [];
           for (const item of cases) {
@@ -164,7 +174,14 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
             for (const evidence of item.evidence) work.push({ item, evidence });
           }
 
-          const startIndex = Math.min(evidenceIndex, work.length);
+          const hasStableCursor = Boolean(lastProcessedCaseId && lastProcessedEventId);
+          const stableCursorIndex = hasStableCursor
+            ? work.findIndex((item) => item.item.caseId === lastProcessedCaseId && item.evidence.eventId === lastProcessedEventId)
+            : -1;
+          // Legacy numeric cursor is used only until the first stable pair is persisted.
+          const startIndex = hasStableCursor
+            ? (stableCursorIndex >= 0 ? stableCursorIndex + 1 : 0)
+            : Math.min(evidenceIndex, work.length);
           let index = startIndex;
           for (; index < work.length && evaluated < maxEvaluations; index += 1) {
             const current = work[index];
@@ -182,10 +199,14 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
             }
             evaluated += 1;
             evidenceIndex = index + 1;
+            lastProcessedCaseId = current.item.caseId;
+            lastProcessedEventId = current.evidence.eventId;
             const checkpoint = {
               ...state,
               nextCaseOffset: offset,
               nextEvidenceIndex: evidenceIndex,
+              lastProcessedCaseId,
+              lastProcessedEventId,
               totalEvaluated: state.totalEvaluated + evaluated,
               totalAttached: state.totalAttached + attached,
               lastCycleStartedAtUtc: startedAtUtc,
@@ -198,6 +219,8 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
           if (evidenceIndex >= work.length) {
             offset += cases.length;
             evidenceIndex = 0;
+            lastProcessedCaseId = null;
+            lastProcessedEventId = null;
             if (cases.length < pageSize) offset = 0;
           }
         }
@@ -211,6 +234,8 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
         ...state,
         nextCaseOffset: offset,
         nextEvidenceIndex: evidenceIndex,
+        lastProcessedCaseId,
+        lastProcessedEventId,
         totalCycles: state.totalCycles + 1,
         totalEvaluated: state.totalEvaluated + evaluated,
         totalAttached: state.totalAttached + attached,
