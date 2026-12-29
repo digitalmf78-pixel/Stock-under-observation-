@@ -18,7 +18,7 @@ import {
 
 export interface AimiStoreRouterDependencies {
   requireAuth: typeof requireAuth;
-  requireAdminAuth: typeof dependencies.requireAdminAuth;
+  requireAdminAuth: typeof adminAuth.requireAdminAuth;
   createPool: typeof createPool;
   appendAimiEvent: typeof appendAimiEvent;
   getOrCreateUser: typeof getOrCreateUser;
@@ -33,7 +33,7 @@ export interface AimiStoreRouterDependencies {
 
 const defaultDependencies: AimiStoreRouterDependencies = {
   requireAuth,
-  requireAdminAuth: dependencies.requireAdminAuth,
+  requireAdminAuth: adminAuth.requireAdminAuth,
   createPool,
   appendAimiEvent,
   getOrCreateUser,
