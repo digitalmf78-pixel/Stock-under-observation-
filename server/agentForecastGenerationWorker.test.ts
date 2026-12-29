@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  createAgentForecastGenerationWorker,
+  type AgentForecastGenerationState,
+} from './agentForecastGenerationWorker.ts';
+import type { AgentScannerSnapshot } from './agentScannerAdapter.ts';
+import type { AgentForecastLedgerDocument, AgentForecastHorizon } from './agentForecastLedger.ts';
+import type { AgentHistoricalAnalogueGenerationResult } from './agentHistoricalAnalogueService.ts';
+
+function snapshot(sessionDate: string, symbols: string[]): AgentScannerSnapshot {
+  return {
+    schemaVersion: 1, status: 'READY', source: 'EXISTING_NSE_SCANNER',
+    readOnly: true, latestSessionDate: sessionDate, capturedAtUtc: '2026-12-29T01:00:00.000Z',
+    freshnessStatus: 'NOT_EVALUATED', rowCount: symbols.length,
+    rows: symbols.map(symbol => ({
+      symbol, companyName: symbol, sector: 'UNAVAILABLE', series: 'EQ',
+      asOfSessionDate: sessionDate, closePrice: 100, changePct: 0, volume: 1000,
+      turnoverCr: 1, avgTurnover20DCr: 1, deliveryPct: null, avgDelivery5D: null,
+      rvol: null, ema21: null, ema44: null, rsi14: null, atrPct: null,
+      swingTier: 'NONE', deliveryCategory: 'NONE', liquidityPass: false,
+      latestSignalSetup: null, latestV8Score: null, sourceUpdatedAtUtc: null,
+    })),
+  };
+}
+
+function emptyLedger(): AgentForecastLedgerDocument {
+  return { schemaVersion: 1, revision: 0, updatedAtUtc: '2026-12-29T01:00:00.000Z', events: [] };
+}
+
+function recorded(symbol: string, horizon: AgentForecastHorizon): AgentHistoricalAnalogueGenerationResult {
+  return {
+    status: 'RECORDED',
+    forecast: {
+      status: 'READY', symbol, horizon, target: 'CLOSE_ABOVE_BASELINE',
+      modelId: 'model', modelVersion: '1', asOfSessionDate: '2026-12-29',
+      trainingDataCutoffDate: '2026-12-29', trainingDatasetHash: 'a'.repeat(64),
+      probabilityAboveBaselinePct: 55, confidenceInterval95Pct: null,
+      sampleCount: 30, distinctSymbolCount: 10, effectiveSampleSize: 20,
+      sampleQuality: 'LOW_SAMPLE', featureSnapshot: {}, limitations: [],
+      counterEvidence: [], invalidationConditions: [],
+    },
+    ledgerEvent: { forecastId: 'b'.repeat(64), eventType: 'ISSUED' },
+    duplicate: false,
+  };
+}
+
+test('automatic forecast generation processes a bounded Scanner batch and resumes from durable cursor', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-'));
+  const statePath = path.join(dir, 'state.json');
+  let current = snapshot('2026-12-29', ['CCC', 'AAA', 'BBB']);
+  const generated: Array<{ symbol: string; horizons: AgentForecastHorizon[] }> = [];
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    batchSize: 2,
+    scanner: { async readSnapshot() { return current; } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        generated.push({ symbol, horizons: [...horizons] });
+        return horizons.map(horizon => recorded(symbol, horizon));
+      },
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  });
+
+  try {
+    const first = await worker.runCycle();
+    assert.equal(first.status, 'SUCCESS');
+    assert.equal(first.scannerSymbols, 3);
+    assert.equal(first.symbolsAttempted, 2);
+    assert.equal(first.forecastsRecorded, 10);
+    assert.deepEqual(generated.map(x => x.symbol), ['AAA', 'BBB']);
+
+    const restartedWorker = createAgentForecastGenerationWorker({
+      statePath,
+      batchSize: 2,
+      scanner: { async readSnapshot() { return current; } },
+      ledger: { read: emptyLedger },
+      generator: {
+        async generateForSymbol(symbol, horizons) {
+          generated.push({ symbol, horizons: [...horizons] });
+          return horizons.map(horizon => recorded(symbol, horizon));
+        },
+      },
+      now: () => new Date('2026-12-29T02:15:00.000Z'),
+    });
+    const second = await restartedWorker.runCycle();
+    assert.equal(second.status, 'SESSION_COMPLETE');
+    assert.equal(second.symbolsAttempted, 1);
+    assert.equal(second.forecastsRecorded, 5);
+    assert.deepEqual(generated.map(x => x.symbol), ['AAA', 'BBB', 'CCC']);
+
+    const third = await restartedWorker.runCycle();
+    assert.equal(third.status, 'SESSION_COMPLETE');
+    assert.equal(third.symbolsAttempted, 0);
+    assert.equal(generated.length, 3);
+
+    const persisted = JSON.parse(fs.readFileSync(statePath, 'utf8')) as AgentForecastGenerationState;
+    assert.equal(persisted.completedSessionDate, '2026-12-29');
+    assert.equal(persisted.totalForecastsRecorded, 15);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('automatic generation resets the symbol cursor for a new validated session', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-session-'));
+  const statePath = path.join(dir, 'state.json');
+  let current = snapshot('2026-12-29', ['AAA', 'BBB']);
+  const generated: string[] = [];
+  const worker = createAgentForecastGenerationWorker({
+    statePath, batchSize: 1,
+    scanner: { async readSnapshot() { return current; } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        generated.push(symbol);
+        return horizons.map(horizon => recorded(symbol, horizon));
+      },
+    },
+  });
+  try {
+    await worker.runCycle();
+    current = snapshot('2026-12-30', ['AAA', 'BBB']);
+    const next = await worker.runCycle();
+    assert.equal(next.sessionDate, '2026-12-30');
+    assert.equal(next.symbolsAttempted, 1);
+    assert.deepEqual(generated, ['AAA', 'AAA']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('unavailable Scanner snapshot never generates forecasts or advances a session cursor', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-unavailable-'));
+  const statePath = path.join(dir, 'state.json');
+  let calls = 0;
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    scanner: {
+      async readSnapshot() {
+        return {
+          schemaVersion: 1, status: 'UNAVAILABLE', source: 'EXISTING_NSE_SCANNER',
+          readOnly: true, latestSessionDate: null, capturedAtUtc: '2026-12-29T01:00:00.000Z',
+          freshnessStatus: 'NOT_EVALUATED', rowCount: 0, rows: [],
+          unavailableReason: 'NO_VALIDATED_SESSION',
+        };
+      },
+    },
+    ledger: { read: emptyLedger },
+    generator: { async generateForSymbol() { calls += 1; return []; } },
+  });
+  try {
+    const result = await worker.runCycle();
+    assert.equal(result.status, 'UNAVAILABLE');
+    assert.equal(calls, 0);
+    assert.equal((await worker.getStatus()).sessionDate, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
