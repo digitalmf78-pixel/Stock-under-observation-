@@ -270,6 +270,33 @@ test('an empty EQ Scanner universe is unavailable and is not marked complete', a
   }
 });
 
+
+test('separate forecast workers sharing a cursor serialize concurrent cycles', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-concurrent-'));
+  const statePath = path.join(dir, 'state.json');
+  const generated: string[] = [];
+  const makeWorker = () => createAgentForecastGenerationWorker({
+    statePath, batchSize: 1,
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA', 'BBB']); } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        generated.push(symbol);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return horizons.map(horizon => recorded(symbol, horizon));
+      },
+    },
+  });
+  try {
+    const results = await Promise.all([makeWorker().runCycle(), makeWorker().runCycle()]);
+    assert.deepEqual(generated, ['AAA', 'BBB']);
+    assert.deepEqual(results.map(result => result.symbolsAttempted), [1, 1]);
+    assert.equal((await makeWorker().getStatus()).lastSymbol, 'BBB');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('scheduler stop drains its active cycle', async () => {
   let release: (() => void) | undefined;
   let started: (() => void) | undefined;
