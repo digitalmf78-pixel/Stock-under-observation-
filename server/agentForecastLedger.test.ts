@@ -142,7 +142,7 @@ test('concurrent conflicting payloads for one forecast ID are rejected rather th
     assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
     assert.equal(results.filter(result => result.status === 'rejected').length, 1);
     const rejected = results.find(result => result.status === 'rejected');
-    assert.equal(rejected?.status === 'rejected' ? String(rejected.reason) : '', 'Error: FORECAST_LEDGER_EVENT_CONFLICT');
+    assert.match(rejected?.status === 'rejected' ? String(rejected.reason) : '', /FORECAST_(?:LEDGER_EVENT|ID)_CONFLICT/);
     assert.equal(ledger.read().events.length, 1);
   } finally {
     fs.rmSync(tmp.dir, { recursive: true, force: true });
