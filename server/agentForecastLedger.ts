@@ -330,7 +330,10 @@ function validateIssue(input: AgentForecastIssue): void {
 export function createAgentForecastLedger(options: AgentForecastLedgerOptions = {}) {
   const ledgerPath = options.ledgerPath ?? AGENT_FORECAST_LEDGER_PATH;
   const now = options.now ?? (() => new Date());
-  const maxEvents = Math.min(AGENT_FORECAST_LEDGER_MAX_EVENTS, Math.max(100, Math.floor(options.maxEvents ?? AGENT_FORECAST_LEDGER_MAX_EVENTS)));
+  const requestedMaxEvents = options.maxEvents;
+  const maxEvents = typeof requestedMaxEvents === 'number' && Number.isFinite(requestedMaxEvents)
+    ? Math.min(AGENT_FORECAST_LEDGER_MAX_EVENTS, Math.max(100, Math.floor(requestedMaxEvents)))
+    : AGENT_FORECAST_LEDGER_MAX_EVENTS;
 
   const nowUtc = () => now().toISOString();
 
