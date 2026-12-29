@@ -220,3 +220,52 @@ test('generation failure does not advance the durable cursor past the failed sym
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('automatic generation restarts the cursor when the Scanner universe changes within a session', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-universe-'));
+  const statePath = path.join(dir, 'state.json');
+  let current = snapshot('2026-12-29', ['AAA', 'BBB']);
+  const generated: string[] = [];
+  const worker = createAgentForecastGenerationWorker({
+    statePath, batchSize: 1,
+    scanner: { async readSnapshot() { return current; } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        generated.push(symbol);
+        return horizons.map(horizon => recorded(symbol, horizon));
+      },
+    },
+  });
+  try {
+    await worker.runCycle();
+    current = snapshot('2026-12-29', ['AAA', 'BBB', 'CCC']);
+    const result = await worker.runCycle();
+    assert.equal(result.symbolsAttempted, 1);
+    assert.deepEqual(generated, ['AAA', 'AAA']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an empty EQ Scanner universe is unavailable and is not marked complete', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-empty-'));
+  const statePath = path.join(dir, 'state.json');
+  let calls = 0;
+  const empty = snapshot('2026-12-29', []);
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    scanner: { async readSnapshot() { return empty; } },
+    ledger: { read: emptyLedger },
+    generator: { async generateForSymbol() { calls += 1; return []; } },
+  });
+  try {
+    const result = await worker.runCycle();
+    assert.equal(result.status, 'UNAVAILABLE');
+    assert.equal(calls, 0);
+    assert.equal((await worker.getStatus()).completedSessionDate, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
