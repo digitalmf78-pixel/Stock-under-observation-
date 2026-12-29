@@ -1112,10 +1112,11 @@ export async function createExpressApp(
         totalEvents: document.events.length,
         revision: document.revision,
         events: document.events.slice(offset, offset + limit),
-        probabilityGeneration: 'NOT_ENABLED',
+        probabilityGeneration: 'ENABLED_ON_DEMAND',
         limitations: [
-          'Ledger records deterministic probabilities only; no forecast generator is enabled in this stage.',
-          'No calibrated-probability claim is made until matured forecast outcomes provide sufficient evidence.',
+          'Forecast generation is available only through the admin-authenticated request endpoint; no automatic forecast scheduler is enabled.',
+          'The historical-analogue estimator is experimental and price-only; no empirically calibrated-probability claim is made.',
+          'Forecasts are resolved only after the exact requested number of subsequent validated EQ bars matures.',
           'Filesystem persistence is process-local and does not prove cross-host or 24/7 durability.',
         ],
       });
