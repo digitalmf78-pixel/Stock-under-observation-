@@ -2563,7 +2563,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/advisor/memory', async (_req, res) => {
+  app.get('/api/advisor/memory', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       const memory = loadAgentMemory();
       res.json({
