@@ -1,0 +1,75 @@
+/**
+ * Normalizes AIMI worker result vocabularies to the bounded SQL checkpoint
+ * contract. The original result status and worker metrics are retained in
+ * cursorJson so PARTIAL / UNAVAILABLE / SESSION_COMPLETE are never collapsed
+ * in the diagnostic projection.
+ */
+export type AimiCheckpointStatus = 'IDLE' | 'RUNNING' | 'OK' | 'FAILED';
+export type AimiWorkerResultStatus =
+  | 'IDLE'
+  | 'RUNNING'
+  | 'SUCCESS'
+  | 'PARTIAL'
+  | 'UNAVAILABLE'
+  | 'SESSION_COMPLETE'
+  | 'FAILED';
+
+export interface AimiWorkerCheckpointProjection {
+  lastStatus: AimiCheckpointStatus;
+  lastSessionDate?: string;
+  lastError: string | null;
+  cursorJson: Record<string, unknown>;
+}
+
+/** Unknown statuses fail closed; callers must not silently treat them as OK. */
+export function mapAimiWorkerStatusToCheckpointStatus(
+  status: string,
+): AimiCheckpointStatus | null {
+  switch (status) {
+    case 'IDLE': return 'IDLE';
+    case 'RUNNING': return 'RUNNING';
+    case 'SUCCESS':
+    case 'SESSION_COMPLETE': return 'OK';
+    case 'PARTIAL':
+    case 'UNAVAILABLE':
+    case 'FAILED': return 'FAILED';
+    default: return null;
+  }
+}
+
+export function buildAimiWorkerCheckpointProjection(input: {
+  resultStatus: string;
+  metadata?: Record<string, unknown>;
+  lastSessionDate?: string | null;
+  errors?: readonly string[];
+}): AimiWorkerCheckpointProjection | null {
+  const lastStatus = mapAimiWorkerStatusToCheckpointStatus(input.resultStatus);
+  if (!lastStatus) return null;
+  const errors = (input.errors ?? []).slice(0, 20)
+    .map((error) => String(error).slice(0, 300));
+  return {
+    lastStatus,
+    ...(input.lastSessionDate ? { lastSessionDate: input.lastSessionDate } : {}),
+    lastError: errors.length ? errors.join('; ').slice(0, 500) : null,
+    cursorJson: {
+      schemaVersion: 1,
+      resultStatus: input.resultStatus,
+      ...(input.metadata ?? {}),
+      errorCount: errors.length,
+    },
+  };
+}
+
+/** The event consumer exposes counters rather than a named cycle status. */
+export function deriveAimiEventConsumerResultStatus(input: {
+  claimed: number;
+  retried: number;
+  terminalFailed: number;
+  lostLease: number;
+  errors: readonly string[];
+}): 'IDLE' | 'SUCCESS' | 'PARTIAL' {
+  if (input.claimed === 0) return 'IDLE';
+  if (input.retried > 0 || input.terminalFailed > 0 ||
+      input.lostLease > 0 || input.errors.length > 0) return 'PARTIAL';
+  return 'SUCCESS';
+}
