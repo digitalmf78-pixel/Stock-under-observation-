@@ -131,7 +131,8 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
         completedAtUtc: now().toISOString(),
       };
     }
-    inFlight = (async () => {
+    // Serialize separate refresher instances in this Node process. This is not a distributed lease.
+    inFlight = withFileLock(statePath + '.cycle', async () => {
       const startedAtUtc = now().toISOString();
       const state = await withFileLock(statePath, () => {
         const current = readState();
@@ -227,7 +228,7 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
         errors,
         completedAtUtc,
       };
-    })().finally(() => {
+    }).finally(() => {
       inFlight = null;
     });
     return inFlight;
