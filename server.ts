@@ -1126,12 +1126,12 @@ export async function createExpressApp(
         totalEvents: document.events.length,
         revision: document.revision,
         events: document.events.slice(offset, offset + limit),
-        probabilityGeneration: 'ENABLED_ON_DEMAND',
+        probabilityGeneration: 'ENABLED_SCHEDULED_AND_ON_DEMAND',
         limitations: [
-          'Forecast generation is available only through the admin-authenticated request endpoint; no automatic forecast scheduler is enabled.',
+          'Forecast generation runs in bounded batches from the existing read-only Scanner universe; an admin-authenticated request endpoint remains available.',
           'The historical-analogue estimator is experimental and price-only; no empirically calibrated-probability claim is made.',
           'Forecasts are resolved only after the exact requested number of subsequent validated EQ bars matures.',
-          'Filesystem persistence is process-local and does not prove cross-host or 24/7 durability.',
+          'The scheduler runs inside the Node server process; process sleep/restart can pause generation, and filesystem persistence does not prove cross-host or 24/7 durability.',
         ],
       });
     } catch (err) {
