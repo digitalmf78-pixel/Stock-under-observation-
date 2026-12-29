@@ -43,6 +43,7 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 | AIMI-24-30 | MEDIUM | CODED — CI PENDING | `server/agentEventStore.ts`, `server/agentEventConsumer.ts` | Expired event leases bypassed exponential retry backoff and could be reclaimed immediately. | Lease recovery now applies the consumer's capped exponential retry delay; retry-boundary and terminal-attempt regressions added. |
 | AIMI-24-31 | MEDIUM | PARTIAL — CODED / CI PENDING | `server.ts`, `server/agentServerLifecycle.ts` | Delayed startup could continue through shutdown and reach later startup work. | A shared lifecycle owns/cancels the delayed startup timer and blocks worker bootstrap/post-warmup continuation after shutdown. Helper tests added; already-running warmup operations are not forcibly aborted, and process-level SIGTERM/SIGINT integration remains. |
 | AIMI-24-32 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerLifecycle.ts`, lifecycle tests | `process.once` removed a signal listener after the first SIGTERM/SIGINT; a repeated same signal could fall through to Node's default immediate termination during graceful drain. | Persistent signal handlers now remain installed until process exit; the shared shutdown guard keeps cleanup idempotent. EventEmitter regression emits SIGTERM twice and then SIGINT, asserting one shutdown start and retained listeners. Exact-head CI pending. |
+| AIMI-24-33 | MEDIUM | CODED — CI PENDING | `server.ts`, `server/agentServerShutdownController.ts`, shutdown controller tests | Server shutdown's signal/drain/close/exit sequence was embedded in `startServer()` and lacked real process-level verification of graceful and forced-deadline behavior. | Extracted the exact production shutdown sequence into an injectable controller used by `server.ts`; added child-process tests that send real SIGTERM, verify successful worker drain and clean exit, and verify a hung worker triggers bounded drain timeout, HTTP close, and non-zero exit. CI pending. |
 
 ## Additional integrity findings
 
@@ -346,3 +347,14 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - **Fix**: `registerAgentServerShutdownSignals()` now registers persistent `process.on` handlers. The existing shared `beginShutdown()` guard makes repeated callbacks no-ops after the first shutdown begins; handlers remain active until process exit.
 - **Regression**: EventEmitter test sends SIGTERM twice followed by SIGINT and asserts shutdown starts exactly once while both listeners remain registered.
 - **Remaining gate**: exact-head TypeScript/lint/test/build/replay CI and a full child-process SIGTERM/SIGINT integration test remain pending. No merge, live SQL operation, AI Studio sync, or publish was performed.
+
+
+## Server shutdown child-process integration (2026-12-29)
+
+- **AIMI-24-33 — MEDIUM — CODED / exact-head CI pending**: `server.ts` shutdown lifecycle.
+- Extracted the production shutdown signal registration, idempotent begin-shutdown gate, worker drain deadline, Vite close, HTTP close, and exit-code selection into `server/agentServerShutdownController.ts`. `server.ts` now calls this same controller, passing its actual lifecycle, five scheduler instances, Vite close, HTTP server close, and process exit.
+- Added real child-process integration tests under `server/agentServerShutdownController.test.ts`: send OS SIGTERM to a Node child and assert worker drain + clean exit; send SIGTERM to a child with a hung worker and assert the bounded drain timeout is logged, HTTP close is reached, and exit code is non-zero. These tests are skipped on Windows because POSIX signal delivery semantics differ; CI runs on Ubuntu.
+- The helper/controller and tests are included by the existing `server/*.test.ts` test glob.
+- Code commits: `fc0490bdcbedb0efad77e2fbfa48c574f955a9b6` (controller source), `76cd68ccad792fe31a6e88a67858d99536151eef` (child-process tests), `2fc53fc50023a63095413c1b2cbdf9c90cc63a40` (server wiring), `559559254412684a48ecca593bb2dc50402914fe` (controller added to remediation branch after branch-ref reconciliation).
+- Exact-head checks for `559559254412684a48ecca593bb2dc50402914fe` were created and observed QUEUED. No PASS is claimed; no local test execution is claimed.
+- No merge, live SQL operation, AI Studio sync, or publish.
