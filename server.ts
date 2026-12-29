@@ -98,6 +98,7 @@ import { getDefaultAgentFeedPollerStatus, startAgentFeedScheduler, type AgentFee
 import { getDefaultAgentEventConsumerStatus, startAgentEventConsumerScheduler, type AgentEventConsumerScheduler } from './server/agentEventConsumer.ts';
 import { getDefaultAgentPriceContextRefreshStatus, startAgentPriceContextRefreshScheduler, type AgentPriceContextRefreshScheduler } from './server/agentPriceContextRefresh.ts';
 import { agentCauseAssessmentService } from './server/agentCauseAssessmentService.ts';
+import { agentForecastLedger } from './server/agentForecastLedger.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -1089,6 +1090,50 @@ export async function createExpressApp(
   app.get('/api/agent/price-context-status', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
       return res.json(await getDefaultAgentPriceContextRefreshStatus());
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/forecast-ledger', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const rawLimit = req.query.limit;
+      const rawOffset = req.query.offset;
+      const limit = rawLimit === undefined ? 100 : Number(rawLimit);
+      const offset = rawOffset === undefined ? 0 : Number(rawOffset);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 500 ||
+          !Number.isInteger(offset) || offset < 0 || offset > 100_000) {
+        return res.status(400).json({ error: 'Invalid pagination; limit must be 1-500 and offset 0-100000.' });
+      }
+      const document = agentForecastLedger.read();
+      return res.json({
+        status: 'AVAILABLE',
+        totalEvents: document.events.length,
+        revision: document.revision,
+        events: document.events.slice(offset, offset + limit),
+        probabilityGeneration: 'NOT_ENABLED',
+        limitations: [
+          'Ledger records deterministic probabilities only; no forecast generator is enabled in this stage.',
+          'No calibrated-probability claim is made until matured forecast outcomes provide sufficient evidence.',
+          'Filesystem persistence is process-local and does not prove cross-host or 24/7 durability.',
+        ],
+      });
+    } catch (err) {
+      return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
+    }
+  });
+
+  app.get('/api/agent/forecast-calibration', adminAuth.requireAdminAuth, async (_req, res) => {
+    try {
+      return res.json({
+        status: 'AVAILABLE',
+        summaries: agentForecastLedger.calibrationSummaries(),
+        limitations: [
+          'Calibration summaries include only resolved, non-invalidated, non-superseded forecasts.',
+          'Brier scores and reliability bins are research diagnostics; sample quality is reported separately.',
+          'Forecast horizons and model versions are never pooled.',
+        ],
+      });
     } catch (err) {
       return res.status(503).json({ error: (err as Error).message, status: 'UNAVAILABLE' });
     }
