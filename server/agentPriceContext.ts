@@ -50,7 +50,7 @@ export interface AgentEventPriceContext {
 
 export interface AgentPriceHistorySource {
   isLoaded?(): boolean;
-  getLatestSessionRefIso(): string;
+  getLatestValidatedSessionDate(): string | null;
   getHistoryForSymbol(symbol: string): DailyBhavRow[];
 }
 
@@ -298,13 +298,13 @@ export function createAgentPriceContextProvider(
 ) {
   return {
     isReady(): boolean {
-      return source.isLoaded?.() !== false && validIsoDate(source.getLatestSessionRefIso());
+      return source.isLoaded?.() !== false && validIsoDate(source.getLatestValidatedSessionDate());
     },
     evaluateEventSymbol(
       event: Pick<AgentEventRecord, 'eventId' | 'eventTimeUtc'>,
       symbol: string
     ): AgentEventPriceContext {
-      const latestSessionDate = source.getLatestSessionRefIso();
+      const latestSessionDate = source.getLatestValidatedSessionDate();
       if (!validIsoDate(latestSessionDate)) {
         return buildAgentEventPriceContext(event, symbol, [], '');
       }
