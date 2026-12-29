@@ -7959,6 +7959,14 @@ export class NsePipelineEngine {
     return this.getAuditRefDateIso();
   }
 
+  /** Returns the latest completed Bhavcopy session only when its archive passed validation. */
+  public getLatestValidatedSessionDate(): string | null {
+    this.ensureLoaded();
+    return this.latestSessionDate && this.validatedBhavcopySessionDates.has(this.latestSessionDate)
+      ? this.latestSessionDate
+      : null;
+  }
+
   public getAllScreenerRows(): ScreenerRow[] {
     this.ensureLoaded();
     return this.screenerRows;
