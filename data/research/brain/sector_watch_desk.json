@@ -1,10 +1,10 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-29T14:40:43.084Z",
+  "lastUpdatedUtc": "2026-12-29T23:12:29.913Z",
   "sessionsProcessed": 7,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-29T14:40:39.872Z",
+  "feedAsOf": "2026-12-29T23:12:25.056Z",
   "heavyweightDampedCount": 4,
   "dampedSectors": [
     "Dairy Products",
@@ -44,13 +44,13 @@
       "rotationStatus": "IMPROVING"
     },
     {
-      "sector": "Pharmaceuticals",
+      "sector": "Hospital",
       "primaryChangePct": 0.54,
       "indexChangePct": 0.54,
-      "universeAvgChangePct": null,
+      "universeAvgChangePct": -0.32,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 37.5,
-      "avgDeliveryPct": 53.1,
+      "breadthPct": 40,
+      "avgDeliveryPct": 56.3,
       "rotationStatus": "NEUTRAL"
     }
   ],
@@ -96,7 +96,7 @@
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 12,
+  "announcementRiskCount": 10,
   "announcementRedFlags": [
     {
       "symbol": "DIVISLAB",
@@ -142,9 +142,9 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T14:40:39.872Z), covering 82 sector(s).",
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T23:12:25.056Z), covering 82 sector(s).",
     "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Dairy Products, 2/3 Wheelers, Chemicals, IT Enabled Services.",
-    "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -193,7 +193,7 @@
       "sessionDate": "2026-12-29",
       "feedSource": "LIVE_DAMPED",
       "heavyweightDampedCount": 4,
-      "announcementRiskCount": 12,
+      "announcementRiskCount": 10,
       "topSector": "2/3 Wheelers"
     }
   ]

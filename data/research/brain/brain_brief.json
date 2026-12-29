@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-29T14:40:43.434Z",
+  "lastUpdatedUtc": "2026-12-29T23:12:30.242Z",
   "marketRegime": "CAUTION_50_PCT",
   "previousMarketRegime": "CAUTION_50_PCT",
   "regimeShifted": false,
   "synthesisMode": "DETERMINISTIC_FALLBACK",
-  "executiveBrief": "• रडार लॉगबुक: 4 वॉचलिस्ट, 58 ट्रिगर (0 नए आज), विन रेट 32.76%\n• ब्रेकआउट स्थिरता: SL/फ़ेलियर दर 80.6% | इंस्टिट्यूशनल: 173 आधिकारिक XBRL/BSE, 494 डिस्ट्रीब्यूशन ट्रैप, डील स्रोत: 30D Bulk/Block: 3289 fetched; 3270 verified; 19 unverified; latest verified date 2026-12-24\n• सेक्टर वॉच (LIVE_DAMPED): लीडर 2/3 Wheelers, डैम्प्ड 4, फ़ाइलिंग जोखिम 12\n• स्ट्रैटेजी डिस्कवरी (सक्रिय): 0 तैयार, 3 शैडो टेस्टिंग\n• ट्रेंड टेम्पलेट: Trend Template (8-Rule Stage 2) [READ_ONLY | 3157 stocks]: 0 STAGE2_ALIGNED_STUDY, 0 NON_STAGE2_STUDY, 3157 INCOMPLETE_DATA | EMA21↗+EMA44↗: 294 | OVEREXTENDED_NO_CHASE: 106 (score/SL untouched, cap <= 50%).\n• AIMI Forecast (PARTIAL): 0 symbol-horizon estimates; target P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions (not trade profitability or a trade signal).\n  - Limitation: Forecast target is P(CLOSE_ABOVE_BASELINE) after the stated number of validated EQ sessions; it is not trade profitability or benchmark outperformance.\n  - Limitation: Calibration diagnostics are strictly point-in-time descriptive metrics; they do not prove empirical calibration or remove cross-symbol/common-shock dependence.\n  - चेतावनी: Breakout Failure Spike\n  - चेतावनी: Institutional Flow Anomaly\n  - चेतावनी: Heavyweight Sector Distortion Damped",
+  "executiveBrief": "• रडार लॉगबुक: 4 वॉचलिस्ट, 58 ट्रिगर (0 नए आज), विन रेट 32.76%\n• ब्रेकआउट स्थिरता: SL/फ़ेलियर दर 80.6% | इंस्टिट्यूशनल: 173 आधिकारिक XBRL/BSE, 494 डिस्ट्रीब्यूशन ट्रैप, डील स्रोत: 30D Bulk/Block: 3289 fetched; 3270 verified; 19 unverified; latest verified date 2026-12-24\n• सेक्टर वॉच (LIVE_DAMPED): लीडर 2/3 Wheelers, डैम्प्ड 4, फ़ाइलिंग जोखिम 10\n• स्ट्रैटेजी डिस्कवरी (सक्रिय): 0 तैयार, 3 शैडो टेस्टिंग\n• ट्रेंड टेम्पलेट: Trend Template (8-Rule Stage 2) [READ_ONLY | 3157 stocks]: 0 STAGE2_ALIGNED_STUDY, 0 NON_STAGE2_STUDY, 3157 INCOMPLETE_DATA | EMA21↗+EMA44↗: 294 | OVEREXTENDED_NO_CHASE: 106 (score/SL untouched, cap <= 50%).\n• AIMI Forecast (PARTIAL): 0 symbol-horizon estimates; target P(CLOSE_ABOVE_BASELINE) after N validated EQ sessions (not trade profitability or a trade signal).\n  - Limitation: Forecast target is P(CLOSE_ABOVE_BASELINE) after the stated number of validated EQ sessions; it is not trade profitability or benchmark outperformance.\n  - Limitation: Calibration diagnostics are strictly point-in-time descriptive metrics; they do not prove empirical calibration or remove cross-symbol/common-shock dependence.\n  - चेतावनी: Breakout Failure Spike\n  - चेतावनी: Institutional Flow Anomaly\n  - चेतावनी: Heavyweight Sector Distortion Damped",
   "hasGeminiKey": false,
   "telegramDigestSent": false,
   "lastTelegramDigestSessionDate": "2026-12-18",
@@ -33,7 +33,7 @@
       "severity": "MEDIUM",
       "sourceDesk": "sectorWatchDesk",
       "title": "Announcement Risk Alerts",
-      "detail": "12 negative/risk-alert corporate filing(s) in cached announcements."
+      "detail": "10 negative/risk-alert corporate filing(s) in cached announcements."
     }
   ],
   "shortlistDebate": {
@@ -85,7 +85,7 @@
             "priceAbove50Dma": true,
             "pctAbove52WLowGte30": false,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": false
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 343,
@@ -98,8 +98,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 15.88,
             "pctFrom52WHigh": 12.1,
-            "rsProxyScore": 50,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -126,15 +126,15 @@
           },
           "summary": {
             "passedCount": 3,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (3/7 pass, 1 null) | RS 50 | EMA21 → / EMA44 → | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (3/6 pass, 2 null) | RS NULL | EMA21 → / EMA44 → | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       },
       {
@@ -179,7 +179,7 @@
             "priceAbove50Dma": true,
             "pctAbove52WLowGte30": true,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": true
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 5150,
@@ -192,8 +192,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 33.04,
             "pctFrom52WHigh": 3.19,
-            "rsProxyScore": 78,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -219,16 +219,16 @@
             "triggeredBy": []
           },
           "summary": {
-            "passedCount": 7,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "passedCount": 6,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (7/7 pass, 1 null) | RS 78 | EMA21 ↗ / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (6/6 pass, 2 null) | RS NULL | EMA21 ↗ / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       },
       {
@@ -273,7 +273,7 @@
             "priceAbove50Dma": true,
             "pctAbove52WLowGte30": true,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": false
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 2721.3,
@@ -286,8 +286,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 36.47,
             "pctFrom52WHigh": 15.45,
-            "rsProxyScore": 64,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -314,15 +314,15 @@
           },
           "summary": {
             "passedCount": 5,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (5/7 pass, 1 null) | RS 64 | EMA21 ↗ / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (5/6 pass, 2 null) | RS NULL | EMA21 ↗ / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       }
     ]
@@ -361,7 +361,7 @@
         "flags": [
           "INSUFFICIENT_EVIDENCE"
         ],
-        "hinglishNote": "BALKRISIND (2026-12-28): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY AUTO). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (4/7 pass, 1 null) | RS 55 | EMA21 ↘ / EMA44 → | Extension OK [52W>=200d proxy] [READ_ONLY]",
+        "hinglishNote": "BALKRISIND (2026-12-28): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY AUTO). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (4/6 pass, 2 null) | RS NULL | EMA21 ↘ / EMA44 → | Extension OK [52W>=200d proxy] [READ_ONLY]",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
           "capPct": 50,
@@ -398,7 +398,7 @@
             "priceAbove50Dma": false,
             "pctAbove52WLowGte30": false,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": false
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 2262,
@@ -411,8 +411,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 15.13,
             "pctFrom52WHigh": 18.49,
-            "rsProxyScore": 55,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -439,15 +439,15 @@
           },
           "summary": {
             "passedCount": 4,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (4/7 pass, 1 null) | RS 55 | EMA21 ↘ / EMA44 → | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (4/6 pass, 2 null) | RS NULL | EMA21 ↘ / EMA44 → | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       },
       {
@@ -465,7 +465,7 @@
         "flags": [
           "INSUFFICIENT_EVIDENCE"
         ],
-        "hinglishNote": "LOTUSDEV (2026-12-28): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY REALTY). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (5/7 pass, 1 null) | RS 59 | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]",
+        "hinglishNote": "LOTUSDEV (2026-12-28): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY REALTY). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (5/6 pass, 2 null) | RS NULL | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
           "capPct": 50,
@@ -502,7 +502,7 @@
             "priceAbove50Dma": false,
             "pctAbove52WLowGte30": true,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": false
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 199.26,
@@ -515,8 +515,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 94.97,
             "pctFrom52WHigh": 21.05,
-            "rsProxyScore": 59,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -543,15 +543,15 @@
           },
           "summary": {
             "passedCount": 5,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (5/7 pass, 1 null) | RS 59 | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (5/6 pass, 2 null) | RS NULL | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       },
       {
@@ -569,7 +569,7 @@
         "flags": [
           "INSUFFICIENT_EVIDENCE"
         ],
-        "hinglishNote": "INDHOTEL (2026-12-24): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY INDIA TOURISM). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (7/7 pass, 1 null) | RS 92 | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]",
+        "hinglishNote": "INDHOTEL (2026-12-24): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY INDIA TOURISM). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (6/6 pass, 2 null) | RS NULL | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
           "capPct": 50,
@@ -606,7 +606,7 @@
             "priceAbove50Dma": true,
             "pctAbove52WLowGte30": true,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": true
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 911,
@@ -619,8 +619,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 61.24,
             "pctFrom52WHigh": 2.47,
-            "rsProxyScore": 92,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -646,16 +646,16 @@
             "triggeredBy": []
           },
           "summary": {
-            "passedCount": 7,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "passedCount": 6,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (7/7 pass, 1 null) | RS 92 | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (6/6 pass, 2 null) | RS NULL | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       },
       {
@@ -673,7 +673,7 @@
         "flags": [
           "INSUFFICIENT_EVIDENCE"
         ],
-        "hinglishNote": "BAJFINANCE (2026-12-23): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY FINANCIAL SERVICES). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (7/7 pass, 1 null) | RS 82 | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]",
+        "hinglishNote": "BAJFINANCE (2026-12-23): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY FINANCIAL SERVICES). Shadow cap <= 50%. Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (6/6 pass, 2 null) | RS NULL | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
           "capPct": 50,
@@ -710,7 +710,7 @@
             "priceAbove50Dma": true,
             "pctAbove52WLowGte30": true,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": true
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 1090.3,
@@ -723,8 +723,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 38.38,
             "pctFrom52WHigh": 7.32,
-            "rsProxyScore": 82,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -750,16 +750,16 @@
             "triggeredBy": []
           },
           "summary": {
-            "passedCount": 7,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "passedCount": 6,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (7/7 pass, 1 null) | RS 82 | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (6/6 pass, 2 null) | RS NULL | EMA21 → / EMA44 ↗ | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       },
       {
@@ -777,7 +777,7 @@
         "flags": [
           "UNMAPPED_SECTOR_DRAG"
         ],
-        "hinglishNote": "ALLDIGI (2026-12-22): LIQUIDITY_TRAP (RVOL 0.64x). Sector unmapped (UNMAPPED_SECTOR_DRAG). Read-only shadow diagnostic (cap <= 50%). Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (3/7 pass, 1 null) | RS 42 | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]",
+        "hinglishNote": "ALLDIGI (2026-12-22): LIQUIDITY_TRAP (RVOL 0.64x). Sector unmapped (UNMAPPED_SECTOR_DRAG). Read-only shadow diagnostic (cap <= 50%). Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (3/6 pass, 2 null) | RS NULL | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
           "capPct": 50,
@@ -814,7 +814,7 @@
             "priceAbove50Dma": false,
             "pctAbove52WLowGte30": false,
             "pctFrom52WHighLte25": true,
-            "rsProxyGte70": false
+            "rsProxyGte70": null
           },
           "metrics": {
             "close": 783.35,
@@ -827,8 +827,8 @@
             "range52WBasis": "PROXY_200D_PLUS",
             "pctAbove52WLow": 11.91,
             "pctFrom52WHigh": 14.39,
-            "rsProxyScore": 42,
-            "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D"
+            "rsProxyScore": null,
+            "rsProxyMethod": null
           },
           "emaSlope": {
             "ema21": {
@@ -855,15 +855,15 @@
           },
           "summary": {
             "passedCount": 3,
-            "evaluatedCount": 7,
-            "failClosedMissingCount": 1,
+            "evaluatedCount": 6,
+            "failClosedMissingCount": 2,
             "stage2ShadowTag": "INCOMPLETE_DATA"
           },
           "freshness": {
             "status": "EOD_FALLBACK",
             "benchmarkHashPinned": true
           },
-          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (3/7 pass, 1 null) | RS 42 | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]"
+          "hinglishSummary": "Trend Template (8-Rule Stage 2): INCOMPLETE_DATA (3/6 pass, 2 null) | RS NULL | EMA21 ↘ / EMA44 ↘ | Extension OK [52W>=200d proxy] [READ_ONLY]"
         }
       }
     ]
@@ -873,7 +873,7 @@
     "label": "Trend Template (8-Rule Stage 2)",
     "asOfDate": "2026-12-29",
     "benchmarkSymbol": "NIFTY50",
-    "benchmarkLatestDate": "2026-12-29",
+    "benchmarkLatestDate": "2026-12-28",
     "rsProxyMethod": "WEIGHTED_NIFTY50_EXCESS_PERCENTILE_21_63_126_252D",
     "telemetryMode": "READ_ONLY_SHADOW_STUDY",
     "affectsScannerScore": false,
@@ -912,11 +912,11 @@
     "affectsSlFloor": false,
     "asOfDate": "2026-12-29",
     "sentimentSummary": {
-      "rawCount": 76,
-      "dedupedCount": 76,
+      "rawCount": 37,
+      "dedupedCount": 37,
       "excludedPitCount": 0,
-      "noiseCount": 13,
-      "materialCount": 63,
+      "noiseCount": 0,
+      "materialCount": 37,
       "warningsCount": 0
     },
     "summaryCounts": {
@@ -1169,52 +1169,22 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Non Banking Financial Company (NBFC)",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": 9,
-        "momentumDelta": -0.066,
-        "rsScorePct": 0.05,
-        "primaryChangePct": -0.41,
-        "emaRegime": "NEUTRAL",
-        "breadthPct": 57.1,
-        "avgDeliveryPct": 55.6,
-        "deliveryHitsCount": 0,
-        "sentiment5dMean": 0.4,
-        "sentiment20dMean": 0.4,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 1,
-        "materialCount20d": 1,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 1,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": [
-          {
-            "symbol": "BAJFINANCE",
-            "category": "BULLISH_CATALYST",
-            "weight": 0.4,
-            "publishedAt": "2026-12-29",
-            "headline": "The company has fixed Regulation 60(2) Record Date Interest Payment / Redemption / Dividend for the purpose of"
-          }
-        ]
-      },
-      {
         "sector": "Speciality Retail",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
-        "compositeScore": 8.3,
-        "momentumDelta": -0.373,
+        "compositeScore": 8.4,
+        "momentumDelta": -0.08,
         "rsScorePct": 0.26,
         "primaryChangePct": -0.2,
         "emaRegime": "NEUTRAL",
         "breadthPct": 57.1,
         "avgDeliveryPct": 50.7,
         "deliveryHitsCount": 1,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0.284,
-        "sentimentDelta5dVs20d": -0.284,
-        "materialCount5d": 1,
-        "materialCount20d": 19,
+        "sentiment5dMean": null,
+        "sentiment20dMean": 0.3,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 18,
         "bearishWarningCount20d": 0,
         "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
@@ -1287,6 +1257,28 @@
         "topCatalystDrivers": []
       },
       {
+        "sector": "Non Banking Financial Company (NBFC)",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": 7.4,
+        "momentumDelta": -0.164,
+        "rsScorePct": 0.05,
+        "primaryChangePct": -0.41,
+        "emaRegime": "NEUTRAL",
+        "breadthPct": 57.1,
+        "avgDeliveryPct": 55.6,
+        "deliveryHitsCount": 0,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
         "sector": "Hospital",
         "quadrant": "IMPROVING",
         "earlyWarning": "NONE",
@@ -1312,21 +1304,21 @@
         "sector": "Consumer Cyclical",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
-        "compositeScore": 5,
-        "momentumDelta": -0.032,
+        "compositeScore": 5.6,
+        "momentumDelta": -0.08,
         "rsScorePct": 0.26,
         "primaryChangePct": -0.2,
         "emaRegime": "NEUTRAL",
         "breadthPct": 45.9,
         "avgDeliveryPct": 61.8,
         "deliveryHitsCount": 29,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 1,
-        "materialCount20d": 1,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
         "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 1,
+        "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
         "topCatalystDrivers": []
       },
@@ -1515,28 +1507,6 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Private Sector Bank",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": -9.8,
-        "momentumDelta": -0.138,
-        "rsScorePct": -0.4,
-        "primaryChangePct": -0.86,
-        "emaRegime": "IMPROVING",
-        "breadthPct": 33.3,
-        "avgDeliveryPct": 46.1,
-        "deliveryHitsCount": 1,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 4,
-        "materialCount20d": 4,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 0,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": []
-      },
-      {
         "sector": "Logistics Solution Provider",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
@@ -1548,6 +1518,28 @@
         "breadthPct": 66.7,
         "avgDeliveryPct": 43.9,
         "deliveryHitsCount": 0,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
+        "sector": "Private Sector Bank",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": -10.8,
+        "momentumDelta": -0.344,
+        "rsScorePct": -0.4,
+        "primaryChangePct": -0.86,
+        "emaRegime": "IMPROVING",
+        "breadthPct": 33.3,
+        "avgDeliveryPct": 46.1,
+        "deliveryHitsCount": 1,
         "sentiment5dMean": null,
         "sentiment20dMean": null,
         "sentimentDelta5dVs20d": null,
@@ -1640,28 +1632,6 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Consumer Defensive",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": -13.8,
-        "momentumDelta": -0.056,
-        "rsScorePct": 0.11,
-        "primaryChangePct": -0.35,
-        "emaRegime": "LAGGING",
-        "breadthPct": 44.3,
-        "avgDeliveryPct": 59.7,
-        "deliveryHitsCount": 10,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 3,
-        "materialCount20d": 3,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 3,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": []
-      },
-      {
         "sector": "Information Technology",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
@@ -1673,6 +1643,28 @@
         "breadthPct": 45.5,
         "avgDeliveryPct": 60.9,
         "deliveryHitsCount": 2,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
+        "sector": "Consumer Defensive",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": -15.4,
+        "momentumDelta": -0.14,
+        "rsScorePct": 0.11,
+        "primaryChangePct": -0.35,
+        "emaRegime": "LAGGING",
+        "breadthPct": 44.3,
+        "avgDeliveryPct": 59.7,
+        "deliveryHitsCount": 10,
         "sentiment5dMean": null,
         "sentiment20dMean": null,
         "sentimentDelta5dVs20d": null,
@@ -1746,28 +1738,6 @@
         "materialCount20d": 0,
         "bearishWarningCount20d": 0,
         "prNoiseFilteredCount": 0,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": []
-      },
-      {
-        "sector": "Asset Management Company",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": -17.4,
-        "momentumDelta": -0.066,
-        "rsScorePct": 0.05,
-        "primaryChangePct": -0.41,
-        "emaRegime": "LAGGING",
-        "breadthPct": 33.3,
-        "avgDeliveryPct": 65.5,
-        "deliveryHitsCount": 0,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 1,
-        "materialCount20d": 1,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 1,
         "dataCompleteness": "COMPLETE",
         "topCatalystDrivers": []
       },
@@ -1860,24 +1830,24 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Aluminium",
+        "sector": "Asset Management Company",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
-        "compositeScore": -19.6,
-        "momentumDelta": -0.101,
-        "rsScorePct": -0.17,
-        "primaryChangePct": -0.63,
+        "compositeScore": -19.3,
+        "momentumDelta": -0.164,
+        "rsScorePct": 0.05,
+        "primaryChangePct": -0.41,
         "emaRegime": "LAGGING",
         "breadthPct": 33.3,
-        "avgDeliveryPct": 62.9,
+        "avgDeliveryPct": 65.5,
         "deliveryHitsCount": 0,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 2,
-        "materialCount20d": 2,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
         "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 1,
+        "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
         "topCatalystDrivers": []
       },
@@ -1885,7 +1855,7 @@
         "sector": "Technology",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
-        "compositeScore": -20.7,
+        "compositeScore": -20.5,
         "momentumDelta": -0.148,
         "rsScorePct": 0.09,
         "primaryChangePct": -0.37,
@@ -1894,10 +1864,10 @@
         "avgDeliveryPct": 53.4,
         "deliveryHitsCount": 8,
         "sentiment5dMean": null,
-        "sentiment20dMean": -0.05,
+        "sentiment20dMean": -0.009,
         "sentimentDelta5dVs20d": null,
         "materialCount5d": 0,
-        "materialCount20d": 14,
+        "materialCount20d": 11,
         "bearishWarningCount20d": 0,
         "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
@@ -1948,28 +1918,6 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Power Generation",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": -21.1,
-        "momentumDelta": -0.066,
-        "rsScorePct": 0.05,
-        "primaryChangePct": -0.41,
-        "emaRegime": "LAGGING",
-        "breadthPct": 33.3,
-        "avgDeliveryPct": 53.1,
-        "deliveryHitsCount": 1,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 1,
-        "materialCount20d": 1,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 0,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": []
-      },
-      {
         "sector": "Metals & Mining",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
@@ -1992,22 +1940,22 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Tyres & Rubber Products",
+        "sector": "Aluminium",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
-        "compositeScore": -22,
-        "momentumDelta": -0.016,
-        "rsScorePct": 0.36,
-        "primaryChangePct": -0.1,
+        "compositeScore": -21.8,
+        "momentumDelta": -0.252,
+        "rsScorePct": -0.17,
+        "primaryChangePct": -0.63,
         "emaRegime": "LAGGING",
-        "breadthPct": 25,
-        "avgDeliveryPct": 55,
+        "breadthPct": 33.3,
+        "avgDeliveryPct": 62.9,
         "deliveryHitsCount": 0,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 2,
-        "materialCount20d": 2,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
         "bearishWarningCount20d": 0,
         "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
@@ -2102,6 +2050,50 @@
         "topCatalystDrivers": []
       },
       {
+        "sector": "Power Generation",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": -23.4,
+        "momentumDelta": -0.164,
+        "rsScorePct": 0.05,
+        "primaryChangePct": -0.41,
+        "emaRegime": "LAGGING",
+        "breadthPct": 33.3,
+        "avgDeliveryPct": 53.1,
+        "deliveryHitsCount": 1,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
+        "sector": "Tyres & Rubber Products",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": -24.5,
+        "momentumDelta": -0.04,
+        "rsScorePct": 0.36,
+        "primaryChangePct": -0.1,
+        "emaRegime": "LAGGING",
+        "breadthPct": 25,
+        "avgDeliveryPct": 55,
+        "deliveryHitsCount": 0,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
         "sector": "Financial Technology (Fintech)",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
@@ -2141,7 +2133,7 @@
         "materialCount5d": 0,
         "materialCount20d": 0,
         "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 2,
+        "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
         "topCatalystDrivers": []
       },
@@ -2185,7 +2177,7 @@
         "materialCount5d": 0,
         "materialCount20d": 0,
         "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 1,
+        "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
         "topCatalystDrivers": []
       },
@@ -2229,7 +2221,7 @@
         "materialCount5d": 0,
         "materialCount20d": 0,
         "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 1,
+        "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
         "topCatalystDrivers": []
       },
@@ -2410,43 +2402,6 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Specialty Chemicals",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": -31.1,
-        "momentumDelta": -0.115,
-        "rsScorePct": -0.26,
-        "primaryChangePct": -0.72,
-        "emaRegime": "LAGGING",
-        "breadthPct": 11.1,
-        "avgDeliveryPct": 54,
-        "deliveryHitsCount": 0,
-        "sentiment5dMean": 0.267,
-        "sentiment20dMean": 0.267,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 3,
-        "materialCount20d": 3,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 0,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": [
-          {
-            "symbol": "FOSECOIND",
-            "category": "BULLISH_CATALYST",
-            "weight": 0.4,
-            "publishedAt": "2026-12-29",
-            "headline": "Update-Acquisition (including agreement to acquire)-XBRL"
-          },
-          {
-            "symbol": "FOSECOIND",
-            "category": "BULLISH_CATALYST",
-            "weight": 0.4,
-            "publishedAt": "2026-12-29",
-            "headline": "Update on the extension of long stop date for completion of the acquisition"
-          }
-        ]
-      },
-      {
         "sector": "Services",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
@@ -2491,22 +2446,22 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "E-Retail/ E-Commerce",
+        "sector": "Specialty Chemicals",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
-        "compositeScore": -35,
-        "momentumDelta": -0.032,
-        "rsScorePct": 0.26,
-        "primaryChangePct": -0.2,
+        "compositeScore": -32.7,
+        "momentumDelta": -0.115,
+        "rsScorePct": -0.26,
+        "primaryChangePct": -0.72,
         "emaRegime": "LAGGING",
-        "breadthPct": 0,
-        "avgDeliveryPct": 44.1,
+        "breadthPct": 11.1,
+        "avgDeliveryPct": 54,
         "deliveryHitsCount": 0,
         "sentiment5dMean": 0,
         "sentiment20dMean": 0,
         "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 3,
-        "materialCount20d": 3,
+        "materialCount5d": 1,
+        "materialCount20d": 1,
         "bearishWarningCount20d": 0,
         "prNoiseFilteredCount": 0,
         "dataCompleteness": "COMPLETE",
@@ -2567,6 +2522,28 @@
         "emaRegime": "LAGGING",
         "breadthPct": 0,
         "avgDeliveryPct": 51.5,
+        "deliveryHitsCount": 0,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
+        "sector": "E-Retail/ E-Commerce",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": -38.9,
+        "momentumDelta": -0.08,
+        "rsScorePct": 0.26,
+        "primaryChangePct": -0.2,
+        "emaRegime": "LAGGING",
+        "breadthPct": 0,
+        "avgDeliveryPct": 44.1,
         "deliveryHitsCount": 0,
         "sentiment5dMean": null,
         "sentiment20dMean": null,
@@ -2667,28 +2644,6 @@
         "topCatalystDrivers": []
       },
       {
-        "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
-        "quadrant": "LAGGING",
-        "earlyWarning": "NONE",
-        "compositeScore": -59.6,
-        "momentumDelta": -0.4,
-        "rsScorePct": -6.45,
-        "primaryChangePct": null,
-        "emaRegime": "LAGGING",
-        "breadthPct": 33.3,
-        "avgDeliveryPct": 52.5,
-        "deliveryHitsCount": 0,
-        "sentiment5dMean": 0,
-        "sentiment20dMean": 0,
-        "sentimentDelta5dVs20d": 0,
-        "materialCount5d": 1,
-        "materialCount20d": 1,
-        "bearishWarningCount20d": 0,
-        "prNoiseFilteredCount": 2,
-        "dataCompleteness": "COMPLETE",
-        "topCatalystDrivers": []
-      },
-      {
         "sector": "Forest Materials",
         "quadrant": "LAGGING",
         "earlyWarning": "NONE",
@@ -2699,6 +2654,28 @@
         "emaRegime": "LAGGING",
         "breadthPct": 0,
         "avgDeliveryPct": 80.7,
+        "deliveryHitsCount": 0,
+        "sentiment5dMean": null,
+        "sentiment20dMean": null,
+        "sentimentDelta5dVs20d": null,
+        "materialCount5d": 0,
+        "materialCount20d": 0,
+        "bearishWarningCount20d": 0,
+        "prNoiseFilteredCount": 0,
+        "dataCompleteness": "COMPLETE",
+        "topCatalystDrivers": []
+      },
+      {
+        "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
+        "quadrant": "LAGGING",
+        "earlyWarning": "NONE",
+        "compositeScore": -66.2,
+        "momentumDelta": -1,
+        "rsScorePct": -6.45,
+        "primaryChangePct": null,
+        "emaRegime": "LAGGING",
+        "breadthPct": 33.3,
+        "avgDeliveryPct": 52.5,
         "deliveryHitsCount": 0,
         "sentiment5dMean": null,
         "sentiment20dMean": null,
@@ -2895,7 +2872,7 @@
     "autoPromoteBlocked": true,
     "confidenceCapPct": 50,
     "asOfDate": "2026-12-29",
-    "evaluatedAtUtc": "2026-12-29T14:40:43.434Z",
+    "evaluatedAtUtc": "2026-12-29T23:12:30.242Z",
     "thresholds": {
       "minClosedTrades": 30,
       "minDistinctSessions": 15,
@@ -3124,7 +3101,7 @@
     "autoPromoteBlocked": true,
     "confidenceCapPct": 50,
     "asOfDate": "2026-12-29",
-    "evaluatedAtUtc": "2026-12-29T14:40:43.434Z",
+    "evaluatedAtUtc": "2026-12-29T23:12:30.242Z",
     "thresholds": {
       "minClosedTrades": 30,
       "minDistinctSessions": 15,
@@ -3347,8 +3324,8 @@
   "forecastContext": {
     "schemaVersion": 1,
     "status": "PARTIAL",
-    "generatedAtUtc": "2026-12-29T14:40:43.072Z",
-    "asOfCutoffUtc": "2026-12-29T14:40:43.072Z",
+    "generatedAtUtc": "2026-12-29T23:12:29.911Z",
+    "asOfCutoffUtc": "2026-12-29T23:12:29.911Z",
     "requestedSymbols": [
       "TATACAP",
       "TORNTPHARM",
@@ -3719,10 +3696,10 @@
     "sectorWatchDesk": {
       "department": "sectorWatchDesk",
       "lastProcessedSessionDate": "2026-12-29",
-      "lastUpdatedUtc": "2026-12-29T14:40:43.084Z",
+      "lastUpdatedUtc": "2026-12-29T23:12:29.913Z",
       "sessionsProcessed": 7,
       "feedSource": "LIVE_DAMPED",
-      "feedAsOf": "2026-12-29T14:40:39.872Z",
+      "feedAsOf": "2026-12-29T23:12:25.056Z",
       "heavyweightDampedCount": 4,
       "dampedSectors": [
         "Dairy Products",
@@ -3762,13 +3739,13 @@
           "rotationStatus": "IMPROVING"
         },
         {
-          "sector": "Pharmaceuticals",
+          "sector": "Hospital",
           "primaryChangePct": 0.54,
           "indexChangePct": 0.54,
-          "universeAvgChangePct": null,
+          "universeAvgChangePct": -0.32,
           "heavyweightDivergenceDamped": false,
-          "breadthPct": 37.5,
-          "avgDeliveryPct": 53.1,
+          "breadthPct": 40,
+          "avgDeliveryPct": 56.3,
           "rotationStatus": "NEUTRAL"
         }
       ],
@@ -3814,7 +3791,7 @@
           "rotationStatus": "LAGGING"
         }
       ],
-      "announcementRiskCount": 12,
+      "announcementRiskCount": 10,
       "announcementRedFlags": [
         {
           "symbol": "DIVISLAB",
@@ -3860,9 +3837,9 @@
         }
       ],
       "findings": [
-        "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T14:40:39.872Z), covering 82 sector(s).",
+        "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T23:12:25.056Z), covering 82 sector(s).",
         "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Dairy Products, 2/3 Wheelers, Chemicals, IT Enabled Services.",
-        "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+        "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
       ],
       "rollingHistory": [
         {
@@ -3911,7 +3888,7 @@
           "sessionDate": "2026-12-29",
           "feedSource": "LIVE_DAMPED",
           "heavyweightDampedCount": 4,
-          "announcementRiskCount": 12,
+          "announcementRiskCount": 10,
           "topSector": "2/3 Wheelers"
         }
       ]
