@@ -267,7 +267,8 @@ export function buildHistoricalAnalogueForecast(input: {
   const scales = Object.fromEntries(FEATURE_KEYS.map(key => [key, scaleFor(samples.map(sample => sample.features[key]))])) as Record<keyof FeatureVector, { center: number; scale: number }>;
   const ranked = samples.map(sample => ({ sample, distance: distance(targetFeatures, sample.features, scales) }))
     .sort((a, b) => a.distance - b.distance || a.sample.id.localeCompare(b.sample.id));
-  const limit = Math.max(30, Math.min(input.maxNeighbours ?? DEFAULT_NEIGHBOURS, 500));
+  const requestedNeighbours = Number.isInteger(input.maxNeighbours) ? Number(input.maxNeighbours) : DEFAULT_NEIGHBOURS;
+  const limit = Math.max(30, Math.min(requestedNeighbours, 500));
   const selected: typeof ranked = [];
   const perSymbol = new Map<string, number>();
   for (const candidate of ranked) {
