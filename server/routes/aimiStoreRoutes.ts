@@ -2,7 +2,7 @@ import { Router, type NextFunction } from 'express';
 import { requireAuth, type AuthRequest } from '../../src/middleware/auth.ts';
 import { adminAuth } from '../adminAuth.ts';
 import { createPool } from '../../src/db/index.ts';
-import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalPercentage, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord, parseOptionalBoundedString, parseOptionalEnum } from './aimiStoreValidation.ts';
+import { isIsoCalendarDate, parseLimit, parseOptionalBoolean, parseOptionalFiniteNumber, parseOptionalPercentage, parseOptionalIsoDate, parseOptionalIsoUtcTimestamp, parseOptionalRecord, parseOptionalBoundedString, parseRequiredBoundedString, parseOptionalEnum } from './aimiStoreValidation.ts';
 import { createFixedWindowRateLimiter } from './aimiStoreRateLimit.ts';
 import {
   appendAimiEvent,
@@ -127,11 +127,11 @@ aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
 aimiStoreRouter.post('/events', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
-    const eventKey = typeof body.eventKey === 'string' ? body.eventKey.trim() : '';
-    const eventType = typeof body.eventType === 'string' ? body.eventType.trim() : '';
-    const source = typeof body.source === 'string' ? body.source.trim() : '';
-    if (!eventKey || !eventType || !source || !isIsoDate(body.asOfDate)) {
-      res.status(400).json({ error: 'eventKey, eventType, source, and YYYY-MM-DD asOfDate are required.' });
+    const eventKey = parseRequiredBoundedString(body.eventKey, 256);
+    const eventType = parseRequiredBoundedString(body.eventType, 64);
+    const source = parseRequiredBoundedString(body.source, 128);
+    if (!eventKey.valid || !eventType.valid || !source.valid || !isIsoDate(body.asOfDate)) {
+      res.status(400).json({ error: 'eventKey (max 256 chars), eventType (max 64 chars), source (max 128 chars), and YYYY-MM-DD asOfDate are required.' });
       return;
     }
 
@@ -148,11 +148,11 @@ aimiStoreRouter.post('/events', dependencies.requireAdminAuth, aimiWriteRateLimi
     }
     const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const inserted = await dependencies.appendAimiEvent({
-      eventKey,
-      eventType,
+      eventKey: eventKey.value,
+      eventType: eventType.value,
       symbol: symbol.value ?? null,
       asOfDate: body.asOfDate,
-      source,
+      source: source.value,
       severity: severity.value!,
       payloadJson: payload.value,
       createdByUserId: user.id,
@@ -197,9 +197,9 @@ aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
 aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
-    const symbol = typeof body.symbol === 'string' ? body.symbol.trim() : '';
-    if (!symbol || !isIsoDate(body.spikeDate)) {
-      res.status(400).json({ error: 'symbol and YYYY-MM-DD spikeDate are required.' });
+    const symbol = parseRequiredBoundedString(body.symbol, 32, { uppercase: true });
+    if (!symbol.valid || !isIsoDate(body.spikeDate)) {
+      res.status(400).json({ error: 'symbol (max 32 chars) and YYYY-MM-DD spikeDate are required.' });
       return;
     }
 
@@ -230,7 +230,7 @@ aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLi
     }
     const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const saved = await dependencies.upsertCasebookEntry({
-      symbol,
+      symbol: symbol.value,
       spikeDate: body.spikeDate,
       rvol: rvol.value,
       deliveryPct: deliveryPct.value,
@@ -285,13 +285,13 @@ aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
 aimiStoreRouter.post('/forecasts', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
-    const forecastKey = typeof body.forecastKey === 'string' ? body.forecastKey.trim() : '';
-    const symbol = typeof body.symbol === 'string' ? body.symbol.trim() : '';
-    const modelVersion = typeof body.modelVersion === 'string' ? body.modelVersion.trim() : '';
-    const thesis = typeof body.thesis === 'string' ? body.thesis.trim() : '';
-    if (!forecastKey || !symbol || !modelVersion || !thesis || !isIsoDate(body.asOfDate)) {
+    const forecastKey = parseRequiredBoundedString(body.forecastKey, 256);
+    const symbol = parseRequiredBoundedString(body.symbol, 32, { uppercase: true });
+    const modelVersion = parseRequiredBoundedString(body.modelVersion, 64);
+    const thesis = parseRequiredBoundedString(body.thesis, 2000);
+    if (!forecastKey.valid || !symbol.valid || !modelVersion.valid || !thesis.valid || !isIsoDate(body.asOfDate)) {
       res.status(400).json({
-        error: 'forecastKey, symbol, modelVersion, thesis, and YYYY-MM-DD asOfDate are required.',
+        error: 'forecastKey (max 256 chars), symbol (max 32 chars), modelVersion (max 64 chars), thesis (max 2000 chars), and YYYY-MM-DD asOfDate are required.',
       });
       return;
     }
@@ -305,8 +305,8 @@ aimiStoreRouter.post('/forecasts', dependencies.requireAdminAuth, aimiWriteRateL
     }
     const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
     const inserted = await dependencies.recordForecastEntry({
-      forecastKey,
-      symbol,
+      forecastKey: forecastKey.value,
+      symbol: symbol.value,
       asOfDate: body.asOfDate,
       horizonDays: Number(horizonDays),
       modelVersion,
