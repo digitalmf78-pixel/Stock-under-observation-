@@ -85,6 +85,29 @@ test('poller ingests macro, market announcements, and a bounded rotating stock-n
   }
 });
 
+test('poller reports PARTIAL when Scanner is empty but market-wide feeds succeed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-no-scanner-'));
+  try {
+    const poller = createAgentFeedPoller({
+      statePath: path.join(dir, 'poll-state.json'),
+      eventStore: createAgentEventStore({ storePath: path.join(dir, 'events.json') }),
+      now: () => new Date('2026-12-28T10:05:00.000Z'),
+      async loadScannerSymbols() { return []; },
+      async fetchAnnouncements() { return announcementResponse(); },
+      async fetchMacroNews() { return macroResponse(); },
+      async fetchStockNews() { throw new Error('must not fetch stock news without Scanner symbols'); },
+    });
+    const result = await poller.runCycle();
+    assert.equal(result.scannerSymbols, 0);
+    assert.equal(result.stockSymbolsAttempted, 0);
+    assert.equal(result.status, 'PARTIAL');
+    assert.ok(result.errors.some((error) => error.includes('stock-news polling skipped')));
+    assert.equal((await poller.getStatus()).lastCycleStatus, 'PARTIAL');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('poller persists its round-robin cursor across poller recreation', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-restart-'));
   try {
