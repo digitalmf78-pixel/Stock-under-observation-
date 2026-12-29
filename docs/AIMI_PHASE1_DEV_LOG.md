@@ -382,4 +382,6 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Added an admin-authenticated lifecycle status endpoint and a server-process scheduler with configurable interval and disable switch (`AIMI_FORECAST_LIFECYCLE_ENABLED`, `AIMI_FORECAST_LIFECYCLE_INTERVAL_MS`). The scheduler is stopped during graceful shutdown.
 - Added regression coverage for bounded processing, terminal-event skipping, waiting-for-maturity behavior, and overlapping cycle suppression.
 - Runtime remains dependent on the Node process staying alive; this does not prove 24/7 hosting, cross-process locking, or multi-host durability. Forecast generation itself remains on-demand.
-- Status: implementation in progress; exact-head CI and review pending. No AI Studio sync or publish.
+- Targeted review correction: lifecycle status initially reported the worker as enabled even when the server-process scheduler had not started (for example, when disabled by environment configuration). Status now separately reports actual default scheduler enabled/running state and configured interval; added regression coverage for the pre-start disabled state and scheduler interval bounds.
+- Exact-head CI before this correction passed; the corrected head is undergoing a fresh full CI and focused regression run.
+- No AI Studio sync or publish.
