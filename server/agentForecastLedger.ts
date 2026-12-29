@@ -593,7 +593,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       const margin = (z * Math.sqrt((p * (1 - p) / count) + (z * z) / (4 * count * count))) / denominator;
       return {
         lowerPct: Number(Math.max(0, (center - margin) * 100).toFixed(2)),
-        upperPct: Number(Math.min(1, (center + margin) * 100).toFixed(2)),
+        upperPct: Number(Math.min(100, (center + margin) * 100).toFixed(2)),
       };
     };
     for (const rows of groups.values()) {
