@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { NsePipelineEngine } from './nsePipeline.ts';
 import { createAgentScannerAdapter, type AgentScannerSource } from './agentScannerAdapter.ts';
 import type { ScreenerRow } from '../src/types/trading.ts';
 
@@ -119,4 +123,75 @@ test('adapter reports Scanner load failures without fabricating data', async () 
   assert.equal(snapshot.unavailableReason, 'SCANNER_LOAD_FAILED');
   assert.equal(snapshot.unavailableDiagnostic, 'Error');
   assert.deepEqual(snapshot.rows, []);
+});
+
+
+test('adapter integrates with a real NSE pipeline archive using the validated EOD session', async () => {
+  const repositoryRoot = process.cwd();
+  const fixtureSecurityMasterPath = path.join(repositoryRoot, 'data', 'inputs', 'nse_security_master.json');
+  const fixtureCalendarPath = path.join(repositoryRoot, 'data', 'inputs', 'nse_trading_calendar.json');
+  assert.equal(fs.existsSync(fixtureSecurityMasterPath), true, 'checked-in NSE security master fixture is required');
+  assert.equal(fs.existsSync(fixtureCalendarPath), true, 'checked-in NSE trading calendar fixture is required');
+
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-scanner-integration-'));
+  try {
+    const inputsDir = path.join(tempRoot, 'data', 'inputs');
+    const deliveryDir = path.join(tempRoot, 'data', 'cache', 'delivery');
+    fs.mkdirSync(inputsDir, { recursive: true });
+    fs.mkdirSync(deliveryDir, { recursive: true });
+    fs.copyFileSync(fixtureCalendarPath, path.join(inputsDir, 'nse_trading_calendar.json'));
+
+    const securityMaster = JSON.parse(fs.readFileSync(fixtureSecurityMasterPath, 'utf8')) as {
+      fetchedAtUtc: string;
+      records: Array<{ symbol: string; series: string; instrumentType: string }>;
+    };
+    securityMaster.fetchedAtUtc = new Date().toISOString();
+    fs.writeFileSync(
+      path.join(inputsDir, 'nse_security_master.json'),
+      JSON.stringify(securityMaster),
+      'utf8'
+    );
+
+    const eqSymbols = securityMaster.records
+      .filter((record) => record.instrumentType === 'EQUITY' && record.series === 'EQ')
+      .slice(0, 100);
+    assert.equal(eqSymbols.length, 100, 'security master fixture must contain at least 100 EQ symbols');
+
+    const header = [
+      'SYMBOL', 'SERIES', 'DATE1', 'PREV_CLOSE', 'OPEN_PRICE', 'HIGH_PRICE', 'LOW_PRICE',
+      'LAST_PRICE', 'CLOSE_PRICE', 'AVG_PRICE', 'TTL_TRD_QNTY', 'TURNOVER_LACS',
+      'NO_OF_TRADES', 'DELIV_QTY', 'DELIV_PER',
+    ].join(',');
+    const rows = eqSymbols.map((record, index) => [
+      record.symbol, 'EQ', '28-Dec-2026', '100', '100', '102', '99', '101', '101', '100',
+      String(10000 + index), '100', '100', '6000', '60',
+    ].join(','));
+    fs.writeFileSync(
+      path.join(deliveryDir, 'sec_bhavdata_full_28122026.csv'),
+      [header, ...rows].join('\n'),
+      'utf8'
+    );
+
+    const pipeline = new NsePipelineEngine({
+      rootDir: tempRoot,
+      referenceIsoDate: '2026-12-29',
+      asOfEodClosed: false,
+      minRows: 100,
+      minSessions: 1,
+    });
+    const snapshot = await createAgentScannerAdapter(pipeline).readSnapshot();
+
+    assert.equal(snapshot.status, 'READY');
+    if (snapshot.status !== 'READY') return;
+    assert.equal(snapshot.latestSessionDate, '2026-12-28');
+    assert.equal(snapshot.rowCount, 100);
+    assert.deepEqual(
+      snapshot.rows.map((row) => row.symbol).sort(),
+      eqSymbols.map((record) => record.symbol).sort()
+    );
+    assert.ok(snapshot.rows.every((row) => row.asOfSessionDate === '2026-12-28'));
+    assert.equal(snapshot.readOnly, true);
+  } finally {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
