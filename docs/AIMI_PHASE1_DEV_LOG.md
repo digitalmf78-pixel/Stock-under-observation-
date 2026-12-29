@@ -735,3 +735,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - PR #232 now exposes `getLatestValidatedSessionDate()` from the validated Bhavcopy session set and the read-only AIMI adapter uses that value. Added a regression with audit reference 2026-12-29 and validated EOD session 2026-12-28.
 - Recorded as AIMI-24-40 in the consolidated remediation register. Exact PR head `ff9d65f6e7d01327b9f09da2995135c8292e37a6`: main CI run 52515039939, Dashboard focused run 52515039893, and EMA21/RSI14 focused run 52515039930 all SUCCESS.
 - The PR remains Draft/unmerged and AI Studio remains synced to main. This code correction is therefore not yet active in the live AI Studio runtime. No merge, AI Studio sync, publish, or deploy.
+
+
+## 2026-12-29 — Read-only Bhavcopy archive continuity evidence
+
+- Inspected GitHub main tree at `b0e894ce87a12ae71d66c62897de0d6c5d778e40`: 220 canonical Bhavcopy archive filenames, 2026-02-05 through 2026-12-28; filename dates align with 220 expected NSE weekday/special sessions using the repository calendar, with no missing dates or non-canonical filenames.
+- Selected CSV payload checks (including 2026-12-28) passed required-header, single DATE1, row-shape, duplicate SYMBOL|SERIES, and delivery-row spot checks.
+- This does not prove the AI Studio runtime filesystem or all 220 CSV payloads passed `auditBhavcopyArchiveContinuityAsync`. Current logs still lack an explicit BhavcopyAudit COMPLETE line and a live Scanner row count. Runtime archive readiness remains unproven; no code/data was changed and no refresh, migration, sync, or publish was performed.
