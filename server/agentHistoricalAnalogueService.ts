@@ -124,6 +124,7 @@ export function createAgentHistoricalAnalogueService(
           source: item.source,
           sourceEventTimeUtc: item.eventTimeUtc,
           observedAtUtc: item.observedAtUtc,
+          ingestedAtUtc: item.ingestedAtUtc,
           sourceUrl: safeEvidenceSourceUrl(item.sourceUrl, item.unsafeOrMissingSourceUrl),
           contentHash: null,
           verification: item.sourceVerification ?? 'UNVERIFIED',
