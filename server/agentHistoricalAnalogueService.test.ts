@@ -124,3 +124,67 @@ test('historical analogue service never writes a forecast when analogue breadth 
   assert.equal(result.status, 'INSUFFICIENT_ANALOGUES');
   assert.equal(writes, 0);
 });
+
+
+test('forecast evidence cutoff never extends beyond issue time during the trading session', async () => {
+  const data = histories(40);
+  const asOf = data[0]!.bars.at(-1)!.date;
+  const issuedAt = new Date(asOf + 'T08:45:00.000Z');
+  let capturedOptions: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number } | null = null;
+  const recorded: AgentForecastIssue[] = [];
+  const service = createAgentHistoricalAnalogueService({
+    priceSource: {
+      getLatestSessionRefIso: () => asOf,
+      getAllHistoricalPriceHistories: () => data,
+    },
+    ledger: {
+      async issue(input) {
+        recorded.push(input);
+        return { duplicate: false, event: { forecastId: input.forecastId, eventType: 'ISSUED' } };
+      },
+    },
+    casebook: {
+      async listSymbolEvidence(_symbol, options) {
+        capturedOptions = options;
+        return [];
+      },
+    },
+    now: () => issuedAt,
+  });
+  const result = await service.generateAndRecord('SYM00', 5);
+  assert.equal(result.status, 'RECORDED');
+  assert.equal(capturedOptions?.eventCutoffUtc, issuedAt.toISOString());
+  assert.equal(capturedOptions?.observedCutoffUtc, issuedAt.toISOString());
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0]!.evidenceRefs.length, 0);
+  assert.ok(recorded[0]!.limitations.some(item => item.includes('No qualifying same-symbol event evidence')));
+});
+
+test('forecast remains recordable with an explicit limitation when Casebook evidence is unavailable', async () => {
+  const data = histories(40);
+  const asOf = data[0]!.bars.at(-1)!.date;
+  const recorded: AgentForecastIssue[] = [];
+  const service = createAgentHistoricalAnalogueService({
+    priceSource: {
+      getLatestSessionRefIso: () => asOf,
+      getAllHistoricalPriceHistories: () => data,
+    },
+    ledger: {
+      async issue(input) {
+        recorded.push(input);
+        return { duplicate: false, event: { forecastId: input.forecastId, eventType: 'ISSUED' } };
+      },
+    },
+    casebook: {
+      async listSymbolEvidence() {
+        throw new Error('CASEBOOK_TEMPORARILY_UNAVAILABLE');
+      },
+    },
+    now: () => new Date('2026-12-29T02:00:00.000Z'),
+  });
+  const result = await service.generateAndRecord('SYM00', 5);
+  assert.equal(result.status, 'RECORDED');
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0]!.evidenceRefs.length, 0);
+  assert.ok(recorded[0]!.limitations.some(item => item.includes('could not be read at issue time')));
+});
