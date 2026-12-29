@@ -40,13 +40,17 @@ export function registerAgentServerShutdown(options: AgentServerShutdownOptions)
         options.logError('[AIMI shutdown] one or more workers did not drain before deadline.');
       }
 
-      await Promise.resolve().then(() => options.closeVite()).catch(() => undefined);
+      let viteCloseFailed = false;
+      await Promise.resolve().then(() => options.closeVite()).catch((error) => {
+        viteCloseFailed = true;
+        options.logError(`[AIMI shutdown] Vite close failed: ${error instanceof Error ? error.message : String(error)}`);
+      });
       options.closeHttpServer((error) => {
         clearTimeout(hardStop);
         if (error) {
           options.logError(`[AIMI shutdown] HTTP server close failed: ${error.message}`);
         }
-        options.exit(drainCompleted && !error ? 0 : 1);
+        options.exit(drainCompleted && !viteCloseFailed && !error ? 0 : 1);
       });
     })().catch((error) => {
       options.logError(`[shutdown] cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
