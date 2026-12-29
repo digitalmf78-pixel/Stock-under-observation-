@@ -52,9 +52,9 @@ export function buildAimiWorkerCheckpointProjection(input: {
     ...(input.lastSessionDate ? { lastSessionDate: input.lastSessionDate } : {}),
     lastError: errors.length ? errors.join('; ').slice(0, 500) : null,
     cursorJson: {
+      ...(input.metadata ?? {}),
       schemaVersion: 1,
       resultStatus: input.resultStatus,
-      ...(input.metadata ?? {}),
       errorCount: errors.length,
     },
   };
