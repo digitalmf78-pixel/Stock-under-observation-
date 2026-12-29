@@ -771,3 +771,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Commits: `065b98fd`, `d7595307`.
 - Exact-head CI pending/not visible; test outcome remains unverified.
 - PR #232 remains Draft/unmerged; no AI Studio sync/publish.
+
+
+## AIMI-24-42 — Price Context validated-session alignment — 2026-12-29
+
+- Corrected Event Price Context readiness/evaluation to use the validated NSE EOD session instead of the audit/calendar reference.
+- Added regression coverage with validated session 2026-12-28 and a later 2026-12-29 row; Context cannot advance beyond validated EOD.
+- Lifecycle typecheck issue surfaced by first CI run and corrected: explicitly typed the locked cycle result and returned a tracked non-null promise while preserving in-flight deduplication.
+- Code commits: `065b98fd`, `d7595307`, `c4c23bce`.
+- Verification: focused Dashboard and EMA21/RSI14 checks PASS; Full CI typecheck/lint PASS; full unit/regression suite and production build still running.
+- PR #232 remains Draft/unmerged; no AI Studio sync/publish.
