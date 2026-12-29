@@ -1703,7 +1703,7 @@ export function buildDeterministicAdvisorAnswer(
       : '';
 
   const forecastLines = context.forecastContext
-    ? context.forecastContext.forecasts.slice(0, 30).map((item) => `- ${item.symbol} ${item.horizon} sessions: ${item.probabilityPct}% P(CLOSE_ABOVE_BASELINE), 95% CI ${item.confidenceInterval95Pct ? `${item.confidenceInterval95Pct.lowerPct}-${item.confidenceInterval95Pct.upperPct}%` : 'UNAVAILABLE'}, ${item.sampleQuality}, lifecycle=${item.lifecycle}, sample n=${item.sampleCount}, symbols=${item.distinctSymbolCount}; resolved outcome=${item.resolvedOutcome ?? 'PENDING'}; evidence refs=${item.evidenceRefs.length}`).join('\n')
+    ? context.forecastContext.forecasts.slice(0, 30).map((item) => `- ${item.symbol} ${item.horizon} sessions: ${item.probabilityPct}% P(CLOSE_ABOVE_BASELINE), 95% CI ${item.confidenceInterval95Pct ? `${item.confidenceInterval95Pct.lowerPct}-${item.confidenceInterval95Pct.upperPct}%` : 'UNAVAILABLE'}, ${item.sampleQuality}, lifecycle=${item.lifecycle}, sample n=${item.sampleCount}, symbols=${item.distinctSymbolCount}; resolved outcome=${item.resolvedOutcome ?? 'PENDING'}; evidence=${item.evidenceRefs.slice(0, 3).map((ref) => `${ref.source}/${ref.verification}/${ref.freshness}@${ref.sourceEventTimeUtc ?? 'TIME_UNAVAILABLE'}`).join('; ') || 'UNAVAILABLE'}; counter-evidence=${item.counterEvidence.slice(0, 2).join('; ') || 'UNAVAILABLE'}`).join('\n')
     : 'Forecast context: UNAVAILABLE.';
   const forecastSection = `\n\n### AIMI Forecast Context [DETERMINISTIC LEDGER]\nStatus: ${context.forecastContext?.status ?? 'UNAVAILABLE'}\n${forecastLines}\n${(context.forecastContext?.limitations ?? ['Forecast ledger context unavailable.']).map((item) => `- Limitation: ${item}`).join('\n')}`;
 
