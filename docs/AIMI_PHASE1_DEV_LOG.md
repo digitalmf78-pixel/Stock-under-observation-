@@ -679,3 +679,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Latest code changes are in `server/agentWorkerShutdown.ts`, `server/agentWorkerShutdown.test.ts`, `server/agentServerShutdownController.ts`, and `server/agentServerShutdownController.test.ts`. Audit finding AIMI-24-34 added to the consolidated register.
 - Exact-head CI after this code change is pending; no local test execution is claimed.
 - No SQL operation, merge, AI Studio sync, or publish.
+
+
+## HTTP server close error propagation (2026-12-29)
+
+- Node's HTTP server close callback can receive an error. The shutdown controller previously typed it as a no-argument callback and selected exit status only from worker drain, which could report success after an HTTP close failure.
+- Updated `AgentServerShutdownOptions.closeHttpServer` to accept an optional `Error`; controller logs the failure and exits non-zero if worker drain failed or HTTP close reports an error. `server.ts` passes Node's callback through.
+- Added a controller regression injecting an HTTP close callback error and asserting exit code 1 plus diagnostic logging.
+- Audit finding AIMI-24-35 added to the consolidated register. Exact-head CI pending; no local test execution claimed.
