@@ -67,6 +67,10 @@ function aimiWriteRateLimit(req: AuthRequest, res: import('express').Response, n
 
 const isIsoDate = isIsoCalendarDate;
 
+function parseQuerySymbol(value: unknown) {
+  return parseOptionalBoundedString(value, 32, { uppercase: true });
+}
+
 function invalidQueryDate(value: unknown): boolean {
   return value !== undefined && (typeof value !== 'string' || !isIsoDate(value));
 }
@@ -96,7 +100,12 @@ aimiStoreRouter.get('/health', dependencies.requireAdminAuth, async (_req, res) 
 
 aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
   try {
-    const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
+    const parsedSymbol = parseQuerySymbol(req.query.symbol);
+    if (!parsedSymbol.valid) {
+      res.status(400).json({ error: 'symbol must be a single non-empty string of at most 32 characters.' });
+      return;
+    }
+    const symbol = parsedSymbol.value;
     if (invalidQueryDate(req.query.asOfDate)) {
       res.status(400).json({ error: 'asOfDate must be a valid YYYY-MM-DD date.' });
       return;
@@ -158,7 +167,12 @@ aimiStoreRouter.post('/events', dependencies.requireAdminAuth, aimiWriteRateLimi
 
 aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
   try {
-    const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
+    const parsedSymbol = parseQuerySymbol(req.query.symbol);
+    if (!parsedSymbol.valid) {
+      res.status(400).json({ error: 'symbol must be a single non-empty string of at most 32 characters.' });
+      return;
+    }
+    const symbol = parsedSymbol.value;
     if (invalidQueryDate(req.query.cutoffDate)) {
       res.status(400).json({ error: 'cutoffDate must be a valid YYYY-MM-DD date.' });
       return;
@@ -228,7 +242,12 @@ aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLi
 
 aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
   try {
-    const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
+    const parsedSymbol = parseQuerySymbol(req.query.symbol);
+    if (!parsedSymbol.valid) {
+      res.status(400).json({ error: 'symbol must be a single non-empty string of at most 32 characters.' });
+      return;
+    }
+    const symbol = parsedSymbol.value;
     const statusValue = typeof req.query.status === 'string'
       ? req.query.status.trim().toUpperCase()
       : req.query.status;
