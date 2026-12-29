@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import type { Request, Response } from 'express';
+import { createAdminAuthManager } from './adminAuth.ts';
+
+test('Admin auth accepts X-Admin-Token alongside a Firebase Authorization bearer token', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+  const manager = createAdminAuthManager({
+    storePath: path.join(directory, 'admin.json'),
+    revocationStorePath: path.join(directory, 'revoked.json'),
+    getEnvPasscode: () => 'test-admin-passcode',
+    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    isProduction: false,
+  });
+  const login = manager.loginWithPasscode('test-admin-passcode');
+  assert.equal(login.ok, true);
+  assert.ok(login.token);
+
+  let nextCalled = false;
+  let statusCode = 0;
+  let responseBody: unknown;
+  const response = {
+    status(code: number) { statusCode = code; return this; },
+    json(body: unknown) { responseBody = body; return this; },
+  } as unknown as Response;
+
+  manager.requireAdminAuth({
+    headers: {
+      authorization: 'Bearer firebase-user-id-token',
+      'x-admin-token': login.token,
+    },
+  } as Request, response, () => { nextCalled = true; });
+
+  assert.equal(nextCalled, true);
+  assert.equal(statusCode, 0);
+  assert.equal(responseBody, undefined);
+  assert.equal(manager.getStatus({
+    headers: {
+      authorization: 'Bearer firebase-user-id-token',
+      'x-admin-token': login.token,
+    },
+  }).authenticated, true);
+});
+
+test('Admin auth does not mistake a Firebase bearer token for an Admin session', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+  const manager = createAdminAuthManager({
+    storePath: path.join(directory, 'admin.json'),
+    revocationStorePath: path.join(directory, 'revoked.json'),
+    getEnvPasscode: () => 'test-admin-passcode',
+    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    isProduction: false,
+  });
+
+  let nextCalled = false;
+  let statusCode = 0;
+  const response = {
+    status(code: number) { statusCode = code; return this; },
+    json() { return this; },
+  } as unknown as Response;
+
+  manager.requireAdminAuth({
+    headers: { authorization: 'Bearer firebase-user-id-token' },
+  } as Request, response, () => { nextCalled = true; });
+
+  assert.equal(nextCalled, false);
+  assert.equal(statusCode, 401);
+});
+
+test('Admin auth retains Authorization bearer compatibility for existing Admin clients', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-auth-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+  const manager = createAdminAuthManager({
+    storePath: path.join(directory, 'admin.json'),
+    revocationStorePath: path.join(directory, 'revoked.json'),
+    getEnvPasscode: () => 'test-admin-passcode',
+    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    isProduction: false,
+  });
+  const login = manager.loginWithPasscode('test-admin-passcode');
+  assert.equal(login.ok, true);
+  assert.ok(login.token);
+
+  let nextCalled = false;
+  const response = {
+    status() { return this; },
+    json() { return this; },
+  } as unknown as Response;
+
+  manager.requireAdminAuth({
+    headers: { authorization: `Bearer ${login.token}` },
+  } as Request, response, () => { nextCalled = true; });
+
+  assert.equal(nextCalled, true);
+});
