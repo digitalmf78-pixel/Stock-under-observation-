@@ -16,7 +16,41 @@ import {
   upsertWorkerCheckpoint,
 } from '../../src/db/aimiStore.ts';
 
-export const aimiStoreRouter = Router();
+export interface AimiStoreRouterDependencies {
+  requireAuth: typeof requireAuth;
+  requireAdminAuth: typeof dependencies.requireAdminAuth;
+  createPool: typeof createPool;
+  appendAimiEvent: typeof appendAimiEvent;
+  getOrCreateUser: typeof getOrCreateUser;
+  listAimiEvents: typeof listAimiEvents;
+  listCasebookEntries: typeof listCasebookEntries;
+  listForecastLedgerEntries: typeof listForecastLedgerEntries;
+  listWorkerCheckpoints: typeof listWorkerCheckpoints;
+  recordForecastEntry: typeof recordForecastEntry;
+  upsertCasebookEntry: typeof upsertCasebookEntry;
+  upsertWorkerCheckpoint: typeof upsertWorkerCheckpoint;
+}
+
+const defaultDependencies: AimiStoreRouterDependencies = {
+  requireAuth,
+  requireAdminAuth: dependencies.requireAdminAuth,
+  createPool,
+  appendAimiEvent,
+  getOrCreateUser,
+  listAimiEvents,
+  listCasebookEntries,
+  listForecastLedgerEntries,
+  listWorkerCheckpoints,
+  recordForecastEntry,
+  upsertCasebookEntry,
+  upsertWorkerCheckpoint,
+};
+
+export function createAimiStoreRouter(
+  overrides: Partial<AimiStoreRouterDependencies> = {},
+) {
+  const dependencies = { ...defaultDependencies, ...overrides };
+  const aimiStoreRouter = Router();
 
 const allowAimiWrite = createFixedWindowRateLimiter({ maxRequests: 30, windowMs: 60_000 });
 
@@ -43,13 +77,13 @@ function recordOrEmpty(value: unknown): Record<string, unknown> {
     : {};
 }
 
-aimiStoreRouter.use(requireAuth);
+aimiStoreRouter.use(dependencies.requireAuth);
 
 /** Read-only PostgreSQL readiness probe; never exposes connection details. */
-aimiStoreRouter.get('/health', adminAuth.requireAdminAuth, async (_req, res) => {
+aimiStoreRouter.get('/health', dependencies.requireAdminAuth, async (_req, res) => {
   const startedAt = Date.now();
   try {
-    await createPool().query('SELECT 1');
+    await dependencies.createPool().query('SELECT 1');
     res.json({ status: 'READY', database: 'reachable', latencyMs: Date.now() - startedAt });
   } catch {
     res.status(503).json({
@@ -73,7 +107,7 @@ aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
       return;
     }
     const asOfDate = typeof req.query.asOfDate === 'string' ? req.query.asOfDate : undefined;
-    const rows = await listAimiEvents({ symbol, asOfDate, limit });
+    const rows = await dependencies.listAimiEvents({ symbol, asOfDate, limit });
     res.json({ events: rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load AIMI events';
@@ -81,7 +115,7 @@ aimiStoreRouter.get('/events', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/events', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const eventKey = typeof body.eventKey === 'string' ? body.eventKey.trim() : '';
@@ -100,8 +134,8 @@ aimiStoreRouter.post('/events', adminAuth.requireAdminAuth, aimiWriteRateLimit, 
       res.status(400).json({ error: 'payloadJson must be a JSON object and severity must be a non-empty string of at most 32 characters.' });
       return;
     }
-    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
-    const inserted = await appendAimiEvent({
+    const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
+    const inserted = await dependencies.appendAimiEvent({
       eventKey,
       eventType,
       symbol: typeof body.symbol === 'string' ? body.symbol.trim() : null,
@@ -135,7 +169,7 @@ aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
       return;
     }
     const cutoffDate = typeof req.query.cutoffDate === 'string' ? req.query.cutoffDate : undefined;
-    const rows = await listCasebookEntries({ symbol, cutoffDate, limit });
+    const rows = await dependencies.listCasebookEntries({ symbol, cutoffDate, limit });
     res.json({ cases: rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load casebook entries';
@@ -143,7 +177,7 @@ aimiStoreRouter.get('/casebook', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const symbol = typeof body.symbol === 'string' ? body.symbol.trim() : '';
@@ -166,8 +200,8 @@ aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, aimiWriteRateLimit
       res.status(400).json({ error: 'Casebook numeric, boolean, sampleFlag, maturity-date, and metadata fields must use valid JSON types and values.' });
       return;
     }
-    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
-    const saved = await upsertCasebookEntry({
+    const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
+    const saved = await dependencies.upsertCasebookEntry({
       symbol,
       spikeDate: body.spikeDate,
       rvol: rvol.value,
@@ -208,7 +242,7 @@ aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
       res.status(400).json({ error: 'limit must be an integer between 1 and 200.' });
       return;
     }
-    const rows = await listForecastLedgerEntries({ symbol, status: status.value, limit });
+    const rows = await dependencies.listForecastLedgerEntries({ symbol, status: status.value, limit });
     res.json({ forecasts: rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load forecast ledger';
@@ -216,7 +250,7 @@ aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
   }
 });
 
-aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/forecasts', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const forecastKey = typeof body.forecastKey === 'string' ? body.forecastKey.trim() : '';
@@ -237,8 +271,8 @@ aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, aimiWriteRateLimi
       res.status(400).json({ error: 'horizonDays must be an integer from 1 to 365; confidencePct must be between 0 and 100; payloadJson must be an object.' });
       return;
     }
-    const user = await getOrCreateUser(req.user!.uid, req.user!.email ?? '');
-    const inserted = await recordForecastEntry({
+    const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');
+    const inserted = await dependencies.recordForecastEntry({
       forecastKey,
       symbol,
       asOfDate: body.asOfDate,
@@ -260,9 +294,9 @@ aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, aimiWriteRateLimi
   }
 });
 
-aimiStoreRouter.get('/checkpoints', adminAuth.requireAdminAuth, async (_req: AuthRequest, res) => {
+aimiStoreRouter.get('/checkpoints', dependencies.requireAdminAuth, async (_req: AuthRequest, res) => {
   try {
-    const rows = await listWorkerCheckpoints();
+    const rows = await dependencies.listWorkerCheckpoints();
     res.json({ checkpoints: rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load worker checkpoints';
@@ -270,7 +304,7 @@ aimiStoreRouter.get('/checkpoints', adminAuth.requireAdminAuth, async (_req: Aut
   }
 });
 
-aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
+aimiStoreRouter.post('/checkpoints', dependencies.requireAdminAuth, aimiWriteRateLimit, async (req: AuthRequest, res) => {
   try {
     const body = recordOrEmpty(req.body);
     const workerName = typeof body.workerName === 'string' ? body.workerName.trim() : '';
@@ -289,7 +323,7 @@ aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, aimiWriteRateLi
       res.status(400).json({ error: 'Checkpoint status, session date, cursor JSON, and timestamps must be valid.' });
       return;
     }
-    const saved = await upsertWorkerCheckpoint({
+    const saved = await dependencies.upsertWorkerCheckpoint({
       workerName,
       lastRunId: typeof body.lastRunId === 'string' ? body.lastRunId.trim() : null,
       lastSessionDate: lastSessionDate.value,
@@ -305,3 +339,7 @@ aimiStoreRouter.post('/checkpoints', adminAuth.requireAdminAuth, aimiWriteRateLi
     res.status(500).json({ error: message });
   }
 });
+
+}
+
+export const aimiStoreRouter = createAimiStoreRouter();
