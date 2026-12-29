@@ -33,10 +33,15 @@ function scannerRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
   return { ...base, ...overrides };
 }
 
-function source(rows: ScreenerRow[], session = '2026-12-28'): AgentScannerSource {
+function source(
+  rows: ScreenerRow[],
+  session = '2026-12-28',
+  validatedSession: string | null = session
+): AgentScannerSource {
   return {
     async ensureLoadedAsync() {},
     getLatestSessionRefIso: () => session,
+    getLatestValidatedSessionDate: () => validatedSession,
     getAllScreenerRows: () => rows,
   };
 }
@@ -57,6 +62,18 @@ test('adapter emits only current-session rows and preserves source classificatio
   assert.equal(snapshot.rows[0]?.deliveryCategory, 'A_ONLY');
   assert.equal(snapshot.readOnly, true);
   assert.equal(snapshot.freshnessStatus, 'NOT_EVALUATED');
+});
+
+test('adapter uses the latest validated EOD session instead of the current calendar reference date', async () => {
+  const adapter = createAgentScannerAdapter(source([
+    scannerRow(),
+    scannerRow({ symbol: 'OLD', latestDate: '2026-12-27' }),
+  ], '2026-12-29', '2026-12-28'));
+  const snapshot = await adapter.readSnapshot();
+  assert.equal(snapshot.status, 'READY');
+  if (snapshot.status !== 'READY') return;
+  assert.equal(snapshot.latestSessionDate, '2026-12-28');
+  assert.deepEqual(snapshot.rows.map((row) => row.symbol), ['ABC']);
 });
 
 test('adapter defensively copies rows and normalizes invalid numeric evidence to null', async () => {
@@ -93,11 +110,13 @@ test('adapter reports Scanner load failures without fabricating data', async () 
   const failing: AgentScannerSource = {
     async ensureLoadedAsync() { throw new Error('upstream failure'); },
     getLatestSessionRefIso: () => '2026-12-28',
+    getLatestValidatedSessionDate: () => '2026-12-28',
     getAllScreenerRows: () => [scannerRow()],
   };
   const snapshot = await createAgentScannerAdapter(failing).readSnapshot();
   assert.equal(snapshot.status, 'UNAVAILABLE');
   if (snapshot.status !== 'UNAVAILABLE') return;
   assert.equal(snapshot.unavailableReason, 'SCANNER_LOAD_FAILED');
+  assert.equal(snapshot.unavailableDiagnostic, 'Error');
   assert.deepEqual(snapshot.rows, []);
 });
