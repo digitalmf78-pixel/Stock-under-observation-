@@ -202,6 +202,7 @@ function isForecastIssue(value: unknown): value is AgentForecastIssue {
     isSafeText(value.modelId, 100) && isSafeText(value.modelVersion, 100) &&
     value.probabilityBasis === 'DETERMINISTIC_MODEL' &&
     isIsoUtc(value.issuedAtUtc) && typeof value.asOfSessionDate === 'string' && isValidIsoCalendarDateFast(value.asOfSessionDate) &&
+    value.asOfSessionDate <= new Date(Date.parse(value.issuedAtUtc as string) + 330 * 60_000).toISOString().slice(0, 10) &&
     isPositiveFinite(value.baselineClose) && isSafeText(value.featureSchemaVersion, 100) &&
     typeof value.trainingDataCutoffDate === 'string' && isValidIsoCalendarDateFast(value.trainingDataCutoffDate) && value.trainingDataCutoffDate <= value.asOfSessionDate &&
     typeof value.trainingDatasetHash === 'string' && /^[a-f0-9]{64}$/i.test(value.trainingDatasetHash) &&
