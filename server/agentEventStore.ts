@@ -258,15 +258,17 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
 
     async claimPending(
       workerId: string,
-      options: { limit?: number; leaseMs?: number; maxAttempts?: number } = {}
+      options: { limit?: number; leaseMs?: number; maxAttempts?: number; retryBaseMs?: number } = {}
     ): Promise<AgentEventRecord[]> {
       if (!/^[A-Za-z0-9._-]{2,80}$/.test(workerId)) throw new Error('Invalid worker id');
       const limit = options.limit ?? 20;
       const leaseMs = options.leaseMs ?? 60_000;
       const maxAttempts = options.maxAttempts ?? 5;
+      const retryBaseMs = options.retryBaseMs ?? 30_000;
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Claim limit must be between 1 and 100');
       if (!Number.isInteger(leaseMs) || leaseMs < 1_000 || leaseMs > 3_600_000) throw new Error('Lease duration must be between 1 second and 1 hour');
       if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('maxAttempts must be between 1 and 20');
+      if (!Number.isInteger(retryBaseMs) || retryBaseMs < 1_000 || retryBaseMs > 60 * 60_000) throw new Error('Retry base must be between 1 second and 1 hour');
 
       return withFileLock(storePath, () => {
         const store = readStore();
@@ -280,7 +282,11 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
             event.lastError = 'Worker lease expired; event recovered for retry';
             event.leaseOwner = null;
             event.leaseExpiresAtUtc = null;
-            event.nextAttemptAtUtc = null;
+            const exponent = Math.max(0, Math.min(10, event.attemptCount - 1));
+            const retryDelayMs = Math.min(15 * 60_000, retryBaseMs * (2 ** exponent));
+            event.nextAttemptAtUtc = event.status === 'PENDING'
+              ? new Date(claimedAt.getTime() + retryDelayMs).toISOString()
+              : null;
             changed = true;
           }
         }
