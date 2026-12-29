@@ -340,6 +340,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
             if (!evidence.ingestedAtUtc ||
                 Date.parse(evidence.eventTimeUtc) > Date.parse(eventCutoffUtc) ||
                 Date.parse(evidence.eventTimeUtc) < Date.parse(sinceEventUtc) ||
+                Date.parse(evidence.observedAtUtc) > Date.parse(observedCutoffUtc) ||
                 Date.parse(evidence.ingestedAtUtc) > Date.parse(observedCutoffUtc)) continue;
             const prior = unique.get(evidence.eventId);
             if (!prior || evidence.observedAtUtc > prior.observedAtUtc) unique.set(evidence.eventId, structuredClone(evidence));
