@@ -61,6 +61,17 @@ export function parseOptionalIsoUtcTimestamp(value: unknown): ParseResult<Date |
 }
 
 
+export function parseRequiredBoundedString(
+  value: unknown,
+  maxLength: number,
+  options: { uppercase?: boolean } = {},
+): ParseResult<string> {
+  if (typeof value !== 'string') return { valid: false };
+  const normalized = value.trim();
+  if (!normalized || normalized.length > maxLength) return { valid: false };
+  return { valid: true, value: options.uppercase ? normalized.toUpperCase() : normalized };
+}
+
 export function parseOptionalBoundedString(
   value: unknown,
   maxLength: number,
