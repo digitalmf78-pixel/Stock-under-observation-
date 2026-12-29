@@ -244,6 +244,10 @@ aimiStoreRouter.post('/forecasts', adminAuth.requireAdminAuth, aimiWriteRateLimi
     });
     res.status(inserted ? 201 : 200).json({ created: Boolean(inserted), forecast: inserted });
   } catch (error) {
+    if (error instanceof Error && error.message === 'AIMI_FORECAST_KEY_CONFLICT') {
+      res.status(409).json({ error: 'Forecast key already exists with different content.' });
+      return;
+    }
     const message = error instanceof Error ? error.message : 'Failed to save forecast entry';
     res.status(500).json({ error: message });
   }
