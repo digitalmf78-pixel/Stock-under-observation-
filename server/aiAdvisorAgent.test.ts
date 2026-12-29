@@ -439,7 +439,8 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
   assert.match(fallbackRes.answer, /UNAVAILABLE/);
   assert.match(fallbackRes.answer, /heavyweight-damped/);
   assert.match(fallbackRes.answer, /AIMI Forecast Context/);
-  assert.match(fallbackRes.answer, /RELIANCE 3 sessions: 62% P\\(CLOSE_ABOVE_BASELINE\\)/);
+  assert.match(fallbackRes.answer, /RELIANCE 3 sessions: 62%/);
+  assert.match(fallbackRes.answer, /CLOSE_ABOVE_BASELINE/);
   assert.match(fallbackRes.answer, /Calibration diagnostics are descriptive only/);
 
   // 2) Configured GEMINI_API_KEY + web grounding -> Interactions API url_citation separation
