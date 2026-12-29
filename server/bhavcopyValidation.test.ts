@@ -215,6 +215,33 @@ test('downloadAndValidateBhavcopyForDate rejects responses declaring more than 5
   }
 });
 
+for (const gapAvailable of [true, false]) {
+  test(`backfill counts repaired gaps toward the target (gap available: ${gapAvailable})`, async (t) => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-backfill-target-'));
+    t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+    const deliveryDir = copyCalendarIntoTempRoot(rootDir);
+    const dates = listTradingDaysInRange(rootDir, '2026-11-01', '2026-11-27').slice(-5);
+    const [oldest, extra, first, gap, latest] = dates;
+    for (const iso of [first, latest]) {
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso));
+    }
+    const requested = new Set<string>();
+    const result = await backfillNseBhavcopiesToMinSessions({
+      rootDir, deliveryDir, referenceIsoDate: latest, asOfEodClosed: true, minSessions: 3, targetSessions: 4,
+      fetchImpl: async (input) => {
+        const iso = dates.find(date => String(input).endsWith(isoToFilename(date)));
+        if (!iso) return new Response(null, { status: 404 });
+        requested.add(iso);
+        if (iso === gap && !gapAvailable) return new Response(null, { status: 404 });
+        return new Response(buildValidBhavcopyCsv(iso));
+      },
+    });
+    assert.deepEqual([...requested].sort(), (gapAvailable ? [extra, gap] : [oldest, extra, gap]).sort());
+    assert.equal(result.finalCachedCount, 4);
+    assert.deepEqual(result.audit.recentMissingSessionDates, gapAvailable ? [] : [gap]);
+  });
+}
+
 test('Detects internal date gap even when cached files > 220 and repairs only missing sessions without deleting valid history', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-gap220-'));
   try {

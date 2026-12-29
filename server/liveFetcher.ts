@@ -2352,28 +2352,8 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
     }
   }
 
-  const orderedTargets = Array.from(repairAndGapDates).sort((a, b) => b.localeCompare(a));
-
-  if (initialCachedCount < targetSessions) {
-    const existingSet = new Set(initialAudit.validDates);
-    const refIso =
-      initialAudit.latestExpectedEodDate || options?.referenceIsoDate || toIstDateIso();
-    const refMs = Date.parse(`${refIso}T00:00:00Z`);
-    const neededAdditional = targetSessions - initialCachedCount;
-    let queuedHistorical = 0;
-
-    for (let offset = 0; offset <= maxLookback && queuedHistorical < neededAdditional; offset++) {
-      const iso = new Date(refMs - offset * 86_400_000).toISOString().slice(0, 10);
-      if (!isNseTradingDay(iso, calendar)) continue;
-      if (!existingSet.has(iso) && !repairAndGapDates.has(iso)) {
-        orderedTargets.push(iso);
-        repairAndGapDates.add(iso);
-        queuedHistorical++;
-      }
-    }
-  }
-
-  if (orderedTargets.length === 0 && initialCachedCount >= targetSessions) {
+  const gapTargets = Array.from(repairAndGapDates).sort((a, b) => b.localeCompare(a));
+  if (gapTargets.length === 0 && initialCachedCount >= targetSessions) {
     return {
       initialCachedCount,
       finalCachedCount: initialCachedCount,
@@ -2391,32 +2371,53 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   const repairedDates: string[] = [];
   const unavailableDates: string[] = [];
 
-  for (let i = 0; i < orderedTargets.length; i += concurrency) {
-    const batch = orderedTargets.slice(i, i + concurrency);
-    const settled = await Promise.all(
-      batch.map(async (iso) => ({
-        iso,
-        res: await downloadAndValidateBhavcopyForDate(iso, deliveryDir, {
-          minRows: options?.minRows,
-          fetchImpl: options?.fetchImpl,
-        }),
-      }))
-    );
+  const validDates = new Set(initialAudit.validDates);
+  let hasFetchedBatch = false;
+  async function fetchTargets(targets: string[]): Promise<void> {
+    for (let i = 0; i < targets.length; i += concurrency) {
+      if (hasFetchedBatch) await new Promise((resolve) => setTimeout(resolve, 100));
+      hasFetchedBatch = true;
+      const batch = targets.slice(i, i + concurrency);
+      const settled = await Promise.all(
+        batch.map(async (iso) => ({
+          iso,
+          res: await downloadAndValidateBhavcopyForDate(iso, deliveryDir, {
+            minRows: options?.minRows,
+            fetchImpl: options?.fetchImpl,
+          }),
+        }))
+      );
 
-    for (const item of settled) {
-      if (item.res.status === 'DOWNLOADED') {
-        downloadedDates.push(item.iso);
-      } else if (item.res.status === 'REPAIRED') {
-        downloadedDates.push(item.iso);
-        repairedDates.push(item.iso);
-      } else if (item.res.status === 'UNAVAILABLE') {
-        unavailableDates.push(item.iso);
+      for (const item of settled) {
+        if (item.res.status !== 'UNAVAILABLE') validDates.add(item.iso);
+        if (item.res.status === 'DOWNLOADED') {
+          downloadedDates.push(item.iso);
+        } else if (item.res.status === 'REPAIRED') {
+          downloadedDates.push(item.iso);
+          repairedDates.push(item.iso);
+        } else if (item.res.status === 'UNAVAILABLE') {
+          unavailableDates.push(item.iso);
+        }
       }
     }
+  }
 
-    if (i + batch.length < orderedTargets.length) {
-      await new Promise((r) => setTimeout(r, 100));
+  await fetchTargets(gapTargets);
+  if (validDates.size < targetSessions) {
+    const historicalTargets: string[] = [];
+    const refIso =
+      initialAudit.latestExpectedEodDate || options?.referenceIsoDate || toIstDateIso();
+    const refMs = Date.parse(`${refIso}T00:00:00Z`);
+    const neededAdditional = targetSessions - validDates.size;
+
+    for (let offset = 0; offset <= maxLookback && historicalTargets.length < neededAdditional; offset++) {
+      const iso = new Date(refMs - offset * 86_400_000).toISOString().slice(0, 10);
+      if (!isNseTradingDay(iso, calendar)) continue;
+      if (!validDates.has(iso) && !repairAndGapDates.has(iso)) {
+        historicalTargets.push(iso);
+      }
     }
+    await fetchTargets(historicalTargets);
   }
 
   downloadedDates.sort();

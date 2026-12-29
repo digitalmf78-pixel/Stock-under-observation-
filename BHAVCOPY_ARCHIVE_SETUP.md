@@ -19,7 +19,7 @@ The app runs an in-process NSE Bhavcopy sync for immediate refresh. Google AI St
 - **Reload Scanner** performs the app's normal local NSE catch-up and pipeline reload, then asks GitHub Actions to persist the archive.
 - The app reports whether the permanent archive workflow was queued. If the token is missing or GitHub rejects the request, the UI warns that the local refresh is not yet durably archived.
 - The scheduled GitHub Actions workflow also runs after market close on weekdays/Saturdays and can be started manually from the repository's Actions tab.
-- The workflow validates recent trading-session continuity before committing only `data/cache/delivery/`. Existing daily CSVs are retained; unchanged runs create no commit.
+- The workflow validates recent trading-session continuity before committing only `data/cache/delivery/`. Once the latest 220 consecutive trading sessions validate, the job removes older dated Bhavcopies and verifies that exactly 220 sessions remain. An unchanged run creates no commit.
 - The workflow's own `GITHUB_TOKEN` needs repository Contents write permission (configured by the workflow's `permissions: contents: write`).
 
 ## Important distinction

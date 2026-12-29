@@ -5927,3 +5927,10 @@ This section supersedes older status statements where they conflict with the cur
   - AIMI-DEV-004: credential-bearing or oversized source URLs could be retained. URL validation now rejects non-HTTP(S), user-info credentials, and URLs over 2,048 characters; tests cover credential rejection.
 - These are development-stage findings corrected before merge; no repeat broad audit was opened.
 - Feed adapters are normalization entry points only at this stage. They are not yet scheduled/polled or wired into a persistent always-on worker; that orchestration/hosting work remains open.
+
+### Module 12 — Bhavcopy backfill request count (2026-12-29)
+
+- Reproduced an unnecessary historical download when an archive below its target had a repairable session gap. With two cached sessions and a target of four, the old planner requested three dates, including an unnecessary 20 November file.
+- Backfill now completes mandatory gap repairs, counts distinct validated dates, and requests older sessions for the remaining shortfall. If a recent gap stays unavailable, older history can still contribute to the count while the final continuity audit identifies the missing date.
+- Added regression cases for both gap outcomes. The successful repair case failed before the fix. This verifies the repository backfill path only. The published 28 December tier comparison remains tracked on PR #192.
+- Local verification on the corrected source passed all 19 tests in the Bhavcopy validation and archive retention suites. The 29 December daily file also appeared independently in archive commit 40b8048. This backfill change does not establish the origin of the earlier live deployment gap.
