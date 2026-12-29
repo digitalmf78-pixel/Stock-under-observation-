@@ -36,88 +36,88 @@ function makeHistory(symbol: string, symbolIndex: number, count = 160): Historic
 }
 
 test('builds deterministic PIT-safe estimates from matured EQ-only analogue windows', () => {
-    const histories = Array.from({ length: 40 }, (_, i) =>
-      makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
-    const target = histories[0]!;
-    const asOf = target.bars.at(-1)!.date;
-    const input = { symbol: target.symbol, horizon: 20 as const, asOfSessionDate: asOf, histories };
-    const first = buildHistoricalAnalogueForecast(input);
-    const second = buildHistoricalAnalogueForecast(input);
+  const histories = Array.from({ length: 40 }, (_, i) =>
+    makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const target = histories[0]!;
+  const asOf = target.bars.at(-1)!.date;
+  const input = { symbol: target.symbol, horizon: 20 as const, asOfSessionDate: asOf, histories };
+  const first = buildHistoricalAnalogueForecast(input);
+  const second = buildHistoricalAnalogueForecast(input);
 
-    assert.equal(first.status, 'READY');
-    assert.ok((first.probabilityAboveBaselinePct ?? -1) >= 0);
-    assert.ok((first.probabilityAboveBaselinePct ?? 101) <= 100);
-    assert.ok(first.sampleCount >= 30);
-    assert.ok(first.distinctSymbolCount >= 10);
-    assert.equal(first.trainingDataCutoffDate, asOf);
-    assert.match(first.trainingDatasetHash ?? '', /^[a-f0-9]{64}$/);
-    assert.equal(first.trainingDatasetHash, second.trainingDatasetHash);
-    assert.equal(first.probabilityAboveBaselinePct, second.probabilityAboveBaselinePct);
+  assert.equal(first.status, 'READY');
+  assert.ok((first.probabilityAboveBaselinePct ?? -1) >= 0);
+  assert.ok((first.probabilityAboveBaselinePct ?? 101) <= 100);
+  assert.ok(first.sampleCount >= 30);
+  assert.ok(first.distinctSymbolCount >= 10);
+  assert.equal(first.trainingDataCutoffDate, asOf);
+  assert.match(first.trainingDatasetHash ?? '', /^[a-f0-9]{64}$/);
+  assert.equal(first.trainingDatasetHash, second.trainingDatasetHash);
+  assert.equal(first.probabilityAboveBaselinePct, second.probabilityAboveBaselinePct);
 });
 
 test('future bars beyond the as-of cutoff cannot change the training dataset', () => {
-    const histories = Array.from({ length: 40 }, (_, i) =>
-      makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
-    const asOf = histories[0]!.bars.at(-1)!.date;
-    const before = buildHistoricalAnalogueForecast({
-      symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories,
-    });
-    const withFuture = histories.map(item => ({
-      ...item,
-      bars: [...item.bars, {
-        ...item.bars.at(-1)!,
-        date: '2026-12-31',
-        close: item.bars.at(-1)!.close! * 4,
-        open: item.bars.at(-1)!.close! * 4,
-        high: item.bars.at(-1)!.close! * 4.1,
-        low: item.bars.at(-1)!.close! * 3.9,
-      }],
-    }));
-    const after = buildHistoricalAnalogueForecast({
-      symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories: withFuture,
-    });
-    assert.equal(after.trainingDatasetHash, before.trainingDatasetHash);
-    assert.equal(after.probabilityAboveBaselinePct, before.probabilityAboveBaselinePct);
+  const histories = Array.from({ length: 40 }, (_, i) =>
+    makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const asOf = histories[0]!.bars.at(-1)!.date;
+  const before = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories,
   });
+  const withFuture = histories.map(item => ({
+    ...item,
+    bars: [...item.bars, {
+      ...item.bars.at(-1)!,
+      date: '2026-12-31',
+      close: item.bars.at(-1)!.close! * 4,
+      open: item.bars.at(-1)!.close! * 4,
+      high: item.bars.at(-1)!.close! * 4.1,
+      low: item.bars.at(-1)!.close! * 3.9,
+    }],
+  }));
+  const after = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 5, asOfSessionDate: asOf, histories: withFuture,
+  });
+  assert.equal(after.trainingDatasetHash, before.trainingDatasetHash);
+  assert.equal(after.probabilityAboveBaselinePct, before.probabilityAboveBaselinePct);
+});
 
-  test('insufficient cross-sectional breadth does not emit a probability', () => {
-    const histories = Array.from({ length: 5 }, (_, i) =>
-      makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
-    const asOf = histories[0]!.bars.at(-1)!.date;
-    const result = buildHistoricalAnalogueForecast({
-      symbol: 'SYM00', horizon: 20, asOfSessionDate: asOf, histories,
-    });
-    assert.equal(result.status, 'INSUFFICIENT_ANALOGUES');
-    assert.equal(result.probabilityAboveBaselinePct, null);
+test('insufficient cross-sectional breadth does not emit a probability', () => {
+  const histories = Array.from({ length: 5 }, (_, i) =>
+    makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const asOf = histories[0]!.bars.at(-1)!.date;
+  const result = buildHistoricalAnalogueForecast({
+    symbol: 'SYM00', horizon: 20, asOfSessionDate: asOf, histories,
   });
+  assert.equal(result.status, 'INSUFFICIENT_ANALOGUES');
+  assert.equal(result.probabilityAboveBaselinePct, null);
+});
 
-  test('unverified discontinuity in the target feature window fails closed', () => {
-    const histories = Array.from({ length: 40 }, (_, i) =>
-      makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
-    const target = histories[0]!;
-    const last = target.bars.at(-1)!;
-    const previous = target.bars.at(-2)!;
-    const altered = {
-      ...target,
-      bars: [...target.bars.slice(0, -1), {
-        ...last,
-        open: previous.close! * 0.5,
-        high: previous.close! * 0.51,
-        low: previous.close! * 0.49,
-        close: previous.close! * 0.5,
-        prevClose: previous.close,
-      }],
-    };
-    const result = buildHistoricalAnalogueForecast({
-      symbol: target.symbol, horizon: 3, asOfSessionDate: last.date,
-      histories: [altered, ...histories.slice(1)],
-    });
-    assert.equal(result.status, 'DATA_QUALITY_BLOCKED');
-    assert.equal(result.probabilityAboveBaselinePct, null);
+test('unverified discontinuity in the target feature window fails closed', () => {
+  const histories = Array.from({ length: 40 }, (_, i) =>
+    makeHistory(`SYM${String(i).padStart(2, '0')}`, i));
+  const target = histories[0]!;
+  const last = target.bars.at(-1)!;
+  const previous = target.bars.at(-2)!;
+  const altered = {
+    ...target,
+    bars: [...target.bars.slice(0, -1), {
+      ...last,
+      open: previous.close! * 0.5,
+      high: previous.close! * 0.51,
+      low: previous.close! * 0.49,
+      close: previous.close! * 0.5,
+      prevClose: previous.close,
+    }],
+  };
+  const result = buildHistoricalAnalogueForecast({
+    symbol: target.symbol, horizon: 3, asOfSessionDate: last.date,
+    histories: [altered, ...histories.slice(1)],
   });
+  assert.equal(result.status, 'DATA_QUALITY_BLOCKED');
+  assert.equal(result.probabilityAboveBaselinePct, null);
+});
 
-  test('feature extraction requires a complete 60-session lookback', () => {
-    const history = makeHistory('SYM00', 0, 61);
-    assert.equal(buildHistoricalAnalogueFeatures(history.bars, 59), null);
-    assert.ok(buildHistoricalAnalogueFeatures(history.bars, 60));
-  });
+test('feature extraction requires a complete 60-session lookback', () => {
+  const history = makeHistory('SYM00', 0, 61);
+  assert.equal(buildHistoricalAnalogueFeatures(history.bars, 59), null);
+  assert.ok(buildHistoricalAnalogueFeatures(history.bars, 60));
+});
