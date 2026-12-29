@@ -201,11 +201,12 @@ test('AIMI event key conflicts map to HTTP 409 and database errors map to HTTP 5
 test('AIMI health route accepts Firebase and Admin credentials in separate headers', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-store-auth-'));
   try {
+    const sessionSecret = crypto.randomBytes(32).toString('hex');
     const manager = createAdminAuthManager({
       storePath: path.join(directory, 'admin.json'),
       revocationStorePath: path.join(directory, 'revoked.json'),
       getEnvPasscode: () => 'test-admin-passcode',
-      getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+      getSessionSecret: () => sessionSecret,
       isProduction: false,
     });
     const login = manager.loginWithPasscode('test-admin-passcode');
