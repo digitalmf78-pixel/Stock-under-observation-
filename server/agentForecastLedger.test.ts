@@ -260,6 +260,28 @@ test('calibration uses Brier score and keeps horizon/model versions isolated', a
   }
 });
 
+test('calibration summaries enforce point-in-time issue and resolution cutoffs', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({
+      ledgerPath: tmp.file,
+      now: () => new Date('2026-01-12T12:00:00.000Z'),
+    });
+    const issue = makeIssue(1, 60);
+    await ledger.issue(issue);
+    await ledger.resolveFromBars(issue.forecastId, [
+      makeBar('2026-01-05', 100),
+      makeBar('2026-01-06', 101),
+    ], '2026-01-12');
+
+    assert.equal(ledger.calibrationSummaries({ asOfCutoffUtc: '2026-01-07T00:00:00.000Z' }).length, 0);
+    assert.equal(ledger.calibrationSummaries({ asOfCutoffUtc: '2026-01-12T12:00:00.000Z' }).length, 1);
+    assert.equal(ledger.calibrationSummaries({ asOfCutoffUtc: 'not-a-date' }).length, 0);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('corrupt persisted ledger fails closed and is not overwritten', () => {
   const tmp = makeTmpLedger();
   try {
