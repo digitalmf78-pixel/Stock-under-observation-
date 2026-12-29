@@ -8,7 +8,7 @@ import {
   parseOptionalIsoDate,
   parseOptionalRecord,
   parseOptionalIsoUtcTimestamp,
-} from './aimiStoreValidation.ts';
+} from './routes/aimiStoreValidation.ts';
 
 test('SQL limit parser accepts digits and rejects malformed, unsafe, zero and excessive values', () => {
   assert.equal(parseLimit('1', 200), 1);
