@@ -94,27 +94,52 @@ test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and z
   assert.equal(brokerHorizon.ok, false);
 
   // Missing metrics stay null (never coerced to 0)
-  const validNulls = normalizePatternMemoryEntry({
+  const incompleteResolved = normalizePatternMemoryEntry({
     symbol: '360ONE',
     sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
     horizon: 'T+5',
     outcome: 'FLAT',
     forwardReturnPct: null,
     maePct: null,
     entrySnapshot: { rvol: null, delivPer: null, rsi14: null, distFromEma21Pct: null },
   });
-  assert.equal(validNulls.ok, true);
-  if (validNulls.ok) {
-    assert.equal(validNulls.entry.forwardReturnPct, null);
-    assert.equal(validNulls.entry.maePct, null);
-    assert.equal(validNulls.entry.entrySnapshot.rvol, null);
-    assert.equal(validNulls.entry.entrySnapshot.delivPer, null);
-    assert.equal(validNulls.entry.entrySnapshot.overextensionFlag, 'UNAVAILABLE');
-    assert.equal(validNulls.entry.quietAccumulation, false);
-    assert.equal(validNulls.entry.climaxRvolFlag, false);
-    assert.equal(validNulls.entry.shadowGuard.autoBoostBlocked, true);
-    assert.equal(validNulls.entry.shadowGuard.capPct, 50);
+  assert.equal(incompleteResolved.ok, false);
+  if (!incompleteResolved.ok) assert.equal(incompleteResolved.reason, 'INCOMPLETE_RESOLVED_OUTCOME_METRICS');
+
+  const validFlat = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+    outcome: 'FLAT',
+    forwardReturnPct: -1,
+    maePct: -2,
+    entrySnapshot: { rvol: null, delivPer: null, rsi14: null, distFromEma21Pct: null },
+  });
+  assert.equal(validFlat.ok, true);
+  if (validFlat.ok) {
+    assert.equal(validFlat.entry.entrySnapshot.rvol, null);
+    assert.equal(validFlat.entry.entrySnapshot.delivPer, null);
+    assert.equal(validFlat.entry.entrySnapshot.overextensionFlag, 'UNAVAILABLE');
+    assert.equal(validFlat.entry.quietAccumulation, false);
+    assert.equal(validFlat.entry.climaxRvolFlag, false);
+    assert.equal(validFlat.entry.shadowGuard.autoBoostBlocked, true);
+    assert.equal(validFlat.entry.shadowGuard.capPct, 50);
   }
+
+  const mismatchedWin = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    exitDate: '2026-11-18',
+    horizon: 'T+5',
+    outcome: 'WIN',
+    forwardReturnPct: -1,
+    maePct: -2,
+    entrySnapshot: {},
+  });
+  assert.equal(mismatchedWin.ok, false);
+  if (!mismatchedWin.ok) assert.equal(mismatchedWin.reason, 'OUTCOME_METRICS_MISMATCH');
 });
 
 test('appendPatternMemoryEntries is strictly append-only and idempotent by symbol|sessionDate|horizon', async () => {
@@ -124,6 +149,7 @@ test('appendPatternMemoryEntries is strictly append-only and idempotent by symbo
       {
         symbol: 'MAXHEALTH',
         sessionDate: '2026-11-03',
+        exitDate: '2026-12-02',
         horizon: 'T+21',
         outcome: 'WIN',
         forwardReturnPct: 23.95,
@@ -141,6 +167,7 @@ test('appendPatternMemoryEntries is strictly append-only and idempotent by symbo
       {
         symbol: 'MAXHEALTH',
         sessionDate: '2026-11-03',
+        exitDate: '2026-12-02',
         horizon: 'T+21',
         outcome: 'SL_HIT',
         forwardReturnPct: -9.9,
@@ -151,6 +178,7 @@ test('appendPatternMemoryEntries is strictly append-only and idempotent by symbo
       {
         symbol: 'SAFARI',
         sessionDate: '2026-11-19',
+        exitDate: '2026-12-18',
         horizon: 'T+21',
         outcome: 'WIN',
         forwardReturnPct: 24.03,
@@ -192,6 +220,7 @@ test('summarizePatternMemoryClusters marks n<20 LOW_SAMPLE, 20<=n<30 INSUFFICIEN
       inputs.push({
         symbol: `QSYM${i}`,
         sessionDate: '2026-11-05',
+        exitDate: '2026-12-05',
         horizon: 'T+21',
         outcome: i < 18 ? 'WIN' : 'FLAT',
         forwardReturnPct: i < 18 ? 4 : -1,
@@ -204,6 +233,7 @@ test('summarizePatternMemoryClusters marks n<20 LOW_SAMPLE, 20<=n<30 INSUFFICIEN
       inputs.push({
         symbol: `BSYM${i}`,
         sessionDate: '2026-11-05',
+        exitDate: '2026-12-05',
         horizon: 'T+21',
         outcome: 'WIN',
         forwardReturnPct: 8,
@@ -277,7 +307,7 @@ test('Pattern Memory store rejects malformed individual entries and nested entry
   const { file } = makeTmpStorePath();
   try {
     const normalized = normalizePatternMemoryEntry({
-      symbol: 'INFY', sessionDate: '2026-12-18', horizon: 'T+5', outcome: 'WIN',
+      symbol: 'INFY', sessionDate: '2026-12-18', exitDate: '2026-12-28', horizon: 'T+5', outcome: 'WIN',
       forwardReturnPct: 2, maePct: -1, entrySnapshot: {},
     }, { maxAsOfDate: '2026-12-31', nowUtc: '2026-12-28T00:00:00.000Z' });
     assert.equal(normalized.ok, true);
