@@ -876,3 +876,9 @@ Branch: `audit/aimi-consolidated-remediation`
 
 - Confirmed **AIMI-24-53**: runtime pool requires `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`; Drizzle CLI requires `SQL_HOST`, `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD`, `SQL_DB_NAME`. The checked-in `.env.example` documents none of these SQL variables. The SQL migration baseline doc explains schema adoption but not runtime-vs-admin credentials, connector/SSL setup, or a safe readiness checklist.
 - This is a documentation/config-contract gap; actual AI Studio SQL env values were not inspected, and no conclusion is made that they are missing. No secret values read or changed; no DB query or migration performed.
+
+
+### 2026-12-29 — Admin auth throttling durability audit
+
+- Confirmed **AIMI-24-54**: `AuthRateLimiter` keeps login and setup attempts in process-local `Map` stores. Restart clears them; separate Cloud Run instances do not share counts. Existing tests prove per-process IP normalization and attempt thresholds, not cross-instance or restart behavior.
+- Required remediation must remain no-cost/compatible with the AI Studio Starter Tier; do not add a paid service. No code change or runtime configuration change performed.
