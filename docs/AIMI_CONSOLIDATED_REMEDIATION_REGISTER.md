@@ -168,3 +168,12 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Fix: omitted/null symbols remain explicitly optional; when supplied, the symbol must be a non-empty string of at most 32 characters and is normalized to uppercase. Invalid values return HTTP 400 before user lookup or storage.
 - Regression coverage: HTTP tests reject wrong-type, array, blank and overlong values without invoking storage, and confirm valid symbols are normalized.
 - No live SQL query, migration, database write, merge, AI Studio sync or publish was performed.
+
+
+## Worker checkpoint partial-update integrity follow-up (2026-12-29)
+
+- **S0-20 — HIGH — CODED / exact-head CI pending**: `POST /api/aimi-store/checkpoints` → `upsertWorkerCheckpoint` in `server/routes/aimiStoreRoutes.ts` and `src/db/aimiStore.ts`.
+- Root cause: the route converted omitted optional checkpoint fields to `null` / empty objects, and the SQL upsert replaced every stored field on conflict. A status-only update or retry could erase the prior run ID, validated session date, worker cursor, error details and timing metadata.
+- Fix: preserve omitted fields as `undefined` at the route boundary; store upsert now updates only supplied fields while always updating required status and updatedAt. Explicit null remains available for nullable scalar fields.
+- Regression coverage: HTTP test confirms a status-only update passes all omitted checkpoint fields through as undefined; existing tests cover explicit nullable values and malformed input.
+- SQL-level upsert behavior still requires a non-production PostgreSQL integration test. No live SQL query, migration, or database write was performed.
