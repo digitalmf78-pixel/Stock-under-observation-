@@ -696,7 +696,7 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added **AIMI-24-36 (LOW)** to the consolidated remediation register.
 - Corrected shutdown status handling so a Vite close rejection is logged, HTTP close still proceeds, and the process exits non-zero even when worker drain and HTTP close succeed.
 - Added a Vite-only failure regression asserting HTTP close is attempted and exit code is 1.
-- Code commit: `3a28c18dbd8c6089d70f8782307f2ff0315641b2`; regression test commit: `e0087a9d96dc32e37d5f1d8fa18045bcbc2ca682`; register commit: `0bdbc3e48c9bfb612cb057ada1cfc900f02c51af`.
+- Code commit: `3a28c18dbd8c6089d70f8782307f2ff0315641b2`; regression test commit: `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`; register commit: `0bdbc3e48c9bfb612cb057ada1cfc900f02c51af`.
 - Exact-head CI for the updated branch must pass before this item is considered verified. No merge, live SQL operation, AI Studio sync, or publish.
 
 
@@ -785,7 +785,7 @@ Branch: `audit/aimi-consolidated-remediation`
 
 ## 2026-12-29 — Exact-head CI reconciliation and additional SQL/auth audit
 
-- Verified latest code-bearing commit `e0087a9d96dc32e37d5f1d8fa18045bcbc2ca682`: Main CI run `52511360710` passed Typecheck, Lint, Unit/Regression Tests, Build, production server runner verification, and Module 12 Frozen Replay. Dashboard focused run `52511360653` and EMA21/RSI14 focused run `52511360608` also completed successfully. PR head `0d8ba8b0b8dea156ff02e00e17512818597b94fe` is documentation-only after the code-bearing commit.
+- Verified latest code-bearing commit `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`: Main CI run `52537311793` passed Typecheck, Lint, Unit/Regression Tests, Build, production server runner verification, and Module 12 Frozen Replay. Dashboard focused run `52537311878` and EMA21/RSI14 focused run `52537311817` also completed successfully. PR head `0d8ba8b0b8dea156ff02e00e17512818597b94fe` is documentation-only after the code-bearing commit.
 - Confirmed **S0-14**: the AIMI SQL router composes Firebase `requireAuth` and Admin `requireAdminAuth` on the same `Authorization` header. These middleware validate different token formats, so protected SQL endpoints cannot pass both checks. Existing router tests mock both middlewares independently and do not cover the real chain.
 - Confirmed **S0-15**: Casebook `deliveryPct` accepts any finite number, including values outside the valid percentage range, because it does not use the existing percentage parser.
 - Confirmed existing **S0-03** source gap: Firebase `requireAuth` calls `verifyIdToken(token)` without revoked-token checking; current security tests only verify revocation for the separate Admin HMAC token.
@@ -835,3 +835,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed **AIMI-24-47**: `POST /api/brain/run` is Admin-protected but has no rate limit/cycle idempotency. A caller with a valid Admin token can repeatedly force full coordinator runs; the coordinator file lock serializes runs but does not deduplicate distinct forced requests, allowing compute/Gemini quota amplification.
 - Confirmed **AIMI-24-48**: `Boolean(req.body?.force)` treats strings such as `"false"` as true, unintentionally bypassing the cached idempotency path.
 - No code change; no merge, live DB operation, AI Studio sync, or publish.
+
+
+### 2026-12-29 — Exact code-head reference correction
+
+- Corrected the earlier register note: `e0087a9` was not the latest code-bearing commit. The latest code-bearing commit is `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`.
+- Verified Full CI run `52537311793` SUCCESS, Dashboard focused run `52537311878` SUCCESS, and EMA21/RSI14 focused run `52537311817` SUCCESS on that code head.
+- Compared `c4c23bce` with current PR head `5522d33f866375eaecfcd9f6400a2a6285c60292`: only `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md` and `docs/AIMI_PHASE1_DEV_LOG.md` changed after the code head. PR remains Draft/unmerged.
