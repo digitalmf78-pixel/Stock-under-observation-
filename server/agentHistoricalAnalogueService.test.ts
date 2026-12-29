@@ -35,13 +35,39 @@ function histories(symbolCount: number): HistoricalPriceHistory[] {
   });
 }
 
+
+test('historical analogue uses validated EOD session when audit reference date is newer', async () => {
+  const data = histories(40);
+  const validatedSession = data[0]!.bars.at(-1)!.date;
+  const nextCalendarDate = new Date(Date.parse(validatedSession + 'T00:00:00.000Z') + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  const recorded: AgentForecastIssue[] = [];
+  const service = createAgentHistoricalAnalogueService({
+    priceSource: {
+      getLatestValidatedSessionDate: () => validatedSession,
+      getAllHistoricalPriceHistories: () => data,
+    },
+    ledger: {
+      async issue(input) {
+        recorded.push(input);
+        return { duplicate: false, event: { forecastId: input.forecastId, eventType: 'ISSUED' } };
+      },
+    },
+    now: () => new Date(nextCalendarDate + 'T02:00:00.000Z'),
+  });
+  const result = await service.generateAndRecord('SYM00', 5);
+  assert.equal(result.status, 'RECORDED');
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0]!.asOfSessionDate, validatedSession);
+  assert.equal(recorded[0]!.trainingDataCutoffDate, validatedSession);
+});
+
 test('historical analogue service appends a deterministic issue to the immutable ledger', async () => {
   const data = histories(40);
   const asOf = data[0]!.bars.at(-1)!.date;
   const recorded: AgentForecastIssue[] = [];
   const deps: AgentHistoricalAnalogueServiceDependencies = {
     priceSource: {
-      getLatestSessionRefIso: () => asOf,
+      getLatestValidatedSessionDate: () => asOf,
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -114,7 +140,7 @@ test('historical analogue service never writes a forecast when analogue breadth 
   let writes = 0;
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
-      getLatestSessionRefIso: () => asOf,
+      getLatestValidatedSessionDate: () => asOf,
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -139,7 +165,7 @@ test('forecast evidence cutoff never extends beyond issue time during the tradin
   const recorded: AgentForecastIssue[] = [];
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
-      getLatestSessionRefIso: () => asOf,
+      getLatestValidatedSessionDate: () => asOf,
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -171,7 +197,7 @@ test('forecast remains recordable with an explicit limitation when Casebook evid
   const recorded: AgentForecastIssue[] = [];
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
-      getLatestSessionRefIso: () => asOf,
+      getLatestValidatedSessionDate: () => asOf,
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
