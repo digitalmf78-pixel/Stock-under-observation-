@@ -50,11 +50,13 @@ export type AgentScannerSnapshot =
       rowCount: 0;
       rows: ReadonlyArray<AgentScannerRow>;
       unavailableReason: 'NO_VALIDATED_SESSION' | 'NO_SCANNER_ROWS' | 'SCANNER_LOAD_FAILED';
+      unavailableDiagnostic?: string;
     }>;
 
 export interface AgentScannerSource {
   ensureLoadedAsync(): Promise<void>;
   getLatestSessionRefIso(): string;
+  getLatestValidatedSessionDate(): string | null;
   getAllScreenerRows(): ScreenerRow[];
 }
 
@@ -105,8 +107,8 @@ export function createAgentScannerAdapter(
       const capturedAtUtc = now().toISOString();
       try {
         await source.ensureLoadedAsync();
-        const latestSessionDate = source.getLatestSessionRefIso();
-        if (!validIsoDate(latestSessionDate)) {
+        const latestSessionDate = source.getLatestValidatedSessionDate();
+        if (!latestSessionDate || !validIsoDate(latestSessionDate)) {
           return Object.freeze({
             schemaVersion: 1,
             status: 'UNAVAILABLE',
@@ -150,7 +152,10 @@ export function createAgentScannerAdapter(
           rowCount: rows.length,
           rows: Object.freeze(rows),
         });
-      } catch {
+      } catch (error) {
+        const diagnostic = error instanceof Error
+          ? error.name.replace(/[^A-Za-z0-9_]/g, '').slice(0, 40) || 'Error'
+          : 'UnknownError';
         return Object.freeze({
           schemaVersion: 1,
           status: 'UNAVAILABLE',
@@ -162,6 +167,7 @@ export function createAgentScannerAdapter(
           rowCount: 0,
           rows: Object.freeze([]),
           unavailableReason: 'SCANNER_LOAD_FAILED',
+          unavailableDiagnostic: diagnostic,
         });
       }
     },
