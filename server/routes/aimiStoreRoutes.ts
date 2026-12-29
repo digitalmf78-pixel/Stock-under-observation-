@@ -195,13 +195,20 @@ aimiStoreRouter.post('/casebook', adminAuth.requireAdminAuth, aimiWriteRateLimit
 aimiStoreRouter.get('/forecasts', async (req: AuthRequest, res) => {
   try {
     const symbol = typeof req.query.symbol === 'string' ? req.query.symbol.trim() : undefined;
-    const status = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
+    const statusValue = typeof req.query.status === 'string'
+      ? req.query.status.trim().toUpperCase()
+      : req.query.status;
+    const status = parseOptionalEnum(statusValue, ['OPEN', 'EVALUATED', 'VOID'] as const);
+    if (!status.valid) {
+      res.status(400).json({ error: 'status must be one of OPEN, EVALUATED, or VOID.' });
+      return;
+    }
     const limit = parseLimit(req.query.limit, 200);
     if (limit === null) {
       res.status(400).json({ error: 'limit must be an integer between 1 and 200.' });
       return;
     }
-    const rows = await listForecastLedgerEntries({ symbol, status, limit });
+    const rows = await listForecastLedgerEntries({ symbol, status: status.value, limit });
     res.json({ forecasts: rows });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to load forecast ledger';
