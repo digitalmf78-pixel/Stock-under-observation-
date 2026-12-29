@@ -219,7 +219,7 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - Follow-up review found the route still converted omitted `lastRunId` and `lastError` values to explicit `null` immediately before calling the store, despite the earlier parser preserving `undefined`.
 - Corrected in `server/routes/aimiStoreRoutes.ts`: the route now forwards both values unchanged. This allows the patch-safe store upsert to omit those columns from `ON CONFLICT DO UPDATE`; explicit JSON null remains an intentional clear.
 - Existing HTTP regression test `Checkpoint POST preserves omitted cursor and run metadata for patch-safe upserts` asserts all six optional fields, including `lastRunId` and `lastError`, remain undefined for a status-only update.
-- S0-20 remains CODED / exact-head CI pending. PostgreSQL upsert integration remains a separate verification gate.
+- The checkpoint partial-update fix (historical S0-20) is CODED / exact-head CI PASS PostgreSQL upsert integration remains a separate verification gate.
 
 
 ## Drizzle migration bootstrap contract gap (2026-12-29)
@@ -243,17 +243,17 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 
 
 ### S0-23 remediation update (2026-12-29)
-- **S0-23 — MEDIUM — CODED / CI PENDING**: added `parseRequiredBoundedString` and applied explicit limits: Event `eventKey` 256, `eventType` 64, `source` 128; Casebook `symbol` 32; Forecast `forecastKey` 256, `symbol` 32, `modelVersion` 64, `thesis` 2000 characters. Casebook and Forecast symbols are normalized uppercase consistently. Invalid, blank, wrong-type and overlong required values return HTTP 400 before user lookup/storage; values are never silently truncated.
-- Added HTTP boundary tests for exact maximum and one-character-over cases across the affected routes. Exact-head CI must confirm the new route tests and all existing tests.
+- **S0-23 — MEDIUM — CODED / EXACT-HEAD CI PASS**: added `parseRequiredBoundedString` and applied explicit limits: Event `eventKey` 256, `eventType` 64, `source` 128; Casebook `symbol` 32; Forecast `forecastKey` 256, `symbol` 32, `modelVersion` 64, `thesis` 2000 characters. Casebook and Forecast symbols are normalized uppercase consistently. Invalid, blank, wrong-type and overlong required values return HTTP 400 before user lookup/storage; values are never silently truncated.
+- Added HTTP boundary tests for exact maximum and one-character-over cases across the affected routes. Exact-head CI `52537311793` PASS.
 
 
 ## Exact-head verification and migration preflight follow-up (2026-12-29)
 
 - **Verified CI for commit `8c23c31ecc30d8ec4d95faa1f4967ed72ab3e518`**: workflow run `52499663011` completed successfully. Typecheck, lint, unit/regression tests, build, production server runner verification, and Module 12 frozen replay all passed. This verifies the code present at that commit, including the S0-06, S0-14, S0-15, S0-17, S0-18, S0-19, S0-20 and S0-23 remediation work. It does not verify later commits.
-- **S0-22 — HIGH — PREFLIGHT CODED / NEW CI PENDING**: the incremental shadow migration now checks all five required legacy base tables in the active schema via `to_regclass` before its first `ALTER TABLE`. Missing prerequisites stop with SQLSTATE `42P01` and a clear message naming the missing tables; no base tables are created or modified by this guard.
+- **S0-22 — HIGH — PREFLIGHT CODED / EXACT-HEAD CI PASS; FRESH-DB BASELINE OPEN**: the incremental shadow migration now checks all five required legacy base tables in the active schema via `to_regclass` before its first `ALTER TABLE`. Missing prerequisites stop with SQLSTATE `42P01` and a clear message naming the missing tables; no base tables are created or modified by this guard.
 - Added `tests/aimiMigrationContract.test.ts` to statically verify that every prerequisite is checked before the first ALTER and that the migration fails clearly when prerequisites are absent.
 - Added `docs/AIMI_SQL_MIGRATION_BASELINE.md` documenting existing-database adoption requirements and explicitly stating that a fresh database remains unsupported until a complete separately reviewed baseline exists.
-- The migration preflight and new contract test have not yet passed CI. The previous successful run is not treated as evidence for these later commits.
+- Migration preflight and its contract test passed exact-head CI `52537311793`. This does not create a fresh-database baseline or authorize a live migration.
 - No SQL statement was executed against Cloud SQL; no migration, backfill, production DB write, merge, AI Studio sync, or publish was performed.
 
 
@@ -270,7 +270,7 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 
 ## Worker checkpoint status-contract remediation (2026-12-29)
 
-- **S0-24 — MEDIUM — CODED / EXACT-HEAD CI PENDING**: `server/agentWorkerCheckpoint.ts`, `server/agentWorkerCheckpointMirror.ts`, their tests, and the four worker scheduler modules.
+- **S0-24 — MEDIUM — CODED / EXACT-HEAD CI PASS**: `server/agentWorkerCheckpoint.ts`, `server/agentWorkerCheckpointMirror.ts`, their tests, and the four worker scheduler modules.
 - The shared typed mapper explicitly maps `SUCCESS` and `SESSION_COMPLETE` to SQL `OK`; `PARTIAL`, `UNAVAILABLE`, and `FAILED` to SQL `FAILED`; and preserves `IDLE` / `RUNNING`. Unknown statuses return no projection and are never sent to SQL.
 - The original worker result status and bounded metrics remain in `cursorJson`; errors are capped. The Event Consumer derives `IDLE`, `SUCCESS`, or `PARTIAL` from claimed/retried/terminal-failed/lost-lease/error counters; idle 15-second polls are skipped to avoid needless writes.
 - All four schedulers now send completed results and thrown-cycle failures to the mirror. The mirror is opt-in via `AIMI_SQL_CHECKPOINT_MIRROR_ENABLED=true`, defaults OFF, is fire-and-forget from the worker scheduler, and swallows SQL errors. JSON worker files/ledgers remain authoritative. It does not alter worker result semantics.
