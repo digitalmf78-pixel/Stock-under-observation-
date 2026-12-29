@@ -464,3 +464,16 @@ No item is marked CI-verified in this register. Draft PR #232 is open against ma
 - Code commit: `d986b4e1b457be48cf51843e80bbb96f35d7f66c`.
 - Exact commit CI run `52518319438`: verify job PASS (including typecheck, lint, unit/regression suite, build, production runner check); Module 12 frozen replay PASS. Focused Dashboard run `52518319430` and EMA21/RSI14 run `52518319864` also SUCCESS.
 - PR #232 remains Draft/unmerged. No AI Studio sync, publish, deployment, SQL migration, or live DB operation. AIMI-24-40 remains not active in the live app until the user explicitly approves the required merge/sync sequence.
+
+
+## AIMI-24-41 — Forecast workers use audit reference date instead of validated EOD session
+
+- **Status:** CONFIRMED IN SOURCE; FIX CODED IN DRAFT PR; CI NOT YET VERIFIED; NOT LIVE.
+- **Affected files:** `server/agentHistoricalAnalogueService.ts`, `server/agentForecastLifecycleWorker.ts`; regression coverage in their corresponding `.test.ts` files.
+- **Root cause:** Both workers used `getLatestSessionRefIso()`, which is the audit/reference calendar date and can be later than the latest validated Bhavcopy session. The analogue service then filters the target symbol's baseline EQ bar by that later date; the lifecycle worker passes that date as the resolution cutoff.
+- **Impact:** After Scanner Adapter is corrected to READY for the latest validated EOD session, forecast generation can still fail baseline validation / become DATA_QUALITY_BLOCKED, and lifecycle maturity resolution can use a date for which no validated EOD bars exist.
+- **Required fix implemented on branch:** Both workers now require `getLatestValidatedSessionDate()`, validate its ISO calendar-date shape, and fail closed when unavailable. No Scanner logic, stock selection, forecast model, or probability formula changed.
+- **Regression tests added:** Historical analogue service asserts the issued forecast and training cutoff use the validated session even when the next calendar date is later; lifecycle worker asserts the resolution cutoff uses the validated session. Existing test doubles updated to the explicit validated-session contract.
+- **Code commits:** `1ca50c62`, `d32f6800`, `fc00beab`, `57b3fb34`, with guard correction commits `73faf615` and `3aa2c00e`.
+- **Verification:** CI/status lookup for the latest code commit has not returned a run/status yet. Do not mark tests PASS until exact-head CI is available.
+- **Activation:** PR #232 remains Draft/unmerged; this fix is not active in AI Studio main. No merge, sync, publish, or live DB operation.
