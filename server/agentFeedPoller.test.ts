@@ -220,19 +220,20 @@ test('poller continues macro and stock ingestion when announcement persistence f
 });
 
 
-test('poller exposes unavailable status when Scanner has no validated rows', async () => {
+test('poller exposes unavailable status when Scanner and all market-wide feeds are unavailable', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-poller-unavailable-'));
   try {
     const poller = createAgentFeedPoller({
       statePath: path.join(dir, 'poll-state.json'),
       async loadScannerSymbols() { return []; },
-      async fetchAnnouncements() { return announcementResponse(); },
-      async fetchMacroNews() { return macroResponse(); },
-      async fetchStockNews() { return makeResponses('AAA'); },
+      async fetchAnnouncements() { throw new Error('announcements offline'); },
+      async fetchMacroNews() { throw new Error('macro feed offline'); },
+      async fetchStockNews() { throw new Error('must not fetch stock news without Scanner symbols'); },
     });
     const result = await poller.runCycle();
     assert.equal(result.status, 'UNAVAILABLE');
     assert.equal((await poller.getStatus()).lastCycleStatus, 'UNAVAILABLE');
+    assert.equal(result.errors.length, 2);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
