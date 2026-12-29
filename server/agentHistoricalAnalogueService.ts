@@ -13,7 +13,7 @@ import {
 } from './agentHistoricalAnalogueModel.ts';
 
 type PriceHistorySource = {
-  getLatestSessionRefIso(): string;
+  getLatestValidatedSessionDate(): string | null;
   getAllHistoricalPriceHistories(): HistoricalPriceHistory[];
 };
 
@@ -72,7 +72,10 @@ export function createAgentHistoricalAnalogueService(
     }
 
     // One immutable history snapshot is shared across all horizons for this symbol.
-    const asOfSessionDate = priceSource.getLatestSessionRefIso();
+    const asOfSessionDate = priceSource.getLatestValidatedSessionDate();
+    if (!asOfSessionDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(asOfSessionDate) || !Number.isFinite(Date.parse(asOfSessionDate + 'T00:00:00.000Z')) || new Date(asOfSessionDate + 'T00:00:00.000Z').toISOString().slice(0, 10) !== asOfSessionDate) {
+      throw new Error('VALIDATED_NSE_SESSION_UNAVAILABLE');
+    }
     const histories = priceSource.getAllHistoricalPriceHistories();
     const targetMatches = histories.filter(item => item.symbol.trim().toUpperCase() === symbol);
     const targetHistory = targetMatches.length === 1 ? targetMatches[0] : null;
