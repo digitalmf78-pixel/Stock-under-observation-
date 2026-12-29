@@ -1,4 +1,6 @@
 import type { AgentEventRecord } from './agentEventStore.ts';
+import { aimiWorkerCheckpointMirror } from './agentWorkerCheckpointMirror.ts';
+import { deriveAimiEventConsumerResultStatus } from './agentWorkerCheckpoint.ts';
 import { agentEventStore } from './agentEventStore.ts';
 import { agentEventCasebook } from './agentEventCasebook.ts';
 
@@ -150,6 +152,23 @@ export function startAgentEventConsumerScheduler(options: {
     tickInFlight = consumer.runCycle();
     try {
       const result = await tickInFlight;
+      const resultStatus = deriveAimiEventConsumerResultStatus(result);
+      // An idle 15-second poll is not a meaningful checkpoint mutation.
+      if (resultStatus !== 'IDLE') {
+        void aimiWorkerCheckpointMirror.record({
+          workerName: 'aimi-event-consumer',
+          resultStatus,
+          completedAtUtc: result.completedAtUtc,
+          metadata: {
+            claimed: result.claimed,
+            processed: result.processed,
+            retried: result.retried,
+            terminalFailed: result.terminalFailed,
+            lostLease: result.lostLease,
+          },
+          errors: result.errors,
+        });
+      }
       options.onCycle?.(result);
       return result;
     } catch (error) {
