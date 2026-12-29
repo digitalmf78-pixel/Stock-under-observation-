@@ -557,7 +557,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   function calibrationSummaries(options: { asOfCutoffUtc?: string } = {}): AgentForecastCalibrationSummary[] {
     const doc = read();
     const cutoff = options.asOfCutoffUtc;
-    if (cutoff !== undefined && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(cutoff)) return [];
+    if (cutoff !== undefined && !isIsoUtc(cutoff)) return [];
     const eligibleEvents = doc.events.filter((event) =>
       cutoff === undefined || (
         event.recordedAtUtc <= cutoff &&
