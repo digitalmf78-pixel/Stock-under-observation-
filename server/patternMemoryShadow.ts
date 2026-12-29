@@ -47,6 +47,7 @@ export interface PatternMemoryEntry {
   exitDate: string | null;
   horizon: PatternMemoryHorizon;
   outcome: PatternMemoryOutcome;
+  outcomeBasis?: 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD' | 'LEGACY_UNSPECIFIED';
   forwardReturnPct: number | null;
   maePct: number | null;
   slTag: string | null;
@@ -293,7 +294,9 @@ function isValidStoredPatternMemoryEntry(value: unknown): value is PatternMemory
   return Boolean(
     typeof value.id === 'string' && value.id.trim() && symbol && /^[A-Z0-9._&-]{1,24}$/.test(symbol) &&
     isValidIsoCalendarDateFast(sessionDate) && VALID_HORIZONS.has(String(horizon)) &&
-    VALID_OUTCOMES.has(String(value.outcome)) && VALID_REGIMES.has(String(value.regime)) &&
+    VALID_OUTCOMES.has(String(value.outcome)) &&
+    (value.outcomeBasis === undefined || value.outcomeBasis === 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD' || value.outcomeBasis === 'LEGACY_UNSPECIFIED') &&
+    VALID_REGIMES.has(String(value.regime)) &&
     (exitDate === null || (typeof exitDate === 'string' && isValidIsoCalendarDateFast(exitDate))) &&
     isNullableFiniteNumber(value.forwardReturnPct) && isNullableFiniteNumber(value.maePct) &&
     (value.slTag === null || typeof value.slTag === 'string') &&
@@ -446,6 +449,7 @@ export function normalizePatternMemoryEntry(
       exitDate: exitDateRaw,
       horizon,
       outcome,
+      outcomeBasis: 'FIXED_MAE_7PCT_RESEARCH_THRESHOLD',
       forwardReturnPct,
       maePct,
       slTag,
