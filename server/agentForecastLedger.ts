@@ -142,6 +142,15 @@ function isPositiveFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
+function isValidEqPriceBar(bar: DailyBhavRow): boolean {
+  return isPositiveFinite(bar.open) && isPositiveFinite(bar.high) && isPositiveFinite(bar.low) &&
+    isPositiveFinite(bar.close) && isPositiveFinite(bar.volume) &&
+    (bar.high as number) >= (bar.low as number) &&
+    (bar.close as number) >= (bar.low as number) &&
+    (bar.close as number) <= (bar.high as number) &&
+    (bar.trades === null || (typeof bar.trades === 'number' && Number.isFinite(bar.trades) && bar.trades > 0));
+}
+
 function stableHash(value: unknown): string {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) throw new Error('FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE');
@@ -374,13 +383,17 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     const terminal = latestLifecycle(doc.events, forecastId);
     if (terminal && terminal.eventType !== 'ISSUED') return { status: 'ALREADY_TERMINAL', lifecycle: terminal.eventType };
 
-    if (!isValidIsoCalendarDateFast(resolutionAsOfDate) || resolutionAsOfDate < issue.asOfSessionDate) {
+    const localToday = new Date(Date.parse(nowUtc()) + 330 * 60_000).toISOString().slice(0, 10);
+    if (!isValidIsoCalendarDateFast(resolutionAsOfDate) || resolutionAsOfDate < issue.asOfSessionDate || resolutionAsOfDate > localToday) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'INVALID_RESOLUTION_AS_OF_DATE' };
     }
-    const eqRows = history.filter((b) => b && b.symbol?.trim().toUpperCase() === issue.symbol && b.series?.trim().toUpperCase() === 'EQ' &&
-      typeof b.date === 'string' && isValidIsoCalendarDateFast(b.date) && b.date <= resolutionAsOfDate);
+    const symbolEqRows = history.filter((b) => b && b.symbol?.trim().toUpperCase() === issue.symbol && b.series?.trim().toUpperCase() === 'EQ');
+    if (symbolEqRows.some((b) => typeof b.date !== 'string' || !isValidIsoCalendarDateFast(b.date))) {
+      return { status: 'DATA_QUALITY_BLOCKED', reason: 'INVALID_EQ_SESSION_DATE' };
+    }
+    const eqRows = symbolEqRows.filter((b) => b.date <= resolutionAsOfDate);
     const baselineRows = eqRows.filter((b) => b.date === issue.asOfSessionDate);
-    if (baselineRows.length !== 1 || !isPositiveFinite(baselineRows[0].close)) {
+    if (baselineRows.length !== 1 || !isValidEqPriceBar(baselineRows[0])) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'BASELINE_EQ_SESSION_MISSING_OR_AMBIGUOUS' };
     }
     if (Math.abs((baselineRows[0].close as number) - issue.baselineClose) > 0.0001) {
@@ -397,8 +410,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     if (forwardBars.length < issue.horizon) {
       return { status: 'WAITING_FOR_MATURITY', requiredSessions: issue.horizon, availableSessions: forwardBars.length };
     }
-    if (forwardBars.some((b) => !isPositiveFinite(b.open) || !isPositiveFinite(b.high) || !isPositiveFinite(b.low) ||
-      !isPositiveFinite(b.close) || !isPositiveFinite(b.volume) || (b.trades !== null && (!Number.isFinite(b.trades) || b.trades <= 0)))) {
+    if (forwardBars.some((b) => !isValidEqPriceBar(b))) {
       return { status: 'DATA_QUALITY_BLOCKED', reason: 'INVALID_FORWARD_EQ_BAR' };
     }
     const exitBar = forwardBars[forwardBars.length - 1];
