@@ -291,7 +291,9 @@ test('separate forecast workers sharing a cursor serialize concurrent cycles', a
     const results = await Promise.all([makeWorker().runCycle(), makeWorker().runCycle()]);
     assert.deepEqual(generated, ['AAA', 'BBB']);
     assert.deepEqual(results.map(result => result.symbolsAttempted), [1, 1]);
-    assert.equal((await makeWorker().getStatus()).lastSymbol, 'BBB');
+    const finalState = await makeWorker().getStatus();
+    assert.equal(finalState.lastSymbol, null);
+    assert.equal(finalState.completedSessionDate, '2026-12-29');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
