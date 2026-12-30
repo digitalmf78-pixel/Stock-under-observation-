@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DailyBhavRow } from '../src/types/trading.ts';
-import { atomicWriteJsonSync, withFileLock } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
@@ -331,16 +331,34 @@ function emptyDocument(nowUtc: string): AgentForecastLedgerDocument {
 }
 
 function loadDocument(filePath: string, maxEvents: number, nowUtc: string): AgentForecastLedgerDocument {
-  if (!fs.existsSync(filePath)) return emptyDocument(nowUtc);
-  if (fs.statSync(filePath).size > AGENT_FORECAST_LEDGER_MAX_BYTES) throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
-  let parsed: unknown;
+  const backupPath = `${filePath}.bak`;
+  for (const candidate of [filePath, backupPath]) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).size > AGENT_FORECAST_LEDGER_MAX_BYTES) {
+      if (candidate === backupPath && !fs.existsSync(filePath)) throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
+    }
+  }
+  const recovered = readJsonSafe<AgentForecastLedgerDocument | null>(filePath, null, {
+    validate: (value): value is AgentForecastLedgerDocument => isLedgerDocument(value, maxEvents),
+    throwOnCorruptWithoutBackup: false,
+  });
+  if (recovered) return recovered;
+
+  const candidate = fs.existsSync(filePath) ? filePath : fs.existsSync(backupPath) ? backupPath : null;
+  if (!candidate) return emptyDocument(nowUtc);
+  let raw: string;
   try {
-    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    raw = fs.readFileSync(candidate, 'utf8');
   } catch {
     throw new Error('FORECAST_LEDGER_CORRUPT_JSON');
   }
-  if (!isLedgerDocument(parsed, maxEvents)) throw new Error('FORECAST_LEDGER_SCHEMA_INVALID');
-  return parsed;
+  if (raw.trim().length === 0) throw new Error('FORECAST_LEDGER_CORRUPT_JSON');
+  try {
+    JSON.parse(raw);
+    throw new Error('FORECAST_LEDGER_SCHEMA_INVALID');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'FORECAST_LEDGER_SCHEMA_INVALID') throw error;
+    throw new Error('FORECAST_LEDGER_CORRUPT_JSON');
+  }
 }
 
 function latestLifecycle(events: AgentForecastLedgerEvent[], forecastId: string): AgentForecastLedgerEvent | null {

@@ -508,3 +508,36 @@ test('overlapping same-symbol forecast outcome windows do not inflate independen
     fs.rmSync(tmp.dir, { recursive: true, force: true });
   }
 });
+
+
+test('forecast ledger recovers a valid .bak when the primary file is corrupt', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const original = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    await original.issue(makeIssue());
+    const validPrimary = fs.readFileSync(tmp.file, 'utf8');
+    fs.writeFileSync(tmp.file + '.bak', validPrimary, 'utf8');
+    fs.writeFileSync(tmp.file, '{corrupt primary', 'utf8');
+
+    const recovered = createAgentForecastLedger({ ledgerPath: tmp.file });
+    assert.equal(recovered.read().events.length, 1);
+    assert.equal(recovered.read().events[0]?.eventType, 'ISSUED');
+
+    await recovered.invalidate(recovered.read().events[0]!.forecastId, 'RECOVERY_REGRESSION_TEST');
+    assert.equal(recovered.read().events.length, 2);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('forecast ledger fails closed when both primary and backup are corrupt', () => {
+  const tmp = makeTmpLedger();
+  try {
+    fs.writeFileSync(tmp.file, '{bad primary', 'utf8');
+    fs.writeFileSync(tmp.file + '.bak', '{bad backup', 'utf8');
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file });
+    assert.throws(() => ledger.read(), /FORECAST_LEDGER_CORRUPT_JSON/);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
