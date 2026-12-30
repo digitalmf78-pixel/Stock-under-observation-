@@ -1994,7 +1994,8 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
       }
     );
     assert.equal(loadCalls, 1);
-    assert.equal(first.departments.sectorWatchDesk?.announcementRiskCount, 0);
+    assert.equal(first.departments.sectorWatchDesk?.announcementRiskCount, null);
+    assert.equal(first.departments.sectorWatchDesk?.announcementCoverageStatus, 'UNAVAILABLE');
 
     const refreshedInputs = makeSampleInputs('2026-12-18');
     refreshedInputs.riskWatchAsOfDate = '2026-12-21';
