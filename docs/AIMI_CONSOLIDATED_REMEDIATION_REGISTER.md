@@ -584,3 +584,14 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - **Required fix:** Validate unique case IDs document-wide; recompute and verify each deterministic case ID; require exactly one matching anchor evidence reference; validate scope identity consistency. Reject invalid persisted documents fail-closed without overwriting them.
 - **Regression tests required:** malformed case ID; duplicate case IDs; missing/duplicate anchor reference; scope-key mismatch; valid legacy fixtures remain readable; corrupt-but-parseable file is not rewritten.
 - **Status:** Audit finding only; no source fix yet. Distinct from S0-30 (per-case evidence capacity) and S0-31 (casebook total capacity). PR #232 remains Draft/unmerged; no AI Studio sync or publish.
+
+
+## AIMI-24-65 — MEDIUM — CONFIRMED / OPEN — Event Store validator omits identity and lifecycle cross-field invariants
+
+- **Affected files:** `server/agentEventStore.ts` (`isAgentEventRecord`, `isStoreDocument`, `readStore`, `ingest`, `claimPending`, `acknowledge`, `fail`).
+- **Root cause:** The persisted-record validator checks basic field types and status/lease ownership, but does not verify that `dedupeKey === source + ':' + sourceEventId`, that `eventId` equals SHA-256 of the canonical dedupe key, or that `eventId` and `dedupeKey` are unique across the document. It also does not fully enforce status-dependent fields such as processed timestamp and retry timestamp consistency.
+- **Direct evidence:** `isAgentEventRecord` accepts any string `eventId` and `dedupeKey` and only checks that source/sourceEventId are strings. `isStoreDocument` only checks that every record passes this validator; it does not enforce cross-record uniqueness. Normal `ingest` constructs deterministic IDs and keys, but persisted JSON with inconsistent identity fields can still pass `readStore` validation.
+- **Impact:** A parseable but inconsistent Event Store can admit duplicate dedupe identities, make replay detection ambiguous, and cause claim/ack/fail operations that locate records by eventId to act on an unintended first matching record. Invalid lifecycle metadata can also be treated as authoritative after restart.
+- **Required fix:** Validate source/sourceEventId canonical form, recompute dedupeKey and eventId, enforce document-wide uniqueness, and enforce status-specific processed/retry/lease invariants. Reject invalid persisted documents fail-closed without rewriting them.
+- **Regression tests required:** mismatched source/key; mismatched event hash; duplicate eventId; duplicate dedupeKey; invalid PROCESSED/PENDING retry metadata; valid existing records remain readable; malformed persisted document is not overwritten.
+- **Status:** Audit finding only; no source fix yet. Distinct from AIMI-24-63 (upstream replay with conflicting content) and AIMI-24-61 (dedupe key eviction on retention). PR #232 remains Draft/unmerged; no AI Studio sync or publish.
