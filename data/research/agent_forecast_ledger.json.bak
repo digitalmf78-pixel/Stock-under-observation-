@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 159,
-  "updatedAtUtc": "2026-12-30T12:28:04.703Z",
+  "revision": 164,
+  "updatedAtUtc": "2026-12-30T14:55:08.276Z",
   "events": [
     {
       "schemaVersion": 1,
@@ -9375,6 +9375,301 @@
         ],
         "counterEvidence": [
           "Nearest analogues: 60 positive and 40 non-positive outcomes.",
+          "The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small."
+        ],
+        "invalidationConditions": [
+          "Invalidate if the as-of EQ bar is revised, duplicated, or fails OHLCV validation.",
+          "Invalidate if an unverified corporate-action price discontinuity is found in the feature or outcome window.",
+          "Recompute if the validated Bhavcopy archive or feature implementation changes."
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "recordId": "1019c7121463745ac71d62a2905afba6baa83116aa62636ab40deed639e75be1",
+      "forecastId": "9cf371eb36c5de89ce929bd183366c2475f9ba2f4181e0aa23b82e2d35534d54",
+      "eventType": "ISSUED",
+      "recordedAtUtc": "2026-12-30T14:53:46.187Z",
+      "issue": {
+        "forecastId": "9cf371eb36c5de89ce929bd183366c2475f9ba2f4181e0aa23b82e2d35534d54",
+        "symbol": "ANTELOPUS",
+        "horizon": 1,
+        "target": "CLOSE_ABOVE_BASELINE",
+        "pPositivePct": 41.38,
+        "confidenceInterval95Pct": {
+          "lowerPct": 32.22,
+          "upperPct": 51.19
+        },
+        "effectiveSampleSize": 99.87,
+        "modelId": "AIMI_PRICE_HISTORICAL_ANALOGUE",
+        "modelVersion": "1.0.0",
+        "probabilityBasis": "DETERMINISTIC_MODEL",
+        "issuedAtUtc": "2026-12-30T14:53:41.806Z",
+        "asOfSessionDate": "2026-12-29",
+        "baselineClose": 768.4,
+        "featureSchemaVersion": "AIMI_PRICE_ANALOGUE_FEATURES_V1",
+        "trainingDataCutoffDate": "2026-12-29",
+        "trainingDatasetHash": "c02a5459144faae748831bcc4a811ffe324583ac66138f63d31fa2e40446b0e7",
+        "trainingWindowDefinition": "Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.",
+        "featureSnapshot": {
+          "return5Pct": 2.501167,
+          "return20Pct": -7.666426,
+          "return60Pct": -31.752376,
+          "ema21GapPct": -1.787639,
+          "ema44GapPct": -9.26849,
+          "volatility20Pct": 2.114867,
+          "turnoverRatio5v20": 0.881058
+        },
+        "evidenceRefs": [],
+        "sampleCount": 100,
+        "distinctSymbolCount": 93,
+        "sampleQuality": "PROVISIONAL",
+        "limitations": [
+          "Price-only historical analogues; no fundamentals, news, Scanner eligibility, or trading rules are inputs.",
+          "The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude, dividends, total return, or trade profitability.",
+          "The current archive is a rolling 220-session window; results do not represent a multi-year or all-regime study.",
+          "Analogue windows overlap across dates and are not statistically independent.",
+          "The model is experimental and not yet empirically calibrated.",
+          "No qualifying same-symbol event evidence was available within the seven-day pre-close window."
+        ],
+        "counterEvidence": [
+          "Nearest analogues: 41 positive and 59 non-positive outcomes.",
+          "The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small."
+        ],
+        "invalidationConditions": [
+          "Invalidate if the as-of EQ bar is revised, duplicated, or fails OHLCV validation.",
+          "Invalidate if an unverified corporate-action price discontinuity is found in the feature or outcome window.",
+          "Recompute if the validated Bhavcopy archive or feature implementation changes."
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "recordId": "8072d577818bb3d9b1b8cb7bfefc11213ed57d4429ee7a768dcca90cde7241e7",
+      "forecastId": "4522277470f46d3877534c60f478c0be487e5fd0698ab61cb39881d1d0b5999b",
+      "eventType": "ISSUED",
+      "recordedAtUtc": "2026-12-30T14:54:04.782Z",
+      "issue": {
+        "forecastId": "4522277470f46d3877534c60f478c0be487e5fd0698ab61cb39881d1d0b5999b",
+        "symbol": "ANTELOPUS",
+        "horizon": 3,
+        "target": "CLOSE_ABOVE_BASELINE",
+        "pPositivePct": 60.5,
+        "confidenceInterval95Pct": {
+          "lowerPct": 50.7,
+          "upperPct": 69.53
+        },
+        "effectiveSampleSize": 99.86,
+        "modelId": "AIMI_PRICE_HISTORICAL_ANALOGUE",
+        "modelVersion": "1.0.0",
+        "probabilityBasis": "DETERMINISTIC_MODEL",
+        "issuedAtUtc": "2026-12-30T14:54:00.196Z",
+        "asOfSessionDate": "2026-12-29",
+        "baselineClose": 768.4,
+        "featureSchemaVersion": "AIMI_PRICE_ANALOGUE_FEATURES_V1",
+        "trainingDataCutoffDate": "2026-12-29",
+        "trainingDatasetHash": "cbf089198886cc5c6423308d77923ac495babf6a7d287332595ca3c04113dbad",
+        "trainingWindowDefinition": "Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.",
+        "featureSnapshot": {
+          "return5Pct": 2.501167,
+          "return20Pct": -7.666426,
+          "return60Pct": -31.752376,
+          "ema21GapPct": -1.787639,
+          "ema44GapPct": -9.26849,
+          "volatility20Pct": 2.114867,
+          "turnoverRatio5v20": 0.881058
+        },
+        "evidenceRefs": [],
+        "sampleCount": 100,
+        "distinctSymbolCount": 93,
+        "sampleQuality": "PROVISIONAL",
+        "limitations": [
+          "Price-only historical analogues; no fundamentals, news, Scanner eligibility, or trading rules are inputs.",
+          "The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude, dividends, total return, or trade profitability.",
+          "The current archive is a rolling 220-session window; results do not represent a multi-year or all-regime study.",
+          "Analogue windows overlap across dates and are not statistically independent.",
+          "The model is experimental and not yet empirically calibrated.",
+          "No qualifying same-symbol event evidence was available within the seven-day pre-close window."
+        ],
+        "counterEvidence": [
+          "Nearest analogues: 61 positive and 39 non-positive outcomes.",
+          "The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small."
+        ],
+        "invalidationConditions": [
+          "Invalidate if the as-of EQ bar is revised, duplicated, or fails OHLCV validation.",
+          "Invalidate if an unverified corporate-action price discontinuity is found in the feature or outcome window.",
+          "Recompute if the validated Bhavcopy archive or feature implementation changes."
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "recordId": "21414f3686eda832f76770d5aedbc3cc4a9479438290ff4c9b880317f469ea15",
+      "forecastId": "bdcf62dd4c8fd1177a82f607f52d9d5aa6e2e93668d35935bb0526c2b826e560",
+      "eventType": "ISSUED",
+      "recordedAtUtc": "2026-12-30T14:54:34.346Z",
+      "issue": {
+        "forecastId": "bdcf62dd4c8fd1177a82f607f52d9d5aa6e2e93668d35935bb0526c2b826e560",
+        "symbol": "ANTELOPUS",
+        "horizon": 5,
+        "target": "CLOSE_ABOVE_BASELINE",
+        "pPositivePct": 50.03,
+        "confidenceInterval95Pct": {
+          "lowerPct": 40.4,
+          "upperPct": 59.65
+        },
+        "effectiveSampleSize": 99.86,
+        "modelId": "AIMI_PRICE_HISTORICAL_ANALOGUE",
+        "modelVersion": "1.0.0",
+        "probabilityBasis": "DETERMINISTIC_MODEL",
+        "issuedAtUtc": "2026-12-30T14:54:31.936Z",
+        "asOfSessionDate": "2026-12-29",
+        "baselineClose": 768.4,
+        "featureSchemaVersion": "AIMI_PRICE_ANALOGUE_FEATURES_V1",
+        "trainingDataCutoffDate": "2026-12-29",
+        "trainingDatasetHash": "4d50fcadf70fadee90e86159dd56f2e34b87c43fbcd0c89650b6aea257b11ca4",
+        "trainingWindowDefinition": "Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.",
+        "featureSnapshot": {
+          "return5Pct": 2.501167,
+          "return20Pct": -7.666426,
+          "return60Pct": -31.752376,
+          "ema21GapPct": -1.787639,
+          "ema44GapPct": -9.26849,
+          "volatility20Pct": 2.114867,
+          "turnoverRatio5v20": 0.881058
+        },
+        "evidenceRefs": [],
+        "sampleCount": 100,
+        "distinctSymbolCount": 93,
+        "sampleQuality": "PROVISIONAL",
+        "limitations": [
+          "Price-only historical analogues; no fundamentals, news, Scanner eligibility, or trading rules are inputs.",
+          "The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude, dividends, total return, or trade profitability.",
+          "The current archive is a rolling 220-session window; results do not represent a multi-year or all-regime study.",
+          "Analogue windows overlap across dates and are not statistically independent.",
+          "The model is experimental and not yet empirically calibrated.",
+          "No qualifying same-symbol event evidence was available within the seven-day pre-close window."
+        ],
+        "counterEvidence": [
+          "Nearest analogues: 50 positive and 50 non-positive outcomes.",
+          "The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small."
+        ],
+        "invalidationConditions": [
+          "Invalidate if the as-of EQ bar is revised, duplicated, or fails OHLCV validation.",
+          "Invalidate if an unverified corporate-action price discontinuity is found in the feature or outcome window.",
+          "Recompute if the validated Bhavcopy archive or feature implementation changes."
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "recordId": "e1ab7e6b22eff066d7c6d23a417033bac4fde06dc5fec0a494a6814a281e7e55",
+      "forecastId": "b721fd450ead362b09261cb4c095abf2e1afd42cbb97d55a3e79f40ccd8288a7",
+      "eventType": "ISSUED",
+      "recordedAtUtc": "2026-12-30T14:54:47.523Z",
+      "issue": {
+        "forecastId": "b721fd450ead362b09261cb4c095abf2e1afd42cbb97d55a3e79f40ccd8288a7",
+        "symbol": "ANTELOPUS",
+        "horizon": 10,
+        "target": "CLOSE_ABOVE_BASELINE",
+        "pPositivePct": 54.89,
+        "confidenceInterval95Pct": {
+          "lowerPct": 45.13,
+          "upperPct": 64.29
+        },
+        "effectiveSampleSize": 99.82,
+        "modelId": "AIMI_PRICE_HISTORICAL_ANALOGUE",
+        "modelVersion": "1.0.0",
+        "probabilityBasis": "DETERMINISTIC_MODEL",
+        "issuedAtUtc": "2026-12-30T14:54:41.745Z",
+        "asOfSessionDate": "2026-12-29",
+        "baselineClose": 768.4,
+        "featureSchemaVersion": "AIMI_PRICE_ANALOGUE_FEATURES_V1",
+        "trainingDataCutoffDate": "2026-12-29",
+        "trainingDatasetHash": "594ce4ef9378bab40133856b2da4ae0b7973732714f9c49490a263447d66c31e",
+        "trainingWindowDefinition": "Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.",
+        "featureSnapshot": {
+          "return5Pct": 2.501167,
+          "return20Pct": -7.666426,
+          "return60Pct": -31.752376,
+          "ema21GapPct": -1.787639,
+          "ema44GapPct": -9.26849,
+          "volatility20Pct": 2.114867,
+          "turnoverRatio5v20": 0.881058
+        },
+        "evidenceRefs": [],
+        "sampleCount": 100,
+        "distinctSymbolCount": 96,
+        "sampleQuality": "PROVISIONAL",
+        "limitations": [
+          "Price-only historical analogues; no fundamentals, news, Scanner eligibility, or trading rules are inputs.",
+          "The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude, dividends, total return, or trade profitability.",
+          "The current archive is a rolling 220-session window; results do not represent a multi-year or all-regime study.",
+          "Analogue windows overlap across dates and are not statistically independent.",
+          "The model is experimental and not yet empirically calibrated.",
+          "No qualifying same-symbol event evidence was available within the seven-day pre-close window."
+        ],
+        "counterEvidence": [
+          "Nearest analogues: 55 positive and 45 non-positive outcomes.",
+          "The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small."
+        ],
+        "invalidationConditions": [
+          "Invalidate if the as-of EQ bar is revised, duplicated, or fails OHLCV validation.",
+          "Invalidate if an unverified corporate-action price discontinuity is found in the feature or outcome window.",
+          "Recompute if the validated Bhavcopy archive or feature implementation changes."
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "recordId": "1344e43d77f85dfeba4391d01c58acb0c5fb4a03a0f9266a8414c76023186a1d",
+      "forecastId": "47082a6940d520a050fa5259531b770b16580f1deb265897b4c0e705b36eca68",
+      "eventType": "ISSUED",
+      "recordedAtUtc": "2026-12-30T14:55:08.276Z",
+      "issue": {
+        "forecastId": "47082a6940d520a050fa5259531b770b16580f1deb265897b4c0e705b36eca68",
+        "symbol": "ANTELOPUS",
+        "horizon": 20,
+        "target": "CLOSE_ABOVE_BASELINE",
+        "pPositivePct": 68.44,
+        "confidenceInterval95Pct": {
+          "lowerPct": 58.78,
+          "upperPct": 76.73
+        },
+        "effectiveSampleSize": 99.78,
+        "modelId": "AIMI_PRICE_HISTORICAL_ANALOGUE",
+        "modelVersion": "1.0.0",
+        "probabilityBasis": "DETERMINISTIC_MODEL",
+        "issuedAtUtc": "2026-12-30T14:55:01.991Z",
+        "asOfSessionDate": "2026-12-29",
+        "baselineClose": 768.4,
+        "featureSchemaVersion": "AIMI_PRICE_ANALOGUE_FEATURES_V1",
+        "trainingDataCutoffDate": "2026-12-29",
+        "trainingDatasetHash": "fdc39e4464591966e2e2f0aedf59d72890f7df2d068fb284f50f0c38e5b2ffe5",
+        "trainingWindowDefinition": "Rolling validated NSE EQ Bhavcopy archive (max 220 sessions); labels fully matured by cutoff; samples spaced by max(5, horizon) EQ sessions.",
+        "featureSnapshot": {
+          "return5Pct": 2.501167,
+          "return20Pct": -7.666426,
+          "return60Pct": -31.752376,
+          "ema21GapPct": -1.787639,
+          "ema44GapPct": -9.26849,
+          "volatility20Pct": 2.114867,
+          "turnoverRatio5v20": 0.881058
+        },
+        "evidenceRefs": [],
+        "sampleCount": 100,
+        "distinctSymbolCount": 98,
+        "sampleQuality": "PROVISIONAL",
+        "limitations": [
+          "Price-only historical analogues; no fundamentals, news, Scanner eligibility, or trading rules are inputs.",
+          "The outcome is close above the baseline after exactly N subsequent valid EQ bars, not return magnitude, dividends, total return, or trade profitability.",
+          "The current archive is a rolling 220-session window; results do not represent a multi-year or all-regime study.",
+          "Analogue windows overlap across dates and are not statistically independent.",
+          "The model is experimental and not yet empirically calibrated.",
+          "No qualifying same-symbol event evidence was available within the seven-day pre-close window."
+        ],
+        "counterEvidence": [
+          "Nearest analogues: 69 positive and 31 non-positive outcomes.",
           "The estimate is weighted by feature distance and shrunk toward 50%; the confidence interval remains wide when effective sample size is small."
         ],
         "invalidationConditions": [

@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
-  "lastProcessedForecastId": "f517b0ce0b8359d99ed8333f6d6939f3463c50b75db2a0774afdd9bcb01a236e",
-  "totalCycles": 16,
+  "lastProcessedForecastId": "cac1455a956f44097fd324e53cbda24103e107646f511c9cd10b240c2456d824",
+  "totalCycles": 41,
   "totalResolved": 0,
-  "lastCycleAt": "2026-12-30T12:17:50.429Z",
+  "lastCycleAt": "2026-12-30T14:53:22.680Z",
   "lastError": null,
   "lastResult": {
     "status": "SUCCESS",
-    "scanned": 97,
+    "scanned": 100,
     "resolved": 0,
-    "waitingForMaturity": 97,
+    "waitingForMaturity": 100,
     "dataQualityBlocked": 0,
     "alreadyTerminal": 0,
     "errors": [],
     "asOfSessionDate": "2026-12-29",
-    "completedAtUtc": "2026-12-30T12:17:50.429Z"
+    "completedAtUtc": "2026-12-30T14:53:22.680Z"
   }
 }

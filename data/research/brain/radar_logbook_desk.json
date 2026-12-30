@@ -1,97 +1,97 @@
 {
-  "department": "radarLogbookDesk",
-  "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-29T14:40:43.073Z",
-  "sessionsProcessed": 7,
-  "windowStartDate": "2026-12-08",
-  "windowEndDate": "2026-12-29",
-  "totalObservations21d": 72,
-  "observingCount": 4,
-  "triggeredCount": 58,
-  "newTransitionsTodayCount": 0,
-  "newTransitionSymbols": [],
-  "t1HitCount": 6,
-  "t2HitCount": 2,
-  "slHitCount": 25,
-  "missedExpiredCount": 10,
-  "invalidatedCount": 0,
-  "triggeredWinRatePct": 32.76,
-  "avgTriggeredReturnPct": -0.76,
   "findings": [
     "21-session logbook tracks 72 observation(s): 4 observing, 58 triggered, 10 missed/expired, 0 invalidated.",
     "Outcomes: T1 hit 6, T2 hit 2, SL hit 25. Triggered win rate: 32.76%.",
     "No new OBSERVING -> ENTRY_TRIGGERED transitions recorded on 2026-12-29."
   ],
+  "department": "radarLogbookDesk",
+  "slHitCount": 25,
+  "t1HitCount": 6,
+  "t2HitCount": 2,
+  "windowEndDate": "2026-12-29",
+  "lastUpdatedUtc": "2026-12-29T14:40:43.073Z",
+  "observingCount": 4,
   "rollingHistory": [
     {
+      "slHitCount": 63,
+      "t1HitCount": 26,
+      "t2HitCount": 16,
       "sessionDate": "2026-12-18",
       "observingCount": 5,
       "triggeredCount": 161,
-      "newTransitionsTodayCount": 1,
-      "t1HitCount": 26,
-      "t2HitCount": 16,
-      "slHitCount": 63,
-      "missedExpiredCount": 69
+      "missedExpiredCount": 69,
+      "newTransitionsTodayCount": 1
     },
     {
+      "slHitCount": 59,
+      "t1HitCount": 26,
+      "t2HitCount": 16,
       "sessionDate": "2026-12-21",
       "observingCount": 6,
       "triggeredCount": 146,
-      "newTransitionsTodayCount": 1,
-      "t1HitCount": 26,
-      "t2HitCount": 16,
-      "slHitCount": 59,
-      "missedExpiredCount": 60
+      "missedExpiredCount": 60,
+      "newTransitionsTodayCount": 1
     },
     {
+      "slHitCount": 44,
+      "t1HitCount": 19,
+      "t2HitCount": 12,
       "sessionDate": "2026-12-22",
       "observingCount": 6,
       "triggeredCount": 103,
-      "newTransitionsTodayCount": 3,
-      "t1HitCount": 19,
-      "t2HitCount": 12,
-      "slHitCount": 44,
-      "missedExpiredCount": 41
+      "missedExpiredCount": 41,
+      "newTransitionsTodayCount": 3
     },
     {
+      "slHitCount": 38,
+      "t1HitCount": 12,
+      "t2HitCount": 8,
       "sessionDate": "2026-12-23",
       "observingCount": 5,
       "triggeredCount": 88,
-      "newTransitionsTodayCount": 2,
-      "t1HitCount": 12,
-      "t2HitCount": 8,
-      "slHitCount": 38,
-      "missedExpiredCount": 28
+      "missedExpiredCount": 28,
+      "newTransitionsTodayCount": 2
     },
     {
+      "slHitCount": 30,
+      "t1HitCount": 8,
+      "t2HitCount": 4,
       "sessionDate": "2026-12-24",
       "observingCount": 5,
       "triggeredCount": 71,
-      "newTransitionsTodayCount": 0,
-      "t1HitCount": 8,
-      "t2HitCount": 4,
-      "slHitCount": 30,
-      "missedExpiredCount": 17
+      "missedExpiredCount": 17,
+      "newTransitionsTodayCount": 0
     },
     {
+      "slHitCount": 26,
+      "t1HitCount": 9,
+      "t2HitCount": 3,
       "sessionDate": "2026-12-28",
       "observingCount": 4,
       "triggeredCount": 64,
-      "newTransitionsTodayCount": 0,
-      "t1HitCount": 9,
-      "t2HitCount": 3,
-      "slHitCount": 26,
-      "missedExpiredCount": 14
+      "missedExpiredCount": 14,
+      "newTransitionsTodayCount": 0
     },
     {
+      "slHitCount": 25,
+      "t1HitCount": 6,
+      "t2HitCount": 2,
       "sessionDate": "2026-12-29",
       "observingCount": 4,
       "triggeredCount": 58,
-      "newTransitionsTodayCount": 0,
-      "t1HitCount": 6,
-      "t2HitCount": 2,
-      "slHitCount": 25,
-      "missedExpiredCount": 10
+      "missedExpiredCount": 10,
+      "newTransitionsTodayCount": 0
     }
-  ]
+  ],
+  "triggeredCount": 58,
+  "windowStartDate": "2026-12-08",
+  "invalidatedCount": 0,
+  "sessionsProcessed": 7,
+  "missedExpiredCount": 10,
+  "triggeredWinRatePct": 32.76,
+  "newTransitionSymbols": [],
+  "totalObservations21d": 72,
+  "avgTriggeredReturnPct": -0.76,
+  "lastProcessedSessionDate": "2026-12-29",
+  "newTransitionsTodayCount": 0
 }

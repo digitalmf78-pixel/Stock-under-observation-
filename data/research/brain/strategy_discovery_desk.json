@@ -1,72 +1,115 @@
 {
-  "department": "strategyDiscoveryDesk",
-  "rulesVersion": 2,
-  "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-29T14:40:43.126Z",
-  "sessionsProcessed": 7,
+  "findings": [
+    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (80.6%). Low active primary setup count (4 observing/new).)",
+    "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
+  ],
   "activated": true,
+  "department": "strategyDiscoveryDesk",
+  "marketRegime": "CAUTION_50_PCT",
+  "rulesVersion": 2,
+  "lastUpdatedUtc": "2026-12-29T14:40:43.126Z",
+  "rollingHistory": [
+    {
+      "activated": true,
+      "sessionDate": "2026-12-18",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    },
+    {
+      "activated": true,
+      "sessionDate": "2026-12-21",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    },
+    {
+      "activated": true,
+      "sessionDate": "2026-12-22",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    },
+    {
+      "activated": true,
+      "sessionDate": "2026-12-23",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    },
+    {
+      "activated": true,
+      "sessionDate": "2026-12-24",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    },
+    {
+      "activated": true,
+      "sessionDate": "2026-12-28",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    },
+    {
+      "activated": true,
+      "sessionDate": "2026-12-29",
+      "shadowTestingCount": 3,
+      "candidateReadyCount": 0,
+      "insufficientDataCount": 2
+    }
+  ],
   "activationReasons": [
     "Defensive regime active (CAUTION_50_PCT).",
     "Primary setup failure rate elevated (80.6%).",
     "Low active primary setup count (4 observing/new)."
   ],
-  "marketRegime": "CAUTION_50_PCT",
-  "primarySetupSignalCount": 4,
-  "primaryFailureRatePct": 80.6,
+  "sessionsProcessed": 7,
   "proposedStrategies": [
     {
       "id": "HIGH_DELIVERY_ACCUMULATION",
       "name": "High-Delivery Accumulation",
-      "ruleSummary": "deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector",
-      "sampleSize": 1,
-      "resolvedSampleSize": 0,
-      "winRatePct": null,
-      "profitFactor": null,
-      "avgReturnPct": null,
-      "slHitRatePct": null,
-      "t2HitCount": 0,
       "status": "INSUFFICIENT_DATA",
+      "rationale": "1 matching sample(s) tracked; 0/3 hard-resolved outcomes available (winRatePct kept null).",
+      "sampleSize": 1,
+      "t2HitCount": 0,
+      "winRatePct": null,
+      "ruleSummary": "deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector",
+      "avgReturnPct": null,
+      "profitFactor": null,
+      "slHitRatePct": null,
       "matchingSymbols": [
         "TORNTPHARM"
       ],
-      "rationale": "1 matching sample(s) tracked; 0/3 hard-resolved outcomes available (winRatePct kept null)."
+      "resolvedSampleSize": 0
     },
     {
       "id": "LOW_BETA_DEFENSIVE_ROTATION",
       "name": "Low-Beta / Defensive Rotation",
-      "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
-      "sampleSize": 0,
-      "resolvedSampleSize": 0,
-      "winRatePct": null,
-      "profitFactor": null,
-      "avgReturnPct": null,
-      "slHitRatePct": null,
-      "t2HitCount": 0,
       "status": "INSUFFICIENT_DATA",
+      "rationale": "6 outperforming sector(s) detected (Hotels & Resorts, Dairy Products, 2/3 Wheelers), with 0 matching logbook rows.",
+      "sampleSize": 0,
+      "t2HitCount": 0,
+      "winRatePct": null,
+      "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
+      "avgReturnPct": null,
+      "profitFactor": null,
+      "slHitRatePct": null,
       "matchingSymbols": [],
-      "rationale": "6 outperforming sector(s) detected (Hotels & Resorts, Dairy Products, 2/3 Wheelers), with 0 matching logbook rows."
+      "resolvedSampleSize": 0
     },
     {
       "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
       "name": "Volatility Contraction / Tight Base",
-      "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
-      "sampleSize": 77,
-      "resolvedSampleSize": 2,
-      "winRatePct": null,
-      "profitFactor": null,
-      "avgReturnPct": null,
-      "slHitRatePct": null,
-      "t2HitCount": 0,
-      "ohlcVcpComparison": {
-        "zoneSpreadRuleCount": 14,
-        "zoneSpreadRuleResolved": 2,
-        "zoneSpreadRuleWinRatePct": null,
-        "rangeRatioRuleCount": 4,
-        "rangeRatioRuleResolved": 0,
-        "rangeRatioRuleWinRatePct": null,
-        "rangeRatioNonNullCount": 14
-      },
       "status": "SHADOW_TESTING",
+      "rationale": "77 tight-base candidate(s) in shadow watch; 2/3 hard-resolved outcomes (winRatePct kept null).",
+      "sampleSize": 77,
+      "t2HitCount": 0,
+      "winRatePct": null,
+      "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
+      "avgReturnPct": null,
+      "profitFactor": null,
+      "slHitRatePct": null,
       "matchingSymbols": [
         "GHCL",
         "DELHIVERY",
@@ -77,20 +120,29 @@
         "ZOTA",
         "STARHEALTH"
       ],
-      "rationale": "77 tight-base candidate(s) in shadow watch; 2/3 hard-resolved outcomes (winRatePct kept null)."
+      "ohlcVcpComparison": {
+        "rangeRatioRuleCount": 4,
+        "zoneSpreadRuleCount": 14,
+        "rangeRatioNonNullCount": 14,
+        "rangeRatioRuleResolved": 0,
+        "zoneSpreadRuleResolved": 2,
+        "rangeRatioRuleWinRatePct": null,
+        "zoneSpreadRuleWinRatePct": null
+      },
+      "resolvedSampleSize": 2
     },
     {
       "id": "EMA44_PULLBACK_60D_DELIVERY",
       "name": "EMA44 Pullback + 5D Delivery Discipline",
-      "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
-      "sampleSize": 46,
-      "resolvedSampleSize": 29,
-      "winRatePct": 20.7,
-      "profitFactor": 0.5,
-      "avgReturnPct": -1.79,
-      "slHitRatePct": 79.3,
-      "t2HitCount": 2,
       "status": "SHADOW_TESTING",
+      "rationale": "6/29 hard-resolved wins (20.7%) across 46 EMA44 pullback sample(s).",
+      "sampleSize": 46,
+      "t2HitCount": 2,
+      "winRatePct": 20.7,
+      "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
+      "avgReturnPct": -1.79,
+      "profitFactor": 0.5,
+      "slHitRatePct": 79.3,
       "matchingSymbols": [
         "TATACAP",
         "TORNTPHARM",
@@ -101,29 +153,20 @@
         "BBL",
         "MANGLMCEM"
       ],
-      "rationale": "6/29 hard-resolved wins (20.7%) across 46 EMA44 pullback sample(s)."
+      "resolvedSampleSize": 29
     },
     {
       "id": "VCP_CONTRACTION_RVOL",
       "name": "VCP Contraction + RVOL >= 1.5",
-      "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
-      "sampleSize": 23,
-      "resolvedSampleSize": 8,
-      "winRatePct": 25,
-      "profitFactor": 0.6,
-      "avgReturnPct": -1.29,
-      "slHitRatePct": 75,
-      "t2HitCount": 0,
-      "ohlcVcpComparison": {
-        "zoneSpreadRuleCount": 23,
-        "zoneSpreadRuleResolved": 8,
-        "zoneSpreadRuleWinRatePct": 25,
-        "rangeRatioRuleCount": 6,
-        "rangeRatioRuleResolved": 2,
-        "rangeRatioRuleWinRatePct": null,
-        "rangeRatioNonNullCount": 23
-      },
       "status": "SHADOW_TESTING",
+      "rationale": "2/8 hard-resolved wins (25%) across 23 VCP+RVOL sample(s).",
+      "sampleSize": 23,
+      "t2HitCount": 0,
+      "winRatePct": 25,
+      "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
+      "avgReturnPct": -1.29,
+      "profitFactor": 0.6,
+      "slHitRatePct": 75,
       "matchingSymbols": [
         "TORNTPHARM",
         "RAINBOW",
@@ -134,62 +177,19 @@
         "GHCL",
         "GLAXO"
       ],
-      "rationale": "2/8 hard-resolved wins (25%) across 23 VCP+RVOL sample(s)."
+      "ohlcVcpComparison": {
+        "rangeRatioRuleCount": 6,
+        "zoneSpreadRuleCount": 23,
+        "rangeRatioNonNullCount": 23,
+        "rangeRatioRuleResolved": 2,
+        "zoneSpreadRuleResolved": 8,
+        "rangeRatioRuleWinRatePct": null,
+        "zoneSpreadRuleWinRatePct": 25
+      },
+      "resolvedSampleSize": 8
     }
   ],
-  "findings": [
-    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (80.6%). Low active primary setup count (4 observing/new).)",
-    "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
-  ],
-  "rollingHistory": [
-    {
-      "sessionDate": "2026-12-18",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    },
-    {
-      "sessionDate": "2026-12-21",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    },
-    {
-      "sessionDate": "2026-12-22",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    },
-    {
-      "sessionDate": "2026-12-23",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    },
-    {
-      "sessionDate": "2026-12-24",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    },
-    {
-      "sessionDate": "2026-12-28",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    },
-    {
-      "sessionDate": "2026-12-29",
-      "activated": true,
-      "candidateReadyCount": 0,
-      "shadowTestingCount": 3,
-      "insufficientDataCount": 2
-    }
-  ]
+  "primaryFailureRatePct": 80.6,
+  "primarySetupSignalCount": 4,
+  "lastProcessedSessionDate": "2026-12-29"
 }

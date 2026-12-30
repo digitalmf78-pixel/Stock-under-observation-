@@ -3,17 +3,17 @@
   "lastResult": {
     "errors": [],
     "status": "SUCCESS",
-    "scanned": 75,
+    "scanned": 100,
     "resolved": 0,
-    "completedAtUtc": "2026-12-30T12:14:01.130Z",
+    "completedAtUtc": "2026-12-30T14:47:27.399Z",
     "alreadyTerminal": 0,
     "asOfSessionDate": "2026-12-29",
     "dataQualityBlocked": 0,
-    "waitingForMaturity": 75
+    "waitingForMaturity": 100
   },
-  "lastCycleAt": "2026-12-30T12:14:01.130Z",
-  "totalCycles": 15,
+  "lastCycleAt": "2026-12-30T14:47:27.399Z",
+  "totalCycles": 40,
   "schemaVersion": 1,
   "totalResolved": 0,
-  "lastProcessedForecastId": "f517b0ce0b8359d99ed8333f6d6939f3463c50b75db2a0774afdd9bcb01a236e"
+  "lastProcessedForecastId": "4d80d644cddfe8bc6243647662641c257df4bccd821847a338a6aaa492bbef21"
 }

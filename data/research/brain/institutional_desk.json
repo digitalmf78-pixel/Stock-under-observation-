@@ -1,88 +1,88 @@
 {
-  "department": "institutionalDesk",
-  "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-29T14:40:43.079Z",
-  "sessionsProcessed": 7,
-  "footprintAsOfDate": "2026-12-29",
-  "footprintTotalAnalyzed": 706,
-  "earlyAccumulationCount": 1,
-  "confirmedSwingCount": 0,
-  "distributionTrapCount": 494,
-  "selectedFinalCount": 0,
-  "officialFundamentalsCount": 173,
-  "secondaryFundamentalsCount": 919,
-  "unverifiedFundamentalsCount": 1550,
-  "bulkDealProvenance": "30D Bulk/Block: 3289 fetched; 3270 verified; 19 unverified; latest verified date 2026-12-24",
-  "bulkDealCount30d": 3289,
-  "bulkDealVerifiedCount30d": 3270,
-  "bulkDealUnverifiedCount30d": 19,
-  "bulkDealTotal30d": 3289,
-  "bulkDealIsTruncated": false,
-  "latestBulkDealDate": "2026-12-24",
-  "bulkBuyValueCr": 54186.08,
-  "bulkSellValueCr": 75893.74,
-  "fiiDiiStatus": "DATA NOT AVAILABLE",
-  "fiiDiiFetchedAtUtc": "2026-12-24T17:07:13.827Z",
-  "fiiNetCr": null,
   "diiNetCr": null,
-  "anomalies": [
-    "Elevated distribution traps: 494/706 analyzed stocks flagged."
-  ],
+  "fiiNetCr": null,
   "findings": [
     "Fundamental provenance: 173 official XBRL/BSE, 919 secondary Screener, 1550 unverified/blocked.",
     "30D Bulk/Block: 3289 fetched; 3270 verified; 19 unverified; latest verified date 2026-12-24 · 3289 deal(s) (verified 3270, unverified 19) (Buy ₹54186.08 Cr / Sell ₹75893.74 Cr).",
     "Institutional Footprint (2026-12-29): 1 early accumulation, 0 confirmed swing, 494 distribution traps, 0 final allocated.",
     "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
   ],
+  "anomalies": [
+    "Elevated distribution traps: 494/706 analyzed stocks flagged."
+  ],
+  "department": "institutionalDesk",
+  "fiiDiiStatus": "DATA NOT AVAILABLE",
+  "bulkBuyValueCr": 54186.08,
+  "lastUpdatedUtc": "2026-12-29T14:40:43.079Z",
   "rollingHistory": [
     {
       "sessionDate": "2026-12-18",
-      "distributionTrapCount": 170,
-      "confirmedSwingCount": 1,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 79436.35,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 1,
+      "distributionTrapCount": 170
     },
     {
       "sessionDate": "2026-12-21",
-      "distributionTrapCount": 216,
-      "confirmedSwingCount": 0,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 78429.62,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 0,
+      "distributionTrapCount": 216
     },
     {
       "sessionDate": "2026-12-22",
-      "distributionTrapCount": 184,
-      "confirmedSwingCount": 0,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 86033.9,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 0,
+      "distributionTrapCount": 184
     },
     {
       "sessionDate": "2026-12-23",
-      "distributionTrapCount": 167,
-      "confirmedSwingCount": 0,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 86410.44,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 0,
+      "distributionTrapCount": 167
     },
     {
       "sessionDate": "2026-12-24",
-      "distributionTrapCount": 541,
-      "confirmedSwingCount": 0,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 86410.44,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 0,
+      "distributionTrapCount": 541
     },
     {
       "sessionDate": "2026-12-28",
-      "distributionTrapCount": 510,
-      "confirmedSwingCount": 0,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 75893.74,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 0,
+      "distributionTrapCount": 510
     },
     {
       "sessionDate": "2026-12-29",
-      "distributionTrapCount": 494,
-      "confirmedSwingCount": 0,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
       "bulkSellValueCr": 75893.74,
-      "fiiDiiStatus": "DATA NOT AVAILABLE"
+      "confirmedSwingCount": 0,
+      "distributionTrapCount": 494
     }
-  ]
+  ],
+  "bulkSellValueCr": 75893.74,
+  "bulkDealCount30d": 3289,
+  "bulkDealTotal30d": 3289,
+  "footprintAsOfDate": "2026-12-29",
+  "sessionsProcessed": 7,
+  "bulkDealProvenance": "30D Bulk/Block: 3289 fetched; 3270 verified; 19 unverified; latest verified date 2026-12-24",
+  "fiiDiiFetchedAtUtc": "2026-12-24T17:07:13.827Z",
+  "latestBulkDealDate": "2026-12-24",
+  "selectedFinalCount": 0,
+  "bulkDealIsTruncated": false,
+  "confirmedSwingCount": 0,
+  "distributionTrapCount": 494,
+  "earlyAccumulationCount": 1,
+  "footprintTotalAnalyzed": 706,
+  "bulkDealVerifiedCount30d": 3270,
+  "lastProcessedSessionDate": "2026-12-29",
+  "officialFundamentalsCount": 173,
+  "bulkDealUnverifiedCount30d": 19,
+  "secondaryFundamentalsCount": 919,
+  "unverifiedFundamentalsCount": 1550
 }

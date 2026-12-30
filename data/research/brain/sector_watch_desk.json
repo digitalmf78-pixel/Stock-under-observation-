@@ -1,195 +1,195 @@
 {
-  "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-30T13:45:51.882Z",
-  "sessionsProcessed": 7,
-  "feedSource": "LIVE_DAMPED",
   "feedAsOf": "2026-12-30T13:45:48.075Z",
-  "heavyweightDampedCount": 0,
-  "dampedSectors": [],
-  "topSectors": [
-    {
-      "sector": "LPG/CNG/PNG/LNG Supplier",
-      "primaryChangePct": 0.26,
-      "indexChangePct": 0.26,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 55.3,
-      "rotationStatus": "IMPROVING"
-    },
-    {
-      "sector": "Hotels & Resorts",
-      "primaryChangePct": 0.11,
-      "indexChangePct": 0.11,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 75,
-      "avgDeliveryPct": 61,
-      "rotationStatus": "WEAKENING"
-    },
-    {
-      "sector": "Realty",
-      "primaryChangePct": 0.04,
-      "indexChangePct": 0.04,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 40,
-      "avgDeliveryPct": 69.7,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Residential, Commercial Projects",
-      "primaryChangePct": 0.04,
-      "indexChangePct": 0.04,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 35.3,
-      "avgDeliveryPct": 50.8,
-      "rotationStatus": "LAGGING"
-    }
-  ],
-  "laggingSectors": [
-    {
-      "sector": "Castings & Forgings",
-      "primaryChangePct": null,
-      "indexChangePct": null,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 41.3,
-      "rotationStatus": "WEAKENING"
-    },
-    {
-      "sector": "Diversified Commercial Services",
-      "primaryChangePct": null,
-      "indexChangePct": null,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 61.7,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Compressors, Pumps & Diesel Engines",
-      "primaryChangePct": null,
-      "indexChangePct": null,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 62.8,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Forest Materials",
-      "primaryChangePct": null,
-      "indexChangePct": null,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 80.7,
-      "rotationStatus": "IMPROVING"
-    }
-  ],
-  "announcementRiskCount": 9,
-  "announcementRedFlags": [
-    {
-      "symbol": "DIVISLAB",
-      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
-      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "TITAN",
-      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹52.3 Cr",
-      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹25.7 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    }
-  ],
   "findings": [
     "Sector rotation feed: LIVE_DAMPED (as of 2026-12-30T13:45:48.075Z), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
     "Announcement/news risk watch: 9 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
+  "department": "sectorWatchDesk",
+  "feedSource": "LIVE_DAMPED",
+  "topSectors": [
+    {
+      "sector": "LPG/CNG/PNG/LNG Supplier",
+      "breadthPct": 0,
+      "avgDeliveryPct": 55.3,
+      "indexChangePct": 0.26,
+      "rotationStatus": "IMPROVING",
+      "primaryChangePct": 0.26,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    },
+    {
+      "sector": "Hotels & Resorts",
+      "breadthPct": 75,
+      "avgDeliveryPct": 61,
+      "indexChangePct": 0.11,
+      "rotationStatus": "WEAKENING",
+      "primaryChangePct": 0.11,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    },
+    {
+      "sector": "Realty",
+      "breadthPct": 40,
+      "avgDeliveryPct": 69.7,
+      "indexChangePct": 0.04,
+      "rotationStatus": "LAGGING",
+      "primaryChangePct": 0.04,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    },
+    {
+      "sector": "Residential, Commercial Projects",
+      "breadthPct": 35.3,
+      "avgDeliveryPct": 50.8,
+      "indexChangePct": 0.04,
+      "rotationStatus": "LAGGING",
+      "primaryChangePct": 0.04,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    }
+  ],
+  "dampedSectors": [],
+  "laggingSectors": [
+    {
+      "sector": "Castings & Forgings",
+      "breadthPct": 0,
+      "avgDeliveryPct": 41.3,
+      "indexChangePct": null,
+      "rotationStatus": "WEAKENING",
+      "primaryChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    },
+    {
+      "sector": "Diversified Commercial Services",
+      "breadthPct": 0,
+      "avgDeliveryPct": 61.7,
+      "indexChangePct": null,
+      "rotationStatus": "LAGGING",
+      "primaryChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    },
+    {
+      "sector": "Compressors, Pumps & Diesel Engines",
+      "breadthPct": 0,
+      "avgDeliveryPct": 62.8,
+      "indexChangePct": null,
+      "rotationStatus": "LAGGING",
+      "primaryChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    },
+    {
+      "sector": "Forest Materials",
+      "breadthPct": 0,
+      "avgDeliveryPct": 80.7,
+      "indexChangePct": null,
+      "rotationStatus": "IMPROVING",
+      "primaryChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false
+    }
+  ],
+  "lastUpdatedUtc": "2026-12-30T13:45:51.882Z",
   "rollingHistory": [
     {
+      "topSector": "Public Sector Bank",
+      "feedSource": "EOD_FALLBACK",
       "sessionDate": "2026-12-18",
-      "feedSource": "EOD_FALLBACK",
-      "heavyweightDampedCount": 0,
       "announcementRiskCount": 25,
-      "topSector": "Public Sector Bank"
+      "heavyweightDampedCount": 0
     },
     {
+      "topSector": "Investment Company",
+      "feedSource": "EOD_FALLBACK",
       "sessionDate": "2026-12-21",
-      "feedSource": "EOD_FALLBACK",
-      "heavyweightDampedCount": 0,
       "announcementRiskCount": 25,
-      "topSector": "Investment Company"
+      "heavyweightDampedCount": 0
     },
     {
+      "topSector": "Investment Company",
+      "feedSource": "EOD_FALLBACK",
       "sessionDate": "2026-12-22",
-      "feedSource": "EOD_FALLBACK",
-      "heavyweightDampedCount": 0,
       "announcementRiskCount": 27,
-      "topSector": "Investment Company"
+      "heavyweightDampedCount": 0
     },
     {
-      "sessionDate": "2026-12-23",
+      "topSector": "Electrodes & Refractories",
       "feedSource": "EOD_FALLBACK",
-      "heavyweightDampedCount": 0,
+      "sessionDate": "2026-12-23",
       "announcementRiskCount": 26,
-      "topSector": "Electrodes & Refractories"
+      "heavyweightDampedCount": 0
     },
     {
+      "topSector": "Technology",
+      "feedSource": "LIVE_DAMPED",
       "sessionDate": "2026-12-24",
-      "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 0,
       "announcementRiskCount": 15,
-      "topSector": "Technology"
+      "heavyweightDampedCount": 0
     },
     {
+      "topSector": "Private Sector Bank",
+      "feedSource": "LIVE_DAMPED",
       "sessionDate": "2026-12-28",
-      "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 6,
       "announcementRiskCount": 11,
-      "topSector": "Private Sector Bank"
+      "heavyweightDampedCount": 6
     },
     {
-      "sessionDate": "2026-12-29",
+      "topSector": "LPG/CNG/PNG/LNG Supplier",
       "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 0,
+      "sessionDate": "2026-12-29",
       "announcementRiskCount": 9,
-      "topSector": "LPG/CNG/PNG/LNG Supplier"
+      "heavyweightDampedCount": 0
     }
-  ]
+  ],
+  "sessionsProcessed": 7,
+  "announcementRedFlags": [
+    {
+      "source": "BULK_BLOCK_CACHE",
+      "symbol": "DIVISLAB",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
+      "verified": true,
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z"
+    },
+    {
+      "source": "BULK_BLOCK_CACHE",
+      "symbol": "TITAN",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹52.3 Cr",
+      "verified": true,
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z"
+    },
+    {
+      "source": "BULK_BLOCK_CACHE",
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
+      "verified": true,
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z"
+    },
+    {
+      "source": "BULK_BLOCK_CACHE",
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
+      "verified": true,
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z"
+    },
+    {
+      "source": "BULK_BLOCK_CACHE",
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹25.7 Cr",
+      "verified": true,
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z"
+    },
+    {
+      "source": "BULK_BLOCK_CACHE",
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
+      "verified": true,
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z"
+    }
+  ],
+  "announcementRiskCount": 9,
+  "heavyweightDampedCount": 0,
+  "lastProcessedSessionDate": "2026-12-29"
 }

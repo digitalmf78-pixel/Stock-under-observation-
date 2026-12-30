@@ -2,17 +2,17 @@
   "lastError": null,
   "retryable": false,
   "lastStatus": "RUNNING",
-  "lastSymbol": "AMNPLST",
+  "lastSymbol": "ANSALBU",
   "retryQueue": [],
   "sessionDate": "2026-12-29",
-  "totalCycles": 22,
-  "lastAttemptAt": "2026-12-30T14:42:45.508Z",
+  "totalCycles": 23,
+  "lastAttemptAt": "2026-12-30T14:53:20.970Z",
   "schemaVersion": 1,
   "lastCycleStatus": "RUNNING",
   "unresolvedSymbols": [],
   "scannerUniverseHash": "090c332376e6272c45e88b2b572e16f5366fe7ef85bd1746498824bbb8bd642f",
   "completedSessionDate": null,
-  "lastCycleStartedAtUtc": "2026-12-30T14:42:45.508Z",
-  "totalForecastsRecorded": 239,
-  "lastCycleCompletedAtUtc": "2026-12-30T14:40:32.810Z"
+  "lastCycleStartedAtUtc": "2026-12-30T14:53:20.970Z",
+  "totalForecastsRecorded": 260,
+  "lastCycleCompletedAtUtc": "2026-12-30T14:50:49.245Z"
 }
