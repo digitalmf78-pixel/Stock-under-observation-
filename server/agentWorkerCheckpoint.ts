@@ -59,24 +59,32 @@ export function buildAimiWorkerCheckpointProjection(input: {
     // Circular or otherwise non-serializable diagnostics must not block a worker.
   }
   const metadataTruncated = metadataBytes === null || metadataBytes > MAX_CHECKPOINT_METADATA_BYTES;
-  const boundedMetadata: Record<string, unknown> = metadataTruncated
-    ? {
-        metadataTruncated: true,
-        metadataOriginalBytes: metadataBytes,
-        metadataKeyCount: Object.keys(metadata).length,
-        metadataKeys: Object.keys(metadata).slice(0, MAX_CHECKPOINT_METADATA_KEYS).map((key) => key.slice(0, 80)),
-      }
-    : metadata;
+  const metadataSummary = (): Record<string, unknown> => ({
+    metadataTruncated: true,
+    metadataOriginalBytes: metadataBytes,
+    metadataKeyCount: Object.keys(metadata).length,
+    metadataKeys: Object.keys(metadata).slice(0, MAX_CHECKPOINT_METADATA_KEYS).map((key) => key.slice(0, 80)),
+  });
+  const boundedMetadata: Record<string, unknown> = metadataTruncated ? metadataSummary() : metadata;
+  let cursorJson: Record<string, unknown> = {
+    ...boundedMetadata,
+    schemaVersion: 1,
+    resultStatus: input.resultStatus,
+    errorCount: errors.length,
+  };
+  // The size contract applies to the complete persisted envelope, not just the
+  // caller-supplied metadata. Reserve space for schema/status/count fields too.
+  if (Buffer.byteLength(JSON.stringify(cursorJson), 'utf8') > MAX_CHECKPOINT_METADATA_BYTES) {
+    cursorJson = metadataSummary();
+    cursorJson.schemaVersion = 1;
+    cursorJson.resultStatus = input.resultStatus;
+    cursorJson.errorCount = errors.length;
+  }
   return {
     lastStatus,
     ...(input.lastSessionDate ? { lastSessionDate: input.lastSessionDate } : {}),
     lastError: errors.length ? errors.join('; ').slice(0, 500) : null,
-    cursorJson: {
-      ...boundedMetadata,
-      schemaVersion: 1,
-      resultStatus: input.resultStatus,
-      errorCount: errors.length,
-    },
+    cursorJson,
   };
 }
 
