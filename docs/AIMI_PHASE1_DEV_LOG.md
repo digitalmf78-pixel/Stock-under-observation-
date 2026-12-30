@@ -1078,3 +1078,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - Deliberate Draft/runtime divergence is not itself a defect and does not authorize merge/sync. PR #232 remains Draft/unmerged; no AI Studio sync, deployment, source behavior change, SQL mutation, migration, secret change or publish was performed.
 - Runtime report confirms zero rows in the five SQL tables and no worker dual-write; this corroborates AUDIT-RT-SQL-001 / AIMI-24-13 and is not duplicated as a new finding.
 
+
+
+## 2026-12-30 — Scheduler and report-cycle audit continuation
+
+- Re-reviewed the scheduled workflow, CLI runner, Brain coordinator idempotency, five in-process worker bootstrap, feed poller, checkpoint mirror, and related coordinator tests.
+- Confirmed existing open items rather than creating duplicate IDs: AIMI-24-01 / 24-50 (GitHub Actions still executes Brain in an ephemeral runner instead of trigger-only AI Studio invocation), AIMI-24-38 / AUDIT-RT-SCH-004 (morning schedule 08:50 IST rather than 08:00; EOD 16:00 IST correct), and AIMI-24-39 / AUDIT-RT-SCH-003 (no durable due-cycle catch-up, heartbeat, or missed-run recovery).
+- Confirmed six-hour risk refresh intentionally avoids Gemini synthesis; it does not replace either full daily report and its ephemeral runner does not persist feed observations into the AI Studio Event Store.
+- Additional evidence under AIMI-24-39: session-date/desk-based idempotency can reuse a same-session cached brief if an EOD trigger arrives before the current validated EOD Bhavcopy/snapshots are available. No morning/EOD cycle identity or late-data catch-up ledger exists in the reviewed path.
+- No new unique defect ID added; no source changes or tests run in this audit-only continuation. No workflow change, secret change, SQL write/migration, merge, AI Studio sync, or publish.
