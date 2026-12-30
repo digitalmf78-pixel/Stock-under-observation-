@@ -488,10 +488,10 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
 
   return {
     schemaVersion: 1,
-    cycleType,
-    reportWindowStartUtc: reportWindow.reportWindowStartUtc,
-    reportWindowEndUtc: reportWindow.reportWindowEndUtc,
-    lastFullReportUpdatedUtc: reportWindow.lastFullReportUpdatedUtc,
+    cycleType: 'EOD',
+    reportWindowStartUtc: null,
+    reportWindowEndUtc: null,
+    lastFullReportUpdatedUtc: null,
     lastProcessedSessionDate: null,
     lastUpdatedUtc: '',
     marketRegime: 'UNAVAILABLE',
@@ -582,7 +582,7 @@ function detectAnomalies(params: {
     });
   }
 
-  if (params.sector.announcementRiskCount > 0) {
+  if (params.sector.announcementRiskCount != null && params.sector.announcementRiskCount > 0) {
     anomalies.push({
       severity: 'MEDIUM',
       sourceDesk: 'sectorWatchDesk',
@@ -961,6 +961,7 @@ async function runSilentBrainCoordinatorUnlocked(
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
+  const now = deps?.now ?? (() => new Date());
   const force = Boolean(options?.force);
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const cycleType: BrainReportCycleType = refreshRiskWatch ? 'RISK_REFRESH' : options?.cycleType ?? 'EOD';
@@ -1223,7 +1224,13 @@ async function runSilentBrainCoordinatorUnlocked(
     Date.now() - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
     Date.parse(announcementSnapshot.fetchedAtUtc) <= reportCutoffMs
   );
-  const feedHealth: NonNullable<BrainBriefSnapshot['feedHealth']> = {
+  const feedHealth: {
+    announcements: NonNullable<BrainBriefSnapshot['feedHealth']>['announcements'];
+    macroNews: NonNullable<BrainBriefSnapshot['feedHealth']>['macroNews'];
+    catalystSidecar: NonNullable<BrainBriefSnapshot['feedHealth']>['catalystSidecar'];
+    sectorRotation: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+    casebook: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
+  } = {
     announcements: inputs.feedHealth?.announcements ?? { status: inputs.announcementsSnapshot?.status === 'OK' ? 'OK' : inputs.announcementsSnapshot?.items?.length ? 'PARTIAL' : 'UNAVAILABLE', fetchedAtUtc: inputs.announcementsSnapshot?.fetchedAtUtc ?? null, error: inputs.announcementsSnapshot?.sourceMeta?.nseLastError ?? inputs.announcementsSnapshot?.sourceMeta?.bseLastError ?? null },
     macroNews: inputs.feedHealth?.macroNews ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null, error: null },
     catalystSidecar: { status: sidecarSnap.freshness, itemCount: sidecarSnap.itemsCount, warningsCount: sidecarSnap.warningsCount, errors: sidecarSnap.feedErrors.slice(0, 5) },

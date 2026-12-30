@@ -27,6 +27,8 @@ import {
 
 export type TelegramAlertMode = 'DIGEST_ONLY' | 'CRITICAL_ONLY' | 'OFF';
 
+export type TelegramDedupPersistenceStatus = 'NOT_ATTEMPTED' | 'PERSISTED' | 'SENT_BUT_DEDUP_UNPERSISTED' | 'MEMORY_ONLY_TEST' | 'ALREADY_DEDUPED' | 'IN_FLIGHT' | 'NOT_CONFIGURED' | 'DISABLED' | 'SEND_FAILED';
+
 export type CriticalAlertTransitionType = 'ENTRY_TRIGGERED' | 'T1_HIT' | 'T2_HIT' | 'SL_HIT';
 
 export const CRITICAL_ALERT_TRANSITIONS: ReadonlySet<string> = new Set<CriticalAlertTransitionType>([

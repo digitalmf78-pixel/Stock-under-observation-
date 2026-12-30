@@ -9,6 +9,7 @@ export const AGENT_EVENT_STORE_PATH = path.join(
   'agent_event_store.json'
 );
 export const AGENT_EVENT_STORE_MAX_EVENTS = 10_000;
+export const AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES = 100_000;
 export const AGENT_EVENT_MAX_PAYLOAD_BYTES = 64 * 1024;
 
 export const AGENT_EVENT_TYPES = [

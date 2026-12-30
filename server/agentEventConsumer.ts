@@ -9,7 +9,7 @@ export interface AgentEventConsumerStorePort {
   acknowledge(eventId: string, workerId: string): Promise<boolean>;
   renewLease(eventId: string, workerId: string, leaseMs?: number): Promise<boolean>;
   fail(eventId: string, workerId: string, error: string, options?: { retryDelayMs?: number; maxAttempts?: number }): Promise<boolean>;
-  getStats(): ReturnType<typeof agentEventStore.getStats>;
+  getStats(): Promise<{ revision: number; total: number; dedupeTombstones?: number; pending: number; processing: number; processed: number; failed: number }>;
 }
 
 export interface AgentEventCasebookPort {
