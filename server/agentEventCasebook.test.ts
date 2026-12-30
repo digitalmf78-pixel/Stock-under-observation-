@@ -237,6 +237,7 @@ test('casebook rejects malformed anchor identity and duplicate case IDs on read'
     };
     raw.cases[0].anchorEventId = 'f'.repeat(64);
     fs.writeFileSync(ctx.casebookPath, JSON.stringify(raw), 'utf8');
+    fs.rmSync(ctx.casebookPath + '.bak', { force: true });
     await assert.rejects(() => ctx.casebook.listCases(), /corrupted JSON store|schema/i);
   } finally {
     fs.rmSync(ctx.dir, { recursive: true, force: true });
