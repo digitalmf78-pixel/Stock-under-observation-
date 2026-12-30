@@ -954,3 +954,46 @@ User-supplied strict read-only runtime report for revision `ais-dev-26pwc3yzi2ds
 |---|---|---|---|---|---|
 | AIMI-24-84 | HIGH | CONFIRMED — RUNTIME RESPONSE LINEAGE | server.ts GET /api/brain/brief; server/brainCoordinator.ts loadCachedBrainBrief() and coordinator snapshot publication; live Catalyst/Sector Rotation/shortlist enrichment | The endpoint can return a persisted Brain Brief from one generation while injecting live runtime values (hasGeminiKey, Catalyst Sidecar, Sector Rotation Sidecar and shortlistDebate) from a later state. Consumers receive a single response with no common generation/as-of identity, so report narrative and attached context can disagree in time. Separately, desk sidecars are written before the final brief and lock-free reads/fallback hydration can observe a torn publication; the supplied audit did not observe all five desk snapshots mixed in one response, so do not overstate that sub-claim. | Publish an immutable generation envelope/ID and as-of timestamp across brief, all five desk snapshots and optional sidecars. GET should return one committed generation; do not merge newer live data into an older cached brief without explicit per-section timestamps/status. Add crash-between-desk-and-brief, concurrent GET, stale-sidecar fallback, and live-sidecar-newer-than-brief tests. |
 
+
+
+## 2026-12-30 — Consolidated AIMI remediation checkpoint (source changes staged; verification pending)
+
+All changes below are on this Draft branch only. They are not deployed. Tests were added/updated, but the latest source head has not yet completed an exact-head CI run. The last available CI run (run `52701232187`, source head `41b923d2504f6ad8e77c625e37a3c342f7c5fad1`) failed Typecheck on issues subsequently corrected in later commits; it is not evidence of current-head success.
+
+| Finding(s) | Remediation staged in Draft PR #232 | Status / remaining limitation |
+|---|---|---|
+| AIMI-24-43 | Brain Coordinator now reads PIT-bounded Event Casebook evidence and refreshed macro news; both are persisted in the Brain Brief and projected to the UI. | CODED; exact-head tests/CI pending. |
+| AIMI-24-44 | Added MORNING / EOD / RISK_REFRESH cycle types, explicit report windows, last-full-report cutoff, CLI cycle argument and workflow schedule-to-cycle mapping. | CODED. Morning cron remains 08:50 IST, not target 08:00; do not change schedule before trigger-only architecture/auth/recovery is complete. |
+| AIMI-24-45 / 46 | Full report cycles no longer take a pre-load session-date-only fast path; announcements, macro news and sector rotation refresh; desk snapshots recompute; announcement cache is keyed by scope fingerprint. | CODED; feed-provider freshness and live API behavior still require exact-head/runtime verification. |
+| AIMI-24-66 | Core input-loader exceptions now produce a persisted deterministic PARTIAL fallback with explicit unavailable status, no Gemini call and no Telegram send. | CODED; tests added, CI pending. |
+| AIMI-24-67 | Gemini output validation now checks unsupported numeric tokens and requires valid 64-hex source citations for event/catalyst/filing claims; prompt instructs citation use. | PARTIAL: this is a bounded deterministic validator, not a full semantic claim/evidence entailment validator. Unsupported output fails closed to deterministic brief. |
+| AIMI-24-68 | Sector Watch now distinguishes AVAILABLE / PARTIAL / UNAVAILABLE announcement coverage; an unavailable feed yields null risk count, not a false zero. UI displays coverage status. | CODED; tests updated, CI pending. |
+| AIMI-24-69 | Source URL, exact UTC publication time and verification status are carried through announcement red flags, Sector Rotation drivers, shortlist filing evidence, broker shadow evidence, Casebook and macro-news evidence; UI links are HTTPS-sanitized. | CODED; tests added, CI pending. |
+| AIMI-24-70 | “No negative filing” now requires complete fresh NSE+BSE announcement coverage; partial/stale/unavailable feed cannot assert none. | CODED; tests added, CI pending. |
+| AIMI-24-71 | Feed health now records announcement, macro, Catalyst, Sector Rotation and Casebook coverage; Gemini attempt/status/fallback reason is persisted and visible. | PARTIAL: worker heartbeat/last-success diagnostics and all worker-specific freshness telemetry are not yet complete. |
+| AIMI-24-72 | SL Post-Mortem now uses full validated Bhavcopy history through the PIT helper, restoring open/prev-close/high/low/close inputs. | PARTIAL: historical sector day/1M return and RRG quadrant remain unavailable without a validated PIT sector-index history source; current sector values must not be substituted. |
+| AIMI-24-73 | Official NSE archive hostname `nsearchives.nseindia.in` is accepted with exact safe-subdomain matching; lookalike domains remain rejected. | CODED; tests added, CI pending. |
+| AIMI-24-76 / 77 / 78 | Reject explicit Test Wire/reserved placeholder hosts; canonicalize/deduplicate verification notes; scope Market Announcements memory/disk/in-flight caches by deterministic input fingerprint. | CODED; tests added, CI pending. |
+| AIMI-24-79 | Forecast Generation persists a bounded retry queue/backoff for retryable blocked symbols and does not complete the session while retryable items remain. | CODED; tests added, CI pending. |
+| AIMI-24-80 | Price Context T+1/T+3/T+5 now use bars strictly after the event-session bar; incomplete horizons are null. | CODED; tests added, CI pending. Existing persisted historical contexts are not rewritten automatically. |
+| AIMI-24-81 | Corrupt Brain Brief cache without a valid backup now produces an explicit recovery-required/503 path instead of a normal empty HTTP 200; valid backup recovery retained. | CODED; tests added, CI pending. |
+| AIMI-24-82 | Casebook permits a narrowly scoped correction only when the prior as-of date is demonstrably later than validated EOD and the replacement exactly matches validated EOD; valid monotonic snapshots remain protected. | CODED; live 353 future-dated records still require a separately approved, backed-up repair after sync. No runtime data was changed. |
+| AIMI-24-83 | Reclassified: NSE `special_scan_times.eod=17:00` is an EOD scan time, not proof of a 17:00 cash-market close. Regular sessions use 15:30 IST; special sessions without authoritative close metadata now fail closed instead of assuming regular close. | NOT CONFIRMED as the original report stated; safe special-session coverage limitation handled. |
+| AIMI-24-84 | Removed the old pre-load cached-brief shortcut and dynamic live-sidecar enrichment; the response now uses one committed Brain Brief snapshot with cycle window, source evidence, forecast context, feed health and synthesis metadata. | CODED; crash/concurrent publication integration tests and exact-head CI pending. |
+| AUDIT-RT-WRK-013 | Forecast Ledger reader now attempts valid `.bak` recovery and fails closed when both primary and backup are invalid. | CODED; tests added, CI pending. |
+| S0-36 / S0-37 | Legacy SQL event replay without content_hash is compared using canonical immutable fields; empty Firebase email claims no longer overwrite a stored non-empty email. | CODED; unit test for canonical replay added. SQL integration verification pending. |
+| Telegram dedup persistence | Persistence failure is now surfaced as `SENT_BUT_DEDUP_UNPERSISTED` in Brain Brief/UI instead of silently appearing successful. | PARTIAL: dedup state remains process/filesystem-local; durable cross-instance dedup is still open. |
+
+### Explicitly open / blocked — do not claim fixed
+
+- AIMI-24-13 / AUDIT-RT-SQL-001: workers remain JSON-authoritative; SQL shadow tables are empty and no worker SQL dual-write/read recovery is activated. Requires approved backup/recovery and a clear authority/failure policy.
+- AIMI-24-24-39 / AUDIT-RT-SCH-003: external scheduler reliability, due-cycle catch-up, heartbeat and alerting are not durable yet.
+- AIMI-24-24-50: GitHub Actions still runs the coordinator in an ephemeral runner rather than acting as an authenticated trigger-only caller of AI Studio durable ingestion.
+- AIMI-24-51: Forecast Ledger 50,000-event / 128 MiB capacity still has no immutable segment rollover/archive implementation.
+- AIMI-24-54, S0-35, S0-28/33/34: shared login throttling, verified proxy-hop configuration, and shared durable revocation/first-claim coordination remain open or runtime-dependent.
+- AIMI-24-74: 221 validated bars are required for the Trend Template's 200-day rising comparison; the current 220-session runtime window is insufficient. Do not synthesize bars or weaken the rule.
+- AIMI-24-52: production `SESSION_SECRET` must be configured by the user (strong stable secret, >=32 characters) before syncing; no secret was changed.
+- AUDIT-RT-SEC-007 / S0-25: Draft source contains route-level Admin RBAC, but deployed AI Studio runtime remains on an older revision until user-authorized sync; no live write probe was performed.
+- AIMI-24-38: morning cron remains 08:50 IST; schedule change is deferred until trigger-only auth/recovery architecture is complete.
+
+Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, live SQL mutation, migration, runtime data repair, or secret change was performed. PR #232 remains Draft/unmerged.
