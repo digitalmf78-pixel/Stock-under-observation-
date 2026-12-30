@@ -1133,3 +1133,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - New IDs AIMI-24-69..74 are recorded with affected files, root cause, impact, required fix and regression tests in the consolidated register.
 - Runtime reported tests: 65/65 pass, but these use mocked inputs and do not prove the affected live integrations. Live Gemini output was not verified. No POST /api/brain/run was issued.
 - No application source, tests, runtime, database, files, secrets, migration, merge, AI Studio sync, deployment or publish was changed. PR #232 remains Draft/unmerged.
+
+
+## 2026-12-30 — Telegram digest dedup persistence audit
+
+- Inspected `server/telegramAlerts.ts` send/dedup flow and `server/telegramAlerts.test.ts`.
+- Added AIMI-24-75 (MEDIUM): successful Telegram send can be reported even when local dedup state persistence fails, allowing duplicate digest/chunk delivery after process restart. `persistState()` catches and logs atomic-write errors without propagating a persistence result; current tests cover successful persistence/restart but not write failure after accepted send.
+- This is a delivery receipt durability defect, distinct from Brain cache idempotency (AIMI-24-46), report cycle identity (AIMI-24-44), and Cloud Run per-instance JSON persistence (AUDIT-RT-STR-002). The latter increases runtime exposure but is not used as the sole root cause.
+- Required remediation and failure-injection regression test are in the consolidated register. No source/tests/runtime/database/secrets were changed; no Telegram message was sent; no sync/deploy/publish/merge.
