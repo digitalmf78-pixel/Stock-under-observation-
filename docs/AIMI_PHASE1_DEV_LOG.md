@@ -1087,3 +1087,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Confirmed six-hour risk refresh intentionally avoids Gemini synthesis; it does not replace either full daily report and its ephemeral runner does not persist feed observations into the AI Studio Event Store.
 - Additional evidence under AIMI-24-39: session-date/desk-based idempotency can reuse a same-session cached brief if an EOD trigger arrives before the current validated EOD Bhavcopy/snapshots are available. No morning/EOD cycle identity or late-data catch-up ledger exists in the reviewed path.
 - No new unique defect ID added; no source changes or tests run in this audit-only continuation. No workflow change, secret change, SQL write/migration, merge, AI Studio sync, or publish.
+
+
+## 2026-12-30 — AI Studio runtime findings reconciliation
+
+- Reconciled the user's full strict read-only report for AUDIT-RT-REC-009 and AUDIT-RT-WRK-011..013 / AUDIT-RT-SEC-014..018 against the consolidated register and current Draft PR #232 source.
+- Deduplicated WRK-011 against AIMI-24-40/41/42; SEC-014 against S0-03; STR-010 against AUDIT-RT-SQL-001 / STR-002 / AIMI-24-13; SEC-017 against S0-35; SEC-016 against AIMI-24-52 / S0-28 / S0-33 / S0-34; SEC-018 partially against S0-27 / S0-07; and the write-RBAC portion of SEC-015 against AUDIT-RT-SEC-007.
+- Verified current Draft branch already has validated-EOD session date fixes for Scanner Adapter, Historical Analogue and Lifecycle, plus a persisted fair lifecycle cursor with restart tests, Admin RBAC on privileged SQL writes/checkpoint reads, and a 30/minute limiter on privileged AIMI POST routes. These are not active in deployed AI Studio until an explicitly approved sync/deployment.
+- Retained two distinct runtime/source gaps for future consolidated remediation: REC-009 (AI Studio-local Firebase auth diagnostic regression; Draft middleware differs and logs verification errors) and WRK-013 (Forecast Ledger primary JSON corruption does not recover from a valid .bak). The Forecast Ledger and Casebook capacity portions of WRK-013 duplicate AIMI-24-51 and S0-30/S0-31.
+- SEC-015's GET tenant-scope requirement and SEC-018's GET throttling remain policy-dependent; SEC-017's actual shared-proxy-IP effect remains unverified pending safe socket/XFF chain evidence. No assumptions were promoted to confirmed runtime incidents.
+- Updated the consolidated remediation register with the reconciliation and evidence boundaries. No application source, tests, configuration, SQL data, migration, runtime state, secrets, GitHub merge, AI Studio sync or publish changed.
