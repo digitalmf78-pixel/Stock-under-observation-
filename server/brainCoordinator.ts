@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { agentEventCasebook } from './agentEventCasebook.ts';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
@@ -175,7 +176,7 @@ export interface BrainBriefSnapshot {
   catalystShadowEvaluation?: CatalystShadowEvaluationReport | null;
   forecastContext?: AgentBrainForecastContext | null;
   macroNewsEvidence?: Array<{
-    title: string; source: string; sourceUrl: string | null; publishedAtUtc: string;
+    evidenceId: string; title: string; source: string; sourceUrl: string | null; publishedAtUtc: string;
     category: string; horizon: string; sentiment: string; freshnessStatus: string;
     positiveSectors: string[]; negativeSectors: string[];
   }>;
@@ -675,6 +676,7 @@ export function buildMacroNewsEvidence(items: ReadonlyArray<MacroNewsItem>, asOf
         if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) sourceUrl = url.toString();
       } catch { /* no clickable link for an unsafe source */ }
       return {
+        evidenceId: createHash('sha256').update(`${item.source}|${item.publishedAtUtc}|${sourceUrl ?? ''}|${item.title}`).digest('hex'),
         title: item.title.slice(0, 240), source: item.source, sourceUrl,
         publishedAtUtc: item.publishedAtUtc, category: item.category,
         horizon: item.horizon, sentiment: item.sentiment,
@@ -753,9 +755,12 @@ export function validateGeminiSynthesisNumbers(
   const allowed = new Set((evidenceText.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? []).map(normalize));
   const outputNumbers = output.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? [];
   const unsupportedNumbers = [...new Set(outputNumbers.map(normalize).filter((value) => !allowed.has(value)))].slice(0, 10);
-  const evidenceRecord = evidence && typeof evidence === 'object' ? evidence as { eventCasebookEvidence?: { items?: Array<{ eventId?: string }> } } : {};
+  const evidenceRecord = evidence && typeof evidence === 'object' ? evidence as { eventCasebookEvidence?: { items?: Array<{ eventId?: string }> }; macroNewsEvidence?: Array<{ evidenceId?: string }> } : {};
   const casebookItems = evidenceRecord.eventCasebookEvidence?.items ?? [];
-  const allowedRefs = new Set(casebookItems.map((item) => item.eventId).filter((value): value is string => typeof value === 'string'));
+  const allowedRefs = new Set([
+    ...casebookItems.map((item) => item.eventId),
+    ...(evidenceRecord.macroNewsEvidence ?? []).map((item) => item.evidenceId),
+  ].filter((value): value is string => typeof value === 'string'));
   const citations = [...output.matchAll(/\[source:([a-f0-9]{64})\]/gi)].map((match) => match[1]!.toLowerCase());
   const unsupportedEvidenceRefs = [...new Set(citations.filter((ref) => !allowedRefs.has(ref)))].slice(0, 10);
   const requiresCitation = casebookItems.length > 0 && /\b(filing|announcement|bulk deal|block deal|catalyst|geopolitical|company order|corporate event)\b/i.test(output);
@@ -1546,7 +1551,7 @@ async function runSilentBrainCoordinatorUnlocked(
           ai.interactions.create(
             {
               model: BRAIN_MODEL,
-              input: `Write a crisp 3-4 sentence Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character eventId>] copied from eventCasebookEvidence.items. Never invent citations; if no matching eventId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
+              input: `Write a crisp 3-4 sentence Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character evidenceId>] copied from eventCasebookEvidence.items or macroNewsEvidence. Never invent citations; if no matching evidenceId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
               system_instruction:
                 'You are an institutional EOD research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality.',
               generation_config: { thinking_level: 'minimal' },

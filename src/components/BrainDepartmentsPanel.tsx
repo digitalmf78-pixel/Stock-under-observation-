@@ -254,7 +254,7 @@ interface BrainBriefResponse {
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
   forecastContext?: BrainForecastContext | null;
-  macroNewsEvidence?: Array<{ title: string; source: string; sourceUrl: string | null; publishedAtUtc: string; category: string; horizon: string; sentiment: string; freshnessStatus: string; positiveSectors: string[]; negativeSectors: string[] }>;
+  macroNewsEvidence?: Array<{ evidenceId: string; title: string; source: string; sourceUrl: string | null; publishedAtUtc: string; category: string; horizon: string; sentiment: string; freshnessStatus: string; positiveSectors: string[]; negativeSectors: string[] }>;
   eventCasebookEvidence?: {
     status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; asOfCutoffUtc: string; excludedCount: number;
     items: Array<{ eventId: string; eventType: string; source: string; sourceVerification: string; eventTimeUtc: string; observedAtUtc: string; ingestedAtUtc: string | null; casebookLinkedAtUtc: string | null; symbols: string[]; sectors: string[]; headline: string | null; sourceUrl: string | null; impactDirection: string; impactDirectionReason: string | null; verificationReason: string | null; macroFreshnessStatus: string | null }>;

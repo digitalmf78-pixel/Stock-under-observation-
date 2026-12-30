@@ -2595,3 +2595,10 @@ test('Gemini validator requires valid Casebook citations for specific event clai
   assert.equal(unknown.valid, false);
   assert.deepEqual(unknown.unsupportedEvidenceRefs, ['b'.repeat(64)]);
 });
+
+
+test('Gemini validator rejects unsupported event claims even when no Casebook or macro evidence exists', () => {
+  const result = validateGeminiSynthesisNumbers('A new corporate event will drive the stock higher.', {});
+  assert.equal(result.valid, false);
+  assert.equal(result.missingEvidenceCitation, true);
+});
