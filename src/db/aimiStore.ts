@@ -1,5 +1,5 @@
-import crypto from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
+import { canonicalJsonHash } from './canonicalJson.ts';
 import { db } from './index.ts';
 import {
   aimiEvents,
@@ -481,11 +481,7 @@ export async function listForecastLedgerEntries(params: {
 }
 
 function stableForecastEventHash(value: unknown): string {
-  const serialized = JSON.stringify(value);
-  if (serialized === undefined) {
-    throw new Error('FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE');
-  }
-  return crypto.createHash('sha256').update(serialized).digest('hex');
+  return canonicalJsonHash(value);
 }
 
 function forecastLifecyclePayloadHash(event: AgentForecastLedgerEvent): string {
@@ -680,6 +676,34 @@ export async function upsertAgentForecastLedgerEvents(
   }
 }
 
+export function dedupeForecastLedgerEventRows(
+  rows: ReadonlyArray<{ eventsJson: unknown }>,
+): AgentForecastLedgerEvent[] {
+  const byRecordId = new Map<string, AgentForecastLedgerEvent>();
+  for (const row of rows) {
+    if (!Array.isArray(row.eventsJson)) continue;
+    for (const rawEvent of row.eventsJson) {
+      const event = rawEvent as unknown as AgentForecastLedgerEvent;
+      if (!event || typeof event.recordId !== 'string') continue;
+      const prior = byRecordId.get(event.recordId);
+      if (prior) {
+        if (forecastLifecyclePayloadHash(prior) !== forecastLifecyclePayloadHash(event)) {
+          throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
+        }
+        continue;
+      }
+      byRecordId.set(event.recordId, event);
+    }
+  }
+
+  return Array.from(byRecordId.values()).sort(
+    (a, b) =>
+      a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
+      (a.eventType === 'ISSUED' ? 0 : 1) - (b.eventType === 'ISSUED' ? 0 : 1) ||
+      a.recordId.localeCompare(b.recordId),
+  );
+}
+
 export async function listAgentForecastLedgerEvents(): Promise<AgentForecastLedgerEvent[]> {
   try {
     const rows = await db
@@ -687,24 +711,11 @@ export async function listAgentForecastLedgerEvents(): Promise<AgentForecastLedg
       .from(forecastLedger)
       .where(sql`jsonb_array_length(${forecastLedger.eventsJson}) > 0`);
 
-    const byRecordId = new Map<string, AgentForecastLedgerEvent>();
-    for (const row of rows) {
-      if (!Array.isArray(row.eventsJson)) continue;
-      for (const rawEvent of row.eventsJson) {
-        const event = rawEvent as unknown as AgentForecastLedgerEvent;
-        if (event && typeof event.recordId === 'string') {
-          byRecordId.set(event.recordId, event);
-        }
-      }
-    }
-
-    return Array.from(byRecordId.values()).sort(
-      (a, b) =>
-        a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
-        (a.eventType === 'ISSUED' ? 0 : 1) - (b.eventType === 'ISSUED' ? 0 : 1) ||
-        a.recordId.localeCompare(b.recordId),
-    );
+    return dedupeForecastLedgerEventRows(rows);
   } catch (error) {
+    if (error instanceof Error && error.message === 'FORECAST_LEDGER_EVENT_CONFLICT') {
+      throw error;
+    }
     console.error('Database agent_forecast_ledger list failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }

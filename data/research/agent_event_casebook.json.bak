@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 3079,
-  "updatedAtUtc": "2026-12-30T14:55:18.182Z",
+  "revision": 3083,
+  "updatedAtUtc": "2026-12-30T15:02:44.527Z",
   "cases": [
     {
       "schemaVersion": 1,
@@ -16153,41 +16153,13 @@
           "casebookLinkedAtUtc": "2026-12-30T13:32:20.921Z",
           "impactDirectionBasis": "UNAVAILABLE",
           "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
-          "unsafeOrMissingSourceUrl": false,
-          "priceContext": {
-            "schemaVersion": 1,
-            "eventId": "bc4b5f287e81f9375db43ba60d4594da43d48215cea767ea7c703aee061fde6e",
-            "symbol": "SHEMAROO",
-            "sourceEventTimeUtc": "2023-05-10T07:00:00.000Z",
-            "priceSource": "EXISTING_NSE_BHAVCOPY_EOD",
-            "asOfSessionDate": "2026-12-29",
-            "eventLocalDate": "2023-05-10",
-            "eventLocalTime": "12:30",
-            "alignment": "NEXT_AVAILABLE_SESSION",
-            "eventSessionDate": "2026-11-16",
-            "baselineSessionDate": null,
-            "baselineClose": null,
-            "eventSessionClose": null,
-            "eventSessionReturnPct": null,
-            "returnAfter1SessionPct": null,
-            "returnAfter3SessionsPct": null,
-            "returnAfter5SessionsPct": null,
-            "maxFavorableExcursion5SessionsPct": null,
-            "maxAdverseExcursion5SessionsPct": null,
-            "observedSessionCount": 1,
-            "lastObservedSessionDate": "2026-11-16",
-            "quarantinedAtDate": null,
-            "status": "INSUFFICIENT_BASELINE",
-            "timingPrecision": "DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED",
-            "windowBasis": "AVAILABLE_VALID_EQ_BHAVCOPY_BARS",
-            "causalStatus": "NOT_ESTABLISHED"
-          }
+          "unsafeOrMissingSourceUrl": false
         }
       ],
       "scopeKey": "SHEMAROO",
       "scopeType": "SYMBOL",
       "causalStatus": "NOT_ESTABLISHED",
-      "updatedAtUtc": "2026-12-30T14:55:18.182Z",
+      "updatedAtUtc": "2026-12-30T13:32:20.921Z",
       "anchorEventId": "bc4b5f287e81f9375db43ba60d4594da43d48215cea767ea7c703aee061fde6e",
       "schemaVersion": 1,
       "assessmentStatus": "EVIDENCE_LINKED",
@@ -412426,6 +412398,234 @@
       "lastEventTimeUtc": "2021-03-04T09:18:18.000Z",
       "lastObservedAtUtc": "2026-12-30T13:37:55.706Z",
       "updatedAtUtc": "2026-12-30T14:55:09.890Z",
+      "assessmentStatus": "EVIDENCE_LINKED",
+      "causalStatus": "NOT_ESTABLISHED"
+    },
+    {
+      "schemaVersion": 1,
+      "caseId": "c1ca7cc90b0bf0e7e7f26be83faba056b8c58832069de3effa7c66836b5fe009",
+      "scopeType": "SYMBOL",
+      "scopeKey": "EDELWEISS",
+      "symbols": [
+        "EDELWEISS"
+      ],
+      "sectors": [],
+      "anchorEventId": "657abb28a9e0ea7d7657add249f1f3263d88e22f90aef17256820740e2ee49c8",
+      "evidence": [
+        {
+          "eventId": "657abb28a9e0ea7d7657add249f1f3263d88e22f90aef17256820740e2ee49c8",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-09-27T07:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:12.990Z",
+          "ingestedAtUtc": "2026-12-30T13:38:39.162Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:12.373Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMi4AFBVV95cUxQZ3I1Y2hkbGtBdEVxNGwtdFRoODJON0RJQzdpdjE3aDlobHpEcGdNM3RpNzItaXEzUTZHWU5Kc0hpa3dtV0ZlQUNwUUV6cEpiOVZpNEdxTHZTdGI3c2taREJwaU9HTHhHTFgtX2NDX3R4dGliWmpoc2pEZWREdWtyaHpQemVpc3V4Q21DSHM4Y3pTNHJmV1hhR29MSGpKNFFtTUlPNG5HVlhWZ3NjN2JUcEhNY1hTbHhlbVhkQ0pJX2NCcl9IR1NpX2hyX2xoU0tqWGd6N1hIWlpwWGFKdzhMWg?oc=5",
+          "headline": "STOCK OF THE DAY Buy Edelweiss: SL 134 Tgt 138, 139.50, 141 -Carlyle bought 45% stake in Nido Home from Edelweiss for `600 Cr Buy GE Shipping: SL 1465 Tgt 1510, 1525, 1545 -Nomura initiate coverage with Buy rating, target 1965 #StockOfTheDay #Edelweiss #GEShipping #StockPicks #StockMarket #ShareMark",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "UNKNOWN",
+          "impactDirectionBasis": "UNAVAILABLE",
+          "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        }
+      ],
+      "firstEventTimeUtc": "2026-09-27T07:00:00.000Z",
+      "lastEventTimeUtc": "2026-09-27T07:00:00.000Z",
+      "lastObservedAtUtc": "2026-12-30T13:38:12.990Z",
+      "updatedAtUtc": "2026-12-30T15:02:12.373Z",
+      "assessmentStatus": "EVIDENCE_LINKED",
+      "causalStatus": "NOT_ESTABLISHED"
+    },
+    {
+      "schemaVersion": 1,
+      "caseId": "0191c4e53ef939fd4c7620ba6273473fac40a0362cd2c61b437b3b4ae8381bbc",
+      "scopeType": "SYMBOL",
+      "scopeKey": "BRIGHOTEL",
+      "symbols": [
+        "BRIGHOTEL"
+      ],
+      "sectors": [],
+      "anchorEventId": "066c7d82b5ca200a21856169aded3d6676694768b22f3e1e641dc67bc571e768",
+      "evidence": [
+        {
+          "eventId": "066c7d82b5ca200a21856169aded3d6676694768b22f3e1e641dc67bc571e768",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-04-01T07:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:17.448Z",
+          "ingestedAtUtc": "2026-12-30T13:38:40.145Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:18.811Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMi3wFBVV95cUxNWVNBa1l5RVl2TWVNSF9VUlphRUx5QmpkLTRuejR1Q3JJMjJpVjFFYzlmVTZyX1hiTGwxcEFYYmwydWlvTVNHQUhOU0pReHpqdkVwWUZsVUxfVU5wU0F2dlJnbWZJMWh0SVA3ejVJUmxHTXBISV92STlaR196WVVubnlJeUJfVkVMbGk2NHFtRWRzLXdlOGpYU0tNZXpNbjhtakw0Tkt3dzhCRV9keG45UFdqSVNjWGdkb3VabmRPRW4tWUlST3FKM1VkWGZkb0dLZktjVFpaT3dGUUYwYXJj?oc=5",
+          "headline": "Brigade Hotel Ventures Limited Appoints Kfin Technologies as Registrar and Transfer Agent",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "UNKNOWN",
+          "impactDirectionBasis": "UNAVAILABLE",
+          "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        }
+      ],
+      "firstEventTimeUtc": "2026-04-01T07:00:00.000Z",
+      "lastEventTimeUtc": "2026-04-01T07:00:00.000Z",
+      "lastObservedAtUtc": "2026-12-30T13:38:17.448Z",
+      "updatedAtUtc": "2026-12-30T15:02:18.811Z",
+      "assessmentStatus": "EVIDENCE_LINKED",
+      "causalStatus": "NOT_ESTABLISHED"
+    },
+    {
+      "schemaVersion": 1,
+      "caseId": "58aaeb580ec590d2b82d5d76e5043d6763af0edc389c70e7c2a26fd879bc3419",
+      "scopeType": "SYMBOL",
+      "scopeKey": "EDELWEISS",
+      "symbols": [
+        "EDELWEISS"
+      ],
+      "sectors": [],
+      "anchorEventId": "e99bd11f3f84e016b8ffdd57aeada30c9d7140e046395ef302343da00577b41d",
+      "evidence": [
+        {
+          "eventId": "b058608ff1ad8226193c72978e6ed16c4b91d57bbb0ce9c581a37618b3998928",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-09-07T07:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:12.990Z",
+          "ingestedAtUtc": "2026-12-30T13:38:43.447Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:44.527Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMi_wFBVV95cUxPRXhTaVlQR0hKNWpyc1pWbmZTYmZXSEtPdjNPbFBGNTF5cG9Ka1hvRXl0RkQ5NTJNdWNVcjBRVzkyMy1CdGNVQlF3LURfbE1XWFFIdDE1bUJEUEV2U2JpVGoybWxmcHhCNU82eU5QRE9hWW41dWlGOHRlM1hWSVVTSDMzdEE4Z21qMnh5U0twQWI3bEh3bkFIVmhiekdrSEdRbU9CRjk2ODltWTlQVVdCNmdCQUxMNkxBM3g2V3RPVHllZi16REt1aUM5dmQ4VkdmV2pValp1Ylo5QXNIelczVHNOeTY1VkVBZFJIZVptT0I5QkFqOEVGVlBQd1VENzDSAYQCQVVfeXFMTUkwSWtIcFp5NUNfc2NYSlUtN0lkenVvUGREQ0N6b01zbDRqbTRRdFNrZUotSXZnTnNIWk43ZUNKNG5SSThEQ1ZWWjljLWVWTkxqdHd4YkladVpJNUQxOEd1TUVKUm9MajQ4UjZSelNYdmk1aV9odjQ2MmR4eGgwSHFXeWVEMUhVQ2dkT25IVDh6a2ZINU9oVkc1elBSUWdoeUVSSjR4NExPNXVZbzd1ajBjbUluTmxBa0FiVGtCbURiNUU2SGFlckxpcnBwc2l3MS1weC1BeFBtVzlVYjl5MTJjb01TVGlCLVg4NjllSzczSF9NTVpWTUZtZnQ3ZGYwbURIaF8?oc=5",
+          "headline": "Here's What We Like About Edelweiss Financial Services' (NSE:EDELWEISS) Upcoming Dividend",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "POSITIVE",
+          "impactDirectionBasis": "EXPLICIT_STOCK_NEWS_CLASSIFICATION",
+          "impactDirectionReason": "Direction is copied from the source adapter explicit stock-news classification; it is not inferred from provider sentiment or headline text.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        },
+        {
+          "eventId": "e99bd11f3f84e016b8ffdd57aeada30c9d7140e046395ef302343da00577b41d",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-09-07T07:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:12.990Z",
+          "ingestedAtUtc": "2026-12-30T13:38:41.773Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:27.084Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMi7AFBVV95cUxOeUlaZTMwMHhqOG1KR3lWWDk5VGZORU9PeTNNU2NzTGpqQmhvNEd3dmJNX2YxdXFvVDJBbFh5VUtCVmNTSlN1OGx2SXJxU2xiY1RVWVFpX2ZDTW1HMmNRRUxnSFFhTkc5N3BPX3VwSGM2bXRNeGptaktQZnNZWHFEeGlHYlppSE9pWk1XUXNuLWZ3TnZUZWNqam5ibVlzRXowNFRsdmFHbDNTY3hzZTJpYUszcmt3QjFvUGVfV0tvZDdFWGpwWU9VZjRCdVpvZjB3RXMwSDNNTlF4X1h0anEzUWxMbXlleDk2M2VKUNIB8gFBVV95cUxPRkZOMnQ0M0hVcEdQRm9YVnRhOU52NkFja21yb2VWZjhGVGxWUHFBSEkwekFVenVGMmR6RHN1QXphVEJ2ek9oelJidGZPdkI5LUpTVkNucW16T2U1TTFKOThQWXM2YWtfRVRxT1pQejZ2OWRpaHlzWDF2VVBHNWFmaDlXY29uZUFodEg1MXgzNFlnNk01eUM0QjVpNGlkOFpRanI1cFZ1bjZLT19lSGh0dXBpb29LZUZnY1ZHUzh0ODhTbXhBMkM2S1hVLVJXM1hmUDdHRGgxVUNjb3lZM3BDVFJKdXZ5UzlyNTR1bE9yVzViZw?oc=5",
+          "headline": "Edelweiss Financial promoter sells over half a percent stake; HDFC MF buys 0.51% stake in HEG",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "UNKNOWN",
+          "impactDirectionBasis": "UNAVAILABLE",
+          "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        }
+      ],
+      "firstEventTimeUtc": "2026-09-07T07:00:00.000Z",
+      "lastEventTimeUtc": "2026-09-07T07:00:00.000Z",
+      "lastObservedAtUtc": "2026-12-30T13:38:12.990Z",
+      "updatedAtUtc": "2026-12-30T15:02:44.527Z",
+      "assessmentStatus": "EVIDENCE_LINKED",
+      "causalStatus": "NOT_ESTABLISHED"
+    },
+    {
+      "schemaVersion": 1,
+      "caseId": "8b5066ac25551d6369dd75f258926671329e8b8862acaee305436ca3f4476d14",
+      "scopeType": "SYMBOL",
+      "scopeKey": "BRIGHOTEL",
+      "symbols": [
+        "BRIGHOTEL"
+      ],
+      "sectors": [],
+      "anchorEventId": "da5d9b3005a83d60b7e3e0c35c904e0045c2ce9358d62321e12292dd8b4cb9f6",
+      "evidence": [
+        {
+          "eventId": "da5d9b3005a83d60b7e3e0c35c904e0045c2ce9358d62321e12292dd8b4cb9f6",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-01-23T08:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:17.448Z",
+          "ingestedAtUtc": "2026-12-30T13:38:42.734Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:35.530Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMifEFVX3lxTFA1VktwN1Y3cFcyYjlLTlc5SDJodGxuS0dMa3Jvczl1VUw3WjdYc2lqcU1YbXNSaUwzcTJZWUg5T3dNSlcwY1I5VnVWcVctUjc1NmJyZ1pCOHBiWE1iZDh2T3dJVldyaWpDVVprUGpCaTRHYTNhUGV3T2N0T1c?oc=5",
+          "headline": "Brigade Hotel Ventures, Share Price Target 2026, 2027, 2030, 2040, 2050",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "UNKNOWN",
+          "impactDirectionBasis": "UNAVAILABLE",
+          "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        }
+      ],
+      "firstEventTimeUtc": "2026-01-23T08:00:00.000Z",
+      "lastEventTimeUtc": "2026-01-23T08:00:00.000Z",
+      "lastObservedAtUtc": "2026-12-30T13:38:17.448Z",
+      "updatedAtUtc": "2026-12-30T15:02:35.530Z",
+      "assessmentStatus": "EVIDENCE_LINKED",
+      "causalStatus": "NOT_ESTABLISHED"
+    },
+    {
+      "schemaVersion": 1,
+      "caseId": "c79e27497e3c403c0e35cb59d07a75d15b4f705c6400c67414370983459bf38d",
+      "scopeType": "SYMBOL",
+      "scopeKey": "EDELWEISS",
+      "symbols": [
+        "EDELWEISS"
+      ],
+      "sectors": [],
+      "anchorEventId": "b058608ff1ad8226193c72978e6ed16c4b91d57bbb0ce9c581a37618b3998928",
+      "evidence": [
+        {
+          "eventId": "b058608ff1ad8226193c72978e6ed16c4b91d57bbb0ce9c581a37618b3998928",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-09-07T07:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:12.990Z",
+          "ingestedAtUtc": "2026-12-30T13:38:43.447Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:44.527Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMi_wFBVV95cUxPRXhTaVlQR0hKNWpyc1pWbmZTYmZXSEtPdjNPbFBGNTF5cG9Ka1hvRXl0RkQ5NTJNdWNVcjBRVzkyMy1CdGNVQlF3LURfbE1XWFFIdDE1bUJEUEV2U2JpVGoybWxmcHhCNU82eU5QRE9hWW41dWlGOHRlM1hWSVVTSDMzdEE4Z21qMnh5U0twQWI3bEh3bkFIVmhiekdrSEdRbU9CRjk2ODltWTlQVVdCNmdCQUxMNkxBM3g2V3RPVHllZi16REt1aUM5dmQ4VkdmV2pValp1Ylo5QXNIelczVHNOeTY1VkVBZFJIZVptT0I5QkFqOEVGVlBQd1VENzDSAYQCQVVfeXFMTUkwSWtIcFp5NUNfc2NYSlUtN0lkenVvUGREQ0N6b01zbDRqbTRRdFNrZUotSXZnTnNIWk43ZUNKNG5SSThEQ1ZWWjljLWVWTkxqdHd4YkladVpJNUQxOEd1TUVKUm9MajQ4UjZSelNYdmk1aV9odjQ2MmR4eGgwSHFXeWVEMUhVQ2dkT25IVDh6a2ZINU9oVkc1elBSUWdoeUVSSjR4NExPNXVZbzd1ajBjbUluTmxBa0FiVGtCbURiNUU2SGFlckxpcnBwc2l3MS1weC1BeFBtVzlVYjl5MTJjb01TVGlCLVg4NjllSzczSF9NTVpWTUZtZnQ3ZGYwbURIaF8?oc=5",
+          "headline": "Here's What We Like About Edelweiss Financial Services' (NSE:EDELWEISS) Upcoming Dividend",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "POSITIVE",
+          "impactDirectionBasis": "EXPLICIT_STOCK_NEWS_CLASSIFICATION",
+          "impactDirectionReason": "Direction is copied from the source adapter explicit stock-news classification; it is not inferred from provider sentiment or headline text.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        },
+        {
+          "eventId": "e99bd11f3f84e016b8ffdd57aeada30c9d7140e046395ef302343da00577b41d",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2026-09-07T07:00:00.000Z",
+          "observedAtUtc": "2026-12-30T13:38:12.990Z",
+          "ingestedAtUtc": "2026-12-30T13:38:41.773Z",
+          "casebookLinkedAtUtc": "2026-12-30T15:02:27.084Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMi7AFBVV95cUxOeUlaZTMwMHhqOG1KR3lWWDk5VGZORU9PeTNNU2NzTGpqQmhvNEd3dmJNX2YxdXFvVDJBbFh5VUtCVmNTSlN1OGx2SXJxU2xiY1RVWVFpX2ZDTW1HMmNRRUxnSFFhTkc5N3BPX3VwSGM2bXRNeGptaktQZnNZWHFEeGlHYlppSE9pWk1XUXNuLWZ3TnZUZWNqam5ibVlzRXowNFRsdmFHbDNTY3hzZTJpYUszcmt3QjFvUGVfV0tvZDdFWGpwWU9VZjRCdVpvZjB3RXMwSDNNTlF4X1h0anEzUWxMbXlleDk2M2VKUNIB8gFBVV95cUxPRkZOMnQ0M0hVcEdQRm9YVnRhOU52NkFja21yb2VWZjhGVGxWUHFBSEkwekFVenVGMmR6RHN1QXphVEJ2ek9oelJidGZPdkI5LUpTVkNucW16T2U1TTFKOThQWXM2YWtfRVRxT1pQejZ2OWRpaHlzWDF2VVBHNWFmaDlXY29uZUFodEg1MXgzNFlnNk01eUM0QjVpNGlkOFpRanI1cFZ1bjZLT19lSGh0dXBpb29LZUZnY1ZHUzh0ODhTbXhBMkM2S1hVLVJXM1hmUDdHRGgxVUNjb3lZM3BDVFJKdXZ5UzlyNTR1bE9yVzViZw?oc=5",
+          "headline": "Edelweiss Financial promoter sells over half a percent stake; HDFC MF buys 0.51% stake in HEG",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "UNKNOWN",
+          "impactDirectionBasis": "UNAVAILABLE",
+          "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        }
+      ],
+      "firstEventTimeUtc": "2026-09-07T07:00:00.000Z",
+      "lastEventTimeUtc": "2026-09-07T07:00:00.000Z",
+      "lastObservedAtUtc": "2026-12-30T13:38:12.990Z",
+      "updatedAtUtc": "2026-12-30T15:02:44.527Z",
       "assessmentStatus": "EVIDENCE_LINKED",
       "causalStatus": "NOT_ESTABLISHED"
     }

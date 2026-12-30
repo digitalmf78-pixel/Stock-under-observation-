@@ -344,7 +344,14 @@ export function createAgentForecastLifecycleWorker(
     };
   }
 
-  return { runCycle, getStatus, hydrateFromSql };
+  async function getHydratedStatus() {
+    if (sqlStore && !sqlHydrated) {
+      await hydrateFromSql();
+    }
+    return getStatus();
+  }
+
+  return { runCycle, getStatus, getHydratedStatus, hydrateFromSql };
 }
 
 export interface AgentForecastLifecycleScheduler {
@@ -418,6 +425,13 @@ export async function hydrateDefaultAgentForecastLifecycleFromSql() {
 export function getDefaultAgentForecastLifecycleStatus() {
   return {
     ...defaultWorker.getStatus(),
+    scheduler: { ...defaultSchedulerState },
+  };
+}
+
+export async function getDefaultAgentForecastLifecycleHydratedStatus() {
+  return {
+    ...(await defaultWorker.getHydratedStatus()),
     scheduler: { ...defaultSchedulerState },
   };
 }

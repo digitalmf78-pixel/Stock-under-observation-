@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { is, sql } from 'drizzle-orm';
 import { getTableConfig, PgDialect, PgTable, type PgColumn } from 'drizzle-orm/pg-core';
+import { createRequire } from 'node:module';
 import * as dbSchema from '../src/db/schema.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
@@ -11,6 +12,7 @@ const DRIZZLE_DIR = path.join(REPO_ROOT, 'drizzle');
 const MIGRATION_TAG = '0000_aimi_shadow_contract';
 const MIGRATION_PATH = path.join(DRIZZLE_DIR, `${MIGRATION_TAG}.sql`);
 const JOURNAL_PATH = path.join(DRIZZLE_DIR, 'meta', '_journal.json');
+const SNAPSHOT_PATH = path.join(DRIZZLE_DIR, 'meta', '0000_snapshot.json');
 const DRIZZLE_CONFIG_PATH = path.join(REPO_ROOT, 'src', 'db', 'drizzle.config.ts');
 
 const pgDialect = new PgDialect();
@@ -394,4 +396,64 @@ test('migration SQL achieves exact column, type, nullability, default, constrain
 
   // Exact indexes parity
   assert.deepEqual(sortByName(sqlIndexes), sortByName(expectedIndexes));
+});
+
+test('SQL-MIG-01: drizzle/meta/0000_snapshot.json matches src/db/schema.ts, journal entry 0, and produces zero future diff', async () => {
+  assert.equal(fs.existsSync(SNAPSHOT_PATH), true, 'Missing drizzle/meta/0000_snapshot.json');
+
+  const journal = JSON.parse(fs.readFileSync(JOURNAL_PATH, 'utf8')) as {
+    version: string;
+    dialect: string;
+    entries: Array<{ idx: number; version: string; tag: string; breakpoints: boolean }>;
+  };
+  const snapshot = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8')) as {
+    id: string;
+    prevId: string;
+    version: string;
+    dialect: string;
+    tables: Record<
+      string,
+      {
+        name: string;
+        schema: string;
+        columns: Record<string, { name: string; type: string; notNull: boolean }>;
+      }
+    >;
+  };
+
+  assert.equal(snapshot.version, journal.version);
+  assert.equal(snapshot.dialect, journal.dialect);
+  assert.equal(journal.entries[0]?.idx, 0);
+  assert.equal(journal.entries[0]?.tag, MIGRATION_TAG);
+  assert.equal(snapshot.prevId, '00000000-0000-0000-0000-000000000000');
+  assert.match(snapshot.id, /^[0-9a-f-]{36}$/i);
+
+  const schemaTables = getExportedPgTables();
+  const expectedKeys = schemaTables.map((t) => `public.${getTableConfig(t).name}`).sort();
+  assert.deepEqual(Object.keys(snapshot.tables).sort(), expectedKeys);
+
+  for (const table of schemaTables) {
+    const cfg = getTableConfig(table);
+    const snapTable = snapshot.tables[`public.${cfg.name}`];
+    assert.ok(snapTable, `Missing snapshot table public.${cfg.name}`);
+    assert.deepEqual(
+      Object.keys(snapTable.columns).sort(),
+      cfg.columns.map((c) => c.name).sort(),
+    );
+    for (const col of cfg.columns) {
+      const snapCol = snapTable.columns[col.name];
+      assert.ok(snapCol, `Missing snapshot column ${cfg.name}.${col.name}`);
+      assert.equal(snapCol.type.toLowerCase(), col.getSQLType().toLowerCase());
+      assert.equal(snapCol.notNull, col.notNull);
+    }
+  }
+
+  const require = createRequire(path.join(REPO_ROOT, 'package.json'));
+  const { generateDrizzleJson, generateMigration } = require('drizzle-kit/api') as {
+    generateDrizzleJson: (schema: unknown, prevId?: string) => Promise<{ id: string }>;
+    generateMigration: (prev: unknown, cur: unknown) => Promise<string[]>;
+  };
+  const nextSnapshot = await generateDrizzleJson(dbSchema, snapshot.id);
+  const diffStatements = await generateMigration(snapshot, nextSnapshot);
+  assert.deepEqual(diffStatements, [], 'Baseline snapshot should produce zero diff against current schema');
 });

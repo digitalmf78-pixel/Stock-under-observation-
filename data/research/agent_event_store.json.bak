@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 3660,
-  "updatedAtUtc": "2026-12-30T14:55:30.872Z",
+  "revision": 3661,
+  "updatedAtUtc": "2026-12-30T14:55:33.354Z",
   "events": [
     {
       "schemaVersion": 1,
@@ -162751,6 +162751,51 @@
         "negatedRiskCleared": false,
         "deduplicatedSources": [
           "Business Standard"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "225759554c1f6f2ed909011905e3fd6f22729581e1e075a57636c4fd1a6a679b",
+      "dedupeKey": "STOCK_NEWS:ASIANENE:google-b04af19d7017764a",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "ASIANENE:google-b04af19d7017764a",
+      "eventTimeUtc": "2026-10-30T07:00:00.000Z",
+      "observedAtUtc": "2026-12-30T14:54:25.332Z",
+      "ingestedAtUtc": "2026-12-30T14:55:33.354Z",
+      "symbols": [
+        "ASIANENE"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMisgFBVV95cUxQS3c3OGk4NDRyOHpEUkZSeTBhWXlReEtUQ1RVeDFwWWZmZDhtb3dNLVY5UjZIQzZmTXMxOGo3OWljYV8tcEpOU05mOXlzaGpPRDhYYXR2ZE1uLTBUR1c1VHZsSDN1NFFQT2ZTUmhOSFpoY21MODBLcWd0S25RWVhadndCZjZ4dnBrVnVlUmhCZDd1T1RxVHFpQXV4N2JOSlJGTERwUlpCMDRKX1JBM1FqMDJR?oc=5",
+      "payload": {
+        "headline": "Asian Energy Services Q2FY27 Results: Revenue Up 161%",
+        "provider": "Kalkine India",
+        "companyName": "Asian Energy Services Limited",
+        "publishedAt": "2026-10-30T07:00:00.000Z",
+        "dateStatus": "VERIFIED",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "POSITIVE",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "POSITIVE",
+        "impactDirectionBasis": "EXPLICIT_STOCK_NEWS_CLASSIFICATION",
+        "impactDirectionReason": "Direction is copied from the source adapter explicit stock-news classification; it is not inferred from provider sentiment or headline text.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kalkine India"
         ],
         "unsafeOrMissingSourceUrl": false
       },

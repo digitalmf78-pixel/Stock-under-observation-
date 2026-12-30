@@ -5934,3 +5934,31 @@ This section supersedes older status statements where they conflict with the cur
 - Backfill now completes mandatory gap repairs, counts distinct validated dates, and requests older sessions for the remaining shortfall. If a recent gap stays unavailable, older history can still contribute to the count while the final continuity audit identifies the missing date.
 - Added regression cases for both gap outcomes. The successful repair case failed before the fix. This verifies the repository backfill path only. The published 28 December tier comparison remains tracked on PR #192.
 - Local verification on the corrected source passed all 19 tests in the Bhavcopy validation and archive retention suites. The 29 December daily file also appeared independently in archive commit 40b8048. This backfill change does not establish the origin of the earlier live deployment gap.
+
+### Infrastructure Remediation — Step 2 Final Consolidated Fix (`INFRA-SQL-01` & `INFRA-DUR-01`, 2026-12-30)
+
+- Base commit referenced: `5c8b61dc142a02f1306a341136ccf962c31650ce` (workspace has no `.git` repo or GitHub remote: `NO_GIT_REPO`, so branch/Draft PR/CI are `PENDING (NO_GIT_REPO)`).
+- Defects fixed and covered by passing unit/regression tests:
+  - **`SQL-DUR-01` (P0):** Added `/src/db/canonicalJson.ts` (`canonicalizeJsonValue`, `canonicalJsonStringify`, `canonicalJsonHash`) that recursively sorts object keys, preserves array order, normalizes `-0` to `0`, omits `undefined` object properties, and rejects cycles/non-finite numbers/`bigint`/`function`/`symbol`/non-plain objects (`FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE`). Switched `src/db/aimiStore.ts` (`stableForecastEventHash`) and `server/agentForecastLedger.ts` (`lifecyclePayloadHash` and `issue()` duplicate check) to `canonicalJsonHash`, while keeping `stableHash` strictly for ID derivation (`createAgentForecastId` / `recordId`) so existing IDs remain compatible. Eliminates false PostgreSQL `jsonb` key-reordering conflicts (offline regression test verifies 404 SQL vs 197 local reordered forecasts merge cleanly).
+  - **`SQL-DUR-02` (High):** `server/agentForecastLedger.ts` (`tryWriteSql`) now re-throws `FORECAST_LEDGER_EVENT_CONFLICT` and `FORECAST_ALREADY_TERMINAL` instead of swallowing immutability conflicts as local-only fallbacks; ordinary connectivity errors (e.g. `ECONNREFUSED`) continue falling back locally.
+  - **`SQL-DUR-03` (Medium):** Added `isValidBrainBriefSqlPayload` in `server/brainCoordinator.ts` enforcing the full `BrainBriefSnapshot` schema contract (version, ISO dates, regime, booleans, synthesis mode, anomalies, all 5 department snapshots, and optional nested reports) before `hydrateBrainBriefFromSql()` accepts a SQL snapshot.
+  - **`SQL-DUR-04` (Medium):** Added `hydratedOnce`, single-flight `hydratePromise`, `hydrateFromSqlInner`, and `ensureHydrated()` in `server/agentForecastLedger.ts`, invoked lazily before `withFileLock` on `issue`, `resolveFromBars`, `invalidate`, and `supersede` so transient startup outages retry safely. Preserved synchronous `getStatus()` on `server/agentForecastLifecycleWorker.ts` and added async `getHydratedStatus()` / `getDefaultAgentForecastLifecycleHydratedStatus()`.
+  - **`SQL-DUR-05` (Low):** Extracted `dedupeForecastLedgerEventRows` in `src/db/aimiStore.ts` and wired `listAgentForecastLedgerEvents()` to compare canonical payload hashes on duplicate `recordId` across rows, throwing `FORECAST_LEDGER_EVENT_CONFLICT` on mismatch while accepting identical or key-reordered duplicates.
+  - **`SQL-MIG-01` (Low):** Generated offline baseline `drizzle/meta/0000_snapshot.json` via `drizzle-kit/api` (`generateDrizzleJson`, zero live DB access, zero diff from `src/db/schema.ts`, matches journal entry `0`, all 6 tables).
+- Local verification executed after final edits:
+  - Targeted suites (`server/aimiMigrationParity.test.ts`, `server/aimiSqlPersistence.test.ts`): **18 / 18 PASS** (0 fail, including `SQL-MIG-01` and `SQL-DUR-01`..`05`).
+  - All 26 AIMI / SQL / Migration / Brain / Auth suites (`./node_modules/.bin/tsx --test --test-concurrency=1 ...`): **262 / 262 PASS** (0 fail, 0 skipped).
+  - Typecheck (`npm run typecheck`): **PASS**.
+  - Lint (`tsc --noEmit --noFallthroughCasesInSwitch --forceConsistentCasingInFileNames --noUncheckedSideEffectImports`): **PASS**.
+  - Production build (`vite build` via `compile_applet`): **PASS**.
+  - NSE security-master validation (`npx tsx scripts/validate-nse-security-master.ts`): **PASS** (`VALID`, 3,047 records).
+  - Production server runner check (`node_modules/.bin/tsx --version`): **PASS** (`tsx v4.23.15`, `tsx` listed in `dependencies`).
+  - Full `npm test` and `tests/replay/module12FrozenRecommendationReplay.test.ts`: **TIMED OUT (`RPC::DEADLINE_EXCEEDED`)** when run concurrently; re-run in clean CI remains pending.
+- Protected ledger SHA-256 verification (unchanged before and after):
+  - `data/pattern_memory_shadow.json`: `9d2ccd65f7b2bac9c497b9e3331cf4dd63f4b4e3e9d1d4de68d2994519e02c1d`
+  - `data/research/stock_behavior_ledger.json`: `8ccd4e74d10bc4052e864d0c14e3bc9d87244eebf41fdf37b676055039eaa5ae`
+  - `data/research/spike_casebook.json`: `8907b832f5e7a15ad6bcb86c62ab1bbaa9c04e1160993c1ae67e9774e6942f27`
+  - `data/research/strategy_shadow_evaluations.json`: `7776bde71d551ad8d153a17c19657fff351f3962a1973f3ae851fa8eb8ee1931`
+- Commit SHA: `PENDING (NO_GIT_REPO)`. Draft PR / GitHub Actions CI: `PENDING (NO_GIT_REPO)`.
+- Remaining external verification: isolated real-PostgreSQL integration tests (`jsonb` round-trip key reordering, transactional `.for('update')` conflict/terminal rejection, duplicate `recordId` conflict, `drizzle-kit` migration replay on fresh PostgreSQL), full CI `npm test` + Module 12 frozen replay, and explicit operator-approved live SQL reconciliation/hydration window.
+

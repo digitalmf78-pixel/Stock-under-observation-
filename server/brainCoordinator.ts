@@ -350,7 +350,7 @@ export async function hydrateBrainBriefFromSql(
     try {
       const candidate = await sqlPort.read('latest');
       if (candidate !== null && candidate !== undefined) {
-        if (isBrainRecord(candidate)) {
+        if (isValidBrainBriefSqlPayload(candidate)) {
           sqlBrief = candidate;
         } else {
           sqlCorrupt = true;
@@ -600,6 +600,87 @@ function isValidCachedDeskSnapshot(value: unknown, department: string): boolean 
   if (department === 'sectorWatchDesk') return Array.isArray(value.topSectors) && value.topSectors.every((entry) => isBrainRecord(entry) && typeof entry.sector === 'string' && nullableNumber(entry.primaryChangePct) && typeof entry.heavyweightDivergenceDamped === 'boolean') && Array.isArray(value.laggingSectors) && value.laggingSectors.every((entry) => isBrainRecord(entry) && typeof entry.sector === 'string') && Array.isArray(value.announcementRedFlags) && value.announcementRedFlags.every((entry) => isBrainRecord(entry) && typeof entry.symbol === 'string' && typeof entry.headline === 'string' && typeof entry.source === 'string' && (entry.verified === undefined || typeof entry.verified === 'boolean')) && typeof value.announcementRiskCount === 'number' && Number.isFinite(value.announcementRiskCount);
   if (department === 'strategyDiscoveryDesk') return typeof value.activated === 'boolean' && stringArray(value.activationReasons) && typeof value.marketRegime === 'string' && Array.isArray(value.proposedStrategies) && value.proposedStrategies.every((strategy) => isBrainRecord(strategy) && typeof strategy.id === 'string' && typeof strategy.name === 'string' && ['SHADOW_TESTING', 'INSUFFICIENT_DATA', 'CANDIDATE_READY'].includes(String(strategy.status)) && typeof strategy.sampleSize === 'number' && Number.isFinite(strategy.sampleSize) && nullableNumber(strategy.winRatePct) && Array.isArray(strategy.matchingSymbols) && strategy.matchingSymbols.every((symbol) => typeof symbol === 'string') && typeof strategy.rationale === 'string');
   return false;
+}
+
+function isValidBrainBriefSqlPayload(value: unknown): value is BrainBriefSnapshot {
+  if (!isBrainRecord(value)) return false;
+  if (value.schemaVersion !== 1) return false;
+  if (
+    value.lastProcessedSessionDate !== null &&
+    !(
+      typeof value.lastProcessedSessionDate === 'string' &&
+      isValidIsoCalendarDateFast(value.lastProcessedSessionDate)
+    )
+  ) {
+    return false;
+  }
+  if (
+    typeof value.lastUpdatedUtc !== 'string' ||
+    value.lastUpdatedUtc.trim().length === 0 ||
+    !Number.isFinite(Date.parse(value.lastUpdatedUtc))
+  ) {
+    return false;
+  }
+  if (typeof value.marketRegime !== 'string' || value.marketRegime.trim().length === 0) {
+    return false;
+  }
+  if (value.previousMarketRegime !== null && typeof value.previousMarketRegime !== 'string') {
+    return false;
+  }
+  if (typeof value.regimeShifted !== 'boolean') return false;
+  if (value.synthesisMode !== 'GEMINI_AI' && value.synthesisMode !== 'DETERMINISTIC_FALLBACK') {
+    return false;
+  }
+  if (typeof value.executiveBrief !== 'string') return false;
+  if (typeof value.hasGeminiKey !== 'boolean') return false;
+  if (typeof value.telegramDigestSent !== 'boolean') return false;
+  if (
+    value.lastTelegramDigestSessionDate !== null &&
+    !(
+      typeof value.lastTelegramDigestSessionDate === 'string' &&
+      isValidIsoCalendarDateFast(value.lastTelegramDigestSessionDate)
+    )
+  ) {
+    return false;
+  }
+  if (!Array.isArray(value.anomalies) || !value.anomalies.every(isValidCachedBrainAnomaly)) {
+    return false;
+  }
+  if (!isBrainRecord(value.departments)) return false;
+  for (const entry of BRAIN_DESK_FILENAMES) {
+    if (!(entry.key in value.departments)) return false;
+    const desk = value.departments[entry.key];
+    if (desk !== null && !isValidCachedDeskSnapshot(desk, entry.key)) return false;
+  }
+  if (
+    value.shortlistDebate !== undefined &&
+    value.shortlistDebate !== null &&
+    !isValidCachedShortlistDebate(value.shortlistDebate)
+  ) {
+    return false;
+  }
+  if (
+    value.forecastContext !== undefined &&
+    value.forecastContext !== null &&
+    !isValidCachedAgentBrainForecastContext(value.forecastContext)
+  ) {
+    return false;
+  }
+  if (
+    value.slPostMortem !== undefined &&
+    value.slPostMortem !== null &&
+    !isValidSlPostMortemReport(value.slPostMortem)
+  ) {
+    return false;
+  }
+  if (
+    value.sectorRotationSidecar !== undefined &&
+    value.sectorRotationSidecar !== null &&
+    !isValidSectorRotationSidecarReport(value.sectorRotationSidecar)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): BrainBriefSnapshot {

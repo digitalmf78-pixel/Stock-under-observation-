@@ -6,6 +6,7 @@ import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersisten
 import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { isSqlDatabaseConfigured } from '../src/db/index.ts';
+import { canonicalJsonHash } from '../src/db/canonicalJson.ts';
 import {
   listAgentForecastLedgerEvents,
   upsertAgentForecastLedgerEvents,
@@ -424,17 +425,44 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   const sqlStore = resolveDefaultSqlPort(ledgerPath, options.sqlStore);
 
   const nowUtc = () => now().toISOString();
+  let hydratedOnce = sqlStore === null;
+  let hydratePromise: Promise<AgentForecastLedgerHydrationResult> | null = null;
 
   async function tryWriteSql(events: ReadonlyArray<AgentForecastLedgerEvent>): Promise<void> {
     if (!sqlStore || events.length === 0) return;
     try {
       await sqlStore.upsertEvents(events);
     } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message === 'FORECAST_LEDGER_EVENT_CONFLICT' ||
+          error.message === 'FORECAST_ALREADY_TERMINAL')
+      ) {
+        throw error;
+      }
       console.warn(`[agentForecastLedger] SQL upsert unavailable; using local JSON fallback: ${safeSqlErrorMessage(error)}`);
     }
   }
 
   async function hydrateFromSql(): Promise<AgentForecastLedgerHydrationResult> {
+    if (hydratePromise) return hydratePromise;
+    hydratePromise = hydrateFromSqlInner()
+      .then((res) => {
+        hydratedOnce = res.status !== 'FALLBACK_LOCAL';
+        return res;
+      })
+      .finally(() => {
+        hydratePromise = null;
+      });
+    return hydratePromise;
+  }
+
+  async function ensureHydrated(): Promise<void> {
+    if (!sqlStore || hydratedOnce) return;
+    await hydrateFromSql();
+  }
+
+  async function hydrateFromSqlInner(): Promise<AgentForecastLedgerHydrationResult> {
     return withFileLock(ledgerPath, async () => {
       const stamp = nowUtc();
       let localDoc: AgentForecastLedgerDocument | null = null;
@@ -610,13 +638,13 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   }
 
   const lifecyclePayloadHash = (event: AgentForecastLedgerEvent): string => {
-    if (event.eventType === 'ISSUED') return stableHash(event.issue);
+    if (event.eventType === 'ISSUED') return canonicalJsonHash(event.issue);
     if (event.eventType === 'RESOLVED') {
       const resolution = event.resolution!;
-      return stableHash({ ...resolution, resolvedAtUtc: null });
+      return canonicalJsonHash({ ...resolution, resolvedAtUtc: null });
     }
-    if (event.eventType === 'INVALIDATED') return stableHash(event.reason);
-    return stableHash(event.supersededByForecastId);
+    if (event.eventType === 'INVALIDATED') return canonicalJsonHash(event.reason);
+    return canonicalJsonHash(event.supersededByForecastId);
   };
 
   async function appendEvent(event: AgentForecastLedgerEvent): Promise<{ event: AgentForecastLedgerEvent; duplicate: boolean }> {
@@ -660,10 +688,11 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   async function issue(input: AgentForecastIssue): Promise<{ duplicate: boolean; event: AgentForecastLedgerEvent }> {
     validateIssue(input);
     if (Date.parse(input.issuedAtUtc) > Date.parse(nowUtc())) throw new Error('FORECAST_ISSUED_AT_IN_FUTURE');
+    await ensureHydrated();
     const existing = read();
     const prior = getIssuedForecast(existing.events, input.forecastId);
     if (prior) {
-      if (stableHash(prior) !== stableHash(input)) throw new Error('FORECAST_ID_CONFLICT');
+      if (canonicalJsonHash(prior) !== canonicalJsonHash(input)) throw new Error('FORECAST_ID_CONFLICT');
       return { duplicate: true, event: existing.events.find((e) => e.eventType === 'ISSUED' && e.forecastId === input.forecastId)! };
     }
     const recordedAtUtc = nowUtc();
@@ -680,6 +709,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   }
 
   async function resolveFromBars(forecastId: string, history: ReadonlyArray<DailyBhavRow>, resolutionAsOfDate: string): Promise<AgentForecastResolveResult> {
+    await ensureHydrated();
     const doc = read();
     const issue = getIssuedForecast(doc.events, forecastId);
     if (!issue) throw new Error('FORECAST_NOT_FOUND');
@@ -748,6 +778,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
 
   async function invalidate(forecastId: string, reason: string): Promise<AgentForecastLedgerEvent> {
     if (!isSafeText(reason, 500)) throw new Error('INVALID_INVALIDATION_REASON');
+    await ensureHydrated();
     const doc = read();
     if (!getIssuedForecast(doc.events, forecastId)) throw new Error('FORECAST_NOT_FOUND');
     const terminal = latestLifecycle(doc.events, forecastId);
@@ -768,6 +799,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
 
   async function supersede(forecastId: string, supersededByForecastId: string): Promise<AgentForecastLedgerEvent> {
     if (!/^[a-f0-9]{64}$/i.test(supersededByForecastId) || forecastId === supersededByForecastId) throw new Error('INVALID_SUPERSESSION_TARGET');
+    await ensureHydrated();
     const doc = read();
     if (!getIssuedForecast(doc.events, forecastId) || !getIssuedForecast(doc.events, supersededByForecastId)) throw new Error('FORECAST_NOT_FOUND');
     const terminal = latestLifecycle(doc.events, forecastId);

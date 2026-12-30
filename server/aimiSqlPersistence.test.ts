@@ -7,7 +7,11 @@ import test from 'node:test';
 import type { DailyBhavRow, RadarLogbookEntry, RadarLogbookResponse } from '../src/types/trading.ts';
 import { isSqlDatabaseConfigured } from '../src/db/index.ts';
 import * as dbSchema from '../src/db/schema.ts';
-import { mergeImmutableForecastEvents } from '../src/db/aimiStore.ts';
+import {
+  dedupeForecastLedgerEventRows,
+  mergeImmutableForecastEvents,
+} from '../src/db/aimiStore.ts';
+import { canonicalJsonHash, canonicalJsonStringify } from '../src/db/canonicalJson.ts';
 import {
   createAgentEventCasebook,
   type AgentEventCaseRecord,
@@ -1085,5 +1089,336 @@ test('Step 2 audit: corrupt SQL, interrupted/partial backfill, and repeated/conc
     fs.rmSync(workerDir, { recursive: true, force: true });
     fs.rmSync(brainDir, { recursive: true, force: true });
   }
+});
+
+function reorderKeysReverse<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => reorderKeysReverse(item)) as unknown as T;
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(src).reverse()) {
+    out[key] = reorderKeysReverse(src[key]);
+  }
+  return out as T;
+}
+
+test('SQL-DUR-01: canonical JSON hashing is immune to jsonb key reordering, preserves array order, rejects cycles, and merges 404 SQL vs 197 local forecasts without false conflicts', async () => {
+  // Nested object key reordering produces identical canonical strings & hashes
+  const objA = { z: 1, a: { y: true, b: [1, 2, { d: 'x', c: null }] } };
+  const objB = { a: { b: [1, 2, { c: null, d: 'x' }], y: true }, z: 1 };
+  assert.equal(canonicalJsonStringify(objA), canonicalJsonStringify(objB));
+  assert.equal(canonicalJsonHash(objA), canonicalJsonHash(objB));
+
+  // Array order MUST remain significant
+  assert.notEqual(canonicalJsonHash([1, 2]), canonicalJsonHash([2, 1]));
+
+  // Equivalent numeric zero normalized; unsupported/cyclic values throw
+  assert.equal(canonicalJsonHash(-0), canonicalJsonHash(0));
+  assert.throws(() => canonicalJsonStringify(Number.NaN), /FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE/);
+  assert.throws(() => canonicalJsonStringify(undefined), /FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE/);
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  assert.throws(() => canonicalJsonStringify(cyclic), /FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE/);
+
+  // Simulate PostgreSQL jsonb key reordering on 404 ISSUED forecasts vs 197 local forecasts (pure offline mock)
+  const dir = makeTempDir('aimi-sql-dur-01-');
+  try {
+    const ledgerPath = path.join(dir, 'ledger.json');
+    const localOnly = createAgentForecastLedger({
+      ledgerPath,
+      sqlStore: null,
+      now: () => new Date('2026-12-29T11:30:00.000Z'),
+    });
+    const all404: AgentForecastLedgerEvent[] = [];
+    for (let i = 0; i < 404; i += 1) {
+      const sym = `SYM${String(i).padStart(3, '0')}`;
+      const issue = makeForecastIssue(sym, 1);
+      if (i < 197) {
+        all404.push((await localOnly.issue(issue)).event);
+      } else {
+        all404.push({
+          schemaVersion: 1,
+          recordId: crypto
+            .createHash('sha256')
+            .update(JSON.stringify({ forecastId: issue.forecastId, eventType: 'ISSUED' }))
+            .digest('hex'),
+          forecastId: issue.forecastId,
+          eventType: 'ISSUED',
+          recordedAtUtc: '2026-12-29T11:30:00.000Z',
+          issue,
+        });
+      }
+    }
+    assert.equal(localOnly.read().events.length, 197);
+
+    // Every SQL event returned has reversed nested key order (simulating PG jsonb)
+    const reorderedSqlEvents = all404.map((ev) => reorderKeysReverse(structuredClone(ev)));
+
+    // mergeImmutableForecastEvents accepts reordered equivalent payload without false conflict
+    const mergedDup = mergeImmutableForecastEvents([reorderedSqlEvents[0]!], [all404[0]!]);
+    assert.equal(mergedDup.addedCount, 0);
+    assert.equal(mergedDup.merged.length, 1);
+
+    // Genuinely different payload still throws FORECAST_LEDGER_EVENT_CONFLICT
+    const tampered = structuredClone(all404[0]!);
+    tampered.issue = { ...tampered.issue!, pPositivePct: 99 };
+    assert.throws(
+      () => mergeImmutableForecastEvents([reorderedSqlEvents[0]!], [tampered]),
+      /FORECAST_LEDGER_EVENT_CONFLICT/,
+    );
+
+    const hydratedLedger = createAgentForecastLedger({
+      ledgerPath,
+      sqlStore: {
+        async listEvents() {
+          return reorderedSqlEvents;
+        },
+        async upsertEvents(events) {
+          return events.length;
+        },
+      },
+      now: () => new Date('2026-12-29T12:00:00.000Z'),
+    });
+    const res = await hydratedLedger.hydrateFromSql();
+    assert.equal(res.status, 'SQL_HYDRATED');
+    assert.equal(res.error, undefined);
+    assert.equal(res.totalEvents, 404);
+    assert.equal(hydratedLedger.read().events.length, 404);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SQL-DUR-02: agentForecastLedger re-throws immutability conflicts without silent local-only write, while ordinary SQL failures fall back', async () => {
+  const dir = makeTempDir('aimi-sql-dur-02-');
+  try {
+    const ledgerPath = path.join(dir, 'ledger.json');
+    for (const conflictCode of ['FORECAST_LEDGER_EVENT_CONFLICT', 'FORECAST_ALREADY_TERMINAL'] as const) {
+      const ledger = createAgentForecastLedger({
+        ledgerPath,
+        sqlStore: {
+          async listEvents() {
+            return [];
+          },
+          async upsertEvents() {
+            throw new Error(conflictCode);
+          },
+        },
+        now: () => new Date('2026-12-29T11:30:00.000Z'),
+      });
+      await assert.rejects(() => ledger.issue(makeForecastIssue(`ERR${conflictCode.slice(0, 3)}`, 1)), new RegExp(conflictCode));
+      assert.equal(ledger.read().events.length, 0, `${conflictCode} must not write silently to local disk`);
+    }
+
+    // Ordinary connectivity error still falls back cleanly to local JSON + .bak
+    const offlineLedger = createAgentForecastLedger({
+      ledgerPath,
+      sqlStore: {
+        async listEvents() {
+          return [];
+        },
+        async upsertEvents() {
+          throw new Error('ECONNREFUSED');
+        },
+      },
+      now: () => new Date('2026-12-29T11:30:00.000Z'),
+    });
+    const offlineRes = await offlineLedger.issue(makeForecastIssue('OFFLINECO', 1));
+    assert.equal(offlineRes.duplicate, false);
+    assert.equal(offlineLedger.read().events.length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SQL-DUR-03: hydrateBrainBriefFromSql enforces strict BrainBriefSnapshot schema validation', async () => {
+  const brainDir = makeTempDir('aimi-sql-dur-03-');
+  try {
+    const briefPath = getBriefFilePath(brainDir);
+    const validLocal: BrainBriefSnapshot = {
+      schemaVersion: 1,
+      lastProcessedSessionDate: '2026-12-29',
+      lastUpdatedUtc: '2026-12-29T10:30:00.000Z',
+      marketRegime: 'UPTREND_CONFIRMED',
+      previousMarketRegime: null,
+      regimeShifted: false,
+      synthesisMode: 'DETERMINISTIC_FALLBACK',
+      executiveBrief: 'Valid local brief',
+      hasGeminiKey: false,
+      telegramDigestSent: false,
+      lastTelegramDigestSessionDate: null,
+      anomalies: [],
+      departments: {
+        radarLogbookDesk: null,
+        institutionalDesk: null,
+        volatilityBreakoutDesk: null,
+        sectorWatchDesk: null,
+        strategyDiscoveryDesk: null,
+      },
+    };
+    fs.writeFileSync(briefPath, JSON.stringify(validLocal, null, 2), 'utf8');
+
+    const malformedPayloads: unknown[] = [
+      { foo: 'bar' },
+      { lastUpdatedUtc: 'bad' },
+      { schemaVersion: 1, lastUpdatedUtc: '2026-12-30T10:00:00.000Z' }, // missing required fields
+      { ...validLocal, lastUpdatedUtc: '2026-12-30T10:00:00.000Z', departments: { invalid: true } }, // invalid departments
+    ];
+
+    for (const bad of malformedPayloads) {
+      const res = await hydrateBrainBriefFromSql({
+        brainDir,
+        sqlStore: {
+          async read() {
+            return bad as BrainBriefSnapshot;
+          },
+          async write() {
+            throw new Error('should not write on corrupt SQL');
+          },
+        },
+      });
+      assert.equal(res.status, 'FALLBACK_LOCAL');
+      assert.equal(res.error, 'CORRUPT_SQL_BRAIN_BRIEF');
+      assert.equal(loadCachedBrainBrief(brainDir).executiveBrief, 'Valid local brief');
+    }
+
+    // Valid newer complete snapshot IS hydrated
+    const validNewer: BrainBriefSnapshot = {
+      ...validLocal,
+      lastProcessedSessionDate: '2026-12-30',
+      lastUpdatedUtc: '2026-12-30T10:00:00.000Z',
+      executiveBrief: 'Hydrated newer brief',
+    };
+    const okRes = await hydrateBrainBriefFromSql({
+      brainDir,
+      sqlStore: {
+        async read() {
+          return validNewer;
+        },
+        async write() {
+          return undefined;
+        },
+      },
+    });
+    assert.equal(okRes.status, 'SQL_HYDRATED');
+    assert.equal(loadCachedBrainBrief(brainDir).executiveBrief, 'Hydrated newer brief');
+  } finally {
+    fs.rmSync(brainDir, { recursive: true, force: true });
+  }
+});
+
+test('SQL-DUR-04: agentForecastLedger retries lazy hydration on async mutations after outage and lifecycle worker preserves sync getStatus + adds getHydratedStatus', async () => {
+  const dir = makeTempDir('aimi-sql-dur-04-');
+  const lifeDir = makeTempDir('aimi-sql-dur-04-life-');
+  try {
+    const ledgerPath = path.join(dir, 'ledger.json');
+    const preExistingIssue = makeForecastIssue('PREEXIST', 1);
+    const preExistingEv: AgentForecastLedgerEvent = {
+      schemaVersion: 1,
+      recordId: crypto
+        .createHash('sha256')
+        .update(JSON.stringify({ forecastId: preExistingIssue.forecastId, eventType: 'ISSUED' }))
+        .digest('hex'),
+      forecastId: preExistingIssue.forecastId,
+      eventType: 'ISSUED',
+      recordedAtUtc: '2026-12-29T11:00:00.000Z',
+      issue: preExistingIssue,
+    };
+
+    const sqlEvents = new Map<string, AgentForecastLedgerEvent>([[preExistingEv.recordId, preExistingEv]]);
+    let sqlAvailable = false;
+    let listCalls = 0;
+
+    const ledger = createAgentForecastLedger({
+      ledgerPath,
+      sqlStore: {
+        async listEvents() {
+          listCalls += 1;
+          if (!sqlAvailable) throw new Error('temporary SQL outage');
+          return Array.from(sqlEvents.values());
+        },
+        async upsertEvents(events) {
+          for (const ev of events) sqlEvents.set(ev.recordId, ev);
+          return events.length;
+        },
+      },
+      now: () => new Date('2026-12-29T12:00:00.000Z'),
+    });
+
+    // Initial hydration fails -> must NOT latch hydratedOnce
+    const firstHyd = await ledger.hydrateFromSql();
+    assert.equal(firstHyd.status, 'FALLBACK_LOCAL');
+
+    // SQL recovers; concurrent async mutations must share single-flight retry hydration and reconcile PREEXIST without dupes
+    sqlAvailable = true;
+    const newIssue = makeForecastIssue('NEWCO', 1);
+    const [r1, r2] = await Promise.all([ledger.issue(newIssue), ledger.issue(newIssue)]);
+    assert.equal(listCalls, 2); // 1 failed + 1 single-flight retry
+    assert.ok(r1.duplicate || r2.duplicate);
+    assert.equal(ledger.read().events.length, 2);
+    assert.equal(sqlEvents.size, 2);
+
+    // Lifecycle worker: sync getStatus() preserved + async getHydratedStatus() retries after outage
+    let lifeSqlUp = false;
+    const remoteState: AgentForecastLifecycleState = {
+      schemaVersion: 1,
+      lastProcessedForecastId: preExistingIssue.forecastId,
+      totalCycles: 7,
+      totalResolved: 2,
+      lastCycleAt: '2026-12-29T12:00:00.000Z',
+      lastError: null,
+      lastResult: null,
+    };
+    const lifeWorker = createAgentForecastLifecycleWorker({
+      ledger,
+      statePath: path.join(lifeDir, 'life.json'),
+      sqlStore: {
+        async read() {
+          if (!lifeSqlUp) throw new Error('life sql down');
+          return remoteState;
+        },
+        async write() {
+          return undefined;
+        },
+      },
+    });
+    assert.equal((await lifeWorker.hydrateFromSql()).status, 'FALLBACK_LOCAL');
+    assert.equal(lifeWorker.getStatus().totalCycles, 0); // synchronous API unchanged
+    lifeSqlUp = true;
+    const hydratedStatus = await lifeWorker.getHydratedStatus();
+    assert.equal(hydratedStatus.totalCycles, 7);
+    assert.equal(hydratedStatus.totalResolved, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(lifeDir, { recursive: true, force: true });
+  }
+});
+
+test('SQL-DUR-05: dedupeForecastLedgerEventRows accepts identical or key-reordered duplicates and rejects conflicting payloads', () => {
+  const issue = makeForecastIssue('DEDUPECO', 1);
+  const ev: AgentForecastLedgerEvent = {
+    schemaVersion: 1,
+    recordId: crypto
+      .createHash('sha256')
+      .update(JSON.stringify({ forecastId: issue.forecastId, eventType: 'ISSUED' }))
+      .digest('hex'),
+    forecastId: issue.forecastId,
+    eventType: 'ISSUED',
+    recordedAtUtc: '2026-12-29T11:30:00.000Z',
+    issue,
+  };
+  const reordered = reorderKeysReverse(structuredClone(ev));
+
+  // Identical payload
+  assert.equal(dedupeForecastLedgerEventRows([{ eventsJson: [ev] }, { eventsJson: [ev] }]).length, 1);
+  // Key-reordered equivalent jsonb payload
+  assert.equal(dedupeForecastLedgerEventRows([{ eventsJson: [ev] }, { eventsJson: [reordered] }]).length, 1);
+  // Genuinely conflicting payload throws FORECAST_LEDGER_EVENT_CONFLICT
+  const conflict = structuredClone(ev);
+  conflict.issue = { ...conflict.issue!, pPositivePct: 12 };
+  assert.throws(
+    () => dedupeForecastLedgerEventRows([{ eventsJson: [ev] }, { eventsJson: [conflict] }]),
+    /FORECAST_LEDGER_EVENT_CONFLICT/,
+  );
 });
 
