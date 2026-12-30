@@ -243,8 +243,8 @@ export function buildAgentEventPriceContext(
     };
   }
 
-  const window = bars.slice(eventIndex, eventIndex + 5);
-  const seamWindow = bars.slice(Math.max(0, eventIndex - 1), eventIndex + 5);
+  const forwardWindow = bars.slice(eventIndex + 1, eventIndex + 6);
+  const seamWindow = bars.slice(Math.max(0, eventIndex - 1), eventIndex + 6);
   const discontinuity = detectUnadjustedDiscontinuityQuarantine(seamWindow, asOfSessionDate);
   if (discontinuity) {
     return {
@@ -255,8 +255,8 @@ export function buildAgentEventPriceContext(
       eventSessionDate: eventBar.date,
       baselineSessionDate: baseline.date,
       baselineClose: baseline.close,
-      observedSessionCount: window.length,
-      lastObservedSessionDate: window[window.length - 1]?.date ?? null,
+      observedSessionCount: forwardWindow.length,
+      lastObservedSessionDate: forwardWindow.at(-1)?.date ?? eventBar.date,
       quarantinedAtDate: discontinuity.discontinuityDate,
       status: 'UNVERIFIED_PRICE_DISCONTINUITY',
     };
@@ -264,13 +264,13 @@ export function buildAgentEventPriceContext(
   const baselineClose = baseline.close;
   const eventSessionClose = eventBar.close!;
   const closeReturn = (count: number): number | null => {
-    const bar = window[count - 1];
+    const bar = forwardWindow[count - 1];
     return bar && finitePositive(bar.close) ? pctFrom(baselineClose, bar.close) : null;
   };
 
-  const completeFive = window.length === 5;
-  const highs = completeFive ? window.map((bar) => bar.high!).filter(finitePositive) : [];
-  const lows = completeFive ? window.map((bar) => bar.low!).filter(finitePositive) : [];
+  const completeFive = forwardWindow.length === 5;
+  const highs = completeFive ? forwardWindow.map((bar) => bar.high!).filter(finitePositive) : [];
+  const lows = completeFive ? forwardWindow.map((bar) => bar.low!).filter(finitePositive) : [];
 
   return {
     ...pointInTimeBase,
@@ -287,8 +287,8 @@ export function buildAgentEventPriceContext(
     returnAfter5SessionsPct: closeReturn(5),
     maxFavorableExcursion5SessionsPct: highs.length === 5 ? pctFrom(baselineClose, Math.max(...highs)) : null,
     maxAdverseExcursion5SessionsPct: lows.length === 5 ? pctFrom(baselineClose, Math.min(...lows)) : null,
-    observedSessionCount: window.length,
-    lastObservedSessionDate: window[window.length - 1]?.date ?? null,
+    observedSessionCount: forwardWindow.length,
+    lastObservedSessionDate: forwardWindow.at(-1)?.date ?? eventBar.date,
     status: completeFive ? 'READY' : 'PARTIAL',
   };
 }

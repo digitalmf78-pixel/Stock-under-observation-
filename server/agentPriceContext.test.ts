@@ -38,6 +38,7 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
     bar('2026-12-03', 103, { high: 110, low: 98 }),
     bar('2026-12-04', 104, { high: 105, low: 97 }),
     bar('2026-12-07', 105, { high: 106, low: 99 }),
+    bar('2026-12-08', 106, { high: 107, low: 100 }),
   ];
   const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-07');
   assert.equal(result.status, 'READY');
@@ -48,9 +49,10 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
   assert.equal(result.alignment, 'SAME_DATE');
   assert.equal(result.baselineSessionDate, '2026-11-30');
   assert.equal(result.eventSessionDate, '2026-12-01');
-  assert.equal(result.returnAfter1SessionPct, 1);
-  assert.equal(result.returnAfter3SessionsPct, 3);
-  assert.equal(result.returnAfter5SessionsPct, 5);
+  assert.equal(result.eventSessionReturnPct, 1);
+  assert.equal(result.returnAfter1SessionPct, 2);
+  assert.equal(result.returnAfter3SessionsPct, 4);
+  assert.equal(result.returnAfter5SessionsPct, 6);
   assert.equal(result.maxFavorableExcursion5SessionsPct, 10);
   assert.equal(result.maxAdverseExcursion5SessionsPct, -3);
   assert.equal(result.causalStatus, 'NOT_ESTABLISHED');
@@ -80,6 +82,7 @@ test('maps after-close event to the next available EQ bar and never attributes t
     bar('2026-12-04', 104),
     bar('2026-12-07', 105),
     bar('2026-12-08', 106),
+    bar('2026-12-09', 107),
   ];
   const result = buildAgentEventPriceContext(event('2026-12-01T10:01:00.000Z'), 'ABC', history, '2026-12-08');
   assert.equal(result.eventLocalTime, '15:31');
@@ -87,7 +90,9 @@ test('maps after-close event to the next available EQ bar and never attributes t
   assert.equal(result.eventSessionDate, '2026-12-02');
   assert.equal(result.baselineSessionDate, '2026-12-01');
   assert.equal(result.eventSessionReturnPct, 2);
-  assert.equal(result.returnAfter5SessionsPct, 6);
+  assert.equal(result.returnAfter1SessionPct, 3);
+  assert.equal(result.returnAfter3SessionsPct, 5);
+  assert.equal(result.returnAfter5SessionsPct, 7);
 });
 
 test('maps non-trading calendar date to next available bar without assuming the reason', () => {
@@ -116,9 +121,9 @@ test('enforces as-of cutoff and leaves incomplete horizons null', () => {
   ];
   const result = buildAgentEventPriceContext(event('2026-12-02T03:00:00.000Z'), 'ABC', history, '2026-12-04');
   assert.equal(result.status, 'PARTIAL');
-  assert.equal(result.observedSessionCount, 3);
-  assert.equal(result.returnAfter1SessionPct, 1);
-  assert.equal(result.returnAfter3SessionsPct, 3);
+  assert.equal(result.observedSessionCount, 2);
+  assert.equal(result.returnAfter1SessionPct, 2);
+  assert.equal(result.returnAfter3SessionsPct, null);
   assert.equal(result.returnAfter5SessionsPct, null);
   assert.equal(result.maxFavorableExcursion5SessionsPct, null);
   assert.equal(result.lastObservedSessionDate, '2026-12-04');
