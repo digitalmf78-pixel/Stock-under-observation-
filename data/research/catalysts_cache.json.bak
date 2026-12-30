@@ -1247,7 +1247,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [
         {
           "title": "INFY Option Chain: Live NSE Option Chain Data, OI & Price - Kotak Neo",
@@ -1825,9 +1825,11 @@
       "symbol": "GILLETTE",
       "companyName": "Gillette India Ltd",
       "bseScripCode": "507815",
-      "nextResultDate": "2025-09-01",
-      "isResultEstimate": true,
-      "resultSource": "Yahoo Finance Calendar",
+      "nextResultDate": "2027-01-29",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [
         {
           "title": "Warm, sunny days in Gillette’s forecast ahead of weekend snow chances - County 17",
@@ -3303,7 +3305,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3315,7 +3317,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3327,7 +3329,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -4491,7 +4493,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-16T07:14:45.070Z"
@@ -4539,7 +4541,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-17T19:27:22.110Z"
@@ -4843,7 +4845,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-18T19:22:32.607Z"
@@ -4879,7 +4881,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-21T22:17:53.077Z"
@@ -4891,7 +4893,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-21T22:17:53.077Z"
@@ -4903,7 +4905,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-21T22:17:53.077Z"
@@ -4915,7 +4917,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-21T22:17:53.077Z"
@@ -4927,7 +4929,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-21T22:17:53.077Z"
@@ -4939,7 +4941,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -4951,7 +4953,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -4963,7 +4965,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -4975,7 +4977,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -4987,7 +4989,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -4999,7 +5001,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5011,7 +5013,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5023,7 +5025,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5035,7 +5037,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5047,7 +5049,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5059,7 +5061,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5071,7 +5073,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5083,7 +5085,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5095,7 +5097,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5107,7 +5109,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5119,7 +5121,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5131,7 +5133,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5143,7 +5145,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5155,7 +5157,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5167,7 +5169,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5179,7 +5181,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-23T20:17:53.428Z"
@@ -5227,7 +5229,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5239,7 +5241,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5251,7 +5253,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5263,7 +5265,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5275,7 +5277,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5287,7 +5289,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5299,7 +5301,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5311,7 +5313,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5323,7 +5325,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5335,7 +5337,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5347,7 +5349,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5359,7 +5361,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-24T20:22:33.412Z"
@@ -5371,7 +5373,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-25T20:19:21.230Z"
@@ -5383,7 +5385,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-25T20:19:21.230Z"
@@ -5395,7 +5397,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-25T20:19:21.230Z"
@@ -5407,7 +5409,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-25T20:19:21.230Z"
@@ -5419,7 +5421,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-25T20:19:21.230Z"
@@ -5431,7 +5433,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5443,7 +5445,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5455,7 +5457,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5467,7 +5469,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5479,7 +5481,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5491,7 +5493,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5503,7 +5505,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5515,7 +5517,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5527,7 +5529,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5539,7 +5541,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5551,7 +5553,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5563,7 +5565,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5575,7 +5577,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5587,7 +5589,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5599,7 +5601,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
@@ -5611,10 +5613,202 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-28T23:59:57.649Z",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-28T23:59:57.649Z"
+    },
+    "PGHL": {
+      "symbol": "PGHL",
+      "companyName": "Procter & Gamble Health Limited",
+      "nextResultDate": "2027-02-10",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "CENTRUM": {
+      "symbol": "CENTRUM",
+      "companyName": "Centrum Capital Limited",
+      "nextResultDate": "2027-02-05",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "INSECTICID": {
+      "symbol": "INSECTICID",
+      "companyName": "Insecticides (India) Limited",
+      "nextResultDate": "2027-02-01",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "JSWSTEEL": {
+      "symbol": "JSWSTEEL",
+      "companyName": "JSW Steel Limited",
+      "nextResultDate": "2027-01-29",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "KFINTECH": {
+      "symbol": "KFINTECH",
+      "companyName": "Kfin Technologies Limited",
+      "nextResultDate": "2027-01-28",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "PGHH": {
+      "symbol": "PGHH",
+      "companyName": "Procter & Gamble Hygiene and Health Care Limited",
+      "nextResultDate": "2027-01-28",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "M&MFIN": {
+      "symbol": "M&MFIN",
+      "companyName": "Mahindra & Mahindra Financial Services Limited",
+      "nextResultDate": "2027-01-27",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "MPHASIS": {
+      "symbol": "MPHASIS",
+      "companyName": "MphasiS Limited",
+      "nextResultDate": "2027-01-21",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "IDFCFIRSTB": {
+      "symbol": "IDFCFIRSTB",
+      "companyName": "IDFC First Bank Limited",
+      "nextResultDate": "2027-01-20",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "ADANIENSOL": {
+      "symbol": "ADANIENSOL",
+      "companyName": "Adani Energy Solutions Limited",
+      "nextResultDate": "2027-01-19",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "NAM-INDIA": {
+      "symbol": "NAM-INDIA",
+      "companyName": "Nippon Life India Asset Management Limited",
+      "nextResultDate": "2027-01-19",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "JKCEMENT": {
+      "symbol": "JKCEMENT",
+      "companyName": "JK Cement Limited",
+      "nextResultDate": "2027-01-16",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "POONAWALLA": {
+      "symbol": "POONAWALLA",
+      "companyName": "Poonawalla Fincorp Limited",
+      "nextResultDate": "2027-01-11",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "ANANDRATHI": {
+      "symbol": "ANANDRATHI",
+      "companyName": "Anand Rathi Wealth Limited",
+      "nextResultDate": "2027-01-07",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "GUJVICTORY": {
+      "symbol": "GUJVICTORY",
+      "companyName": "Gujarat Victory Forgings Limited",
+      "nextResultDate": "2027-01-02",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
+    },
+    "HEGAM": {
+      "symbol": "HEGAM",
+      "companyName": "HEG Advanced Materials Limited",
+      "nextResultDate": "2027-01-01",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-29T21:39:09.051Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-29T21:39:09.051Z"
     }
   }
 }
