@@ -561,7 +561,7 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - **Impact:** Concurrent operations for one forecast (for example RESOLVED and INVALIDATED, or INVALIDATED and SUPERSEDED) can both pass their earlier checks and append incompatible terminal events sequentially. The resulting ledger violates its own lifecycle invariant; subsequent `loadDocument` / `isLedgerDocument` reads can reject the entire ledger, blocking forecast generation, lifecycle and calibration reads.
 - **Required fix:** Move lifecycle precondition checks into the locked append transaction against the latest document. Enforce exactly one terminal transition per forecast, preserve idempotent same-event retries, validate the complete next document before atomic write, and return a deterministic already-terminal/conflict result without corrupting the ledger.
 - **Regression tests required:** Concurrent resolve-vs-invalidate; invalidate-vs-supersede; duplicate same-terminal retries remain idempotent; after every race, reopen/read the ledger and verify all lifecycle invariants. Include two separately-created ledger instances sharing one file path in the same process.
-- **Status:** Audit finding only; no source fix yet. No Scanner/trading rule changes. PR remains Draft/unmerged; no AI Studio sync or publish.
+- **Status:** Source fix and concurrent race/idempotency tests coded in Draft PR #232. Locked append now checks terminal state and validates the next document before write. Exact-head CI is still pending; not verified. No Scanner/trading rule changes.
 
 
 ## AIMI-24-63 — HIGH — CONFIRMED / CODED IN DRAFT PR — Event Store dedupe key accepts conflicting content
@@ -572,7 +572,7 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - **Impact:** A source reusing an ID with materially changed event content, a corrected filing/news item, or an upstream ID collision can silently preserve stale/wrong evidence. Downstream Casebook and forecasts then consume the first payload while later observations are lost, and operators cannot distinguish exact replay from conflicting content.
 - **Required fix:** Compute and persist a canonical immutable content hash at ingestion; exact same-key/same-hash replay remains idempotent; same-key/different-hash returns a deterministic conflict/diagnostic and must not overwrite the original event. Define explicitly which volatile observation fields are excluded from the canonical hash. Preserve source provenance and do not silently discard corrections.
 - **Regression tests required:** exact replay is idempotent; same source ID with changed headline/payload, symbols, event time, or source URL is a conflict; concurrent exact replays accept once; concurrent conflicting payloads yield one accepted record and one conflict; restart preserves conflict behavior.
-- **Status:** Audit finding only; no source fix yet. Related but distinct from AIMI-24-61 (dedupe key is lost after terminal-event eviction). PR #232 remains Draft/unmerged; no AI Studio sync or publish.
+- **Status:** Source fix and changed-content replay tests coded in Draft PR #232. A canonical immutable-content hash is computed from the persisted record and incoming event; exact replay remains idempotent and changed content conflicts. `observedAtUtc` is excluded. Exact-head CI pending; not verified. Distinct from AIMI-24-61.
 
 
 ## AIMI-24-64 — MEDIUM — CONFIRMED / CODED IN DRAFT PR — Casebook validator omits referential-integrity invariants
@@ -583,7 +583,7 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - **Impact:** A parseable persisted Casebook containing duplicate or mismatched case identities, or an anchor absent from evidence, can pass validation and be treated as authoritative. Reads can expose ambiguous duplicate cases; later correlation/upsert logic may fail to find the expected anchor and create fragmented or inconsistent evidence groups.
 - **Required fix:** Validate unique case IDs document-wide; recompute and verify each deterministic case ID; require exactly one matching anchor evidence reference; validate scope identity consistency. Reject invalid persisted documents fail-closed without overwriting them.
 - **Regression tests required:** malformed case ID; duplicate case IDs; missing/duplicate anchor reference; scope-key mismatch; valid legacy fixtures remain readable; corrupt-but-parseable file is not rewritten.
-- **Status:** Audit finding only; no source fix yet. Distinct from S0-30 (per-case evidence capacity) and S0-31 (casebook total capacity). PR #232 remains Draft/unmerged; no AI Studio sync or publish.
+- **Status:** Source validator and malformed-anchor test coded in Draft PR #232. It checks deterministic identity, exactly one anchor, unique evidence IDs, scope identity and document-wide case ID uniqueness. Exact-head CI pending; not verified. Distinct from S0-30 and S0-31.
 
 
 ## AIMI-24-65 — MEDIUM — CONFIRMED / CODED IN DRAFT PR — Event Store validator omits identity and lifecycle cross-field invariants
@@ -594,7 +594,7 @@ Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d
 - **Impact:** A parseable but inconsistent Event Store can admit duplicate dedupe identities, make replay detection ambiguous, and cause claim/ack/fail operations that locate records by eventId to act on an unintended first matching record. Invalid lifecycle metadata can also be treated as authoritative after restart.
 - **Required fix:** Validate source/sourceEventId canonical form, recompute dedupeKey and eventId, enforce document-wide uniqueness, and enforce status-specific processed/retry/lease invariants. Reject invalid persisted documents fail-closed without rewriting them.
 - **Regression tests required:** mismatched source/key; mismatched event hash; duplicate eventId; duplicate dedupeKey; invalid PROCESSED/PENDING retry metadata; valid existing records remain readable; malformed persisted document is not overwritten.
-- **Status:** Source fix and race regressions coded in Draft PR #232. Terminal state is re-read inside the serialized append operation; same record retries remain idempotent; the complete next document is validated before atomic write. CI and race-test execution are pending. Distinct from AIMI-24-63 (upstream replay with conflicting content) and AIMI-24-61 (dedupe key eviction on retention).
+- **Status:** Source validator and malformed-record regression coded in Draft PR #232. It recomputes source/dedupe/event identity, enforces document-wide uniqueness and status-specific timestamps/lease invariants. Exact-head CI pending; not verified. Distinct from AIMI-24-63 and AIMI-24-61.
 
 
 ## Register reconciliation — additional worker/store findings (2026-12-30)
@@ -617,7 +617,7 @@ The following findings were previously recorded in the development log or append
 
 **Dependency order / gates:** (1) Resolve AIMI-24-62/63/64/65 integrity defects on the current JSON authority, with concurrency and malformed-persistence tests. (2) Design retention/segmentation for AIMI-24-51, AIMI-24-61, S0-30/31/32 without history loss or unbounded memory. (3) Keep AIMI-24-13/60 blocked until SQL runtime connectivity, schema adoption/migration and transactional semantics are verified; no SQL write or migration is authorized by this register update. (4) Keep external orchestration/M2M/auth and schedule items AIMI-24-01/02/04/05/09/38/39/50 blocked until a durable, authenticated AI Studio trigger/cycle endpoint and replay storage are proven. (5) Keep S0-13 dependency remediation separate until a compatible lockfile update is demonstrated.
 
-**Verification boundary:** PR #232 is still Draft/unmerged. Its current GitHub head is `6636f419c4a655a9a80dbdfe95e830eeab7aa6d`; the latest previously reported successful workflow runs were on an earlier code-bearing head, not this documentation-only head. No exact-head CI is claimed for this register update. No AI Studio sync/publish, live SQL query, migration or secret change occurred.
+**Verification boundary:** PR #232 is still Draft/unmerged. Its current GitHub head is `2cafa64dc5b359c2823d2701b1e222bba0481394` before the latest documentation-only updates; no workflow runs or commit statuses were returned for that source-bearing head. No exact-head CI is claimed. No AI Studio sync/publish, live SQL query, migration or secret change occurred.
 
 
 ### 2026-12-30 — JSON authority integrity remediation (AIMI-24-62 through AIMI-24-65)
