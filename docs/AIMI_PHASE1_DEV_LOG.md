@@ -1035,3 +1035,14 @@ Branch: `audit/aimi-consolidated-remediation`
 - Runtime report says SESSION_SECRET env is missing and a per-instance file fallback is active. Current Draft PR #232 source inspection shows production validation rejects missing SESSION_SECRET; Draft is not merged/synced, so this is a runtime/source version difference. Recorded AUDIT-RT-SEC-005. No secret was read or changed.
 - Runtime report finding AUDIT-RT-SEC-006 claiming POST routes lack admin RBAC is not confirmed against current Draft PR #232: `/events`, `/casebook`, `/forecasts`, and `/checkpoints` POST handlers explicitly apply `dependencies.requireAdminAuth`; health and checkpoint reads are also admin-gated. Marked NOT CONFIRMED / likely older runtime source or incomplete audit. Actual deployed revision still needs matching and non-admin 403 tests.
 - No SQL dual-write, migration, schedule modification, secret change, billing change, source-code change, merge, AI Studio sync or publish was performed.
+
+
+## Security audit continuation — authentication rate-limit client identity (2026-12-30)
+
+- Reviewed `server/authRateLimiter.ts` and the complete `server.ts` Express app configuration.
+- `AuthRateLimiter.getClientIp()` consults `req.ip` / `X-Forwarded-For` only when its explicit `trustProxy` option or Express `trust proxy` setting is enabled. The production app does not set that Express option and the singleton limiter uses default options, so it falls back to `req.socket.remoteAddress`.
+- The runtime audit describes an AI Studio / Cloud Run proxy path. Behind a reverse proxy, the socket peer may identify the proxy rather than the end user; if that is the active path, unrelated users can share a login/setup rate-limit bucket and one user's failed attempts can lock out others.
+- Recorded as **S0-35 — MEDIUM — source configuration gap; runtime client-IP effect not yet verified** in `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`.
+- Required next verification: inspect only sanitized request metadata for socket peer, XFF hop count/addresses, and Express `req.ip` in the active AI Studio runtime. Then configure only the exact verified proxy hop(s); never trust arbitrary XFF or use blanket trust-proxy mode. Add spoof-resistance and multi-client isolation tests.
+- This is distinct from AIMI-24-54: S0-35 concerns which client identity is selected; AIMI-24-54 concerns the limiter's process-local storage and reset/scale-out behavior.
+- No source behavior, proxy setting, rate-limit behavior, database, secret, migration, deployment, AI Studio sync, or publish was changed.
