@@ -61,16 +61,34 @@ export interface AgentEventRecord {
   nextAttemptAtUtc: string | null;
 }
 
+export interface AgentEventDedupeTombstone {
+  eventId: string;
+  dedupeKey: string;
+  contentHash: string;
+  eventType: AgentEventType;
+  source: string;
+  sourceEventId: string;
+  eventTimeUtc: string;
+  observedAtUtc: string;
+  ingestedAtUtc: string;
+  status: 'PROCESSED' | 'FAILED';
+  attemptCount: number;
+  lastError: string | null;
+  processedAtUtc: string | null;
+  recordedAtUtc: string;
+}
+
 interface AgentEventStoreDocument {
   schemaVersion: 1;
   revision: number;
   updatedAtUtc: string;
   events: AgentEventRecord[];
+  dedupeTombstones?: AgentEventDedupeTombstone[];
 }
 
 export type AgentEventIngestResult =
   | { accepted: true; duplicate: false; event: AgentEventRecord; revision: number }
-  | { accepted: true; duplicate: true; event: AgentEventRecord; revision: number };
+  | { accepted: true; duplicate: true; event: AgentEventRecord; revision: number; evictedTombstone?: true };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -160,6 +178,51 @@ function isAgentEventRecord(value: unknown): value is AgentEventRecord {
       : true);
 }
 
+function isAgentEventDedupeTombstone(value: unknown): value is AgentEventDedupeTombstone {
+  if (!isRecord(value)) return false;
+  return typeof value.eventId === 'string' && /^[a-f0-9]{64}$/i.test(value.eventId) &&
+    typeof value.dedupeKey === 'string' && value.eventId === crypto.createHash('sha256').update(value.dedupeKey).digest('hex') &&
+    typeof value.contentHash === 'string' && /^[a-f0-9]{64}$/i.test(value.contentHash) &&
+    isAgentEventType(value.eventType) &&
+    typeof value.source === 'string' && /^[A-Z0-9][A-Z0-9._-]{1,63}$/.test(value.source) &&
+    typeof value.sourceEventId === 'string' && value.sourceEventId.length >= 1 && value.sourceEventId.length <= 200 &&
+    value.dedupeKey === value.source + ':' + value.sourceEventId &&
+    typeof value.eventTimeUtc === 'string' && isIsoUtc(value.eventTimeUtc) &&
+    typeof value.observedAtUtc === 'string' && isIsoUtc(value.observedAtUtc) &&
+    typeof value.ingestedAtUtc === 'string' && isIsoUtc(value.ingestedAtUtc) &&
+    (value.status === 'PROCESSED' || value.status === 'FAILED') &&
+    Number.isInteger(value.attemptCount) && Number(value.attemptCount) > 0 &&
+    (value.lastError === null || typeof value.lastError === 'string') &&
+    (value.processedAtUtc === null || (typeof value.processedAtUtc === 'string' && isIsoUtc(value.processedAtUtc))) &&
+    (value.status === 'PROCESSED' ? value.processedAtUtc !== null && value.lastError === null : value.processedAtUtc === null) &&
+    typeof value.recordedAtUtc === 'string' && isIsoUtc(value.recordedAtUtc);
+}
+
+function eventFromDedupeTombstone(tombstone: AgentEventDedupeTombstone): AgentEventRecord {
+  return deepFreeze({
+    schemaVersion: 1,
+    eventId: tombstone.eventId,
+    dedupeKey: tombstone.dedupeKey,
+    eventType: tombstone.eventType,
+    source: tombstone.source,
+    sourceEventId: tombstone.sourceEventId,
+    eventTimeUtc: tombstone.eventTimeUtc,
+    observedAtUtc: tombstone.observedAtUtc,
+    ingestedAtUtc: tombstone.ingestedAtUtc,
+    symbols: [],
+    sectors: [],
+    sourceUrl: null,
+    payload: {},
+    status: tombstone.status,
+    attemptCount: tombstone.attemptCount,
+    lastError: tombstone.lastError,
+    processedAtUtc: tombstone.processedAtUtc,
+    leaseOwner: null,
+    leaseExpiresAtUtc: null,
+    nextAttemptAtUtc: null,
+  });
+}
+
 function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
   if (!isRecord(value)) return false;
   return value.schemaVersion === 1 &&
@@ -169,7 +232,12 @@ function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
     value.events.length <= AGENT_EVENT_STORE_MAX_EVENTS &&
     value.events.every(isAgentEventRecord) &&
     new Set(value.events.map((event) => event.eventId)).size === value.events.length &&
-    new Set(value.events.map((event) => event.dedupeKey)).size === value.events.length;
+    new Set(value.events.map((event) => event.dedupeKey)).size === value.events.length &&
+    (value.dedupeTombstones === undefined || (Array.isArray(value.dedupeTombstones) &&
+      value.dedupeTombstones.length <= AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES &&
+      value.dedupeTombstones.every(isAgentEventDedupeTombstone) &&
+      new Set(value.dedupeTombstones.map((item) => item.eventId)).size === value.dedupeTombstones.length &&
+      new Set(value.dedupeTombstones.map((item) => item.dedupeKey)).size === value.dedupeTombstones.length));
 }
 
 function validateInput(input: AgentEventInput): void {
@@ -212,29 +280,35 @@ function cloneJsonObject(value: Record<string, unknown>): Record<string, unknown
 }
 
 function createEmptyStore(now: string): AgentEventStoreDocument {
-  return { schemaVersion: 1, revision: 0, updatedAtUtc: now, events: [] };
+  return { schemaVersion: 1, revision: 0, updatedAtUtc: now, events: [], dedupeTombstones: [] };
 }
 
 export interface AgentEventStoreOptions {
   storePath?: string;
   now?: () => Date;
   maxEvents?: number;
+  maxDedupeTombstones?: number;
 }
 
 export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
   const storePath = options.storePath ?? AGENT_EVENT_STORE_PATH;
   const now = options.now ?? (() => new Date());
   const maxEvents = options.maxEvents ?? AGENT_EVENT_STORE_MAX_EVENTS;
+  const maxDedupeTombstones = options.maxDedupeTombstones ?? AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES;
   if (!Number.isInteger(maxEvents) || maxEvents < 1 || maxEvents > AGENT_EVENT_STORE_MAX_EVENTS) {
     throw new Error(`maxEvents must be between 1 and ${AGENT_EVENT_STORE_MAX_EVENTS}`);
+  }
+  if (!Number.isInteger(maxDedupeTombstones) || maxDedupeTombstones < 1 || maxDedupeTombstones > AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES) {
+    throw new Error(`maxDedupeTombstones must be between 1 and ${AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES}`);
   }
 
   function readStore(): AgentEventStoreDocument {
     const fallback = createEmptyStore(now().toISOString());
-    return readJsonSafe(storePath, fallback, {
+    const store = readJsonSafe(storePath, fallback, {
       validate: isStoreDocument,
       throwOnCorruptWithoutBackup: true,
     });
+    return { ...store, dedupeTombstones: store.dedupeTombstones ?? [] };
   }
 
   return {
@@ -244,23 +318,49 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         const store = readStore();
         const normalizedSourceEventId = input.sourceEventId.trim();
         const dedupeKey = `${input.source}:${normalizedSourceEventId}`;
+        const incomingHash = immutableContentHash({
+          ...input,
+          sourceEventId: normalizedSourceEventId,
+          symbols: input.symbols ?? [],
+          sectors: input.sectors ?? [],
+          sourceUrl: input.sourceUrl ?? null,
+        });
         const existing = store.events.find((event) => event.dedupeKey === dedupeKey);
         if (existing) {
-          const incomingHash = immutableContentHash({
-            ...input,
-            sourceEventId: normalizedSourceEventId,
-            symbols: input.symbols ?? [],
-            sectors: input.sectors ?? [],
-            sourceUrl: input.sourceUrl ?? null,
-          });
           if (immutableContentHash(existing) !== incomingHash) {
             throw new Error('AGENT_EVENT_SOURCE_ID_CONFLICT');
           }
           return { accepted: true as const, duplicate: true as const, event: existing, revision: store.revision };
         }
+        const tombstone = store.dedupeTombstones?.find((item) => item.dedupeKey === dedupeKey);
+        if (tombstone) {
+          if (tombstone.contentHash !== incomingHash) throw new Error('AGENT_EVENT_SOURCE_ID_CONFLICT');
+          return { accepted: true as const, duplicate: true as const, event: eventFromDedupeTombstone(tombstone), revision: store.revision, evictedTombstone: true as const };
+        }
         if (store.events.length >= maxEvents) {
           const removable = store.events.findIndex((event) => event.status === 'PROCESSED' || event.status === 'FAILED');
           if (removable < 0) throw new Error('Agent event store is full; pending events will not be discarded');
+          const evicted = store.events[removable]!;
+          if ((store.dedupeTombstones ?? []).length >= maxDedupeTombstones) {
+            throw new Error('AGENT_EVENT_DEDUPE_INDEX_FULL; terminal event will not be evicted');
+          }
+          store.dedupeTombstones ??= [];
+          store.dedupeTombstones.push({
+            eventId: evicted.eventId,
+            dedupeKey: evicted.dedupeKey,
+            contentHash: immutableContentHash(evicted),
+            eventType: evicted.eventType,
+            source: evicted.source,
+            sourceEventId: evicted.sourceEventId,
+            eventTimeUtc: evicted.eventTimeUtc,
+            observedAtUtc: evicted.observedAtUtc,
+            ingestedAtUtc: evicted.ingestedAtUtc,
+            status: evicted.status as 'PROCESSED' | 'FAILED',
+            attemptCount: evicted.attemptCount,
+            lastError: evicted.lastError,
+            processedAtUtc: evicted.processedAtUtc,
+            recordedAtUtc: now().toISOString(),
+          });
           store.events.splice(removable, 1);
         }
 
@@ -431,12 +531,13 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       });
     },
 
-    async getStats(): Promise<{ revision: number; total: number; pending: number; processing: number; processed: number; failed: number }> {
+    async getStats(): Promise<{ revision: number; total: number; dedupeTombstones: number; pending: number; processing: number; processed: number; failed: number }> {
       return withFileLock(storePath, () => {
         const store = readStore();
         return {
           revision: store.revision,
           total: store.events.length,
+          dedupeTombstones: store.dedupeTombstones?.length ?? 0,
           pending: store.events.filter((event) => event.status === 'PENDING').length,
           processing: store.events.filter((event) => event.status === 'PROCESSING').length,
           processed: store.events.filter((event) => event.status === 'PROCESSED').length,

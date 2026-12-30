@@ -333,3 +333,54 @@ test('event store renews only an unexpired lease owned by the requesting worker'
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('event store retains immutable dedupe tombstones after terminal-event eviction', async () => {
+  const ctx = setup(1);
+  try {
+    const first = await ctx.store.ingest(event());
+    const raw = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    raw.events[0]!.status = 'PROCESSED';
+    raw.events[0]!.attemptCount = 1;
+    raw.events[0]!.processedAtUtc = '2026-12-28T10:00:00.000Z';
+    fs.writeFileSync(ctx.storePath, JSON.stringify(raw));
+
+    await ctx.store.ingest(event({ sourceEventId: 'article-002' }));
+    const replay = await ctx.store.ingest(event({ observedAtUtc: '2026-12-28T09:10:00.000Z' }));
+    assert.equal(replay.duplicate, true);
+    assert.equal(replay.evictedTombstone, true);
+    assert.equal(replay.event.eventId, first.event.eventId);
+    assert.equal((await ctx.store.getStats()).dedupeTombstones, 1);
+    await assert.rejects(
+      ctx.store.ingest(event({ payload: { headline: 'Changed after eviction' } })),
+      /AGENT_EVENT_SOURCE_ID_CONFLICT/
+    );
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store refuses terminal eviction when the immutable dedupe index is full', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-store-tombstone-cap-'));
+  const storePath = path.join(dir, 'events.json');
+  const store = createAgentEventStore({ storePath, maxEvents: 1, maxDedupeTombstones: 1, now: () => new Date('2026-12-28T10:00:00.000Z') });
+  try {
+    await store.ingest(event({ sourceEventId: 'article-001' }));
+    const first = JSON.parse(fs.readFileSync(storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    first.events[0]!.status = 'PROCESSED';
+    first.events[0]!.attemptCount = 1;
+    first.events[0]!.processedAtUtc = '2026-12-28T10:00:00.000Z';
+    fs.writeFileSync(storePath, JSON.stringify(first));
+    await store.ingest(event({ sourceEventId: 'article-002' }));
+    const second = JSON.parse(fs.readFileSync(storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    second.events[0]!.status = 'PROCESSED';
+    second.events[0]!.attemptCount = 1;
+    second.events[0]!.processedAtUtc = '2026-12-28T10:00:00.000Z';
+    fs.writeFileSync(storePath, JSON.stringify(second));
+    await assert.rejects(store.ingest(event({ sourceEventId: 'article-003' })), /AGENT_EVENT_DEDUPE_INDEX_FULL/);
+    assert.equal((await store.getStats()).total, 1);
+    assert.equal((await store.getStats()).dedupeTombstones, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
