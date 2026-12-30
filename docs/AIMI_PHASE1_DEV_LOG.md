@@ -1163,3 +1163,14 @@ Branch: `audit/aimi-consolidated-remediation`
 - Forecast Ledger `loadDocument()` still parses only the primary file and throws on corrupt JSON; it does not attempt the valid `.bak`. The focused test currently verifies fail-closed behavior for corrupt primary but does not cover valid-backup recovery. This reconfirms existing `AUDIT-RT-WRK-013` and is not a new defect. Its separate capacity limits remain AIMI-24-51.
 - No new unique defect ID was established in this source slice. Runtime existence/status of the Forecast Ledger, actual casebook content, and deployed revision parity remain unverified without a fresh read-only AI Studio runtime report.
 - No source code/tests/runtime/database/secrets/migration changed. No sync, deployment, publish, merge or data repair performed.
+
+
+## 2026-12-30 — Brain partial-failure and synthesis evidence boundary review
+
+- Re-read `brainCoordinator.ts` default input loader, desk invocation, deterministic brief, Gemini compact payload, and focused tests after the Forecast/Casebook PIT pass.
+- Confirmed existing AIMI-24-66: core `defaultLoadBrainInputs()` still has unisolated sequential source reads; only optional sector/announcement refresh uses `Promise.allSettled`. A core source exception can abort the cycle before a partial deterministic report is persisted. No duplicate ID created.
+- Confirmed existing AIMI-24-67: Gemini receives compact aggregated desk metrics and only shortlist verdict summaries; non-empty `output_text` is accepted directly as `GEMINI_AI` without a post-generation claim/evidence validator. No duplicate ID created; AIMI-24-43 separately tracks missing source evidence in the model input.
+- Confirmed existing AIMI-24-68: null announcements snapshot is collapsed to an empty list / zero announcement risk count in Sector Watch, making unavailable coverage indistinguishable from a valid empty response. No duplicate ID created; AIMI-24-71 tracks broader feed-health/fallback telemetry.
+- Bull/Bear/Neutral event evidence is still not wired from the Event Casebook into Brain Coordinator. Casebook itself has same-symbol event-time and observed-time cutoff query support and focused tests; the missing coordinator integration is already AIMI-24-43. Forecast context carries counter-evidence/invalidation fields in its typed projection, but the compact Gemini payload does not forward the full counter-evidence/invalidation details; this is part of the already-recorded evidence-input gap, not a new independent defect.
+- The Brain Brief primary cache is atomically written with backup preservation; its readers recover valid backups. Forecast Ledger primary-file recovery remains the separately tracked AUDIT-RT-WRK-013. No new unique defect ID established in this pass.
+- No application source/tests/runtime/database/secrets/migration changed. No sync, deployment, publish, merge or live data repair performed.
