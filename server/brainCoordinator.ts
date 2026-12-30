@@ -1467,6 +1467,7 @@ async function runSilentBrainCoordinatorUnlocked(
         },
         marketRegime: inputs.marketRegime,
         regimeShifted,
+        // Keep Gemini's forecast evidence projection bounded; full immutable context stays in the ledger/brief.
         aimiforecast: {
           status: forecastContext.status,
           asOfCutoffUtc: forecastContext.asOfCutoffUtc,
