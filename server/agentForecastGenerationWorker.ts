@@ -161,7 +161,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         const result: AgentForecastGenerationCycleResult = {
           status: 'UNAVAILABLE', sessionDate: null, scannerSymbols: 0, symbolsAttempted: 0,
           forecastsRecorded: 0, insufficient: 0, dataQualityBlocked: 0, alreadyIssued: 0,
-          errors: errors.length ? errors : ['Validated Scanner session is unavailable; generation was not attempted.'],
+          errors: errors.slice(0, 20),
           completedAtUtc,
         };
         await withFileLock(statePath, () => {
@@ -195,7 +195,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         const result: AgentForecastGenerationCycleResult = {
           status: 'UNAVAILABLE', sessionDate, scannerSymbols: 0, symbolsAttempted: 0,
           forecastsRecorded: 0, insufficient: 0, dataQualityBlocked: 0, alreadyIssued: 0,
-          errors: ['Scanner snapshot contained no validated EQ symbols for the current session.'],
+          errors: errors.slice(0, 20),
           completedAtUtc,
         };
         await withFileLock(statePath, () => {

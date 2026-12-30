@@ -23,12 +23,16 @@ export const requireAuth = async (
     return;
   }
 
+  if (token.split('.').length !== 3) {
+    res.status(401).json({ error: 'Unauthorized: Invalid token' });
+    return;
+  }
+
   try {
     req.user = await adminAuth.verifyIdToken(token);
     next();
     return;
-  } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
+  } catch (_error) {
     res.status(401).json({ error: 'Unauthorized: Invalid token' });
     return;
   }

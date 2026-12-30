@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "sessionDate": null,
+  "scannerUniverseHash": null,
+  "lastSymbol": null,
+  "completedSessionDate": null,
+  "lastCycleStartedAtUtc": "2026-12-30T05:36:01.772Z",
+  "lastCycleCompletedAtUtc": "2026-12-30T05:29:51.287Z",
+  "lastCycleStatus": "RUNNING",
+  "totalCycles": 10,
+  "totalForecastsRecorded": 0
+}

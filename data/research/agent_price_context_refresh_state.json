@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "nextCaseOffset": 0,
+  "nextEvidenceIndex": 360,
+  "totalCycles": 19,
+  "totalEvaluated": 360,
+  "totalAttached": 360,
+  "lastCycleStartedAtUtc": "2026-12-30T06:21:38.697Z",
+  "lastCycleCompletedAtUtc": "2026-12-30T06:21:43.091Z",
+  "lastCycleStatus": "SUCCESS"
+}

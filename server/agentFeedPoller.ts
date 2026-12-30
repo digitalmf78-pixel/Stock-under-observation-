@@ -225,8 +225,6 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
             else errors.push('Stock news: ' + (result.reason instanceof Error ? result.reason.message : String(result.reason)));
           }
           state = { ...state, nextSymbolIndex: (startIndex + selected.length) % uniqueSymbols.length };
-        } else {
-          errors.push('Scanner returned no current-session symbols; stock-news polling skipped.');
         }
       } catch (error) {
         errors.push(error instanceof Error ? error.message : String(error));

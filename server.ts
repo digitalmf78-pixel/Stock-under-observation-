@@ -4742,18 +4742,6 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_FEED_POLL_INTERVAL_MS);
             agentFeedScheduler = startAgentFeedScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                console.log('[AIMI feed poll]', JSON.stringify({
-                  status: result.status,
-                  scannerSymbols: result.scannerSymbols,
-                  stockSymbolsAttempted: result.stockSymbolsAttempted,
-                  marketAnnouncementsAccepted: result.marketAnnouncements?.accepted ?? 0,
-                  macroNewsAccepted: result.macroNews?.accepted ?? 0,
-                  stockNewsAccepted: result.stockNews.accepted,
-                  errors: result.errors.length,
-                  completedAtUtc: result.completedAtUtc,
-                }));
-              },
               onError: (error) => {
                 console.error('[AIMI feed poll] cycle failed:', error instanceof Error ? error.message : String(error));
               },
@@ -4770,24 +4758,6 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_EVENT_CONSUMER_INTERVAL_MS);
             agentEventConsumerScheduler = startAgentEventConsumerScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                if (result.claimed > 0 || result.errors.length > 0 || result.terminalFailed > 0) {
-                  const summary: Record<string, unknown> = {
-                    claimed: result.claimed,
-                    processed: result.processed,
-                    retried: result.retried,
-                    completedAtUtc: result.completedAtUtc,
-                  };
-                  if (result.terminalFailed > 0) summary.terminalFailed = result.terminalFailed;
-                  if (result.lostLease > 0) summary.lostLease = result.lostLease;
-                  if (result.errors.length > 0) summary.errors = result.errors.length;
-                  const logFn =
-                    result.errors.length > 0 || result.terminalFailed > 0
-                      ? console.error
-                      : console.log;
-                  logFn('[AIMI event consumer]', JSON.stringify(summary));
-                }
-              },
               onError: (error) => {
                 console.error('[AIMI event consumer] cycle failed:', error instanceof Error ? error.message : String(error));
               },
@@ -4804,20 +4774,6 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_FORECAST_LIFECYCLE_INTERVAL_MS);
             agentForecastLifecycleScheduler = startAgentForecastLifecycleScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                if (result.scanned > 0 || result.errors.length > 0) {
-                  console.log('[AIMI forecast lifecycle]', JSON.stringify({
-                    status: result.status,
-                    scanned: result.scanned,
-                    resolved: result.resolved,
-                    waitingForMaturity: result.waitingForMaturity,
-                    dataQualityBlocked: result.dataQualityBlocked,
-                    errors: result.errors.length,
-                    asOfSessionDate: result.asOfSessionDate,
-                    completedAtUtc: result.completedAtUtc,
-                  }));
-                }
-              },
               onError: (error) => {
                 console.error('[AIMI forecast lifecycle] cycle failed:', error instanceof Error ? error.message : String(error));
               },
@@ -4834,22 +4790,6 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_FORECAST_GENERATION_INTERVAL_MS);
             agentForecastGenerationScheduler = startAgentForecastGenerationScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                if (result.symbolsAttempted > 0 || result.errors.length > 0 || result.status === 'UNAVAILABLE') {
-                  console.log('[AIMI forecast generation]', JSON.stringify({
-                    status: result.status,
-                    sessionDate: result.sessionDate,
-                    scannerSymbols: result.scannerSymbols,
-                    symbolsAttempted: result.symbolsAttempted,
-                    forecastsRecorded: result.forecastsRecorded,
-                    insufficient: result.insufficient,
-                    dataQualityBlocked: result.dataQualityBlocked,
-                    alreadyIssued: result.alreadyIssued,
-                    errors: result.errors.length,
-                    completedAtUtc: result.completedAtUtc,
-                  }));
-                }
-              },
               onError: (error) => {
                 console.error('[AIMI forecast generation] cycle failed:', error instanceof Error ? error.message : String(error));
               },
@@ -4866,18 +4806,6 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS);
             agentPriceContextRefreshScheduler = startAgentPriceContextRefreshScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                if (result.evaluated > 0 || result.errors.length > 0) {
-                  console.log('[AIMI price context refresh]', JSON.stringify({
-                    status: result.status,
-                    casesScanned: result.casesScanned,
-                    evaluated: result.evaluated,
-                    attached: result.attached,
-                    errors: result.errors.length,
-                    completedAtUtc: result.completedAtUtc,
-                  }));
-                }
-              },
               onError: (error) => {
                 console.error('[AIMI price context refresh] cycle failed:', error instanceof Error ? error.message : String(error));
               },
