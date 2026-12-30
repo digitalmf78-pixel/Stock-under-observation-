@@ -29,6 +29,24 @@ function normalizeTimestamp(value: unknown): string | null {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
 
+function isReservedPlaceholderUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const host = new URL(value).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return host === 'example.com' || host.endsWith('.example.com') ||
+      host === 'example.net' || host.endsWith('.example.net') ||
+      host === 'example.org' || host.endsWith('.example.org') ||
+      host === 'localhost' || host === '127.0.0.1' || host === '::1' ||
+      host.endsWith('.test') || host.endsWith('.invalid') || host.endsWith('.example');
+  } catch {
+    return false;
+  }
+}
+
+function isTestFixtureProvider(value: unknown): boolean {
+  return typeof value === 'string' && /^(?:test\s*wire|test\s*feed|fixture\s*provider|synthetic\s*test)$/i.test(value.trim());
+}
+
 function safeHttpUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
@@ -48,7 +66,7 @@ function officialExchangeUrl(value: string | null, exchange?: 'NSE' | 'BSE'): bo
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.port !== '') return false;
     const host = url.hostname.toLowerCase();
-    const isNse = host === 'nseindia.com' || host.endsWith('.nseindia.com');
+    const isNse = host === 'nseindia.com' || host.endsWith('.nseindia.com') || host === 'nseindia.in' || host.endsWith('.nseindia.in');
     const isBse = host === 'bseindia.com' || host.endsWith('.bseindia.com');
     return exchange === 'NSE' ? isNse : exchange === 'BSE' ? isBse : isNse || isBse;
   } catch {
@@ -82,7 +100,7 @@ function stableHash(value: string): string {
 }
 
 async function ingestBatch(
-  inputs: Array<AgentEventInput | null>,
+  inputs: Array<AgentEventInput | null | 'REJECT'>,
   store: EventStorePort
 ): Promise<AgentEventBatchResult> {
   const result: AgentEventBatchResult = {
@@ -94,6 +112,11 @@ async function ingestBatch(
     errors: [],
   };
   for (const input of inputs) {
+    if (input === 'REJECT') {
+      result.rejected += 1;
+      if (result.errors.length < 20) result.errors.push('Rejected explicit test fixture or reserved placeholder source.');
+      continue;
+    }
     if (!input) {
       result.skippedMissingTimestamp += 1;
       continue;
@@ -115,7 +138,8 @@ export async function ingestStockNewsResponse(
   store: EventStorePort = agentEventStore
 ): Promise<AgentEventBatchResult> {
   const observedAtUtc = normalizeTimestamp(response.fetchedAtUtc);
-  const inputs = response.items.map((item): AgentEventInput | null => {
+  const inputs = response.items.map((item): AgentEventInput | null | 'REJECT' => {
+    if (isTestFixtureProvider(item.source) || isReservedPlaceholderUrl(item.url)) return 'REJECT';
     const eventTimeUtc = normalizeTimestamp(item.publishedAt);
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);
@@ -162,7 +186,8 @@ export async function ingestMarketAnnouncementsResponse(
   store: EventStorePort = agentEventStore
 ): Promise<AgentEventBatchResult> {
   const observedAtUtc = normalizeTimestamp(response.fetchedAtUtc);
-  const inputs = response.items.map((item): AgentEventInput | null => {
+  const inputs = response.items.map((item): AgentEventInput | null | 'REJECT' => {
+    if (isTestFixtureProvider(item.source) || isReservedPlaceholderUrl(item.attachmentUrl)) return 'REJECT';
     const eventTimeUtc = normalizeTimestamp(item.publishedAtUtc);
     if (!eventTimeUtc || !observedAtUtc) return null;
     const source = item.source;
@@ -219,7 +244,8 @@ export async function ingestMacroNewsResponse(
   store: EventStorePort = agentEventStore
 ): Promise<AgentEventBatchResult> {
   const observedAtUtc = normalizeTimestamp(observedAtUtcInput);
-  const inputs = response.newsItems.map((item): AgentEventInput | null => {
+  const inputs = response.newsItems.map((item): AgentEventInput | null | 'REJECT' => {
+    if (isTestFixtureProvider(item.source) || isReservedPlaceholderUrl(item.url)) return 'REJECT';
     const eventTimeUtc = normalizeTimestamp(item.publishedAtUtc);
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);

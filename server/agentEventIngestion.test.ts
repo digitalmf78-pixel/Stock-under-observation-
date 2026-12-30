@@ -25,7 +25,7 @@ test('stock news ingestion preserves verified timestamps, source provenance and 
       items: [{
         id: 'story-1', headline: 'ABC wins order', source: 'Business News',
         publishedAt: '2026-12-28T09:30:00+05:30', dateIso: '2026-12-28',
-        url: 'https://example.com/story', kind: 'ANNOUNCEMENT', isRiskAlert: true,
+        url: 'https://news.example-company.co.in/story', kind: 'ANNOUNCEMENT', isRiskAlert: true,
         dateStatus: 'VERIFIED', verificationStatus: 'SECONDARY_MEDIA',
         classification: 'ORDER_WIN', deduplicatedSources: ['GNews', 'RSS'],
       }],
@@ -112,7 +112,7 @@ test('macro ingestion maps geopolitical events and preserves sector exposure and
       regime: {} as MacroNewsDashboardResponse['regime'],
       feeds: [], geopoliticalAlerts: [], dxyAvoidSectors: [], dxyDefensiveSectors: [],
       newsItems: [{
-        title: 'Regional shipping disruption', url: 'https://example.com/geo',
+        title: 'Regional shipping disruption', url: 'https://news.example-company.co.in/geo',
         source: 'Global Wire', publishedAtUtc: '2026-12-28T07:00:00.000Z',
         category: 'GEOPOLITICAL', horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes',
         negativeSectors: ['Logistics'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
@@ -142,7 +142,7 @@ test('macro ingestion does not fabricate an observation timestamp', async () => 
       regime: {} as MacroNewsDashboardResponse['regime'],
       feeds: [], geopoliticalAlerts: [], dxyAvoidSectors: [], dxyDefensiveSectors: [],
       newsItems: [{
-        title: 'Macro story', url: 'https://example.com/macro', source: 'Wire',
+        title: 'Macro story', url: 'https://news.example-company.co.in/macro', source: 'Wire',
         publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GENERAL',
         horizon: 'TEMPORARY', matchedRule: 'general', negativeSectors: [],
         positiveSectors: [], sentiment: 'NEUTRAL',
@@ -192,7 +192,7 @@ test('stock news only receives official-primary status with explicit filing meta
       items: [
         { id: 'official', headline: 'ABC filing', source: 'NSE', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://www.nseindia.com/filings/1', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
         { id: 'spoofed', headline: 'ABC copied filing', source: 'NSE', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://nseindia.com.attacker.example/filings/2', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
-        { id: 'secondary', headline: 'ABC media story', source: 'Media', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://example.com/story', kind: 'NEWS', isRiskAlert: false, verificationStatus: 'SECONDARY_MEDIA' },
+        { id: 'secondary', headline: 'ABC media story', source: 'Media', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://news.example-company.co.in/story', kind: 'NEWS', isRiskAlert: false, verificationStatus: 'SECONDARY_MEDIA' },
       ],
     } as unknown as StockLiveNewsResponse;
     await ingestStockNewsResponse(base, store);
@@ -210,7 +210,7 @@ test('macro RSS sentiment is not promoted to verified event-impact direction', a
       regime: {} as MacroNewsDashboardResponse['regime'], feeds: [], geopoliticalAlerts: [],
       dxyAvoidSectors: [], dxyDefensiveSectors: [],
       newsItems: [{
-        title: 'Regional disruption', url: 'https://example.com/geo', source: 'Wire',
+        title: 'Regional disruption', url: 'https://news.example-company.co.in/geo', source: 'Wire',
         publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GEOPOLITICAL',
         horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes', negativeSectors: ['Logistics'],
         positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
@@ -238,9 +238,9 @@ test('stock news ingestion records explicit impact classification and its ration
       fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'GNews',
       hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
       items: [
-        { id: 'positive', headline: 'ABC order', source: 'Wire', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://example.com/1', kind: 'NEWS', isRiskAlert: false, classification: 'POSITIVE' },
-        { id: 'negated', headline: 'ABC risk cleared', source: 'Wire', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://example.com/2', kind: 'NEWS', isRiskAlert: false, classification: 'NEGATIVE', negatedRiskCleared: true },
-        { id: 'neutral', headline: 'ABC neutral', source: 'Wire', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://example.com/3', kind: 'NEWS', isRiskAlert: false, classification: 'NEUTRAL' },
+        { id: 'positive', headline: 'ABC order', source: 'Wire', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://news.example-company.co.in/1', kind: 'NEWS', isRiskAlert: false, classification: 'POSITIVE' },
+        { id: 'negated', headline: 'ABC risk cleared', source: 'Wire', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://news.example-company.co.in/2', kind: 'NEWS', isRiskAlert: false, classification: 'NEGATIVE', negatedRiskCleared: true },
+        { id: 'neutral', headline: 'ABC neutral', source: 'Wire', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://news.example-company.co.in/3', kind: 'NEWS', isRiskAlert: false, classification: 'NEUTRAL' },
       ],
     } as unknown as StockLiveNewsResponse;
     await ingestStockNewsResponse(response, store);
@@ -291,5 +291,52 @@ test('official announcement direction is source-verified, category-specific, and
     assert.equal(risk?.payload.impactDirectionBasis, 'OFFICIAL_EXCHANGE_RULE_CLASSIFICATION');
     assert.equal(noBasis?.payload.impactDirection, 'UNKNOWN');
     assert.equal(noBasis?.payload.impactDirectionBasis, 'UNAVAILABLE');
+  });
+});
+
+
+test('rejects explicit test-wire providers and reserved placeholder domains before Event Store ingestion', async () => {
+  await withStore(async (store) => {
+    const response = {
+      regime: {} as MacroNewsDashboardResponse['regime'],
+      feeds: [], geopoliticalAlerts: [], dxyAvoidSectors: [], dxyDefensiveSectors: [],
+      newsItems: [
+        { title: 'Synthetic event', url: 'https://example.com/geo', source: 'Test Wire',
+          publishedAtUtc: '2026-12-28T07:00:00.000Z', category: 'GEOPOLITICAL', horizon: 'STRUCTURAL',
+          matchedRule: 'test', negativeSectors: ['Logistics'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE' },
+        { title: 'Placeholder event', url: 'https://example.org/story', source: 'Global Wire',
+          publishedAtUtc: '2026-12-28T07:01:00.000Z', category: 'GENERAL', horizon: 'TEMPORARY',
+          matchedRule: 'general', negativeSectors: [], positiveSectors: [], sentiment: 'NEUTRAL' },
+      ],
+      sectorImpacts: [],
+    } as MacroNewsDashboardResponse;
+    const result = await ingestMacroNewsResponse(response, '2026-12-28T10:00:00.000Z', store);
+    assert.equal(result.received, 2);
+    assert.equal(result.rejected, 2);
+    assert.equal((await store.getStats()).total, 0);
+  });
+});
+
+test('recognizes official NSE archive host while rejecting deceptive lookalike hosts', async () => {
+  await withStore(async (store) => {
+    const response = {
+      symbol: 'ABC', companyName: 'ABC Limited', cacheDateIst: '2026-12-28',
+      fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'Mixed',
+      hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
+      items: [
+        { id: 'archive-official', headline: 'ABC NSE filing', source: 'NSE',
+          publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28',
+          url: 'https://nsearchives.nseindia.in/content/filings/1', kind: 'ANNOUNCEMENT',
+          isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
+        { id: 'archive-spoof', headline: 'ABC fake filing', source: 'NSE',
+          publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28',
+          url: 'https://nsearchives.nseindia.in.attacker.example/filing', kind: 'ANNOUNCEMENT',
+          isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
+      ],
+    } as unknown as StockLiveNewsResponse;
+    await ingestStockNewsResponse(response, store);
+    const rows = await store.listPending();
+    assert.equal(rows.find(x => x.sourceEventId.endsWith(':archive-official'))?.payload.sourceVerification, 'OFFICIAL_PRIMARY');
+    assert.equal(rows.find(x => x.sourceEventId.endsWith(':archive-spoof'))?.payload.sourceVerification, 'UNVERIFIED');
   });
 });
