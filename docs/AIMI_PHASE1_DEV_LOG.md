@@ -1230,3 +1230,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Exact-head CI is NOT VERIFIED. The last available run (52701232187) was against older source head `41b923d2504f6ad8e77c625e37a3c342f7c5fad1` and failed Typecheck. The reported type errors were corrected in later commits, but GitHub did not create a new workflow run for the latest app-authored branch commits. No PASS claim is made.
 - Open blockers remain: SQL-authoritative worker integration/checkpoint recovery, external scheduler + catch-up/heartbeat, trigger-only AI Studio architecture and durable feed ingestion, Forecast Ledger segmentation, shared auth/rate-limit/revocation/claim state, 221-session history sufficiency, user-configured stable SESSION_SECRET, deployed RBAC parity pending authorized sync, and the 08:50-to-08:00 morning schedule adjustment.
 - No merge, deployment, AI Studio sync, publish, live data repair, SQL mutation, migration, secret change or billing change was performed. PR #232 remains Draft/unmerged.
+
+
+## 2026-12-30 — AIMI-24-61 Event Store dedupe retention
+
+- Added a compact immutable dedupe tombstone index before terminal Event Store record eviction. Exact replays remain duplicates after the full event payload has been evicted; changed immutable content conflicts.
+- Tombstones are not pruned. A bounded index cap causes fail-closed ingestion/eviction instead of losing dedupe history. Existing v1 documents without tombstones remain backward-compatible.
+- Added tests for replay after eviction, content conflict, and full-index behavior. Exact-head CI is still unavailable for the current app-authored branch head.
