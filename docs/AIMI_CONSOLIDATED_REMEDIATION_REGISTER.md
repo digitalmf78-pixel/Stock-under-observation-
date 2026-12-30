@@ -997,3 +997,12 @@ All changes below are on this Draft branch only. They are not deployed. Tests we
 - AIMI-24-38: morning cron remains 08:50 IST; schedule change is deferred until trigger-only auth/recovery architecture is complete.
 
 Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, live SQL mutation, migration, runtime data repair, or secret change was performed. PR #232 remains Draft/unmerged.
+
+
+## 2026-12-30 — Event Store dedupe tombstone remediation
+
+- AIMI-24-61 is now CODED in `server/agentEventStore.ts`: before a terminal PROCESSED/FAILED event is evicted, the store persists a compact immutable dedupe tombstone containing the source dedupe key, event ID, canonical immutable content hash, and terminal metadata.
+- Exact replays of evicted events are still recognized as duplicates; changed immutable content under the same source ID returns `AGENT_EVENT_SOURCE_ID_CONFLICT`.
+- Tombstones are retained without silent pruning, bounded by a 100,000-entry limit. When the dedupe index reaches its configured cap, terminal-event eviction fails closed with `AGENT_EVENT_DEDUPE_INDEX_FULL`; pending events are never discarded.
+- Old schemaVersion 1 documents without the optional tombstone array remain readable and normalize to an empty index.
+- Regression tests cover exact replay after eviction, changed-content conflict, and fail-closed behavior at the tombstone cap. Exact-head CI remains pending; no test PASS is claimed.
