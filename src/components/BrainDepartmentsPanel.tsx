@@ -287,6 +287,8 @@ interface BrainBriefResponse {
         brokerRating: string;
         brokerTarget12m: number | null;
         reportDate: string;
+        sourceUrl?: string | null;
+        publishedAtUtc?: string | null;
         horizon: '12M_BROKER_SHADOW';
         verified: false;
         overwroteSwingLevels: false;
@@ -581,7 +583,8 @@ export const BrainDepartmentsPanel: React.FC = () => {
                         </span>
                         {d.brokerShadowIsolated && (
                           <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-800">
-                            12M_BROKER_SHADOW ({d.brokerShadowIsolated.brokerHouse})
+                            12M_BROKER_SHADOW ({d.brokerShadowIsolated.brokerHouse}) · {d.brokerShadowIsolated.publishedAtUtc ?? d.brokerShadowIsolated.reportDate}
+                            {d.brokerShadowIsolated.sourceUrl && <a className="ml-1 underline" href={d.brokerShadowIsolated.sourceUrl} target="_blank" rel="noreferrer">Source</a>}
                           </span>
                         )}
                       </div>

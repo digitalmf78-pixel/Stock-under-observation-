@@ -112,6 +112,8 @@ export interface ShortlistDebateItem {
     brokerRating: string;
     brokerTarget12m: number | null;
     reportDate: string;
+    sourceUrl?: string | null;
+    publishedAtUtc?: string | null;
     horizon: '12M_BROKER_SHADOW';
     verified: false;
     overwroteSwingLevels: false;

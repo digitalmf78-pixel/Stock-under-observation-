@@ -14,6 +14,9 @@ export interface BrokerCallShadowNote {
   reportDate: string; // YYYY-MM-DD (IST)
   headline: string;
   source: string;
+  sourceUrl?: string | null;
+  publishedAtUtc?: string | null;
+  sourceVerification?: 'UNVERIFIED';
   verified: false;
   horizon: '12M_INSTITUTIONAL_SHADOW';
   observationStatus: 'SHADOW_UNVERIFIED';
@@ -32,6 +35,7 @@ export interface BrokerCallCandidateInput {
   publishedAt?: string | null;
   dateIso?: string | null;
   publishedIstLabel?: string | null;
+  url?: string | null;
 }
 
 const CLICKBAIT_OR_LISTICLE_REGEX =
@@ -295,6 +299,15 @@ export function extractBrokerCallShadowNote(
       reportDate,
       headline: rawHeadline,
       source: source || 'RSS News',
+      sourceUrl: (() => {
+        try {
+          const url = new URL(String(candidate.url ?? ''));
+          return url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048 ? url.toString() : null;
+        } catch { return null; }
+      })(),
+      publishedAtUtc: typeof candidate.publishedAtUtc === 'string' && Number.isFinite(Date.parse(candidate.publishedAtUtc))
+        ? new Date(candidate.publishedAtUtc).toISOString() : null,
+      sourceVerification: 'UNVERIFIED',
       verified: false,
       horizon: '12M_INSTITUTIONAL_SHADOW',
       observationStatus: 'SHADOW_UNVERIFIED',
