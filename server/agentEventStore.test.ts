@@ -84,6 +84,23 @@ test('event store rejects source ID replays with changed time, symbols, URL or p
   }
 });
 
+test('concurrent exact and conflicting source-ID replays accept one immutable record only', async () => {
+  const ctx = setup();
+  try {
+    const results = await Promise.allSettled([
+      ctx.store.ingest(event()),
+      ctx.store.ingest(event({ payload: { headline: 'Conflicting corrected headline' } })),
+    ]);
+    assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((item) => item.status === 'rejected').length, 1);
+    const rejected = results.find((item) => item.status === 'rejected');
+    assert.match(rejected?.status === 'rejected' ? String(rejected.reason) : '', /AGENT_EVENT_SOURCE_ID_CONFLICT/);
+    assert.equal((await ctx.store.getStats()).total, 1);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test('event store rejects invalid timestamps, unsafe URLs, symbols and oversized payloads', async () => {
   const ctx = setup();
   try {
