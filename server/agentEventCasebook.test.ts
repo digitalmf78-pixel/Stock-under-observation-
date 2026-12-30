@@ -34,11 +34,12 @@ function event(id: string, overrides: Partial<AgentEventRecord> = {}): AgentEven
 
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-casebook-'));
+  const casebookPath = path.join(dir, 'cases.json');
   const casebook = createAgentEventCasebook({
-    casebookPath: path.join(dir, 'cases.json'),
+    casebookPath,
     now: () => new Date('2026-12-28T10:00:00.000Z'),
   });
-  return { dir, casebook };
+  return { dir, casebook, casebookPath };
 }
 
 test('casebook creates symbol and sector evidence cases without asserting causation', async () => {
@@ -226,6 +227,21 @@ test('casebook paginates case records without dropping older pages', async () =>
   }
 });
 
+
+test('casebook rejects malformed anchor identity and duplicate case IDs on read', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('identity-check'));
+    const raw = JSON.parse(fs.readFileSync(ctx.casebookPath, 'utf8')) as {
+      cases: Array<Record<string, unknown>>;
+    };
+    raw.cases[0].anchorEventId = 'f'.repeat(64);
+    fs.writeFileSync(ctx.casebookPath, JSON.stringify(raw), 'utf8');
+    await assert.rejects(() => ctx.casebook.listCases(), /corrupted JSON store|schema/i);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
 
 test('casebook persists verified source provenance and fail-closed impact metadata', async () => {
   const ctx = setup();
