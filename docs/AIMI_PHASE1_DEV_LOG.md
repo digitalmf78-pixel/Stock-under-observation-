@@ -1097,3 +1097,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Retained two distinct runtime/source gaps for future consolidated remediation: REC-009 (AI Studio-local Firebase auth diagnostic regression; Draft middleware differs and logs verification errors) and WRK-013 (Forecast Ledger primary JSON corruption does not recover from a valid .bak). The Forecast Ledger and Casebook capacity portions of WRK-013 duplicate AIMI-24-51 and S0-30/S0-31.
 - SEC-015's GET tenant-scope requirement and SEC-018's GET throttling remain policy-dependent; SEC-017's actual shared-proxy-IP effect remains unverified pending safe socket/XFF chain evidence. No assumptions were promoted to confirmed runtime incidents.
 - Updated the consolidated remediation register with the reconciliation and evidence boundaries. No application source, tests, configuration, SQL data, migration, runtime state, secrets, GitHub merge, AI Studio sync or publish changed.
+
+
+## 2026-12-30 — AI Brain report quality / partial-failure source audit
+
+- Re-read the current main `server/brainCoordinator.ts` and `server/brainCoordinator.test.ts` paths and reconciled the findings against the Draft PR #232 register.
+- AIMI-24-43 reconfirmed: the Gemini compact payload omits individual event headlines, source URLs, publication timestamps and verification details. This is already registered; no duplicate finding was added.
+- Added AIMI-24-66 (HIGH, confirmed source audit): `defaultLoadBrainInputs()` loads core inputs without per-source failure isolation, and `runSilentBrainCoordinatorUnlocked()` awaits the loader outside a partial-result boundary. A source exception aborts desk processing and prevents deterministic/partial brief persistence. This is distinct from AIMI-24-45 freshness/refresh and AIMI-24-15 Feed Poller isolation.
+- Added AIMI-24-67 (HIGH, confirmed source audit): any non-empty Gemini `output_text` is directly published as `executiveBrief` with `GEMINI_AI` status. No post-generation claim/evidence validation is applied. Existing tests cover positive stub outputs and compact payload construction, not adversarial unsupported claims. This is distinct from AIMI-24-43's missing-input-evidence defect.
+- Evidence anchors: `server/brainCoordinator.ts` lines 628–727, 818–820 and 1374–1400; `server/brainCoordinator.test.ts` positive Gemini stub tests around lines 889–920, 1676–1727 and 2146–2244.
+- These are source-level findings only; no live runtime reproduction is claimed. No code or tests were changed or executed. No SQL operation, migration, secret/config change, merge, AI Studio sync, deployment or publish occurred. PR #232 remains Draft/unmerged.
