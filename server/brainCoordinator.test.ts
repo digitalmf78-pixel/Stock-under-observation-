@@ -550,7 +550,7 @@ test('sectorWatchDesk excludes announcements when the PIT as-of date is unavaila
       announcementsSnapshot: { items: [{ symbol: 'FUTURE', companyName: 'Future Co', headline: 'Future risk item', category: 'RISK_ALERT', sentiment: 'NEGATIVE', exchange: 'NSE', publishedAtUtc: '2026-12-24T10:00:00.000Z' }] } as unknown as BrainDeskInputs['announcementsSnapshot'],
       brainDir: tmpDir,
     });
-    assert.equal(res.snapshot.announcementRiskCount, 0);
+    assert.equal(res.snapshot.announcementRiskCount, null, 'missing PIT date is unavailable, not a zero-risk result');
     assert.equal(res.snapshot.announcementRedFlags.length, 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
