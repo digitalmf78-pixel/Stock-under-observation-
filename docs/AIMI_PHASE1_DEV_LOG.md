@@ -932,3 +932,6 @@ Branch: `audit/aimi-consolidated-remediation`
 
 
 - **AIMI-24-64 — MEDIUM — CONFIRMED / OPEN:** Casebook persisted-document validation omits referential-integrity invariants. `isCaseRecord` does not verify deterministic case identity, unique document-wide case IDs, or exactly one anchor evidence reference; `isCasebookDocument` only applies these weak per-record checks. Parseable but semantically inconsistent Casebook data can pass validation, causing ambiguous duplicate cases or broken evidence correlation. Registered in `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`. Required fix and malformed-document regression tests are pending. Audit finding only; no source fix, merge, AI Studio sync, publish or live DB operation.
+
+
+- **AIMI-24-65 — MEDIUM — CONFIRMED / OPEN:** Event Store persisted-record validation omits identity and lifecycle cross-field invariants. `isAgentEventRecord` does not recompute `dedupeKey` / `eventId`, and `isStoreDocument` does not enforce document-wide uniqueness. Parseable inconsistent records can pass startup/read validation, making replay detection and eventId-based claim/ack/fail ambiguous. Registered in the consolidated register; source fix and malformed-persistence regression tests are pending. Audit-only; no source fix, merge, AI Studio sync, publish or live DB operation.
