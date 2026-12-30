@@ -2704,6 +2704,7 @@ export async function createExpressApp(
   app.post(
     '/api/brain/run',
     adminAuth.requireAdminAuth,
+    authRateLimiter.brainRunRateLimiter,
     async (req, res) => {
       try {
         await nsePipeline.ensureLoadedAsync();

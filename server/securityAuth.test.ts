@@ -502,3 +502,23 @@ describe('admin token revocation persistence', () => {
     }
   });
 });
+
+
+describe('Brain Sync request throttling', () => {
+  it('limits repeated authenticated full Brain runs within a bounded window', () => {
+    const limiter = new AuthRateLimiter({ brainRunWindowMs: 60_000, brainRunMaxRequests: 1 });
+    let nextCalls = 0;
+    const responseState = { statusCode: 200, body: null as unknown, headers: {} as Record<string, string> };
+    const response = {
+      setHeader(name: string, value: string) { responseState.headers[name] = value; return this; },
+      status(code: number) { responseState.statusCode = code; return this; },
+      json(body: unknown) { responseState.body = body; return this; },
+    } as unknown as Response;
+    const next = () => { nextCalls += 1; };
+    limiter.brainRunRateLimiter({} as Request, response, next);
+    limiter.brainRunRateLimiter({} as Request, response, next);
+    assert.equal(nextCalls, 1);
+    assert.equal(responseState.statusCode, 429);
+    assert.equal(responseState.headers['Retry-After'], '60');
+  });
+});

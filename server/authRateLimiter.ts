@@ -12,6 +12,8 @@ export interface RateLimiterOptions {
   setupMaxAttempts?: number;
   logoutWindowMs?: number;
   logoutMaxRequests?: number;
+  brainRunWindowMs?: number;
+  brainRunMaxRequests?: number;
   trustProxy?: boolean;
 }
 
@@ -36,6 +38,9 @@ export class AuthRateLimiter {
   private readonly logoutStore = new Map<string, RateLimitEntry>();
   private readonly logoutWindowMs: number;
   private readonly logoutMaxRequests: number;
+  private readonly brainRunStore = new Map<string, RateLimitEntry>();
+  private readonly brainRunWindowMs: number;
+  private readonly brainRunMaxRequests: number;
   private readonly loginWindowMs: number;
   private readonly loginMaxAttempts: number;
   private readonly setupWindowMs: number;
@@ -49,6 +54,8 @@ export class AuthRateLimiter {
     this.setupMaxAttempts = options?.setupMaxAttempts ?? 3; // 3 setup attempts
     this.logoutWindowMs = options?.logoutWindowMs ?? 60_000;
     this.logoutMaxRequests = options?.logoutMaxRequests ?? 30;
+    this.brainRunWindowMs = options?.brainRunWindowMs ?? 60_000;
+    this.brainRunMaxRequests = options?.brainRunMaxRequests ?? 1;
     this.trustProxy = options?.trustProxy;
   }
 
@@ -173,12 +180,14 @@ export class AuthRateLimiter {
     this.loginStore.clear();
     this.setupStore.clear();
     this.logoutStore.clear();
+    this.brainRunStore.clear();
   }
 
   public resetForIp(ip: string): void {
     this.loginStore.delete(ip);
     this.setupStore.delete(ip);
     this.logoutStore.delete(ip);
+    this.brainRunStore.delete(ip);
   }
 
   public loginRateLimiter = (req: Request, res: Response, next: NextFunction): void => {
@@ -212,6 +221,31 @@ export class AuthRateLimiter {
       res.status(429).json({
         error: 'Too many logout requests. Please try again later.',
         code: 'RATE_LIMIT_EXCEEDED',
+        retryAfterSeconds: retryAfter,
+      });
+      return;
+    }
+    entry.attempts.push(now);
+    next();
+  };
+
+
+  /** Call only after requireAdminAuth; all valid Admin sessions share one workspace identity. */
+  public brainRunRateLimiter = (_req: Request, res: Response, next: NextFunction): void => {
+    const identity = 'authenticated-admin-workspace';
+    const now = Date.now();
+    this.pruneStore(this.brainRunStore, this.brainRunWindowMs, now);
+    let entry = this.brainRunStore.get(identity);
+    if (!entry) {
+      entry = { attempts: [] };
+      this.brainRunStore.set(identity, entry);
+    }
+    if (entry.attempts.length >= this.brainRunMaxRequests) {
+      const retryAfter = Math.max(1, Math.ceil((entry.attempts[0]! + this.brainRunWindowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.status(429).json({
+        error: 'Brain Sync was requested too recently. Please wait before starting another full cycle.',
+        code: 'BRAIN_RUN_RATE_LIMITED',
         retryAfterSeconds: retryAfter,
       });
       return;
