@@ -51,6 +51,7 @@ type CasebookPort = {
 
 type PriceProviderPort = {
   isReady?(): boolean;
+  getLatestValidatedSessionDate?(): string | null;
   evaluateEventSymbol(
     event: { eventId: string; eventTimeUtc: string },
     symbol: string
