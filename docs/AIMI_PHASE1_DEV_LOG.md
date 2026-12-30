@@ -1141,3 +1141,14 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added AIMI-24-75 (MEDIUM): successful Telegram send can be reported even when local dedup state persistence fails, allowing duplicate digest/chunk delivery after process restart. `persistState()` catches and logs atomic-write errors without propagating a persistence result; current tests cover successful persistence/restart but not write failure after accepted send.
 - This is a delivery receipt durability defect, distinct from Brain cache idempotency (AIMI-24-46), report cycle identity (AIMI-24-44), and Cloud Run per-instance JSON persistence (AUDIT-RT-STR-002). The latter increases runtime exposure but is not used as the sole root cause.
 - Required remediation and failure-injection regression test are in the consolidated register. No source/tests/runtime/database/secrets were changed; no Telegram message was sent; no sync/deploy/publish/merge.
+
+
+## 2026-12-30 — Evidence lineage runtime audit reconciliation
+
+- Reviewed the user-supplied strict read-only Cloud Run lineage report for revision `ais-dev-26pwc3yzi2dskt6b5sdku4-00008-xv8`. Runtime Git SHA is unavailable; runtime cache counts/records remain operator-reported evidence, not independently reproduced here.
+- Reconciled the proposed LIN-027..030 candidates against source and existing AIMI-24-69..74 findings. Existing evidence omissions, output URL loss, NSE hostname verification and 220/221 history gap remain mapped to existing IDs; no duplicate IDs created.
+- Added AIMI-24-76: live Event Store/Casebook contamination by a synthetic `Test Wire` event at `https://example.com/geo`; explicit test-fixture/placeholder rejection and isolated test storage required. Exact insertion path remains unverified; do not delete the live record during audit.
+- Added AIMI-24-77: repeated bulk/block normalization can append prior rendered `verificationNote` text again, causing diagnostic-note bloat. Recompute/deduplicate structured reasons; test idempotent repeated merges.
+- Added AIMI-24-78: Market Announcements shared memory/disk cache does not key by shortlist/screener scope; poller and other callers can reuse/overwrite different projections. Add scope fingerprint/namespaces and caller-order integration tests.
+- Did not create separate IDs for the report's 18 bulk-deal duplicate tuples, six legacy stock-news ID collisions, or ENGINERSIN/Ameya symbol misattribution: exact causes/consumer impact were not established. Keep them as targeted reproduction items; do not invent per-deal URLs or exact UTC timestamps.
+- No application source/tests/runtime/database/secrets/migration were changed. No sync, deploy, publish, merge or live data repair was performed. PR #232 remains Draft/unmerged.
