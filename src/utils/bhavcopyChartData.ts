@@ -3,6 +3,7 @@ import type { InstitutionalFootprintRecord } from '../types/institutionalFootpri
 import type { StockActionPlan } from './stockActionPlan.ts';
 import {
   evaluateQuoteFreshness,
+  getLastNseTradingSessionDate,
   isNseTradingSessionDate,
   toIstCalendarDate,
   type NseCalendarInput,
@@ -17,6 +18,7 @@ export type HistoryBarWithIndicators = DailyBhavRow & {
   rvol?: number | null;
   rsi14?: number | null;
   isLiveProvisional?: boolean;
+  previousEodSessionMissing?: boolean;
 };
 
 export interface CandlePoint {
@@ -282,15 +284,12 @@ export function mergeLiveProvisionalCandle(
   // Last price times cumulative volume is not reported traded value.
   const turnoverLacs = null;
 
-  const prevClose =
-    lastEodBar && isPositiveFinite(lastEodBar.close)
-      ? lastEodBar.close
-      : isPositiveFinite(liveQuote.prevClose)
-        ? Number(liveQuote.prevClose.toFixed(2))
-        : null;
+  const priorSession = getLastNseTradingSessionDate(quoteDate, options?.calendar);
+  const priorBar = lastEodBar?.date === priorSession ? lastEodBar : null;
+  const prevClose = isPositiveFinite(liveQuote.prevClose) ? liveQuote.prevClose : priorBar?.close ?? null;
 
   let sma20: number | null = null;
-  if (officialEodBars.length >= 19) {
+  if (priorBar && officialEodBars.length >= 19) {
     const tail19 = officialEodBars.slice(-19).map((b) => b.close as number);
     if (tail19.every(isPositiveFinite)) {
       const sum = tail19.reduce((acc, v) => acc + v, 0) + normalizedClose;
@@ -314,13 +313,14 @@ export function mergeLiveProvisionalCandle(
     delivPer: null,
     turnoverLacs,
     sma20,
-    ema20: stepEmaFromPrevious(lastEodBar?.ema20, normalizedClose, 20),
-    ema21: stepEmaFromPrevious(lastEodBar?.ema21, normalizedClose, 21),
-    ema44: stepEmaFromPrevious(lastEodBar?.ema44, normalizedClose, 44),
-    ema50: stepEmaFromPrevious(lastEodBar?.ema50, normalizedClose, 50),
+    ema20: stepEmaFromPrevious(priorBar?.ema20, normalizedClose, 20),
+    ema21: stepEmaFromPrevious(priorBar?.ema21, normalizedClose, 21),
+    ema44: stepEmaFromPrevious(priorBar?.ema44, normalizedClose, 44),
+    ema50: stepEmaFromPrevious(priorBar?.ema50, normalizedClose, 50),
     rvol: null,
     rsi14: null,
     isLiveProvisional: true,
+    previousEodSessionMissing: !priorBar,
   };
 
   return {
@@ -515,20 +515,21 @@ export function buildBhavcopyCandlestickDataset(
             : 'rgba(225, 29, 72, 0.25)',
       });
     }
+    const allowFallback = !isLiveProvisional || !bar.previousEodSessionMissing;
     const barEma20 = isPositiveFinite(bar.ema20)
       ? bar.ema20
-      : computedEma20 && isPositiveFinite(computedEma20[idx]) ? computedEma20[idx] : null;
+      : allowFallback && computedEma20 && isPositiveFinite(computedEma20[idx]) ? computedEma20[idx] : null;
     const barEma21 = isPositiveFinite(bar.ema21) ? bar.ema21 : null;
     const barEma44 = isPositiveFinite(bar.ema44) ? bar.ema44 : null;
     const barEma50 = isPositiveFinite(bar.ema50)
       ? bar.ema50
-      : computedEma50 && isPositiveFinite(computedEma50[idx]) ? computedEma50[idx] : null;
+      : allowFallback && computedEma50 && isPositiveFinite(computedEma50[idx]) ? computedEma50[idx] : null;
     if (barEma20 !== null) ema20.push({ time: bar.date, value: barEma20 });
     if (barEma21 !== null) ema21.push({ time: bar.date, value: barEma21 });
     if (barEma44 !== null) ema44.push({ time: bar.date, value: barEma44 });
     if (barEma50 !== null) ema50.push({ time: bar.date, value: barEma50 });
-    const prevClose = idx > 0 ? sortedBars[idx - 1].close : null;
-    const changePct = prevClose !== null && prevClose > 0 ? ((close - prevClose) / prevClose) * 100 : null;
+    const prevClose = isPositiveFinite(bar.prevClose) ? bar.prevClose : null;
+    const changePct = prevClose !== null ? ((close - prevClose) / prevClose) * 100 : null;
     metaByTime[bar.date] = {
       time: bar.date,
       open,

@@ -10,6 +10,7 @@ import {
   mergeLiveProvisionalCandle,
   type HistoryBarWithIndicators,
 } from '../src/utils/bhavcopyChartData.ts';
+import { getLastNseTradingSessionDate } from '../src/utils/quoteFreshness.ts';
 import { IndianStockDataService } from '../server/services/indianStockDataService.ts';
 
 function makeEodBar(overrides: Partial<HistoryBarWithIndicators> = {}): HistoryBarWithIndicators {
@@ -109,6 +110,45 @@ describe('Live Provisional Today Candle pipeline', () => {
     assert.equal(dataset.latestMeta?.delivPer, null);
     assert.equal(dataset.latestMeta?.ema21, expectedEma21);
     assert.equal(dataset.latestMeta?.ema44, expectedEma44);
+  });
+
+  it('uses the selected EOD row’s reported previous close, including on the first visible candle', () => {
+    const result = buildBhavcopyCandlestickDataset([
+      makeEodBar({ date: '2026-12-08', close: 300, prevClose: 250 }),
+      makeEodBar({ date: '2026-12-10', close: 304, prevClose: 320 }),
+      makeEodBar({ date: '2026-12-11', prevClose: null }),
+    ]);
+    assert.equal(result.metaByTime['2026-12-08'].changePct, 20);
+    assert.equal(result.metaByTime['2026-12-10'].changePct, -5);
+    assert.equal(result.metaByTime['2026-12-11'].changePct, null);
+  });
+
+  it('keeps fresh live OHLC while withholding averages across a missing EOD session', () => {
+    const now = new Date('2026-12-11T06:16:00Z');
+    const bars: HistoryBarWithIndicators[] = [];
+    let date = '2026-12-09';
+    for (let i = 0; i < 55; i++) {
+      bars.push(makeEodBar({ date, ema20: null, ema50: null }));
+      date = getLastNseTradingSessionDate(date);
+    }
+    const merged = mergeLiveProvisionalCandle(bars, makeLiveQuote({ prevClose: 312.5 }), { now });
+    assert.equal(merged.provisionalBar?.sma20, null);
+    const meta = buildBhavcopyCandlestickDataset(merged.history).latestMeta;
+    assert.equal(meta?.close, 312.5);
+    assert.equal(meta.changePct, 0);
+    for (const key of ['ema20', 'ema21', 'ema44', 'ema50'] as const) assert.equal(meta[key], null);
+    const missing = mergeLiveProvisionalCandle(bars, makeLiveQuote({ prevClose: null }), { now });
+    assert.equal(missing.provisionalBar?.prevClose, null);
+  });
+
+  it('uses the preceding trading session across a weekend when a quote omits previous close', () => {
+    const quote = makeLiveQuote({ prevClose: null, marketDateIst: '2026-12-14',
+      marketTimeIst: '2026-12-14 11:45:00 IST', lastUpdated: '2026-12-14T06:15:00Z',
+      marketTimestampSec: Date.parse('2026-12-14T06:15:00Z') / 1000 });
+    const result = mergeLiveProvisionalCandle([makeEodBar({ date: '2026-12-11' })], quote,
+      { now: new Date('2026-12-14T06:16:00Z') });
+    assert.equal(result.provisionalBar?.prevClose, 304);
+    assert.equal(result.provisionalBar?.ema44, Number((292 + (312.5 - 292) * 2 / 45).toFixed(4)));
   });
 
   it('automatically supersedes provisional candle once official EOD Bhavcopy for quoteDate arrives', () => {
