@@ -1152,3 +1152,14 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added AIMI-24-78: Market Announcements shared memory/disk cache does not key by shortlist/screener scope; poller and other callers can reuse/overwrite different projections. Add scope fingerprint/namespaces and caller-order integration tests.
 - Did not create separate IDs for the report's 18 bulk-deal duplicate tuples, six legacy stock-news ID collisions, or ENGINERSIN/Ameya symbol misattribution: exact causes/consumer impact were not established. Keep them as targeted reproduction items; do not invent per-deal URLs or exact UTC timestamps.
 - No application source/tests/runtime/database/secrets/migration were changed. No sync, deploy, publish, merge or live data repair was performed. PR #232 remains Draft/unmerged.
+
+
+## 2026-12-30 — Forecast / Casebook PIT and Brain report recovery source audit
+
+- Reviewed current Draft-branch source for `agentForecastLedger.ts`, `agentBrainForecastContext.ts`, `agentEventCasebook.ts`, `agentForecastLifecycleWorker.ts`, `agentForecastGenerationWorker.ts`, `brainCoordinator.ts`, `filePersistence.ts`, and their focused tests.
+- Forecast issue validation rejects evidence observed, ingested, or Casebook-linked after issue time. Brain forecast projection filters issue time and ledger-recorded time against the requested UTC cutoff, and suppresses lifecycle outcomes recorded after cutoff. Calibration summary applies issue, resolution and ledger-recorded cutoffs. Focused tests cover future issue, late-ingested issue, post-cutoff lifecycle, resolution cutoff, and PIT calibration.
+- Casebook exposes a same-symbol evidence query with event-time and observed-time cutoffs, with tests for after-cutoff evidence. However, the Brain Coordinator still does not consume the Event Casebook as a report evidence source; this remains existing AIMI-24-43 scope, not a new defect ID.
+- Brain Brief persistence uses atomic write with backup preservation. Both raw/cached brief readers use `readJsonSafe` with backup recovery and explicit warning. Existing coordinator tests verify valid backup recovery for Brain Brief and desk snapshots.
+- Forecast Ledger `loadDocument()` still parses only the primary file and throws on corrupt JSON; it does not attempt the valid `.bak`. The focused test currently verifies fail-closed behavior for corrupt primary but does not cover valid-backup recovery. This reconfirms existing `AUDIT-RT-WRK-013` and is not a new defect. Its separate capacity limits remain AIMI-24-51.
+- No new unique defect ID was established in this source slice. Runtime existence/status of the Forecast Ledger, actual casebook content, and deployed revision parity remain unverified without a fresh read-only AI Studio runtime report.
+- No source code/tests/runtime/database/secrets/migration changed. No sync, deployment, publish, merge or data repair performed.
