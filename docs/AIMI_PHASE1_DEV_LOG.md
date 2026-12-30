@@ -1115,3 +1115,21 @@ Branch: `audit/aimi-consolidated-remediation`
 - Evidence: server/brainDepartments.ts lines 896–905; server/brainCoordinator.test.ts null-snapshot fixtures around lines 251–252, 295–307, 1368–1373 and 1996.
 - This is related to AIMI-24-45's feed freshness/partial status but records the distinct false-zero projection. Required fix: separate available-empty from unavailable/stale and carry source status into deterministic and Gemini report data, with explicit regressions.
 - No code or tests changed or executed. No runtime write, SQL operation, migration, merge, AI Studio sync, deployment or publish.
+
+
+## 2026-12-30 — Reconcile user-supplied AI Studio Brain Runtime Audit
+
+- Reviewed the strict read-only runtime report for Cloud Run revision `ais-dev-26pwc3yzi2dskt6b5sdku4-00008-xv8`. The report did not expose a Git SHA; deployed source identity remains unverified. Runtime observations are attributed to the supplied report, not claimed as independently reproduced.
+- Reconciled all eight report IDs AUDIT-RT-BRN-019..026:
+  - BRN-019 folds into AIMI-24-43 (missing macro/news/Event Casebook evidence in Brain/Gemini) and existing forecast/runtime persistence findings.
+  - BRN-020 is partly covered by AIMI-24-43 for Gemini input evidence; downstream DTO/UI traceability is separately registered as AIMI-24-69.
+  - BRN-021 added as AIMI-24-70: stale/partial empty filing cache can emit “koi negative filing nahi”.
+  - BRN-022 added as AIMI-24-71 for absent feed-health anomalies and missing persisted Gemini fallback telemetry. Trend Template 220/221 bar sufficiency is separately AIMI-24-74.
+  - BRN-023 added as AIMI-24-72: coordinator SL input mapping omits openPrice and sector metrics supported by the tagger.
+  - BRN-024 is covered by AIMI-24-45 and AIMI-24-46 (refresh and evidence fingerprint/cache invalidation).
+  - BRN-025 is covered by AIMI-24-44 (Morning/EOD cycle separation).
+  - BRN-026 added as AIMI-24-73: official nsearchives.nseindia.in archive host is absent from NSE verification allowlist.
+- Existing AIMI-24-43, 24-44, 24-45, 24-46 and 24-66..68 were updated conceptually with runtime evidence; no duplicate IDs were created for their same root causes.
+- New IDs AIMI-24-69..74 are recorded with affected files, root cause, impact, required fix and regression tests in the consolidated register.
+- Runtime reported tests: 65/65 pass, but these use mocked inputs and do not prove the affected live integrations. Live Gemini output was not verified. No POST /api/brain/run was issued.
+- No application source, tests, runtime, database, files, secrets, migration, merge, AI Studio sync, deployment or publish was changed. PR #232 remains Draft/unmerged.
