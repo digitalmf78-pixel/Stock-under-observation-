@@ -24,12 +24,28 @@ export const requireAuth = async (
   }
 
   try {
-    req.user = await adminAuth.verifyIdToken(token);
+    req.user = await adminAuth.verifyIdToken(token, true);
     next();
     return;
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid token' });
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+    const authFailure = new Set([
+      'auth/argument-error',
+      'auth/id-token-expired',
+      'auth/id-token-revoked',
+      'auth/invalid-id-token',
+      'auth/invalid-argument',
+      'auth/user-disabled',
+      'auth/user-not-found',
+    ]).has(code);
+    if (authFailure) {
+      res.status(401).json({ error: 'Unauthorized: Invalid or revoked token' });
+      return;
+    }
+    console.error('[auth] Firebase token verification service failure:', code || 'UNKNOWN');
+    res.status(503).json({ error: 'Authentication service temporarily unavailable' });
     return;
   }
 };
