@@ -1244,3 +1244,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - Updated `isStoreDocument()` to validate event IDs and dedupe keys across the combined document, preserving fail-closed behavior.
 - Added a regression test that creates a tombstone through the Store API, injects a duplicate active record, and verifies the persisted document is rejected.
 - Recorded AIMI-24-85 in the consolidated remediation register. Source and regression changes are committed on the Draft PR #232 branch; exact-head CI has not yet been observed for the newest head. No runtime data, SQL, migration, AI Studio deployment, sync, publish, or merge was performed.
+
+
+## 2026-12-30 — Exact-head CI failure analysis and consolidated test remediation
+
+- Exact-head CI run `52715967227` on commit `6903c0236f5af446f4306014aea036fa48207610` completed: Module 12 Frozen Replay PASS; Verify FAILED with 1,374 passed, 9 failed (including one parent suite count), and 1 skipped out of 1,384 tests. Typecheck, lint and NSE security-master validation passed; Build was skipped because tests failed.
+- Reviewed every failing assertion and separated stale test fixtures/contracts from a real prompt-bound issue. Fixed the admin revocation test's unstable/undersized test secrets; separated a malicious lookalike exchange URL from an explicit reserved-placeholder URL; removed the valid backup in the Event Store corruption test so it tests cross-index validation; updated the Gemini validator's expected result shape; and aligned scanner reload fixtures with the already-required 221 validated sessions.
+- Added bounded Gemini forecast projection: per-forecast counter-evidence, invalidation conditions and limitations are capped at two entries, context limitations at five, while total counts and truncation flags remain visible. Full persisted forecast records are not changed.
+- Recorded the prompt projection issue as AIMI-24-86. All seven source/test files are in commit `43750b4ad8b3e5bc4e58178788f7fb7b8046d73a`; exact-head CI for this commit is not yet observed.
+- PR #232 remains Draft/unmerged. No SQL/runtime data, migration, AI Studio sync, deployment, publish, secret, billing, or production state was changed.

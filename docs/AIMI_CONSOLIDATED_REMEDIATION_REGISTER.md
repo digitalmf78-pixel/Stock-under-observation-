@@ -1014,5 +1014,16 @@ Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, 
 - **Root cause:** validation enforced unique event IDs and dedupe keys independently within each array, but did not reject an identity duplicated across the active-event and tombstone indexes.
 - **Impact:** a malformed or manually altered store document could represent one source event in both indexes, creating ambiguous dedupe/eviction state and weakening the invariant that an event moves from the active queue to the tombstone index exactly once.
 - **Required fix:** validate event IDs and dedupe keys across the combined active-event plus tombstone document; fail closed on any cross-index collision.
-- **Regression test:** create a valid tombstone through normal Event Store operations, inject a matching active event record into the persisted document, and assert that the next read rejects the corrupted document without silently normalizing it.
+- **Regression test:** create a valid tombstone through normal Event Store operations, inject a matching active event record into the persisted document, and assert that the next read rejects the corrupted document without silently normalizing it. The test removes the valid `.bak` copy first so it exercises cross-index validation rather than the store's intentional valid-backup recovery path.
 - **Status:** CODED in PR #232 commits `0e5e180d` and `9509b21b`; exact-head CI pending. No production store was modified.
+
+
+## AIMI-24-86 — Bound Gemini forecast evidence projection
+
+- **Severity:** MEDIUM (prompt-size / quota / evidence-payload control).
+- **Affected file/call-site:** `server/brainCoordinator.ts`, the `aimiforecast` projection passed to Gemini synthesis.
+- **Root cause:** the projection limited the number of forecasts and evidence references, but copied each forecast's `counterEvidence`, `invalidationConditions`, and `limitations` arrays, plus context-level limitations, without per-array bounds.
+- **Impact:** unusually large or adversarially expanded forecast records could inflate the Gemini prompt beyond the intended compact payload, increasing request size/quota use and risking synthesis failure.
+- **Required fix:** bound each per-forecast text array to two entries and context-level limitations to five, while preserving original total counts and explicit truncation flags. Do not mutate the Forecast Ledger or discard source evidence from persisted records.
+- **Regression tests:** stress the prompt with 300 forecasts and 20 entries per text array; assert the projected Gemini prompt remains below the existing 12 KiB bound. The ordinary prompt-size test now allows up to 8 KiB to account for the added compact evidence sections.
+- **Status:** CODED in PR #232 commit `43750b4a`; exact-head CI pending.
