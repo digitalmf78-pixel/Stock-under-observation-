@@ -99,3 +99,14 @@ test('oversized or non-serializable checkpoint metadata is replaced by a bounded
   assert.equal(nonSerializable.cursorJson.metadataTruncated, true);
   assert.equal(nonSerializable.cursorJson.metadataOriginalBytes, null);
 });
+
+
+test('checkpoint envelope stays within 12 KiB when metadata is just below its standalone limit', () => {
+  const projection = buildAimiWorkerCheckpointProjection({
+    resultStatus: 'PARTIAL',
+    metadata: { detail: 'x'.repeat(12 * 1024 - 20) },
+  });
+  assert.ok(projection);
+  assert.equal(projection.cursorJson.metadataTruncated, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(projection.cursorJson), 'utf8') <= 12 * 1024);
+});
