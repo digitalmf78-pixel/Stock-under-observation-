@@ -813,6 +813,31 @@ export function validateGeminiSynthesisNumbers(
   };
 }
 
+export function hasCompleteFreshExchangeFilingCoverage(
+  snapshot: BrainDeskInputs['announcementsSnapshot'],
+  sessionDate: string | null,
+  nowUtc: string,
+  reportCutoffUtc: string
+): boolean {
+  const fetchedAtMs = Date.parse(snapshot?.fetchedAtUtc ?? '');
+  const nowMs = Date.parse(nowUtc);
+  const cutoffMs = Date.parse(reportCutoffUtc);
+  const bseFilingSource = snapshot?.sources?.find((source) => source.name === 'BSE Corporate Filings');
+  return Boolean(
+    sessionDate &&
+    Number.isFinite(nowMs) &&
+    Number.isFinite(cutoffMs) &&
+    snapshot?.status === 'OK' &&
+    snapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
+    bseFilingSource?.status === 'OK' &&
+    snapshot.sourceMeta?.scope === 'UNIVERSE' &&
+    Number.isFinite(fetchedAtMs) &&
+    fetchedAtMs <= nowMs &&
+    fetchedAtMs <= cutoffMs &&
+    nowMs - fetchedAtMs <= 24 * 60 * 60 * 1000
+  );
+}
+
 export function isVerifiedExchangeFilingEvidence(item: {
   source?: string | null;
   verified?: boolean | null;
@@ -1234,19 +1259,8 @@ async function runSilentBrainCoordinatorUnlocked(
   const brokerBySym = new Map(brokerCallShadowNotes.map((b) => [b.symbol, b]));
   const sidecarSnap = deps?.catalystSidecarSnapshot ?? getCachedCatalystSidecar();
   const announcementSnapshot = inputs.announcementsSnapshot;
-  const announcementFetchedAtMs = Date.parse(announcementSnapshot?.fetchedAtUtc ?? '');
-  const nowMs = now().getTime();
-  const bseFilingSource = announcementSnapshot?.sources?.find((source) => source.name === 'BSE Corporate Filings');
-  const completeFreshFilingCoverage = Boolean(
-    sessionDate &&
-    announcementSnapshot?.status === 'OK' &&
-    announcementSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
-    bseFilingSource?.status === 'OK' &&
-    announcementSnapshot.sourceMeta?.scope === 'UNIVERSE' &&
-    Number.isFinite(announcementFetchedAtMs) &&
-    announcementFetchedAtMs <= nowMs &&
-    nowMs - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
-    Date.parse(announcementSnapshot.fetchedAtUtc) <= reportCutoffMs
+  const completeFreshFilingCoverage = hasCompleteFreshExchangeFilingCoverage(
+    announcementSnapshot, sessionDate, now().toISOString(), reportWindow.reportWindowEndUtc
   );
   const feedHealth: {
     announcements: NonNullable<BrainBriefSnapshot['feedHealth']>['announcements'];

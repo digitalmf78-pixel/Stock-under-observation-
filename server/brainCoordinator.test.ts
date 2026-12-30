@@ -31,7 +31,7 @@ import {
 import { createExpressApp } from '../server.ts';
 import { buildBrainMemoryLine } from '../src/components/BrainMemoryBadge.tsx';
 import { evaluateShortlistDebateCandidate } from './shortlistDebatePass.ts';
-import { isVerifiedExchangeFilingEvidence } from './brainCoordinator.ts';
+import { hasCompleteFreshExchangeFilingCoverage, isVerifiedExchangeFilingEvidence } from './brainCoordinator.ts';
 
 import {
   computeCandleClv,
@@ -2695,4 +2695,21 @@ test('Brain marks only verified HTTPS NSE/BSE filing URLs as official-primary ev
   assert.equal(isVerifiedExchangeFilingEvidence({
     source: 'NSE_FILING', verified: true, attachmentUrl: 'http://www.nseindia.com/filings/123',
   }), false);
+});
+
+
+test('no-filing status requires fresh, complete exchange-wide announcement coverage', () => {
+  const base = {
+    available: true, status: 'OK', sessionWindow: 'POST_MARKET', windowLabel: 'test',
+    lookbackStartUtc: '2026-12-22T00:00:00.000Z', fetchedAtUtc: '2026-12-29T12:00:00.000Z',
+    totalFetched: 0, weekendCount: 0, materialCount: 0, filteredNoiseCount: 0,
+    sources: [{ name: 'BSE Corporate Filings', status: 'OK', count: 0 }],
+    sourceMeta: { nseAnnouncementsStatus: 'OK', scope: 'UNIVERSE' },
+    items: [], sectorCatalysts: [],
+  } as any;
+  assert.equal(hasCompleteFreshExchangeFilingCoverage(base, '2026-12-29', '2026-12-29T13:00:00.000Z', '2026-12-29T12:30:00.000Z'), true);
+  assert.equal(hasCompleteFreshExchangeFilingCoverage({ ...base, sourceMeta: { ...base.sourceMeta, scope: 'SHORTLIST_ONLY' } }, '2026-12-29', '2026-12-29T13:00:00.000Z', '2026-12-29T12:30:00.000Z'), false);
+  assert.equal(hasCompleteFreshExchangeFilingCoverage({ ...base, status: 'PARTIAL' }, '2026-12-29', '2026-12-29T13:00:00.000Z', '2026-12-29T12:30:00.000Z'), false);
+  assert.equal(hasCompleteFreshExchangeFilingCoverage({ ...base, fetchedAtUtc: '2026-12-28T12:00:00.000Z' }, '2026-12-29', '2026-12-29T13:00:00.000Z', '2026-12-29T12:30:00.000Z'), false);
+  assert.equal(hasCompleteFreshExchangeFilingCoverage({ ...base, fetchedAtUtc: '2026-12-30T12:00:00.000Z' }, '2026-12-29', '2026-12-29T13:00:00.000Z', '2026-12-29T12:30:00.000Z'), false);
 });
