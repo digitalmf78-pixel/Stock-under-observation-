@@ -14,6 +14,9 @@ export type AimiWorkerResultStatus =
   | 'SESSION_COMPLETE'
   | 'FAILED';
 
+const MAX_CHECKPOINT_METADATA_BYTES = 12 * 1024;
+const MAX_CHECKPOINT_METADATA_KEYS = 20;
+
 export interface AimiWorkerCheckpointProjection {
   lastStatus: AimiCheckpointStatus;
   lastSessionDate?: string;
@@ -47,12 +50,29 @@ export function buildAimiWorkerCheckpointProjection(input: {
   if (!lastStatus) return null;
   const errors = (input.errors ?? []).slice(0, 20)
     .map((error) => String(error).slice(0, 300));
+  const metadata = input.metadata ?? {};
+  let metadataBytes: number | null = null;
+  try {
+    const serialized = JSON.stringify(metadata);
+    if (typeof serialized === 'string') metadataBytes = Buffer.byteLength(serialized, 'utf8');
+  } catch {
+    // Circular or otherwise non-serializable diagnostics must not block a worker.
+  }
+  const metadataTruncated = metadataBytes === null || metadataBytes > MAX_CHECKPOINT_METADATA_BYTES;
+  const boundedMetadata: Record<string, unknown> = metadataTruncated
+    ? {
+        metadataTruncated: true,
+        metadataOriginalBytes: metadataBytes,
+        metadataKeyCount: Object.keys(metadata).length,
+        metadataKeys: Object.keys(metadata).slice(0, MAX_CHECKPOINT_METADATA_KEYS).map((key) => key.slice(0, 80)),
+      }
+    : metadata;
   return {
     lastStatus,
     ...(input.lastSessionDate ? { lastSessionDate: input.lastSessionDate } : {}),
     lastError: errors.length ? errors.join('; ').slice(0, 500) : null,
     cursorJson: {
-      ...(input.metadata ?? {}),
+      ...boundedMetadata,
       schemaVersion: 1,
       resultStatus: input.resultStatus,
       errorCount: errors.length,
