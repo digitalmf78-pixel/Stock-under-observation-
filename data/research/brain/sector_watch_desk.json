@@ -1,55 +1,51 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-30T05:15:16.501Z",
+  "lastUpdatedUtc": "2026-12-30T13:45:51.882Z",
   "sessionsProcessed": 7,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-30T05:15:14.691Z",
-  "heavyweightDampedCount": 3,
-  "dampedSectors": [
-    "Dairy Products",
-    "IT Enabled Services",
-    "Chemicals"
-  ],
+  "feedAsOf": "2026-12-30T13:45:48.075Z",
+  "heavyweightDampedCount": 0,
+  "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Hotels & Resorts",
-      "primaryChangePct": 1.06,
-      "indexChangePct": 1.06,
-      "universeAvgChangePct": 0.7,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 75,
-      "avgDeliveryPct": 61,
-      "rotationStatus": "LEADING"
-    },
-    {
       "sector": "LPG/CNG/PNG/LNG Supplier",
-      "primaryChangePct": 0.75,
-      "indexChangePct": 0.75,
+      "primaryChangePct": 0.26,
+      "indexChangePct": 0.26,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
       "avgDeliveryPct": 55.3,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Hotels & Resorts",
+      "primaryChangePct": 0.11,
+      "indexChangePct": 0.11,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 75,
+      "avgDeliveryPct": 61,
+      "rotationStatus": "WEAKENING"
+    },
+    {
+      "sector": "Realty",
+      "primaryChangePct": 0.04,
+      "indexChangePct": 0.04,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 40,
+      "avgDeliveryPct": 69.7,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Software Products",
-      "primaryChangePct": 0.61,
-      "indexChangePct": 0.61,
+      "sector": "Residential, Commercial Projects",
+      "primaryChangePct": 0.04,
+      "indexChangePct": 0.04,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 44,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Technology",
-      "primaryChangePct": 0.61,
-      "indexChangePct": 0.61,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.9,
-      "avgDeliveryPct": 53.4,
+      "breadthPct": 35.3,
+      "avgDeliveryPct": 50.8,
       "rotationStatus": "LAGGING"
     }
   ],
@@ -62,7 +58,7 @@
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
       "avgDeliveryPct": 41.3,
-      "rotationStatus": "LAGGING"
+      "rotationStatus": "WEAKENING"
     },
     {
       "sector": "Diversified Commercial Services",
@@ -92,21 +88,14 @@
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
       "avgDeliveryPct": 80.7,
-      "rotationStatus": "LAGGING"
+      "rotationStatus": "IMPROVING"
     }
   ],
-  "announcementRiskCount": 10,
+  "announcementRiskCount": 9,
   "announcementRedFlags": [
     {
       "symbol": "DIVISLAB",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
-      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ZOTA",
-      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
       "publishedAtUtc": "2026-12-24T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
@@ -138,12 +127,19 @@
       "publishedAtUtc": "2026-12-21T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-30T05:15:14.691Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Dairy Products, IT Enabled Services, Chemicals.",
-    "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-30T13:45:48.075Z), covering 82 sector(s).",
+    "No heavyweight index divergence damping triggered in the active sector snapshot.",
+    "Announcement/news risk watch: 9 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -191,9 +187,9 @@
     {
       "sessionDate": "2026-12-29",
       "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 3,
-      "announcementRiskCount": 10,
-      "topSector": "Hotels & Resorts"
+      "heavyweightDampedCount": 0,
+      "announcementRiskCount": 9,
+      "topSector": "LPG/CNG/PNG/LNG Supplier"
     }
   ]
 }
