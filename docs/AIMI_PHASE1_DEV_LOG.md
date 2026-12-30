@@ -935,3 +935,12 @@ Branch: `audit/aimi-consolidated-remediation`
 
 
 - **AIMI-24-65 — MEDIUM — CONFIRMED / OPEN:** Event Store persisted-record validation omits identity and lifecycle cross-field invariants. `isAgentEventRecord` does not recompute `dedupeKey` / `eventId`, and `isStoreDocument` does not enforce document-wide uniqueness. Parseable inconsistent records can pass startup/read validation, making replay detection and eventId-based claim/ack/fail ambiguous. Registered in the consolidated register; source fix and malformed-persistence regression tests are pending. Audit-only; no source fix, merge, AI Studio sync, publish or live DB operation.
+
+
+### 2026-12-30 — Consolidated register reconciliation (AIMI-24-55 through AIMI-24-65)
+
+- Re-fetched Draft PR #232 metadata and the current register from the branch. PR remains open, Draft and unmerged; current head before this documentation commit was `6636f419c4a655a9a80dbdfe95e830eeab7aa6d`.
+- Found a documentation-control gap: AIMI-24-55 through AIMI-24-65 had been described in the development log / appended register narrative, but were absent from the register's primary ID/status index. Added a structured index for all eleven findings with severity, status, affected call-sites, root cause/impact and required fix/regression evidence.
+- Reconciled dependency gates: JSON-authority integrity fixes (AIMI-24-62/63/64/65) can be handled without live SQL; immutable archive/retention design (AIMI-24-51, AIMI-24-61, S0-30/31/32) must precede any capacity change; shared multi-host leases/checkpoints (AIMI-24-13/60) remain blocked on verified SQL runtime/schema/transactional behavior; external scheduler and M2M work remains blocked on durable authenticated AI Studio trigger/cycle infrastructure.
+- Register update commit: `8ac99e34d635cc5656acd4023b6cfb5bd6390ce5`.
+- CI boundary: this is a documentation-only commit. The last reported successful workflow runs were for an earlier code-bearing head; no exact-head CI is claimed for this documentation update. PR remains Draft/unmerged. No merge, AI Studio sync/publish, live SQL query, migration, or secret change.
