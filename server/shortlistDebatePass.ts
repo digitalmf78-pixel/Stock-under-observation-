@@ -216,6 +216,8 @@ export function evaluateShortlistDebateCandidate(
         brokerRating: note.brokerRating,
         brokerTarget12m: note.brokerTarget12m ?? null,
         reportDate: note.reportDate,
+        sourceUrl: note.sourceUrl ?? null,
+        publishedAtUtc: note.publishedAtUtc ?? null,
         horizon: '12M_BROKER_SHADOW',
         verified: false,
         overwroteSwingLevels: false,

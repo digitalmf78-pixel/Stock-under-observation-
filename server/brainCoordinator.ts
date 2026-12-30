@@ -1077,7 +1077,7 @@ async function runSilentBrainCoordinatorUnlocked(
       const sym = (a.symbol || '').trim().toUpperCase();
       if (!sym) continue;
       const list = candidatesBySym.get(sym) ?? [];
-      list.push(a);
+      list.push({ ...a, url: a.attachmentUrl ?? null });
       candidatesBySym.set(sym, list);
     }
     const shortlistSymbols = new Set<string>(
