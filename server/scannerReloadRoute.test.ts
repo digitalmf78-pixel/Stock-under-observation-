@@ -10,7 +10,7 @@ function createDependencies(events: string[], overrides: Record<string, unknown>
     syncGitHubBhavcopyArchiveToLocal: async () => { events.push('archive-read'); return { downloadedFiles: 1 }; },
     auditBhavcopyArchiveContinuity: (args: unknown) => {
       events.push('audit');
-      return { validatedFileCount: 220, missingSessionCount: 0, invalidFileCount: 0 };
+      return { validatedFileCount: 221, missingSessionCount: 0, invalidFileCount: 0 };
     },
     backfillNseBhavcopiesToMinSessions: async (args: unknown) => {
       events.push('backfill');
@@ -36,7 +36,7 @@ function createDependencies(events: string[], overrides: Record<string, unknown>
         events.push('overview');
         return {
           latestSessionDate: '2026-12-10',
-          sessionsLoaded: 220,
+          sessionsLoaded: 221,
           funnel: { universeMainboard: 747 },
           bhavcopyHealth: { dataContinuityStatus: 'COMPLETE' },
         };
@@ -103,7 +103,7 @@ test('scanner reload preserves healthy-archive dependency order and reports disp
     const body = await response.json() as Record<string, unknown>;
     assert.equal(body.reloaded, true);
     assert.equal(body.latestSessionDate, '2026-12-10');
-    assert.equal(body.sessionsLoaded, 220);
+    assert.equal(body.sessionsLoaded, 221);
     assert.equal(body.totalStocks, 747);
     assert.deepEqual(body.downloadedDates, ['2026-12-10']);
     assert.equal(body.bulkDeals30D, 2);
@@ -112,7 +112,7 @@ test('scanner reload preserves healthy-archive dependency order and reports disp
   });
 });
 
-test('scanner reload requests the 220-session backfill when archive continuity is unhealthy', async () => {
+test('scanner reload requests the 221-session backfill when archive continuity is unhealthy', async () => {
   const events: string[] = [];
   const dependencies = createDependencies(events, {
     auditBhavcopyArchiveContinuity: () => {
@@ -121,7 +121,7 @@ test('scanner reload requests the 220-session backfill when archive continuity i
     },
     backfillNseBhavcopiesToMinSessions: async (args: { minSessions: number; targetSessions: number }) => {
       events.push('backfill');
-      assert.deepEqual(args, { minSessions: 200, targetSessions: 220 });
+      assert.deepEqual(args, { minSessions: 221, targetSessions: 221 });
       return { downloadedDates: ['2026-01-01'], repairedDates: [], unavailableDates: [], meetsMinSessions: true };
     },
   });

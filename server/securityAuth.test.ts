@@ -489,7 +489,7 @@ describe('admin token revocation persistence', () => {
       storePath: path.join(tmpDir, '.admin_auth.json'),
       revocationStorePath: path.join(parentFile, '.revoked_tokens.json'),
       getEnvPasscode: () => 'Passcode!123456',
-      getSessionSecret: () => 'R4v0k3!Persist-Key_2026_XyZ#81',
+      getSessionSecret: () => 'R4v0k3!Persist-Key_2026_XyZ#81-Extended',
       isProduction: true,
     });
     const login = auth.loginWithPasscode('Passcode!123456');

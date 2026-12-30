@@ -145,7 +145,7 @@ test('Admin logout rejects invalid tokens without mutating revocation storage an
     storePath: path.join(directory, 'admin.json'),
     revocationStorePath,
     getEnvPasscode: () => 'test-admin-passcode',
-    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    getSessionSecret: () => 'A7k!9mP2#xQ5vL8rT3wN6cB1zH4jF0sD',
     isProduction: false,
   });
   assert.equal(manager.revokeToken('attacker-controlled.invalid.token'), false);

@@ -913,7 +913,7 @@ test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt 
     assert.equal(brief.departments.strategyDiscoveryDesk.proposedStrategies.length, 5);
     assert.equal(brief.synthesisMode, 'GEMINI_AI');
     assert.ok(capturedInput.includes('strategyDiscovery'));
-    assert.ok(Buffer.byteLength(capturedInput, 'utf-8') < 4096);
+    assert.ok(Buffer.byteLength(capturedInput, 'utf-8') < 8192, 'Gemini input remains bounded after adding compact forecast evidence');
 
     const cached = loadCachedBrainBrief(tmpDir);
     assert.ok(cached.departments.strategyDiscoveryDesk);
@@ -2600,6 +2600,8 @@ test('Gemini synthesis validator rejects unsupported numeric claims and accepts 
   assert.deepEqual(validateGeminiSynthesisNumbers('Sample 20, win rate 55%, RVOL 1.5x, T+3.', evidence), {
     valid: true,
     unsupportedNumbers: [],
+    unsupportedEvidenceRefs: [],
+    missingEvidenceCitation: false,
   });
   const rejected = validateGeminiSynthesisNumbers('The stock will rise 99% in 7 sessions.', evidence);
   assert.equal(rejected.valid, false);

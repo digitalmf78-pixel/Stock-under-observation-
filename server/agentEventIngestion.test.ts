@@ -191,8 +191,9 @@ test('stock news only receives official-primary status with explicit filing meta
       hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
       items: [
         { id: 'official', headline: 'ABC filing', source: 'NSE', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://www.nseindia.com/filings/1', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
-        { id: 'spoofed', headline: 'ABC copied filing', source: 'NSE', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://nseindia.com.attacker.example/filings/2', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
+        { id: 'spoofed', headline: 'ABC copied filing', source: 'NSE', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://nseindia.com.attacker.co.uk/filings/2', kind: 'ANNOUNCEMENT', isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
         { id: 'secondary', headline: 'ABC media story', source: 'Media', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://news.example-company.co.in/story', kind: 'NEWS', isRiskAlert: false, verificationStatus: 'SECONDARY_MEDIA' },
+        { id: 'placeholder', headline: 'ABC placeholder item', source: 'Media', publishedAt: '2026-12-28T09:03:00Z', dateIso: '2026-12-28', url: 'https://example.com/placeholder', kind: 'NEWS', isRiskAlert: false, verificationStatus: 'SECONDARY_MEDIA' },
       ],
     } as unknown as StockLiveNewsResponse;
     const result = await ingestStockNewsResponse(base, store);

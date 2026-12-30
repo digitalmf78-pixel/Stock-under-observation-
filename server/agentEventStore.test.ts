@@ -421,6 +421,9 @@ test('event store rejects identities duplicated between active events and dedupe
       nextAttemptAtUtc: null,
     });
     fs.writeFileSync(ctx.storePath, JSON.stringify(raw), 'utf8');
+    // Remove the valid pre-corruption backup so this assertion exercises the
+    // cross-index validator rather than the intentional backup-recovery path.
+    fs.rmSync(`${ctx.storePath}.bak`, { force: true });
 
     await assert.rejects(() => ctx.store.listPending(), /corrupted JSON store|schema/i);
   } finally {
