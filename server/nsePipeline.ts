@@ -7967,6 +7967,20 @@ export class NsePipelineEngine {
       : null;
   }
 
+  /**
+   * Returns a close cutoff only when the exact validated session is a regular cash session.
+   * The calendar's special_scan_times.eod is an EOD scan time, not an exchange close time.
+   * Special sessions without an authoritative close-time field fail closed.
+   */
+  public getValidatedSessionCloseUtc(sessionDate: string): string | null {
+    this.ensureLoaded();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ||
+        !this.validatedBhavcopySessionDates.has(sessionDate)) return null;
+    const calendar = this.nseTradingCalendar ?? loadNseTradingCalendar(this.getRootDir());
+    if (calendar.specialSessions.has(sessionDate)) return null;
+    return new Date(sessionDate + 'T10:00:00.000Z').toISOString();
+  }
+
   public getAllScreenerRows(): ScreenerRow[] {
     this.ensureLoaded();
     return this.screenerRows;

@@ -44,6 +44,7 @@ test('historical analogue uses validated EOD session when audit reference date i
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
       getLatestValidatedSessionDate: () => validatedSession,
+      getValidatedSessionCloseUtc: () => validatedSession + 'T10:00:00.000Z',
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -68,6 +69,7 @@ test('historical analogue service appends a deterministic issue to the immutable
   const deps: AgentHistoricalAnalogueServiceDependencies = {
     priceSource: {
       getLatestValidatedSessionDate: () => asOf,
+      getValidatedSessionCloseUtc: () => asOf + 'T10:00:00.000Z',
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -141,6 +143,7 @@ test('historical analogue service never writes a forecast when analogue breadth 
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
       getLatestValidatedSessionDate: () => asOf,
+      getValidatedSessionCloseUtc: () => asOf + 'T10:00:00.000Z',
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -218,4 +221,28 @@ test('forecast remains recordable with an explicit limitation when Casebook evid
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0]!.evidenceRefs.length, 0);
   assert.ok(recorded[0]!.limitations.some(item => item.includes('could not be read at issue time')));
+});
+
+
+test('historical analogue fails closed for special sessions without an authoritative exchange close time', async () => {
+  const data = histories(40);
+  const asOf = data[0]!.bars.at(-1)!.date;
+  let writes = 0;
+  const service = createAgentHistoricalAnalogueService({
+    priceSource: {
+      getLatestValidatedSessionDate: () => asOf,
+      getValidatedSessionCloseUtc: () => null,
+      getAllHistoricalPriceHistories: () => data,
+    },
+    ledger: {
+      issue: async input => {
+        writes++;
+        return { duplicate: false, event: { forecastId: input.forecastId, eventType: 'ISSUED' } };
+      },
+    },
+    now: () => new Date(asOf + 'T12:00:00.000Z'),
+  });
+  const result = await service.generateAndRecord('SYM00', 5);
+  assert.equal(result.status, 'DATA_QUALITY_BLOCKED');
+  assert.equal(writes, 0);
 });

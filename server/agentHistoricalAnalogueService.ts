@@ -14,6 +14,7 @@ import {
 
 type PriceHistorySource = {
   getLatestValidatedSessionDate(): string | null;
+  getValidatedSessionCloseUtc(sessionDate: string): string | null;
   getAllHistoricalPriceHistories(): HistoricalPriceHistory[];
 };
 
@@ -106,7 +107,13 @@ export function createAgentHistoricalAnalogueService(
       }
 
       const issuedAtUtc = now().toISOString();
-      const sessionCloseCutoffUtc = new Date(Date.parse(asOfSessionDate + 'T10:00:00.000Z')).toISOString();
+      const sessionCloseCutoffUtc = priceSource.getValidatedSessionCloseUtc(asOfSessionDate);
+      if (!sessionCloseCutoffUtc || !Number.isFinite(Date.parse(sessionCloseCutoffUtc)) ||
+          Date.parse(sessionCloseCutoffUtc) > Date.parse(issuedAtUtc)) {
+        const blocked = { ...forecast, status: 'DATA_QUALITY_BLOCKED' as const, probabilityAboveBaselinePct: null };
+        results.push({ status: 'DATA_QUALITY_BLOCKED', forecast: blocked, ledgerEvent: null, duplicate: false });
+        continue;
+      }
       const pointInTimeEventCutoffUtc = new Date(Math.min(
         Date.parse(sessionCloseCutoffUtc),
         Date.parse(issuedAtUtc),
