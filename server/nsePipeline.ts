@@ -7100,11 +7100,10 @@ export class NsePipelineEngine {
   }
 
   private getAuditRefDateIso(): string {
-    const todayIso = toIstDateIso();
-    if (this.latestSessionDate && this.latestSessionDate > todayIso) {
+    if (this.latestSessionDate && typeof this.latestSessionDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(this.latestSessionDate)) {
       return this.latestSessionDate;
     }
-    return todayIso;
+    return toIstDateIso();
   }
 
   private classifyAgeTier(ageDays: number | null): AuditFreshnessTier {

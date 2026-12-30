@@ -3,6 +3,7 @@ import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { AGENT_EVENT_TYPES, type AgentEventRecord, type AgentEventType } from './agentEventStore.ts';
 import { isAgentEventPriceContext, type AgentEventPriceContext } from './agentPriceContext.ts';
+import { nsePipeline } from './nsePipeline.ts';
 
 export const AGENT_EVENT_CASEBOOK_PATH = path.join(
   process.cwd(), 'data', 'research', 'agent_event_casebook.json'
@@ -388,8 +389,11 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         const evidence = target.evidence.find((item) => item.eventId === eventId);
         if (!evidence) return false;
         const previous = evidence.priceContext;
-        if (previous?.asOfSessionDate &&
-            (!context.asOfSessionDate || context.asOfSessionDate < previous.asOfSessionDate)) return false;
+        if (previous?.asOfSessionDate && !context.asOfSessionDate) return false;
+        if (previous?.asOfSessionDate && context.asOfSessionDate && context.asOfSessionDate < previous.asOfSessionDate) {
+          const latestValid = nsePipeline.getLatestSessionRefIso();
+          if (previous.asOfSessionDate <= latestValid) return false;
+        }
         if (context.sourceEventTimeUtc !== evidence.eventTimeUtc) return false;
         if (previous && JSON.stringify(previous) === JSON.stringify(context)) return false;
         evidence.priceContext = structuredClone(context);

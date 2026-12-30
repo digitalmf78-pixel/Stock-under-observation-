@@ -26,6 +26,10 @@ export interface AgentForecastGenerationState {
   lastCycleStartedAtUtc: string | null;
   lastCycleCompletedAtUtc: string | null;
   lastCycleStatus: 'NEVER_RUN' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'UNAVAILABLE' | 'SESSION_COMPLETE';
+  lastStatus: 'NEVER_RUN' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'UNAVAILABLE' | 'SESSION_COMPLETE';
+  lastError: string | null;
+  lastAttemptAt: string | null;
+  retryable: boolean;
   totalCycles: number;
   totalForecastsRecorded: number;
 }
@@ -70,6 +74,8 @@ function isIsoUtc(value: unknown): value is string {
   return Number.isFinite(time) && new Date(time).toISOString() === value;
 }
 
+const VALID_STATUSES = ['NEVER_RUN', 'RUNNING', 'SUCCESS', 'PARTIAL', 'UNAVAILABLE', 'SESSION_COMPLETE'];
+
 function isState(value: unknown): value is AgentForecastGenerationState {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
@@ -80,7 +86,11 @@ function isState(value: unknown): value is AgentForecastGenerationState {
     (v.completedSessionDate === null || isIsoDate(v.completedSessionDate)) &&
     (v.lastCycleStartedAtUtc === null || isIsoUtc(v.lastCycleStartedAtUtc)) &&
     (v.lastCycleCompletedAtUtc === null || isIsoUtc(v.lastCycleCompletedAtUtc)) &&
-    ['NEVER_RUN', 'RUNNING', 'SUCCESS', 'PARTIAL', 'UNAVAILABLE', 'SESSION_COMPLETE'].includes(String(v.lastCycleStatus)) &&
+    VALID_STATUSES.includes(String(v.lastCycleStatus)) &&
+    (v.lastStatus === undefined || VALID_STATUSES.includes(String(v.lastStatus))) &&
+    (v.lastError === undefined || v.lastError === null || typeof v.lastError === 'string') &&
+    (v.lastAttemptAt === undefined || v.lastAttemptAt === null || isIsoUtc(v.lastAttemptAt)) &&
+    (v.retryable === undefined || typeof v.retryable === 'boolean') &&
     Number.isInteger(v.totalCycles) && Number(v.totalCycles) >= 0 &&
     Number.isInteger(v.totalForecastsRecorded) && Number(v.totalForecastsRecorded) >= 0;
 }
@@ -95,6 +105,10 @@ function emptyState(): AgentForecastGenerationState {
     lastCycleStartedAtUtc: null,
     lastCycleCompletedAtUtc: null,
     lastCycleStatus: 'NEVER_RUN',
+    lastStatus: 'NEVER_RUN',
+    lastError: null,
+    lastAttemptAt: null,
+    retryable: false,
     totalCycles: 0,
     totalForecastsRecorded: 0,
   };
@@ -118,10 +132,17 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
   let inFlight: Promise<AgentForecastGenerationCycleResult> | null = null;
 
   function readState(): AgentForecastGenerationState {
-    return readJsonSafe(statePath, emptyState(), {
+    const raw = readJsonSafe(statePath, emptyState(), {
       validate: isState,
       throwOnCorruptWithoutBackup: true,
     });
+    return {
+      ...raw,
+      lastStatus: raw.lastStatus ?? raw.lastCycleStatus,
+      lastError: raw.lastError ?? null,
+      lastAttemptAt: raw.lastAttemptAt ?? raw.lastCycleStartedAtUtc ?? null,
+      retryable: typeof raw.retryable === 'boolean' ? raw.retryable : false,
+    };
   }
 
   function writeState(state: AgentForecastGenerationState): void {
@@ -138,7 +159,13 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       const startedAtUtc = now().toISOString();
       let state = await withFileLock(statePath, () => {
         const current = readState();
-        const next = { ...current, lastCycleStartedAtUtc: startedAtUtc, lastCycleStatus: 'RUNNING' as const };
+        const next: AgentForecastGenerationState = {
+          ...current,
+          lastCycleStartedAtUtc: startedAtUtc,
+          lastAttemptAt: startedAtUtc,
+          lastCycleStatus: 'RUNNING',
+          lastStatus: 'RUNNING',
+        };
         writeState(next);
         return next;
       });
@@ -158,6 +185,13 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
 
       if (snapshot.status !== 'READY' || !isIsoDate(snapshot.latestSessionDate)) {
         const completedAtUtc = now().toISOString();
+        const reason = snapshot.status === 'UNAVAILABLE'
+          ? `SCANNER_UNAVAILABLE:${snapshot.unavailableReason}`
+          : `INVALID_SCANNER_SESSION_DATE:${String(snapshot.latestSessionDate ?? 'null')}`;
+        if (!errors.some((e) => e.includes(reason))) {
+          errors.push(reason);
+        }
+        const lastError = errors.join('; ').slice(0, 2000);
         const result: AgentForecastGenerationCycleResult = {
           status: 'UNAVAILABLE', sessionDate: null, scannerSymbols: 0, symbolsAttempted: 0,
           forecastsRecorded: 0, insufficient: 0, dataQualityBlocked: 0, alreadyIssued: 0,
@@ -166,7 +200,16 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         };
         await withFileLock(statePath, () => {
           const current = readState();
-          writeState({ ...current, lastCycleCompletedAtUtc: completedAtUtc, lastCycleStatus: 'UNAVAILABLE', totalCycles: current.totalCycles + 1 });
+          writeState({
+            ...current,
+            lastCycleCompletedAtUtc: completedAtUtc,
+            lastAttemptAt: startedAtUtc,
+            lastCycleStatus: 'UNAVAILABLE',
+            lastStatus: 'UNAVAILABLE',
+            lastError,
+            retryable: true,
+            totalCycles: current.totalCycles + 1,
+          });
         });
         return result;
       }
@@ -192,6 +235,8 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
 
       if (symbols.length === 0) {
         const completedAtUtc = now().toISOString();
+        errors.push('NO_VALID_EQ_SCANNER_SYMBOLS');
+        const lastError = errors.join('; ').slice(0, 2000);
         const result: AgentForecastGenerationCycleResult = {
           status: 'UNAVAILABLE', sessionDate, scannerSymbols: 0, symbolsAttempted: 0,
           forecastsRecorded: 0, insufficient: 0, dataQualityBlocked: 0, alreadyIssued: 0,
@@ -200,7 +245,17 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         };
         await withFileLock(statePath, () => {
           const current = readState();
-          writeState({ ...current, sessionDate, lastCycleCompletedAtUtc: completedAtUtc, lastCycleStatus: 'UNAVAILABLE', totalCycles: current.totalCycles + 1 });
+          writeState({
+            ...current,
+            sessionDate,
+            lastCycleCompletedAtUtc: completedAtUtc,
+            lastAttemptAt: startedAtUtc,
+            lastCycleStatus: 'UNAVAILABLE',
+            lastStatus: 'UNAVAILABLE',
+            lastError,
+            retryable: true,
+            totalCycles: current.totalCycles + 1,
+          });
         });
         return result;
       }
@@ -214,7 +269,18 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         };
         await withFileLock(statePath, () => {
           const current = readState();
-          writeState({ ...current, sessionDate, completedSessionDate: sessionDate, lastCycleCompletedAtUtc: completedAtUtc, lastCycleStatus: 'SESSION_COMPLETE', totalCycles: current.totalCycles + 1 });
+          writeState({
+            ...current,
+            sessionDate,
+            completedSessionDate: sessionDate,
+            lastCycleCompletedAtUtc: completedAtUtc,
+            lastAttemptAt: startedAtUtc,
+            lastCycleStatus: 'SESSION_COMPLETE',
+            lastStatus: 'SESSION_COMPLETE',
+            lastError: null,
+            retryable: false,
+            totalCycles: current.totalCycles + 1,
+          });
         });
         return result;
       }
@@ -274,6 +340,8 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       const reachedEnd = startIndex + selected.length >= symbols.length && errors.length === 0;
       const completedAtUtc = now().toISOString();
       const status: AgentForecastGenerationCycleResult['status'] = errors.length ? 'PARTIAL' : reachedEnd ? 'SESSION_COMPLETE' : 'SUCCESS';
+      const lastError = errors.length > 0 ? errors.join('; ').slice(0, 2000) : null;
+      const retryable = status === 'PARTIAL' || errors.length > 0;
       await withFileLock(statePath, () => {
         const current = readState();
         writeState({
@@ -283,7 +351,11 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
           lastSymbol: reachedEnd ? null : current.lastSymbol,
           completedSessionDate: reachedEnd ? sessionDate : null,
           lastCycleCompletedAtUtc: completedAtUtc,
+          lastAttemptAt: startedAtUtc,
           lastCycleStatus: status,
+          lastStatus: status,
+          lastError,
+          retryable,
           totalCycles: current.totalCycles + 1,
           totalForecastsRecorded: current.totalForecastsRecorded + forecastsRecorded,
         });

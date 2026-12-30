@@ -153,12 +153,24 @@ test('unavailable Scanner snapshot never generates forecasts or advances a sessi
     },
     ledger: { read: emptyLedger },
     generator: { async generateForSymbol() { calls += 1; return []; } },
+    now: () => new Date('2026-12-29T02:30:00.000Z'),
   });
   try {
     const result = await worker.runCycle();
     assert.equal(result.status, 'UNAVAILABLE');
+    assert.ok(result.errors.some((e) => e.includes('SCANNER_UNAVAILABLE:NO_VALIDATED_SESSION')));
     assert.equal(calls, 0);
-    assert.equal((await worker.getStatus()).sessionDate, null);
+    const status = await worker.getStatus();
+    assert.equal(status.sessionDate, null);
+    assert.equal(status.lastStatus, 'UNAVAILABLE');
+    assert.equal(status.retryable, true);
+    assert.equal(status.lastAttemptAt, '2026-12-29T02:30:00.000Z');
+    assert.match(status.lastError ?? '', /SCANNER_UNAVAILABLE:NO_VALIDATED_SESSION/);
+    const persisted = JSON.parse(fs.readFileSync(statePath, 'utf8')) as AgentForecastGenerationState;
+    assert.equal(persisted.lastStatus, 'UNAVAILABLE');
+    assert.equal(persisted.retryable, true);
+    assert.equal(persisted.lastAttemptAt, '2026-12-29T02:30:00.000Z');
+    assert.match(persisted.lastError ?? '', /SCANNER_UNAVAILABLE:NO_VALIDATED_SESSION/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -264,7 +276,79 @@ test('an empty EQ Scanner universe is unavailable and is not marked complete', a
     const result = await worker.runCycle();
     assert.equal(result.status, 'UNAVAILABLE');
     assert.equal(calls, 0);
-    assert.equal((await worker.getStatus()).completedSessionDate, null);
+    const status = await worker.getStatus();
+    assert.equal(status.completedSessionDate, null);
+    assert.equal(status.lastStatus, 'UNAVAILABLE');
+    assert.equal(status.retryable, true);
+    assert.match(status.lastError ?? '', /NO_VALID_EQ_SCANNER_SYMBOLS/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('retryable UNAVAILABLE telemetry clears on recovery and reads legacy state files safely', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-telemetry-recovery-'));
+  const statePath = path.join(dir, 'state.json');
+  // Write a legacy state file without lastStatus/lastError/lastAttemptAt/retryable
+  fs.writeFileSync(statePath, JSON.stringify({
+    schemaVersion: 1,
+    sessionDate: null,
+    scannerUniverseHash: null,
+    lastSymbol: null,
+    completedSessionDate: null,
+    lastCycleStartedAtUtc: '2026-12-29T01:00:00.000Z',
+    lastCycleCompletedAtUtc: '2026-12-29T01:00:01.000Z',
+    lastCycleStatus: 'UNAVAILABLE',
+    totalCycles: 3,
+    totalForecastsRecorded: 0,
+  }), 'utf8');
+
+  let available = false;
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    scanner: {
+      async readSnapshot() {
+        if (!available) {
+          return {
+            schemaVersion: 1, status: 'UNAVAILABLE', source: 'EXISTING_NSE_SCANNER',
+            readOnly: true, latestSessionDate: null, capturedAtUtc: '2026-12-29T01:00:00.000Z',
+            freshnessStatus: 'NOT_EVALUATED', rowCount: 0, rows: [],
+            unavailableReason: 'NO_VALIDATED_SESSION',
+          };
+        }
+        return snapshot('2026-12-29', ['AAA']);
+      },
+    },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        return horizons.map((h) => recorded(symbol, h));
+      },
+    },
+    now: () => new Date('2026-12-29T03:00:00.000Z'),
+  });
+
+  try {
+    const legacyRead = await worker.getStatus();
+    assert.equal(legacyRead.lastStatus, 'UNAVAILABLE');
+    assert.equal(legacyRead.lastAttemptAt, '2026-12-29T01:00:00.000Z');
+    assert.equal(legacyRead.totalCycles, 3);
+
+    const failCycle = await worker.runCycle();
+    assert.equal(failCycle.status, 'UNAVAILABLE');
+    const failedStatus = await worker.getStatus();
+    assert.equal(failedStatus.retryable, true);
+    assert.equal(failedStatus.totalCycles, 4);
+    assert.match(failedStatus.lastError ?? '', /NO_VALIDATED_SESSION/);
+
+    available = true;
+    const okCycle = await worker.runCycle();
+    assert.equal(okCycle.status, 'SESSION_COMPLETE');
+    const recoveredStatus = await worker.getStatus();
+    assert.equal(recoveredStatus.lastStatus, 'SESSION_COMPLETE');
+    assert.equal(recoveredStatus.retryable, false);
+    assert.equal(recoveredStatus.lastError, null);
+    assert.equal(recoveredStatus.totalCycles, 5);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

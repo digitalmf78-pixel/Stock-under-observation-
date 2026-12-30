@@ -242,8 +242,8 @@ export function buildAgentEventPriceContext(
     };
   }
 
-  const window = bars.slice(eventIndex, eventIndex + 5);
-  const seamWindow = bars.slice(Math.max(0, eventIndex - 1), eventIndex + 5);
+  const postWindow = bars.slice(eventIndex + 1, eventIndex + 6);
+  const seamWindow = bars.slice(Math.max(0, eventIndex - 1), eventIndex + 6);
   const discontinuity = detectUnadjustedDiscontinuityQuarantine(seamWindow, asOfSessionDate);
   if (discontinuity) {
     return {
@@ -254,22 +254,23 @@ export function buildAgentEventPriceContext(
       eventSessionDate: eventBar.date,
       baselineSessionDate: baseline.date,
       baselineClose: baseline.close,
-      observedSessionCount: window.length,
-      lastObservedSessionDate: window[window.length - 1]?.date ?? null,
+      observedSessionCount: postWindow.length,
+      lastObservedSessionDate: postWindow[postWindow.length - 1]?.date ?? eventBar.date,
       quarantinedAtDate: discontinuity.discontinuityDate,
       status: 'UNVERIFIED_PRICE_DISCONTINUITY',
     };
   }
   const baselineClose = baseline.close;
   const eventSessionClose = eventBar.close!;
-  const closeReturn = (count: number): number | null => {
-    const bar = window[count - 1];
+  const closeReturn = (postIndex: number): number | null => {
+    const bar = postWindow[postIndex];
     return bar && finitePositive(bar.close) ? pctFrom(baselineClose, bar.close) : null;
   };
 
-  const completeFive = window.length === 5;
-  const highs = completeFive ? window.map((bar) => bar.high!).filter(finitePositive) : [];
-  const lows = completeFive ? window.map((bar) => bar.low!).filter(finitePositive) : [];
+  const completeFive = postWindow.length === 5;
+  const excursionBars = [eventBar, ...postWindow];
+  const highs = completeFive ? excursionBars.map((bar) => bar.high!).filter(finitePositive) : [];
+  const lows = completeFive ? excursionBars.map((bar) => bar.low!).filter(finitePositive) : [];
 
   return {
     ...pointInTimeBase,
@@ -281,13 +282,13 @@ export function buildAgentEventPriceContext(
     baselineClose,
     eventSessionClose,
     eventSessionReturnPct: pctFrom(baselineClose, eventSessionClose),
-    returnAfter1SessionPct: closeReturn(1),
-    returnAfter3SessionsPct: closeReturn(3),
-    returnAfter5SessionsPct: closeReturn(5),
-    maxFavorableExcursion5SessionsPct: highs.length === 5 ? pctFrom(baselineClose, Math.max(...highs)) : null,
-    maxAdverseExcursion5SessionsPct: lows.length === 5 ? pctFrom(baselineClose, Math.min(...lows)) : null,
-    observedSessionCount: window.length,
-    lastObservedSessionDate: window[window.length - 1]?.date ?? null,
+    returnAfter1SessionPct: closeReturn(0),
+    returnAfter3SessionsPct: closeReturn(2),
+    returnAfter5SessionsPct: closeReturn(4),
+    maxFavorableExcursion5SessionsPct: highs.length === excursionBars.length ? pctFrom(baselineClose, Math.max(...highs)) : null,
+    maxAdverseExcursion5SessionsPct: lows.length === excursionBars.length ? pctFrom(baselineClose, Math.min(...lows)) : null,
+    observedSessionCount: postWindow.length,
+    lastObservedSessionDate: postWindow[postWindow.length - 1]?.date ?? eventBar.date,
     status: completeFive ? 'READY' : 'PARTIAL',
   };
 }

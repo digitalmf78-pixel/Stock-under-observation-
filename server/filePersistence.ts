@@ -180,7 +180,7 @@ export function atomicWriteJsonSync(
       }
     : isValidJsonContent;
   atomicWriteFileSync(filePath, payload, {
-    preserveBackup: options?.preserveBackup,
+    preserveBackup: options?.preserveBackup ?? isJsonPath(filePath),
     validateContent,
   });
 }

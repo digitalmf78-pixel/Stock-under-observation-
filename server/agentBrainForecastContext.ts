@@ -1,6 +1,7 @@
 import {
   agentForecastLedger,
   type AgentForecastCalibrationSummary,
+  type AgentForecastEvidenceRef,
   type AgentForecastHorizon,
   type AgentForecastIssue,
   type AgentForecastLedgerEvent,
@@ -9,6 +10,38 @@ import {
 
 export const AGENT_BRAIN_FORECAST_CONTEXT_MAX_SYMBOLS = 60;
 export const AGENT_BRAIN_FORECAST_CONTEXT_MAX_LEDGER_EVENTS = 10_000;
+
+export type AgentBrainEvidenceVerification =
+  | 'OFFICIAL_PRIMARY'
+  | 'INDEPENDENT_CORROBORATED'
+  | 'UNVERIFIED';
+
+export type AgentBrainEvidenceImpactDirection =
+  | 'POSITIVE'
+  | 'NEGATIVE'
+  | 'MIXED'
+  | 'UNKNOWN';
+
+export interface AgentBrainForecastEvidenceRef extends AgentForecastEvidenceRef {
+  sourceVerification?: AgentBrainEvidenceVerification;
+  impactDirection?: AgentBrainEvidenceImpactDirection;
+}
+
+export interface AgentBrainEvidenceIntegrityGuard {
+  readOnly: true;
+  affectsScannerScore: false;
+  affectsSlFloor: false;
+  autoPromoteBlocked: true;
+  confidenceCapPct: number;
+}
+
+export const AGENT_BRAIN_EVIDENCE_GUARD: AgentBrainEvidenceIntegrityGuard = {
+  readOnly: true,
+  affectsScannerScore: false,
+  affectsSlFloor: false,
+  autoPromoteBlocked: true,
+  confidenceCapPct: 50,
+};
 
 export interface AgentBrainForecastItem {
   forecastId: string;
@@ -31,7 +64,7 @@ export interface AgentBrainForecastItem {
   resolvedOutcome: 0 | 1 | null;
   resolvedAtUtc: string | null;
   exitSessionDate: string | null;
-  evidenceRefs: AgentForecastIssue['evidenceRefs'];
+  evidenceRefs: AgentBrainForecastEvidenceRef[];
   limitations: string[];
   counterEvidence: string[];
   invalidationConditions: string[];
@@ -47,6 +80,7 @@ export interface AgentBrainForecastContext {
   calibration: AgentForecastCalibrationSummary[];
   truncated: boolean;
   limitations: string[];
+  evidenceGuard?: AgentBrainEvidenceIntegrityGuard;
 }
 
 export interface AgentBrainForecastContextDependencies {
@@ -60,6 +94,38 @@ export interface AgentBrainForecastContextDependencies {
 
 function isValidSymbol(value: string): boolean {
   return /^[A-Z0-9&.-]{1,30}$/.test(value);
+}
+
+/**
+ * Normalizes evidence verification & impact direction fail-closed:
+ * - Unverified / NOT_APPLICABLE / missing sources always map to sourceVerification='UNVERIFIED' and impactDirection='UNKNOWN'.
+ * - Verified sources without an explicit verified polarity also fail closed to impactDirection='UNKNOWN' (never fabricated).
+ */
+export function resolveBrainEvidenceProvenance(
+  ref: AgentForecastEvidenceRef & { sourceVerification?: unknown; impactDirection?: unknown },
+): AgentBrainForecastEvidenceRef {
+  const rawVerification =
+    typeof ref.sourceVerification === 'string' && ref.sourceVerification.trim()
+      ? ref.sourceVerification.trim()
+      : ref.verification;
+  const sourceVerification: AgentBrainEvidenceVerification =
+    rawVerification === 'OFFICIAL_PRIMARY' || rawVerification === 'INDEPENDENT_CORROBORATED'
+      ? rawVerification
+      : 'UNVERIFIED';
+  const rawDirection =
+    typeof ref.impactDirection === 'string' ? ref.impactDirection.trim() : undefined;
+  const impactDirection: AgentBrainEvidenceImpactDirection =
+    sourceVerification !== 'UNVERIFIED' &&
+    (rawDirection === 'POSITIVE' || rawDirection === 'NEGATIVE' || rawDirection === 'MIXED')
+      ? rawDirection
+      : 'UNKNOWN';
+
+  return {
+    ...ref,
+    sourceUrl: typeof ref.sourceUrl === 'string' && ref.sourceUrl.trim() ? ref.sourceUrl.trim() : null,
+    sourceVerification,
+    impactDirection,
+  };
 }
 
 function toItem(
@@ -88,7 +154,7 @@ function toItem(
     resolvedOutcome: resolution?.outcome ?? null,
     resolvedAtUtc: resolution?.resolvedAtUtc ?? null,
     exitSessionDate: resolution?.exitSessionDate ?? null,
-    evidenceRefs: issue.evidenceRefs.map((ref) => ({ ...ref })),
+    evidenceRefs: issue.evidenceRefs.map((ref) => resolveBrainEvidenceProvenance(ref)),
     limitations: [...issue.limitations],
     counterEvidence: [...issue.counterEvidence],
     invalidationConditions: [...issue.invalidationConditions],
@@ -125,6 +191,7 @@ export function createAgentBrainForecastContextBuilder(
         asOfCutoffUtc: generatedAtUtc, requestedSymbols, forecasts: [],
         calibration: [], truncated: false,
         limitations: ['Invalid point-in-time cutoff; forecast context withheld.'],
+        evidenceGuard: { ...AGENT_BRAIN_EVIDENCE_GUARD },
       };
     }
     if (requestedSymbols.length === 0) {
@@ -133,6 +200,7 @@ export function createAgentBrainForecastContextBuilder(
         asOfCutoffUtc: cutoff, requestedSymbols, forecasts: [],
         calibration: [], truncated: false,
         limitations: ['No valid Scanner symbols were supplied to the forecast context builder.'],
+        evidenceGuard: { ...AGENT_BRAIN_EVIDENCE_GUARD },
       };
     }
 
@@ -196,6 +264,7 @@ export function createAgentBrainForecastContextBuilder(
         calibration,
         truncated,
         limitations,
+        evidenceGuard: { ...AGENT_BRAIN_EVIDENCE_GUARD },
       };
     } catch {
       return {
@@ -203,6 +272,7 @@ export function createAgentBrainForecastContextBuilder(
         asOfCutoffUtc: cutoff, requestedSymbols, forecasts: [],
         calibration: [], truncated: false,
         limitations: ['Forecast ledger or calibration diagnostics could not be read; no forecast context was supplied to Brain.'],
+        evidenceGuard: { ...AGENT_BRAIN_EVIDENCE_GUARD },
       };
     }
   };

@@ -15,6 +15,8 @@ import {
 import { handleAdvisorChat } from './server/aiAdvisorAgent.ts';
 import { loadAgentMemory, updateMemoryFromLogbook } from './server/agentMemoryStore.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './server/brainCoordinator.ts';
+import { getBriefFilePath } from './server/brainCoordinator.ts';
+import { withFileLock } from './server/filePersistence.ts';
 import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
@@ -1100,7 +1102,11 @@ export async function createExpressApp(
   });
 
   app.get('/api/agent/forecast-lifecycle-status', adminAuth.requireAdminAuth, async (_req, res) => {
-    return res.json(getDefaultAgentForecastLifecycleStatus());
+    try {
+      return res.json(getDefaultAgentForecastLifecycleStatus());
+    } catch (error) {
+      return res.status(503).json({ status: 'UNAVAILABLE', error: error instanceof Error ? error.message : String(error) });
+    }
   });
 
   app.get('/api/agent/forecast-generation-status', adminAuth.requireAdminAuth, async (_req, res) => {
@@ -2666,7 +2672,7 @@ export async function createExpressApp(
   // Silent Multi-Department AI Brain endpoints (fast cached read + idempotent EOD sync)
   app.get('/api/brain/brief', async (_req, res) => {
     try {
-      const brief = loadCachedBrainBrief();
+      const brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
       if (!brief.shortlistDebate && nsePipeline.isLoaded()) {
         try {
           const overview = nsePipeline.getOverview();
@@ -3003,7 +3009,12 @@ export async function createExpressApp(
         catalystShadowEvaluation: fallbackShadowEval,
       });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      const message = (err as Error)?.message ?? String(err);
+      const isCorrupt = message.includes('Refusing to overwrite corrupted JSON store') || message.includes('CORRUPT');
+      res.status(500).json({
+        error: message,
+        status: isCorrupt ? 'CORRUPT_STORE_WITHOUT_BACKUP' : 'ERROR',
+      });
     }
   });
 

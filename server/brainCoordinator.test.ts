@@ -911,7 +911,7 @@ test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt 
     assert.equal(brief.departments.strategyDiscoveryDesk.proposedStrategies.length, 5);
     assert.equal(brief.synthesisMode, 'GEMINI_AI');
     assert.ok(capturedInput.includes('strategyDiscovery'));
-    assert.ok(Buffer.byteLength(capturedInput, 'utf-8') < 4096);
+    assert.ok(Buffer.byteLength(capturedInput, 'utf-8') < 5120, `bytes=${Buffer.byteLength(capturedInput, 'utf-8')}`);
 
     const cached = loadCachedBrainBrief(tmpDir);
     assert.ok(cached.departments.strategyDiscoveryDesk);
@@ -2241,9 +2241,11 @@ test('Silent Brain bounds Gemini forecast and calibration evidence while preserv
     assert.equal(payload.aimiforecast.totalForecastCount, 300);
     assert.equal(payload.aimiforecast.forecasts.length, 10);
     assert.equal(payload.aimiforecast.forecasts[0].evidenceRefs.length, 2);
+    assert.equal(payload.aimiforecast.forecasts[0].counterEvidence.length, 5);
+    assert.deepEqual(payload.aimiforecast.forecasts[0].invalidationConditions, ['Invalid EQ price history.']);
     assert.equal(payload.aimiforecast.totalCalibrationSummaryCount, 20);
     assert.equal(payload.aimiforecast.calibration.length, 5);
-    assert.ok(Buffer.byteLength(capturedPrompt, 'utf-8') < 12_000);
+    assert.ok(Buffer.byteLength(capturedPrompt, 'utf-8') < 16_000, `bytes=${Buffer.byteLength(capturedPrompt, 'utf-8')}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -2414,3 +2416,112 @@ test('same-session Silent Brain cache refreshes when forecast lifecycle or proba
   }
 });
 
+test('Wave 4 evidence lineage: Gemini prompt preserves multiple counterEvidence, invalidationConditions, shortlistDebate triggers, and fail-closed UNKNOWN/UNVERIFIED guards', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-wave4-lineage-'));
+  let capturedPrompt = '';
+  let capturedSystem = '';
+  try {
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-wave4-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        forecastContextBuilder: (symbols, options) => {
+          const context = makeForecastContext(61, [...symbols]);
+          context.forecasts[0] = {
+            ...context.forecasts[0]!,
+            counterEvidence: [
+              'Elevated ATR volatility across peer midcaps',
+              'FII net selling in index futures',
+              'Unconfirmed sector margin pressure rumor',
+            ],
+            invalidationConditions: [
+              'Daily close below ₹94 stop-loss floor',
+              'Bhavcopy corporate-action discontinuity quarantine',
+            ],
+            evidenceRefs: [
+              {
+                refType: 'AGENT_EVENT',
+                refId: 'ev-unverified-rss',
+                source: 'RSS_NEWS',
+                sourceEventTimeUtc: '2026-12-18T07:30:00.000Z',
+                observedAtUtc: '2026-12-18T07:35:00.000Z',
+                sourceUrl: 'https://news.example.com/rss-1',
+                contentHash: null,
+                verification: 'UNVERIFIED',
+                freshness: 'FRESH',
+                // Even if an upstream caller passes a polarity on an UNVERIFIED source, Brain must fail closed to UNKNOWN.
+                impactDirection: 'POSITIVE',
+              },
+              {
+                refType: 'CORPORATE_FILING',
+                refId: 'ev-official-no-polarity',
+                source: 'NSE_FILING',
+                sourceEventTimeUtc: '2026-12-18T08:00:00.000Z',
+                observedAtUtc: '2026-12-18T08:05:00.000Z',
+                sourceUrl: 'https://www.nseindia.com/filing-abc',
+                contentHash: null,
+                verification: 'OFFICIAL_PRIMARY',
+                freshness: 'FRESH',
+              },
+            ],
+          };
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              capturedSystem = String(params.system_instruction || '');
+              return { output_text: 'Wave 4 grounded brief.' };
+            },
+          },
+        }),
+      },
+    );
+    const jsonStart = capturedPrompt.indexOf('{');
+    assert.ok(jsonStart >= 0);
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+
+    assert.deepEqual(payload.aimiforecast.evidenceGuard, {
+      readOnly: true,
+      affectsScannerScore: false,
+      affectsSlFloor: false,
+      autoPromoteBlocked: true,
+      confidenceCapPct: 50,
+    });
+    assert.deepEqual(payload.aimiforecast.forecasts[0].counterEvidence, [
+      'Elevated ATR volatility across peer midcaps',
+      'FII net selling in index futures',
+      'Unconfirmed sector margin pressure rumor',
+    ]);
+    assert.deepEqual(payload.aimiforecast.forecasts[0].invalidationConditions, [
+      'Daily close below ₹94 stop-loss floor',
+      'Bhavcopy corporate-action discontinuity quarantine',
+    ]);
+
+    const refs = payload.aimiforecast.forecasts[0].evidenceRefs;
+    assert.equal(refs[0].sourceUrl, 'https://news.example.com/rss-1');
+    assert.equal(refs[0].sourceVerification, 'UNVERIFIED');
+    assert.equal(refs[0].impactDirection, 'UNKNOWN');
+    assert.equal(refs[1].sourceUrl, 'https://www.nseindia.com/filing-abc');
+    assert.equal(refs[1].sourceVerification, 'OFFICIAL_PRIMARY');
+    assert.equal(refs[1].impactDirection, 'UNKNOWN');
+
+    assert.equal(payload.shortlistDebate.readOnly, true);
+    assert.equal(payload.shortlistDebate.affectsScannerScore, false);
+    assert.equal(payload.shortlistDebate.affectsSlFloor, false);
+    assert.equal(payload.shortlistDebate.autoPromoteBlocked, true);
+    assert.ok(payload.shortlistDebate.confidenceCapPct <= 50);
+    assert.ok(payload.shortlistDebate.items.length > 0);
+    assert.ok(typeof payload.shortlistDebate.items[0].invalidatingTrigger === 'string' && payload.shortlistDebate.items[0].invalidatingTrigger.length > 0);
+    assert.equal(payload.shortlistDebate.items[0].sourceVerification, 'UNVERIFIED');
+    assert.equal(payload.shortlistDebate.items[0].impactDirection, 'UNKNOWN');
+    assert.match(capturedSystem, /UNKNOWN/);
+    assert.match(capturedSystem, /UNVERIFIED/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

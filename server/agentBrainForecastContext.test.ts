@@ -212,3 +212,72 @@ test('Brain context marks bounded ledger scan as partial', () => {
   assert.equal(result.status, 'PARTIAL');
   assert.equal(result.truncated, true);
 });
+
+test('Brain context preserves full counterEvidence, invalidationConditions, sourceUrl, fail-closed UNKNOWN/UNVERIFIED provenance, and read-only guard', () => {
+  const richIssue = issue({
+    counterEvidence: ['mixed breadth', 'benchmark weakness', 'sector outflow'],
+    invalidationConditions: ['new data quality issue', 'corporate action discontinuity'],
+    evidenceRefs: [
+      {
+        refType: 'AGENT_EVENT',
+        refId: 'event-unverified',
+        source: 'RSS_NEWS',
+        sourceEventTimeUtc: '2026-12-28T07:00:00.000Z',
+        observedAtUtc: '2026-12-28T07:10:00.000Z',
+        sourceUrl: 'https://news.example.com/item-1',
+        contentHash: null,
+        verification: 'UNVERIFIED',
+        freshness: 'FRESH',
+      },
+      {
+        refType: 'MARKET_BENCHMARK',
+        refId: 'bench-1',
+        source: 'NSE_BHAVCOPY',
+        sourceEventTimeUtc: '2026-12-28T09:30:00.000Z',
+        observedAtUtc: '2026-12-28T10:00:00.000Z',
+        sourceUrl: null,
+        contentHash: null,
+        verification: 'NOT_APPLICABLE',
+        freshness: 'FRESH',
+      },
+      {
+        refType: 'CORPORATE_FILING',
+        refId: 'filing-1',
+        source: 'NSE_FILING',
+        sourceEventTimeUtc: '2026-12-28T08:00:00.000Z',
+        observedAtUtc: '2026-12-28T08:05:00.000Z',
+        sourceUrl: 'https://www.nseindia.com/filing-1',
+        contentHash: null,
+        verification: 'OFFICIAL_PRIMARY',
+        freshness: 'FRESH',
+      },
+    ],
+  });
+  const build = createAgentBrainForecastContextBuilder({
+    now: () => new Date('2026-12-29T11:00:00.000Z'),
+    ledger: {
+      list: () => [event('ISSUED', richIssue)],
+      calibrationSummaries: () => [calibration],
+    },
+  });
+  const result = build(['INFY'], { asOfCutoffUtc: '2026-12-29T00:00:00.000Z' });
+  const forecast = result.forecasts[0];
+  assert.ok(forecast);
+  assert.deepEqual(forecast.counterEvidence, ['mixed breadth', 'benchmark weakness', 'sector outflow']);
+  assert.deepEqual(forecast.invalidationConditions, ['new data quality issue', 'corporate action discontinuity']);
+  assert.equal(forecast.evidenceRefs[0]?.sourceUrl, 'https://news.example.com/item-1');
+  assert.equal(forecast.evidenceRefs[0]?.sourceVerification, 'UNVERIFIED');
+  assert.equal(forecast.evidenceRefs[0]?.impactDirection, 'UNKNOWN');
+  assert.equal(forecast.evidenceRefs[1]?.sourceVerification, 'UNVERIFIED');
+  assert.equal(forecast.evidenceRefs[1]?.impactDirection, 'UNKNOWN');
+  assert.equal(forecast.evidenceRefs[2]?.sourceVerification, 'OFFICIAL_PRIMARY');
+  assert.equal(forecast.evidenceRefs[2]?.impactDirection, 'UNKNOWN');
+  assert.deepEqual(result.evidenceGuard, {
+    readOnly: true,
+    affectsScannerScore: false,
+    affectsSlFloor: false,
+    autoPromoteBlocked: true,
+    confidenceCapPct: 50,
+  });
+});
+

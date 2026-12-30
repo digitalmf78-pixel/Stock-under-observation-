@@ -1,11 +1,14 @@
+import path from 'node:path';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   agentForecastLedger,
   type AgentForecastLedgerDocument,
   type AgentForecastResolveResult,
 } from './agentForecastLedger.ts';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { nsePipeline } from './nsePipeline.ts';
 
+const DEFAULT_STATE_PATH = path.join(process.cwd(), 'data', 'research', 'agent_forecast_lifecycle_state.json');
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 const DEFAULT_MAX_PER_CYCLE = 100;
 
@@ -35,11 +38,69 @@ export interface AgentForecastLifecycleCycleResult {
   completedAtUtc: string;
 }
 
+export interface AgentForecastLifecycleState {
+  schemaVersion: 1;
+  lastProcessedForecastId: string | null;
+  totalCycles: number;
+  totalResolved: number;
+  lastCycleAt: string | null;
+  lastError: string | null;
+  lastResult: AgentForecastLifecycleCycleResult | null;
+}
+
 export interface AgentForecastLifecycleWorkerDependencies {
   ledger?: LedgerPort;
   priceSource?: PriceSourcePort;
+  statePath?: string;
   maxPerCycle?: number;
   now?: () => Date;
+}
+
+function isIsoUtc(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return false;
+  const canonical = new Date(ms).toISOString();
+  const normalized = value.replace(/\.(\d{1,3})Z$/, (_m, f: string) => '.' + f.padEnd(3, '0') + 'Z');
+  return canonical === normalized || (!normalized.includes('.') && canonical === normalized.replace(/Z$/, '.000Z'));
+}
+
+function isCycleResult(value: unknown): value is AgentForecastLifecycleCycleResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return (v.status === 'SUCCESS' || v.status === 'PARTIAL') &&
+    Number.isInteger(v.scanned) && Number(v.scanned) >= 0 &&
+    Number.isInteger(v.resolved) && Number(v.resolved) >= 0 &&
+    Number.isInteger(v.waitingForMaturity) && Number(v.waitingForMaturity) >= 0 &&
+    Number.isInteger(v.dataQualityBlocked) && Number(v.dataQualityBlocked) >= 0 &&
+    Number.isInteger(v.alreadyTerminal) && Number(v.alreadyTerminal) >= 0 &&
+    Array.isArray(v.errors) && v.errors.every((e) => typeof e === 'string') &&
+    typeof v.asOfSessionDate === 'string' &&
+    isIsoUtc(v.completedAtUtc);
+}
+
+function isLifecycleState(value: unknown): value is AgentForecastLifecycleState {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return v.schemaVersion === 1 &&
+    (v.lastProcessedForecastId === null || (typeof v.lastProcessedForecastId === 'string' && v.lastProcessedForecastId.length > 0 && v.lastProcessedForecastId.length <= 128)) &&
+    Number.isInteger(v.totalCycles) && Number(v.totalCycles) >= 0 &&
+    Number.isInteger(v.totalResolved) && Number(v.totalResolved) >= 0 &&
+    (v.lastCycleAt === null || isIsoUtc(v.lastCycleAt)) &&
+    (v.lastError === null || typeof v.lastError === 'string') &&
+    (v.lastResult === null || isCycleResult(v.lastResult));
+}
+
+function emptyState(): AgentForecastLifecycleState {
+  return {
+    schemaVersion: 1,
+    lastProcessedForecastId: null,
+    totalCycles: 0,
+    totalResolved: 0,
+    lastCycleAt: null,
+    lastError: null,
+    lastResult: null,
+  };
 }
 
 export function createAgentForecastLifecycleWorker(
@@ -47,6 +108,7 @@ export function createAgentForecastLifecycleWorker(
 ) {
   const ledger = deps.ledger ?? agentForecastLedger;
   const priceSource = deps.priceSource ?? nsePipeline;
+  const statePath = deps.statePath ?? DEFAULT_STATE_PATH;
   const maxPerCycle = deps.maxPerCycle ?? DEFAULT_MAX_PER_CYCLE;
   const now = deps.now ?? (() => new Date());
   if (!Number.isInteger(maxPerCycle) || maxPerCycle < 1 || maxPerCycle > 1000) {
@@ -54,78 +116,128 @@ export function createAgentForecastLifecycleWorker(
   }
 
   let inFlight: Promise<AgentForecastLifecycleCycleResult> | null = null;
-  let lastResult: AgentForecastLifecycleCycleResult | null = null;
-  let lastError: string | null = null;
-  let totalCycles = 0;
-  let totalResolved = 0;
-  let lastProcessedForecastId: string | null = null;
+
+  function readState(): AgentForecastLifecycleState {
+    return readJsonSafe(statePath, emptyState(), {
+      validate: isLifecycleState,
+      throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => {
+        console.warn(`[agentForecastLifecycleWorker] Recovered ${path.basename(primaryPath)} from backup`);
+      },
+    });
+  }
+
+  function writeState(state: AgentForecastLifecycleState): void {
+    atomicWriteJsonSync(statePath, state, {
+      pretty: true,
+      preserveBackup: true,
+      validate: isLifecycleState,
+    });
+  }
 
   async function runCycle(): Promise<AgentForecastLifecycleCycleResult> {
     if (inFlight) return inFlight;
     inFlight = (async () => {
-      const asOfSessionDate = priceSource.getLatestSessionRefIso();
-      const doc = ledger.read();
-      const issued = new Map<string, { symbol: string }>();
-      const terminal = new Set<string>();
-      for (const event of doc.events) {
-        if (event.eventType === 'ISSUED' && event.issue) {
-          issued.set(event.forecastId, { symbol: event.issue.symbol });
-        } else if (event.eventType !== 'ISSUED') {
-          terminal.add(event.forecastId);
+      const startedAtUtc = now().toISOString();
+      const initialState = await withFileLock(statePath, () => {
+        const current = readState();
+        writeState({
+          ...current,
+          lastCycleAt: current.lastCycleAt ?? startedAtUtc,
+        });
+        return current;
+      });
+
+      try {
+        const asOfSessionDate = priceSource.getLatestSessionRefIso();
+        const doc = ledger.read();
+        const issued = new Map<string, { symbol: string }>();
+        const terminal = new Set<string>();
+        for (const event of doc.events) {
+          if (event.eventType === 'ISSUED' && event.issue) {
+            issued.set(event.forecastId, { symbol: event.issue.symbol });
+          } else if (event.eventType !== 'ISSUED') {
+            terminal.add(event.forecastId);
+          }
         }
-      }
 
-      const allPending = Array.from(issued.entries())
-        .filter(([forecastId]) => !terminal.has(forecastId));
-      const previousIndex = lastProcessedForecastId
-        ? allPending.findIndex(([forecastId]) => forecastId === lastProcessedForecastId)
-        : -1;
-      const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allPending.length) : 0;
-      const pending = allPending.length <= maxPerCycle
-        ? allPending
-        : Array.from({ length: maxPerCycle }, (_unused, index) => allPending[(startIndex + index) % allPending.length]!);
-      let resolved = 0;
-      let waitingForMaturity = 0;
-      let dataQualityBlocked = 0;
-      let alreadyTerminal = 0;
-      const errors: string[] = [];
+        const allPending = Array.from(issued.entries())
+          .filter(([forecastId]) => !terminal.has(forecastId));
+        const previousIndex = initialState.lastProcessedForecastId
+          ? allPending.findIndex(([forecastId]) => forecastId === initialState.lastProcessedForecastId)
+          : -1;
+        const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allPending.length) : 0;
+        const pending = allPending.length <= maxPerCycle
+          ? allPending
+          : Array.from({ length: maxPerCycle }, (_unused, index) => allPending[(startIndex + index) % allPending.length]!);
+        let resolved = 0;
+        let waitingForMaturity = 0;
+        let dataQualityBlocked = 0;
+        let alreadyTerminal = 0;
+        const errors: string[] = [];
 
-      for (const [forecastId, issue] of pending) {
-        try {
-          const result = await ledger.resolveFromBars(
-            forecastId,
-            priceSource.getHistoryForSymbol(issue.symbol),
-            asOfSessionDate,
-          );
-          if (result.status === 'RESOLVED') resolved += 1;
-          else if (result.status === 'WAITING_FOR_MATURITY') waitingForMaturity += 1;
-          else if (result.status === 'DATA_QUALITY_BLOCKED') dataQualityBlocked += 1;
-          else alreadyTerminal += 1;
-        } catch (error) {
-          if (errors.length < 20) errors.push(
-            forecastId + ': ' + (error instanceof Error ? error.message : String(error)).slice(0, 250),
-          );
+        for (const [forecastId, issue] of pending) {
+          try {
+            const result = await ledger.resolveFromBars(
+              forecastId,
+              priceSource.getHistoryForSymbol(issue.symbol),
+              asOfSessionDate,
+            );
+            if (result.status === 'RESOLVED') resolved += 1;
+            else if (result.status === 'WAITING_FOR_MATURITY') waitingForMaturity += 1;
+            else if (result.status === 'DATA_QUALITY_BLOCKED') dataQualityBlocked += 1;
+            else alreadyTerminal += 1;
+          } catch (error) {
+            if (errors.length < 20) errors.push(
+              forecastId + ': ' + (error instanceof Error ? error.message : String(error)).slice(0, 250),
+            );
+          }
         }
-      }
 
-      if (pending.length > 0) lastProcessedForecastId = pending[pending.length - 1]![0];
-      const completedAtUtc = now().toISOString();
-      const result: AgentForecastLifecycleCycleResult = {
-        status: errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
-        scanned: pending.length,
-        resolved,
-        waitingForMaturity,
-        dataQualityBlocked,
-        alreadyTerminal,
-        errors,
-        asOfSessionDate,
-        completedAtUtc,
-      };
-      totalCycles += 1;
-      totalResolved += resolved;
-      lastResult = result;
-      lastError = errors.length ? errors.join('; ').slice(0, 2000) : null;
-      return result;
+        const nextProcessedId = pending.length > 0
+          ? pending[pending.length - 1]![0]
+          : initialState.lastProcessedForecastId;
+        const completedAtUtc = now().toISOString();
+        const result: AgentForecastLifecycleCycleResult = {
+          status: errors.length > 0 ? 'PARTIAL' : 'SUCCESS',
+          scanned: pending.length,
+          resolved,
+          waitingForMaturity,
+          dataQualityBlocked,
+          alreadyTerminal,
+          errors,
+          asOfSessionDate,
+          completedAtUtc,
+        };
+        const cycleError = errors.length ? errors.join('; ').slice(0, 2000) : null;
+
+        await withFileLock(statePath, () => {
+          const current = readState();
+          writeState({
+            schemaVersion: 1,
+            lastProcessedForecastId: nextProcessedId,
+            totalCycles: current.totalCycles + 1,
+            totalResolved: current.totalResolved + resolved,
+            lastCycleAt: completedAtUtc,
+            lastError: cycleError,
+            lastResult: result,
+          });
+        });
+        return result;
+      } catch (err) {
+        const failedAtUtc = now().toISOString();
+        const errMsg = (err instanceof Error ? err.message : String(err)).slice(0, 2000);
+        await withFileLock(statePath, () => {
+          const current = readState();
+          writeState({
+            ...current,
+            totalCycles: current.totalCycles + 1,
+            lastCycleAt: failedAtUtc,
+            lastError: errMsg,
+          });
+        }).catch(() => undefined);
+        throw err;
+      }
     })().finally(() => {
       inFlight = null;
     });
@@ -133,14 +245,17 @@ export function createAgentForecastLifecycleWorker(
   }
 
   function getStatus() {
+    const state = readState();
     return {
       running: inFlight !== null,
-      totalCycles,
-      totalResolved,
-      lastError,
-      lastResult,
-      lastProcessedForecastId,
+      totalCycles: state.totalCycles,
+      totalResolved: state.totalResolved,
+      lastCycleAt: state.lastCycleAt,
+      lastError: state.lastError,
+      lastResult: state.lastResult,
+      lastProcessedForecastId: state.lastProcessedForecastId,
       maxPerCycle,
+      persistedState: state,
       limitations: [
         'This worker resolves already-issued forecasts only; it does not generate new forecasts.',
         'It runs inside the Node server process and stops when that process stops or sleeps.',

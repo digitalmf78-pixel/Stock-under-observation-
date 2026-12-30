@@ -30,27 +30,29 @@ function event(eventTimeUtc: string) {
   return { eventId: 'a'.repeat(64), eventTimeUtc };
 }
 
-test('maps pre-open event to same date and computes PIT 1/3/5-session returns and five-session excursions', () => {
+test('maps pre-open event to same date and computes PIT strict post-event 1/3/5-session returns and five-session excursions', () => {
   const history = [
     bar('2026-11-30', 100, { high: 101, low: 99 }),
-    bar('2026-12-01', 101, { high: 103, low: 100 }),
-    bar('2026-12-02', 102, { high: 104, low: 100 }),
-    bar('2026-12-03', 103, { high: 110, low: 98 }),
-    bar('2026-12-04', 104, { high: 105, low: 97 }),
-    bar('2026-12-07', 105, { high: 106, low: 99 }),
+    bar('2026-12-01', 101, { high: 103, low: 100 }), // event session (T+0)
+    bar('2026-12-02', 102, { high: 104, low: 100 }), // T+1
+    bar('2026-12-03', 103, { high: 110, low: 98 }),  // T+2
+    bar('2026-12-04', 104, { high: 105, low: 97 }),  // T+3
+    bar('2026-12-07', 105, { high: 106, low: 99 }),  // T+4
+    bar('2026-12-08', 106, { high: 107, low: 100 }), // T+5
   ];
-  const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-07');
+  const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-08');
   assert.equal(result.status, 'READY');
   assert.equal(result.priceSource, 'EXISTING_NSE_BHAVCOPY_EOD');
-  assert.equal(result.asOfSessionDate, '2026-12-07');
+  assert.equal(result.asOfSessionDate, '2026-12-08');
   assert.equal(result.eventLocalDate, '2026-12-01');
   assert.equal(result.eventLocalTime, '09:00');
   assert.equal(result.alignment, 'SAME_DATE');
   assert.equal(result.baselineSessionDate, '2026-11-30');
   assert.equal(result.eventSessionDate, '2026-12-01');
-  assert.equal(result.returnAfter1SessionPct, 1);
-  assert.equal(result.returnAfter3SessionsPct, 3);
-  assert.equal(result.returnAfter5SessionsPct, 5);
+  assert.equal(result.eventSessionReturnPct, 1);
+  assert.equal(result.returnAfter1SessionPct, 2);
+  assert.equal(result.returnAfter3SessionsPct, 4);
+  assert.equal(result.returnAfter5SessionsPct, 6);
   assert.equal(result.maxFavorableExcursion5SessionsPct, 10);
   assert.equal(result.maxAdverseExcursion5SessionsPct, -3);
   assert.equal(result.causalStatus, 'NOT_ESTABLISHED');
@@ -80,8 +82,9 @@ test('maps after-close event to the next available EQ bar and never attributes t
     bar('2026-12-04', 104),
     bar('2026-12-07', 105),
     bar('2026-12-08', 106),
+    bar('2026-12-09', 106),
   ];
-  const result = buildAgentEventPriceContext(event('2026-12-01T10:01:00.000Z'), 'ABC', history, '2026-12-08');
+  const result = buildAgentEventPriceContext(event('2026-12-01T10:01:00.000Z'), 'ABC', history, '2026-12-09');
   assert.equal(result.eventLocalTime, '15:31');
   assert.equal(result.alignment, 'AFTER_CLOSE_NEXT_SESSION');
   assert.equal(result.eventSessionDate, '2026-12-02');
@@ -109,16 +112,16 @@ test('enforces as-of cutoff and leaves incomplete horizons null', () => {
   const history = [
     bar('2026-12-01', 100),
     bar('2026-12-02', 101),
-    bar('2026-12-03', 102),
-    bar('2026-12-04', 103),
+    bar('2026-12-03', 102), // T+1
+    bar('2026-12-04', 103), // T+2
     bar('2026-12-07', 104),
     bar('2026-12-08', 150),
   ];
   const result = buildAgentEventPriceContext(event('2026-12-02T03:00:00.000Z'), 'ABC', history, '2026-12-04');
   assert.equal(result.status, 'PARTIAL');
-  assert.equal(result.observedSessionCount, 3);
-  assert.equal(result.returnAfter1SessionPct, 1);
-  assert.equal(result.returnAfter3SessionsPct, 3);
+  assert.equal(result.observedSessionCount, 2);
+  assert.equal(result.returnAfter1SessionPct, 2);
+  assert.equal(result.returnAfter3SessionsPct, null);
   assert.equal(result.returnAfter5SessionsPct, null);
   assert.equal(result.maxFavorableExcursion5SessionsPct, null);
   assert.equal(result.lastObservedSessionDate, '2026-12-04');
