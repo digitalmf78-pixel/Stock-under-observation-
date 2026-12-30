@@ -1013,3 +1013,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Current source verification: 1,335 unit/regression tests passed, 0 failed, 1 skipped; Typecheck, Lint, Build, production runner and Module 12 Frozen Replay all passed.
 - Current PR head `b6d5723053accac6820fb3d52a2928c8937c0c73` is documentation-only after the verified source commit. It has no separate CI run.
 - “Source CI PASS” does not mean merged, active in AI Studio, live SQL-ready, multi-instance durable or deployment-verified. PR #232 remains Draft/unmerged.
+
+
+## Security audit continuation — S0-34 Admin first-claim concurrency (2026-12-30)
+
+- Inspected the current Draft PR branch implementation of `server/adminAuth.ts` and its setup route in `server.ts`.
+- Confirmed `activeClaimLocks` is a module-level in-memory `Set` keyed by `storePath`. It protects concurrent requests only inside one Node process; it does not provide cross-process compare-and-set around `getConfiguredSource()` / `readClaimedStore()` followed by `atomicWriteJsonSync()`.
+- If two runtime processes/instances can access the same claim store, both can observe `unclaimed` and both can proceed. Their writes can race; one caller may receive a token for a passcode that is not the final persisted passcode. This is a confirmed source-level concurrency gap; actual AI Studio instance topology and shared-storage behavior remain unverified.
+- Recorded as **S0-34 — HIGH — OPEN** in `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`. Required fix: atomic first-claim operation on a verified shared durable store, with a two-process race regression proving exactly one winner and restart consistency.
+- Distinct from AIMI-24-60: S0-34 specifically affects the security-sensitive first-admin credential claim operation; AIMI-24-60 describes general process-local JSON lock limitations across Event Store / Casebook operations.
+- No source-code fix, test execution, database write, migration, merge, AI Studio sync, publish, billing or secret change was performed.
