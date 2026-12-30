@@ -118,7 +118,8 @@ interface SectorWatchDeskSnapshot {
   dampedSectors: string[];
   topSectors: SectorWatchEntry[];
   laggingSectors: SectorWatchEntry[];
-  announcementRiskCount: number;
+  announcementCoverageStatus: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE';
+  announcementRiskCount: number | null;
   announcementRedFlags: Array<{
     symbol: string;
     headline: string;
@@ -878,7 +879,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   heavyweightDivergenceDamped: {sec?.heavyweightDampedCount ?? 'UNAVAILABLE'}
                 </span>
                 <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800">
-                  Filing Red Flags: {sec?.announcementRiskCount ?? 'UNAVAILABLE'}
+                  Filing Red Flags: {sec?.announcementRiskCount ?? 'UNAVAILABLE'} ({sec?.announcementCoverageStatus ?? 'UNAVAILABLE'})
                 </span>
               </div>
 

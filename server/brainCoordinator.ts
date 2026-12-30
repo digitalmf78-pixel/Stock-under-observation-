@@ -633,7 +633,7 @@ function buildDeterministicExecutiveBrief(params: {
   const lines = [
     `• रडार लॉगबुक: ${params.radar.observingCount} वॉचलिस्ट, ${params.radar.triggeredCount} ट्रिगर (${params.radar.newTransitionsTodayCount} नए आज), विन रेट ${winTxt}`,
     `• ब्रेकआउट स्थिरता: SL/फ़ेलियर दर ${failTxt} | इंस्टिट्यूशनल: ${params.institutional.officialFundamentalsCount} आधिकारिक XBRL/BSE, ${params.institutional.distributionTrapCount ?? 'UNAVAILABLE'} डिस्ट्रीब्यूशन ट्रैप, डील स्रोत: ${cleanDealsProvenance || 'UNAVAILABLE'}`,
-    `• सेक्टर वॉच (${params.sector.feedSource}): लीडर ${topSector}, डैम्प्ड ${params.sector.heavyweightDampedCount}, फ़ाइलिंग जोखिम ${params.sector.announcementRiskCount}`,
+    `• सेक्टर वॉच (${params.sector.feedSource}): लीडर ${topSector}, डैम्प्ड ${params.sector.heavyweightDampedCount}, फ़ाइलिंग जोखिम ${params.sector.announcementRiskCount ?? 'UNAVAILABLE'} (${params.sector.announcementCoverageStatus})`,
     `• स्ट्रैटेजी डिस्कवरी (${params.strategyDiscovery.activated ? 'सक्रिय' : 'निष्क्रिय'}): ${readyCount} तैयार, ${shadowCount} शैडो टेस्टिंग`,
     ...(params.trendTemplateSummary ? [`• ट्रेंड टेम्पलेट: ${params.trendTemplateSummary.hinglishOverview}`] : []),
     ...(params.forecastContext
