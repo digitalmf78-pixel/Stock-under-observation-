@@ -146,6 +146,7 @@ import {
   getLiveSectorRotationDashboard,
 } from './server/services/liveSectorFeedService.ts';
 import {
+  buildMarketAnnouncementScopeFingerprint,
   getMarketAnnouncementsDashboard,
   loadCachedMarketAnnouncementsSnapshot,
 } from './server/services/marketAnnouncementFeed.ts';
@@ -883,7 +884,7 @@ export function buildDailyEodDigestPayload(params: {
   };
 }
 
-async function gatherActiveShortlistForAnnouncements() {
+async function gatherActiveShortlistForAnnouncements(asOfDate?: string) {
   const screenerRows = nsePipeline.getAllScreenerRows();
   const swingRadar = await nsePipeline.getSwingRadarSummary({
     maxItems: 60,
@@ -912,7 +913,7 @@ async function gatherActiveShortlistForAnnouncements() {
     swingRadarItems: swingRadar.items,
     logbookRows,
     footprintRecords: footprintScan.records,
-    asOfDate: nsePipeline.getLatestSessionRefIso() || undefined,
+    asOfDate: asOfDate?.trim() || nsePipeline.getLatestSessionRefIso() || undefined,
   };
 }
 
@@ -3084,8 +3085,10 @@ export async function createExpressApp(
             newsItemsBySymbol.set(sym, cached.items);
           }
         }
+        const announcementScope = await gatherActiveShortlistForAnnouncements(sessionDate);
         const annSnapForDigest = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
           asOfDate: sessionDate || undefined,
+          scopeFingerprint: buildMarketAnnouncementScopeFingerprint(announcementScope),
         });
         const sectorBySymDigest = new Map<string, string>();
         for (const [sKey, sRow] of ctx.screenerBySymbol ?? []) {

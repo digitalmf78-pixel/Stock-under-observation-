@@ -720,14 +720,13 @@ export function loadCachedMarketAnnouncementsSnapshot(
       totalFetched: filtered.length,
     };
   };
-  if (useSharedMem && memoryCache?.data &&
-      (scopeFingerprint === null || memoryCache.scopeFingerprint === scopeFingerprint)) {
+  if (useSharedMem && memoryCache?.data && memoryCache.scopeFingerprint === scopeFingerprint) {
     return applyPitFilter(memoryCache.data);
   }
   const file = getCacheFilePath(rootDir);
   if (!fs.existsSync(file)) return null;
   const parsed = readJsonSafe<MarketAnnouncementsResponse | null>(file, null);
-  if (parsed && scopeFingerprint !== null && parsed.sourceMeta?.scopeFingerprint !== scopeFingerprint) return null;
+  if (parsed && (parsed.sourceMeta?.scopeFingerprint ?? null) !== scopeFingerprint) return null;
   if (parsed && Array.isArray(parsed.items)) {
     const seen = new Set<string>();
     parsed.items = parsed.items.map((item, idx) => {
