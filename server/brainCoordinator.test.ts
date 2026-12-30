@@ -21,7 +21,7 @@ import {
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiSynthesisNumbers } from './brainCoordinator.ts';
+import { buildMacroNewsEvidence, loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiSynthesisNumbers } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -2560,4 +2560,20 @@ test('Gemini synthesis validator rejects unsupported numeric claims and accepts 
   const rejected = validateGeminiSynthesisNumbers('The stock will rise 99% in 7 sessions.', evidence);
   assert.equal(rejected.valid, false);
   assert.deepEqual(rejected.unsupportedNumbers, ['99', '7']);
+});
+
+
+test('macro news evidence is PIT-bounded, seven-day limited, and only emits safe HTTPS links', () => {
+  const cutoff = '2026-12-30T12:00:00.000Z';
+  const rows = [
+    { title: 'Fresh global news', url: 'https://www.reuters.com/world/example', source: 'Reuters', publishedAtUtc: '2026-12-30T10:00:00.000Z', category: 'GEOPOLITICAL', horizon: 'STRUCTURAL', matchedRule: 'geo', negativeSectors: ['Energy'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE', freshnessStatus: 'FRESH' },
+    { title: 'Future item', url: 'https://www.reuters.com/future', source: 'Reuters', publishedAtUtc: '2026-12-30T13:00:00.000Z', category: 'GENERAL', horizon: 'TEMPORARY', matchedRule: 'future', negativeSectors: [], positiveSectors: [], sentiment: 'NEUTRAL' },
+    { title: 'Old item', url: 'https://www.reuters.com/old', source: 'Reuters', publishedAtUtc: '2026-12-20T10:00:00.000Z', category: 'GENERAL', horizon: 'TEMPORARY', matchedRule: 'old', negativeSectors: [], positiveSectors: [], sentiment: 'NEUTRAL' },
+    { title: 'Unsafe link item', url: 'http://example.com/story', source: 'RSS', publishedAtUtc: '2026-12-30T09:00:00.000Z', category: 'GENERAL', horizon: 'TEMPORARY', matchedRule: 'http', negativeSectors: [], positiveSectors: [], sentiment: 'NEUTRAL' },
+  ] as any;
+  const result = buildMacroNewsEvidence(rows, cutoff);
+  assert.equal(result.length, 2);
+  assert.equal(result[0]?.sourceUrl, 'https://www.reuters.com/world/example');
+  assert.equal(result[1]?.sourceUrl, null);
+  assert.ok(result.every((item) => item.publishedAtUtc <= cutoff));
 });

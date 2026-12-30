@@ -655,6 +655,34 @@ function buildDeterministicExecutiveBrief(params: {
   return lines.join('\n');
 }
 
+export function buildMacroNewsEvidence(items: ReadonlyArray<MacroNewsItem>, asOfCutoffUtc: string): NonNullable<BrainBriefSnapshot['macroNewsEvidence']> {
+  const cutoffMs = Date.parse(asOfCutoffUtc);
+  if (!Number.isFinite(cutoffMs)) return [];
+  return items
+    .filter((item) => {
+      const publishedMs = Date.parse(item.publishedAtUtc);
+      return Number.isFinite(publishedMs) && publishedMs <= cutoffMs &&
+        publishedMs >= cutoffMs - 7 * 24 * 60 * 60 * 1000;
+    })
+    .sort((a, b) => b.publishedAtUtc.localeCompare(a.publishedAtUtc))
+    .slice(0, 30)
+    .map((item) => {
+      let sourceUrl: string | null = null;
+      try {
+        const url = new URL(item.url);
+        if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) sourceUrl = url.toString();
+      } catch { /* no clickable link for an unsafe source */ }
+      return {
+        title: item.title.slice(0, 240), source: item.source, sourceUrl,
+        publishedAtUtc: item.publishedAtUtc, category: item.category,
+        horizon: item.horizon, sentiment: item.sentiment,
+        freshnessStatus: item.freshnessStatus ?? 'UNAVAILABLE',
+        positiveSectors: item.positiveSectors.slice(0, 10),
+        negativeSectors: item.negativeSectors.slice(0, 10),
+      };
+    });
+}
+
 async function loadPointInTimeCasebookEvidence(asOfCutoffUtc: string): Promise<NonNullable<BrainBriefSnapshot['eventCasebookEvidence']>> {
   const cutoffMs = Date.parse(asOfCutoffUtc);
   if (!Number.isFinite(cutoffMs)) return { status: 'UNAVAILABLE', asOfCutoffUtc, excludedCount: 0, items: [] };
@@ -900,7 +928,7 @@ async function runSilentBrainCoordinatorUnlocked(
       geminiSynthesis: { attempted: false, status: 'INPUTS_UNAVAILABLE', failureReason: reason },
       feedHealth: {
         announcements: { status: 'UNAVAILABLE', fetchedAtUtc: null, error: reason },
-        macroNews: { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null },
+        macroNews: { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null, error: reason },
         catalystSidecar: { status: 'ERROR', itemCount: 0, warningsCount: 0, errors: [reason] },
         casebook: { status: 'UNAVAILABLE', itemCount: 0, excludedCount: 0 },
         sectorRotation: { status: 'UNAVAILABLE', fetchedAtUtc: null, error: reason },
@@ -917,30 +945,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const sessionDate = (inputs.sessionDate || '').trim();
   const casebookCutoffUtc = new Date().toISOString();
   const eventCasebookEvidence = await loadPointInTimeCasebookEvidence(casebookCutoffUtc);
-  const macroCutoffMs = Date.parse(casebookCutoffUtc);
-  const macroNewsEvidence = (inputs.macroNewsItems ?? [])
-    .filter((item) => {
-      const publishedMs = Date.parse(item.publishedAtUtc);
-      return Number.isFinite(publishedMs) && publishedMs <= macroCutoffMs &&
-        publishedMs >= macroCutoffMs - 7 * 24 * 60 * 60 * 1000;
-    })
-    .sort((a, b) => b.publishedAtUtc.localeCompare(a.publishedAtUtc))
-    .slice(0, 30)
-    .map((item) => {
-      let sourceUrl: string | null = null;
-      try {
-        const url = new URL(item.url);
-        if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) sourceUrl = url.toString();
-      } catch { /* no clickable link for an unsafe source */ }
-      return {
-        title: item.title.slice(0, 240), source: item.source, sourceUrl,
-        publishedAtUtc: item.publishedAtUtc, category: item.category,
-        horizon: item.horizon, sentiment: item.sentiment,
-        freshnessStatus: item.freshnessStatus ?? 'UNAVAILABLE',
-        positiveSectors: item.positiveSectors.slice(0, 10),
-        negativeSectors: item.negativeSectors.slice(0, 10),
-      };
-    });
+  const macroNewsEvidence = buildMacroNewsEvidence(inputs.macroNewsItems ?? [], casebookCutoffUtc);
   const forecastSymbols = Array.from(new Set(
     (inputs.logbook?.rows ?? [])
       .map((row) => (row?.symbol || '').trim().toUpperCase())
@@ -1154,7 +1159,7 @@ async function runSilentBrainCoordinatorUnlocked(
   );
   const feedHealth: NonNullable<BrainBriefSnapshot['feedHealth']> = {
     announcements: inputs.feedHealth?.announcements ?? { status: inputs.announcementsSnapshot?.status === 'OK' ? 'OK' : inputs.announcementsSnapshot?.items?.length ? 'PARTIAL' : 'UNAVAILABLE', fetchedAtUtc: inputs.announcementsSnapshot?.fetchedAtUtc ?? null, error: inputs.announcementsSnapshot?.sourceMeta?.nseLastError ?? inputs.announcementsSnapshot?.sourceMeta?.bseLastError ?? null },
-    macroNews: inputs.feedHealth?.macroNews ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null },
+    macroNews: inputs.feedHealth?.macroNews ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null, error: null },
     catalystSidecar: { status: sidecarSnap.freshness, itemCount: sidecarSnap.itemsCount, warningsCount: sidecarSnap.warningsCount, errors: sidecarSnap.feedErrors.slice(0, 5) },
     casebook: { status: eventCasebookEvidence.status, itemCount: eventCasebookEvidence.items.length, excludedCount: eventCasebookEvidence.excludedCount },
   };
