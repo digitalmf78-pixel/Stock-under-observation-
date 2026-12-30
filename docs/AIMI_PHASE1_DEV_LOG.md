@@ -966,3 +966,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - AIMI-24-63 implementation computes canonical immutable content hash from persisted event fields at replay time (not a separate persisted hash field); exact replay is idempotent, changed content conflicts. `observedAtUtc` is excluded as volatile.
 - AIMI-24-62/63/64/65 remain CODED — CI PENDING. A GitHub connector commit did not expose a way to dispatch the existing workflows manually; no CI success is claimed.
 - PR #232 remains Draft/unmerged. No AI Studio sync/publish, SQL operation, migration or secret change.
+
+### 2026-12-30 — Retention and capacity cross-store audit continuation
+
+- Re-inspected `agentForecastLedger`, `agentEventStore`, `agentEventCasebook`, `filePersistence` and the Event Consumer failure path.
+- Confirmed the existing distinct capacity blockers remain open: AIMI-24-51 (Forecast Ledger 50,000 events / 128 MiB with no rollover), AIMI-24-61 (Event Store evicts terminal records and their dedupe history at 10,000), S0-30 (250 evidence refs per case; overflow throws and consumer retries/fails), S0-31 (20,000 Casebook cases; overflow throws), S0-32 (64 KiB per payload and 10,000 events but no aggregate serialized-byte budget; whole-file read/write plus `.bak` can exceed safe heap/disk budget).
+- No cap was raised and no history was deleted. A safe solution needs immutable archive/segment storage, durable dedupe lookup, PIT-compatible reads, atomic rollover/restart recovery and backpressure that does not terminal-fail otherwise valid events. A simple truncation or larger cap is not acceptable.
+- No additional independent retention defect was confirmed beyond these registered findings during this pass.
+- These capacity items remain OPEN / DESIGN REQUIRED; no code change made for them. JSON remains authoritative; SQL/multi-host work remains blocked pending runtime and migration verification.
