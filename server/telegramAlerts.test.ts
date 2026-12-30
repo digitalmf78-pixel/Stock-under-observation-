@@ -8,6 +8,7 @@ import {
   buildCriticalAlertDedupKey,
   escapeTelegramHtml,
   getTelegramAlertsMode,
+  getTelegramAlertsPersistenceStatus,
   getTelegramSymbolCooldownMinutes,
   partitionAndFormatDailyEodDigest,
   reloadTelegramAlertsStateFromDiskForTesting,
@@ -1785,4 +1786,32 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
     assert.ok(out.includes('WARNCO [BEARISH_WARNING]: SEBI show cause notice received'));
     assert.ok(out.includes('POSCO [ORDER_WIN]: Won ₹300 Cr order'));
   });
+
+  it('reports when a Telegram digest was sent but dedup persistence failed', async () => {
+    process.env.TELEGRAM_BOT_TOKEN = 'test_token';
+    process.env.TELEGRAM_CHAT_ID = 'test_chat';
+    process.env.TELEGRAM_ALERTS_MODE = 'DIGEST_ONLY';
+    setTelegramAlertsStatePathForTesting(tmpDir);
+    globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+
+    const sent = await sendBrainDailyDigestTelegramAlert({
+      sessionDate: '2026-12-30',
+      marketRegime: 'CAUTION_50_PCT',
+      summaryText: 'Persistence failure test',
+      anomalyCount: 0,
+      nowMs: Date.UTC(2026, 11, 30, 12, 0, 0),
+    });
+
+    assert.equal(sent, true);
+    assert.equal(getTelegramAlertsPersistenceStatus(), 'SENT_BUT_DEDUP_UNPERSISTED');
+    assert.equal(await sendBrainDailyDigestTelegramAlert({
+      sessionDate: '2026-12-30',
+      marketRegime: 'CAUTION_50_PCT',
+      summaryText: 'Duplicate attempt',
+      anomalyCount: 0,
+      nowMs: Date.UTC(2026, 11, 30, 12, 1, 0),
+    }), false);
+    assert.equal(getTelegramAlertsPersistenceStatus(), 'ALREADY_DEDUPED');
+  });
+
 });
