@@ -1027,3 +1027,14 @@ Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, 
 - **Required fix:** bound each per-forecast text array to two entries and context-level limitations to five, while preserving original total counts and explicit truncation flags. Do not mutate the Forecast Ledger or discard source evidence from persisted records.
 - **Regression tests:** stress the prompt with 300 forecasts and 20 entries per text array; assert the projected Gemini prompt remains below the existing 12 KiB bound. The ordinary prompt-size test now allows up to 8 KiB to account for the added compact evidence sections.
 - **Status:** CODED in PR #232 commit `43750b4a`; exact-head CI pending.
+
+
+## AIMI-24-87 — Bound SQL worker checkpoint metadata
+
+- **Severity:** MEDIUM (diagnostic payload / storage resource control).
+- **Affected files/call-sites:** `server/agentWorkerCheckpoint.ts`; checkpoint mirror calls from feed poller, event consumer, forecast lifecycle/generation and price-context refresh workers.
+- **Root cause:** the projection capped the top-level error list but copied arbitrary worker `metadata` without a serialized-size bound. Price Context also includes its error list inside metadata while passing it separately, allowing unusually large diagnostic arrays to expand the JSONB checkpoint payload.
+- **Impact:** a large or non-serializable worker diagnostic object could create oversized SQL checkpoint writes, consume storage/network resources, or fail the optional mirror repeatedly. Worker execution remains isolated, but the supposed bounded checkpoint contract was incomplete.
+- **Required fix:** cap serialized metadata at 12 KiB. Preserve ordinary metadata unchanged; when it exceeds the cap or cannot be serialized, store a compact truncation summary with original byte count (when available), key count and up to 20 bounded key names. Keep the existing bounded top-level error summary and never let diagnostics block the worker.
+- **Regression tests:** large nested error metadata must produce a cursor JSON no larger than 12 KiB and expose truncation metadata; circular/non-serializable metadata must fail closed to a bounded summary without throwing.
+- **Status:** CODED in Draft PR #232; exact-head CI pending. No live SQL writes were performed.
