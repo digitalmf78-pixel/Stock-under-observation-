@@ -399,6 +399,16 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         );
         if (sameSessionIssue) return { event: sameSessionIssue, duplicate: true };
       }
+      if (event.eventType !== 'ISSUED') {
+        if (!getIssuedForecast(doc.events, event.forecastId)) throw new Error('FORECAST_NOT_FOUND');
+        const currentLifecycle = latestLifecycle(doc.events, event.forecastId);
+        if (currentLifecycle && currentLifecycle.eventType !== 'ISSUED') {
+          throw new Error('FORECAST_ALREADY_TERMINAL');
+        }
+        if (event.eventType === 'SUPERSEDED' && !getIssuedForecast(doc.events, event.supersededByForecastId!)) {
+          throw new Error('FORECAST_NOT_FOUND');
+        }
+      }
       if (doc.events.length >= maxEvents) throw new Error('FORECAST_LEDGER_CAPACITY_REACHED');
       const next: AgentForecastLedgerDocument = {
         ...doc,
@@ -409,7 +419,8 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       if (Buffer.byteLength(JSON.stringify(next), 'utf8') > AGENT_FORECAST_LEDGER_MAX_BYTES) {
         throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
       }
-      atomicWriteJsonSync(ledgerPath, next, { pretty: true, preserveBackup: true });
+      if (!isLedgerDocument(next, maxEvents)) throw new Error('FORECAST_LEDGER_TRANSITION_INVALID');
+      atomicWriteJsonSync(ledgerPath, next, { pretty: true, preserveBackup: true, validate: (value) => isLedgerDocument(value, maxEvents) });
       return { event, duplicate: false };
     });
   }
