@@ -1073,6 +1073,7 @@ export interface AnnouncementSourceMeta {
   consecutiveFailures?: number;
   lastGoodAt?: string | null;
   preservedVerifiedCount?: number;
+  scopeFingerprint?: string;
 }
 
 export interface SectorSympathyPeer {

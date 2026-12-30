@@ -676,8 +676,8 @@ export function buildSectorCatalystSummaries(params: {
   );
 }
 
-let memoryCache: { fetchedAtMs: number; data: MarketAnnouncementsResponse } | null = null;
-let inFlightPromise: Promise<MarketAnnouncementsResponse> | null = null;
+let memoryCache: { fetchedAtMs: number; scopeFingerprint: string | null; data: MarketAnnouncementsResponse } | null = null;
+const inFlightPromises = new Map<string, Promise<MarketAnnouncementsResponse>>();
 
 /**
  * Non-blocking synchronous read of the last cached market/weekend announcements snapshot.
@@ -703,10 +703,11 @@ function isDefaultRootDir(rootDir?: string): boolean {
 
 export function loadCachedMarketAnnouncementsSnapshot(
   rootDir = process.cwd(),
-  options?: { asOfDate?: string }
+  options?: { asOfDate?: string; scopeFingerprint?: string }
 ): MarketAnnouncementsResponse | null {
   const useSharedMem = isDefaultRootDir(rootDir);
   const asOfDate = options?.asOfDate?.trim() || '';
+  const scopeFingerprint = options?.scopeFingerprint ?? null;
   const applyPitFilter = (snap: MarketAnnouncementsResponse): MarketAnnouncementsResponse => {
     if (!asOfDate || !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) return snap;
     const filtered = snap.items.filter((item) =>
@@ -719,10 +720,14 @@ export function loadCachedMarketAnnouncementsSnapshot(
       totalFetched: filtered.length,
     };
   };
-  if (useSharedMem && memoryCache?.data) return applyPitFilter(memoryCache.data);
+  if (useSharedMem && memoryCache?.data &&
+      (scopeFingerprint === null || memoryCache.scopeFingerprint === scopeFingerprint)) {
+    return applyPitFilter(memoryCache.data);
+  }
   const file = getCacheFilePath(rootDir);
   if (!fs.existsSync(file)) return null;
   const parsed = readJsonSafe<MarketAnnouncementsResponse | null>(file, null);
+  if (parsed && scopeFingerprint !== null && parsed.sourceMeta?.scopeFingerprint !== scopeFingerprint) return null;
   if (parsed && Array.isArray(parsed.items)) {
     const seen = new Set<string>();
     parsed.items = parsed.items.map((item, idx) => {
@@ -757,7 +762,7 @@ export function loadCachedMarketAnnouncementsSnapshot(
 
     if (useSharedMem) {
       const fetchedMs = Date.parse(parsed.fetchedAtUtc) || 0;
-      memoryCache = { fetchedAtMs: fetchedMs, data: parsed };
+      memoryCache = { fetchedAtMs: fetchedMs, scopeFingerprint: parsed.sourceMeta?.scopeFingerprint ?? null, data: parsed };
     }
     return applyPitFilter(parsed);
   }
@@ -1146,6 +1151,31 @@ async function fetchBusinessNewsRssItems(): Promise<{
   };
 }
 
+export function buildMarketAnnouncementScopeFingerprint(params: {
+  screenerRows: ReadonlyArray<ScreenerRow>;
+  swingRadarItems?: ReadonlyArray<Pick<SwingRadarItem, 'symbol'>>;
+  logbookRows?: ReadonlyArray<Pick<RadarLogbookEntry, 'symbol' | 'observationState' | 'inSwingRadar'>>;
+  footprintRecords?: ReadonlyArray<Pick<InstitutionalFootprintRecord, 'symbol' | 'actionableBucket' | 'vetoTriggered'>>;
+  asOfDate?: string;
+}): string {
+  const normalized = {
+    asOfDate: params.asOfDate?.trim() || null,
+    screenerRows: params.screenerRows.map((row) => ({ ...row })).sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    swingRadarItems: (params.swingRadarItems ?? []).map((item) => item.symbol.trim().toUpperCase()).sort(),
+    logbookRows: (params.logbookRows ?? []).map((item) => ({
+      symbol: item.symbol.trim().toUpperCase(),
+      observationState: item.observationState,
+      inSwingRadar: item.inSwingRadar,
+    })).sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    footprintRecords: (params.footprintRecords ?? []).map((item) => ({
+      symbol: item.symbol.trim().toUpperCase(),
+      actionableBucket: item.actionableBucket,
+      vetoTriggered: item.vetoTriggered,
+    })).sort((a, b) => a.symbol.localeCompare(b.symbol)),
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
+
 export async function getMarketAnnouncementsDashboard(params: {
   screenerRows: ReadonlyArray<ScreenerRow>;
   swingRadarItems?: ReadonlyArray<Pick<SwingRadarItem, 'symbol'>>;
@@ -1164,6 +1194,17 @@ export async function getMarketAnnouncementsDashboard(params: {
       : CACHE_TTL_CLOSED_MS;
 
   const useSharedMem = isDefaultRootDir(params.rootDir);
+  const derivedAsOfDate =
+    params.asOfDate?.trim() ||
+    params.screenerRows.find((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.latestDate))?.latestDate ||
+    toIstDateIso(now);
+  const scopeFingerprint = buildMarketAnnouncementScopeFingerprint({
+    screenerRows: params.screenerRows,
+    swingRadarItems: params.swingRadarItems,
+    logbookRows: params.logbookRows,
+    footprintRecords: params.footprintRecords,
+    asOfDate: derivedAsOfDate,
+  });
 
   const isHealthySnapshot = (snap: MarketAnnouncementsResponse): boolean => {
     const bseSrc = Array.isArray(snap.sources)
@@ -1183,12 +1224,16 @@ export async function getMarketAnnouncementsDashboard(params: {
     useSharedMem &&
     !params.forceRefresh &&
     memoryCache &&
+    memoryCache.scopeFingerprint === scopeFingerprint &&
     Date.now() - memoryCache.fetchedAtMs < effectiveTtl(memoryCache.data)
   ) {
     return memoryCache.data;
   }
 
-  const priorSnapshot = loadCachedMarketAnnouncementsSnapshot(params.rootDir);
+  const priorSnapshot = loadCachedMarketAnnouncementsSnapshot(params.rootDir, {
+    asOfDate: derivedAsOfDate,
+    scopeFingerprint,
+  });
   if (!params.forceRefresh && priorSnapshot) {
     const age = Date.now() - (Date.parse(priorSnapshot.fetchedAtUtc) || 0);
     if (age < effectiveTtl(priorSnapshot)) {
@@ -1196,18 +1241,13 @@ export async function getMarketAnnouncementsDashboard(params: {
     }
   }
 
-  if (useSharedMem && !params.forceRefresh && inFlightPromise) {
-    return inFlightPromise;
+  if (useSharedMem && !params.forceRefresh && inFlightPromises.has(scopeFingerprint)) {
+    return inFlightPromises.get(scopeFingerprint)!;
   }
 
   const run = async (): Promise<MarketAnnouncementsResponse> => {
     const window = computeWeekendLookbackWindow(now);
     const lookup = buildScreenerLookup(params.screenerRows);
-    const derivedAsOfDate =
-      params.asOfDate?.trim() ||
-      params.screenerRows.find((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.latestDate))?.latestDate ||
-      toIstDateIso(now);
-
     const shortlistSymbols = collectActiveShortlistSymbols({
       screenerRows: params.screenerRows,
       swingRadarItems: params.swingRadarItems,
@@ -1449,6 +1489,7 @@ export async function getMarketAnnouncementsDashboard(params: {
       consecutiveFailures: fallbackRes.sourceMeta.consecutiveFailures ?? 0,
       lastGoodAt,
       preservedVerifiedCount,
+      scopeFingerprint,
     };
 
     const preservedNote =
@@ -1486,7 +1527,7 @@ export async function getMarketAnnouncementsDashboard(params: {
     }
 
     if (useSharedMem) {
-      memoryCache = { fetchedAtMs: Date.now(), data: payload };
+      memoryCache = { fetchedAtMs: Date.now(), scopeFingerprint, data: payload };
     }
     return payload;
   };
@@ -1495,9 +1536,11 @@ export async function getMarketAnnouncementsDashboard(params: {
     return run();
   }
 
-  inFlightPromise = run().finally(() => {
-    inFlightPromise = null;
+  const inFlightPromise = run().finally(() => {
+    if (inFlightPromises.get(scopeFingerprint) === inFlightPromise) {
+      inFlightPromises.delete(scopeFingerprint);
+    }
   });
-
+  if (useSharedMem) inFlightPromises.set(scopeFingerprint, inFlightPromise);
   return inFlightPromise;
 }

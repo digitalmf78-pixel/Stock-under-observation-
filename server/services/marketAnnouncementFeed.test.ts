@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildSectorCatalystSummaries,
   buildUniqueAnnouncementId,
+  buildMarketAnnouncementScopeFingerprint,
   classifyCorporateAnnouncement,
   computeWeekendLookbackWindow,
   evaluatePricedInStatus,
@@ -460,4 +461,31 @@ test('announcement classifier provenance is retained only for verified NSE/BSE n
   assert.equal(resolveMarketAnnouncementClassificationBasis({
     verified: true, sourceTier: 'NSE_ANNOUNCEMENTS', catalystType: 'BULK_BLOCK_DEAL',
   }), 'UNAVAILABLE');
+});
+
+
+test('market announcement scope fingerprint is stable to ordering and changes when shortlist or screener snapshot changes', () => {
+  const first = buildMarketAnnouncementScopeFingerprint({
+    screenerRows: [makeStock({ symbol: 'BEL' }), makeStock({ symbol: 'INFY' })],
+    swingRadarItems: [{ symbol: 'BEL' }, { symbol: 'INFY' }],
+    logbookRows: [{ symbol: 'BEL', observationState: 'OBSERVING', inSwingRadar: true }],
+    footprintRecords: [{ symbol: 'BEL', actionableBucket: 'EARLY_ACCUMULATION', vetoTriggered: false }],
+    asOfDate: '2026-12-29',
+  });
+  const reordered = buildMarketAnnouncementScopeFingerprint({
+    screenerRows: [makeStock({ symbol: 'INFY' }), makeStock({ symbol: 'BEL' })],
+    swingRadarItems: [{ symbol: 'INFY' }, { symbol: 'BEL' }],
+    logbookRows: [{ symbol: 'BEL', observationState: 'OBSERVING', inSwingRadar: true }],
+    footprintRecords: [{ symbol: 'BEL', actionableBucket: 'EARLY_ACCUMULATION', vetoTriggered: false }],
+    asOfDate: '2026-12-29',
+  });
+  const changedScope = buildMarketAnnouncementScopeFingerprint({
+    screenerRows: [makeStock({ symbol: 'BEL' }), makeStock({ symbol: 'INFY' })],
+    swingRadarItems: [{ symbol: 'BEL' }],
+    logbookRows: [{ symbol: 'BEL', observationState: 'OBSERVING', inSwingRadar: true }],
+    footprintRecords: [{ symbol: 'BEL', actionableBucket: 'EARLY_ACCUMULATION', vetoTriggered: false }],
+    asOfDate: '2026-12-29',
+  });
+  assert.equal(first, reordered);
+  assert.notEqual(first, changedScope);
 });
