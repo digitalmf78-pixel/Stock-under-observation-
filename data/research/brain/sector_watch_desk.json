@@ -1,101 +1,117 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-30",
-  "lastUpdatedUtc": "2026-12-30T17:52:04.918Z",
+  "lastUpdatedUtc": "2026-12-30T23:20:31.605Z",
   "sessionsProcessed": 8,
-  "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-30",
-  "heavyweightDampedCount": 0,
-  "dampedSectors": [],
+  "feedSource": "LIVE_DAMPED",
+  "feedAsOf": "2026-12-30T23:20:29.913Z",
+  "heavyweightDampedCount": 8,
+  "dampedSectors": [
+    "Speciality Retail",
+    "E-Retail/ E-Commerce",
+    "Auto Components & Equipments",
+    "Logistics Solution Provider",
+    "Stockbroking & Allied",
+    "Pharmaceuticals",
+    "Power Generation",
+    "Dairy Products"
+  ],
   "topSectors": [
     {
-      "sector": "Private Sector Bank",
-      "primaryChangePct": 0.84,
-      "indexChangePct": null,
-      "universeAvgChangePct": 0.84,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 59,
-      "rotationStatus": "LEADING"
-    },
-    {
-      "sector": "E-Retail/ E-Commerce",
-      "primaryChangePct": 0.73,
-      "indexChangePct": null,
-      "universeAvgChangePct": 0.73,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 60,
-      "avgDeliveryPct": 51.8,
-      "rotationStatus": "IMPROVING"
-    },
-    {
-      "sector": "Holding Company",
-      "primaryChangePct": 0.51,
-      "indexChangePct": null,
-      "universeAvgChangePct": 0.51,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 45.8,
+      "sector": "Speciality Retail",
+      "primaryChangePct": 0.57,
+      "indexChangePct": -1.81,
+      "universeAvgChangePct": 2.15,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 57.1,
+      "avgDeliveryPct": 55.9,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Speciality Retail",
-      "primaryChangePct": 0.39,
-      "indexChangePct": null,
-      "universeAvgChangePct": 0.39,
+      "sector": "LPG/CNG/PNG/LNG Supplier",
+      "primaryChangePct": 0.26,
+      "indexChangePct": 0.26,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 57.1,
-      "avgDeliveryPct": 55.9,
+      "breadthPct": 0,
+      "avgDeliveryPct": 55.7,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Hotels & Resorts",
+      "primaryChangePct": 0.11,
+      "indexChangePct": 0.11,
+      "universeAvgChangePct": -0.46,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 25,
+      "avgDeliveryPct": 57.9,
+      "rotationStatus": "WEAKENING"
+    },
+    {
+      "sector": "Residential, Commercial Projects",
+      "primaryChangePct": 0.04,
+      "indexChangePct": 0.04,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 23.5,
+      "avgDeliveryPct": 53.4,
       "rotationStatus": "LAGGING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Personal Care",
-      "primaryChangePct": -8.08,
+      "sector": "Diversified Commercial Services",
+      "primaryChangePct": null,
       "indexChangePct": null,
-      "universeAvgChangePct": -8.08,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 40.7,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Consumer Services",
-      "primaryChangePct": -6.34,
-      "indexChangePct": null,
-      "universeAvgChangePct": -6.34,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 16.7,
-      "avgDeliveryPct": 47.7,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Iron & Steel Products",
-      "primaryChangePct": -5.01,
-      "indexChangePct": null,
-      "universeAvgChangePct": -5.01,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 16.7,
-      "avgDeliveryPct": 54.5,
+      "avgDeliveryPct": 49.1,
       "rotationStatus": "LAGGING"
     },
     {
       "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
-      "primaryChangePct": -4.63,
+      "primaryChangePct": null,
       "indexChangePct": null,
-      "universeAvgChangePct": -4.63,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
       "avgDeliveryPct": 58.5,
       "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Services",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 0,
+      "avgDeliveryPct": 57.3,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Other Electrical Equipment",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 0,
+      "avgDeliveryPct": 45.2,
+      "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 11,
+  "announcementRiskCount": 9,
   "announcementRedFlags": [
     {
       "symbol": "DIVISLAB",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
+    {
+      "symbol": "ZOTA",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
       "publishedAtUtc": "2026-12-24T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
@@ -127,19 +143,12 @@
       "publishedAtUtc": "2026-12-21T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-30), covering 82 sector(s).",
-    "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement/news risk watch: 11 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-30T23:20:29.913Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Speciality Retail, E-Retail/ E-Commerce, Auto Components & Equipments, Logistics Solution Provider, Stockbroking & Allied, Pharmaceuticals, Power Generation, Dairy Products.",
+    "Announcement/news risk watch: 9 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -193,10 +202,10 @@
     },
     {
       "sessionDate": "2026-12-30",
-      "feedSource": "EOD_FALLBACK",
-      "heavyweightDampedCount": 0,
-      "announcementRiskCount": 11,
-      "topSector": "Private Sector Bank"
+      "feedSource": "LIVE_DAMPED",
+      "heavyweightDampedCount": 8,
+      "announcementRiskCount": 9,
+      "topSector": "Speciality Retail"
     }
   ]
 }
