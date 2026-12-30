@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-29T21:27:03.848Z",
+  "fetchedAtUtc": "2026-12-30T20:51:26.255Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2666,
+    "equity": 2669,
     "etf": 373,
     "reit": 3,
     "invit": 5
@@ -9976,6 +9976,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "KBUILD",
+      "companyName": "Krishna Buildspace Limited",
+      "series": "BE",
+      "isin": "INE1L6W01015",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "KCP",
       "companyName": "KCP Limited",
       "series": "EQ",
@@ -11861,7 +11868,7 @@
     {
       "symbol": "MEHTAHITEC",
       "companyName": "Mehta Hitech Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE1FZX01016",
       "instrumentType": "EQUITY"
     },
@@ -16850,6 +16857,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "SDE",
+      "companyName": "Sagar Defence Engineering Limited",
+      "series": "EQ",
+      "isin": "INE0H1W01021",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "SEAMECLTD",
       "companyName": "Seamec Limited",
       "series": "EQ",
@@ -18586,6 +18600,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "SUPREET",
+      "companyName": "Supreet Chemicals Limited",
+      "series": "EQ",
+      "isin": "INE0LDS01021",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "SUPREME",
       "companyName": "Supreme Holdings & Hospitality (India) Limited",
       "series": "EQ",
@@ -19090,7 +19111,7 @@
       "instrumentType": "EQUITY"
     },
     {
-      "symbol": "TCIEXP",
+      "symbol": "TCIEXG",
       "companyName": "TCI Express Limited",
       "series": "EQ",
       "isin": "INE586V01016",
