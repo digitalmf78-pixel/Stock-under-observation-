@@ -1099,6 +1099,8 @@ async function runSilentBrainCoordinatorUnlocked(
           source: a.source,
           exchange: a.exchange,
           sentiment: a.sentiment,
+          sourceUrl: a.attachmentUrl ?? null,
+          sourceVerification: a.verified === true && (a.source === 'NSE_FILING' || a.source === 'BSE_FILING') ? 'OFFICIAL_PRIMARY' : 'UNVERIFIED',
         })),
         brokerCallShadow: brokerBySym.get(sym) ?? null,
         observationDna: obs,

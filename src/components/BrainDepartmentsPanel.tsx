@@ -124,6 +124,8 @@ interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: string;
+    sourceUrl: string | null;
+    sourceVerification: 'OFFICIAL_PRIMARY' | 'UNVERIFIED';
     verified?: boolean;
   }>;
   findings: string[];
@@ -265,6 +267,7 @@ interface BrainBriefResponse {
       abstentionReason: string | null;
       bullCase: string;
       bearCase: string;
+      filingEvidence: Array<{ headline: string; publishedAtUtc: string | null; source: string | null; exchange: string | null; sourceUrl: string | null; sourceVerification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' }>;
       invalidatingTrigger: string;
       invalidatingPriceFloor: number | null;
       verdict: 'PROCEED_CAUTIOUS' | 'SHADOW_ONLY' | 'NO_TRADE_WAIT';

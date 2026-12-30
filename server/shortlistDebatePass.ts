@@ -34,6 +34,8 @@ export interface ShortlistDebateFilingInput {
   source?: string | null;
   exchange?: string | null;
   sentiment?: string | null;
+  sourceUrl?: string | null;
+  sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' | null;
 }
 
 export interface ShortlistDebateCandidateInput {
@@ -89,6 +91,14 @@ export interface ShortlistDebateItem {
   abstentionReason: string | null;
   bullCase: string;
   bearCase: string;
+  filingEvidence: Array<{
+    headline: string;
+    publishedAtUtc: string | null;
+    source: string | null;
+    exchange: string | null;
+    sourceUrl: string | null;
+    sourceVerification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
+  }>;
   invalidatingTrigger: string;
   invalidatingPriceFloor: number | null;
   verdict: ShortlistDebateVerdict;
@@ -432,6 +442,21 @@ export function evaluateShortlistDebateCandidate(
     abstentionReason,
     bullCase,
     bearCase,
+    filingEvidence: pitFilings.map((filing) => {
+      let sourceUrl: string | null = null;
+      try {
+        const url = new URL(String(filing.sourceUrl ?? ''));
+        if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) sourceUrl = url.toString();
+      } catch { /* no clickable link for untrusted or missing source URL */ }
+      return {
+        headline: String(filing.headline ?? '').slice(0, 180),
+        publishedAtUtc: filing.publishedAtUtc ?? null,
+        source: filing.source ?? null,
+        exchange: filing.exchange ?? null,
+        sourceUrl,
+        sourceVerification: filing.sourceVerification ?? 'UNVERIFIED',
+      };
+    }),
     invalidatingTrigger,
     invalidatingPriceFloor,
     verdict,

@@ -161,6 +161,8 @@ export interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: MarketAnnouncementsResponse['items'][number]['source'] | 'UNAVAILABLE';
+    sourceUrl: string | null;
+    sourceVerification: 'OFFICIAL_PRIMARY' | 'UNVERIFIED';
     verified: boolean;
   }>;
   findings: string[];
@@ -914,6 +916,8 @@ export function runSectorWatchDesk(params: {
       headline: (item.headline || '').slice(0, 140),
       publishedAtUtc: item.publishedAtUtc || null,
       source: item.source || 'UNAVAILABLE',
+      sourceUrl: typeof item.attachmentUrl === 'string' && /^https:\/\//i.test(item.attachmentUrl) ? item.attachmentUrl : null,
+      sourceVerification: item.verified === true && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING') ? 'OFFICIAL_PRIMARY' : 'UNVERIFIED',
       verified: item.verified === true,
     }));
 
