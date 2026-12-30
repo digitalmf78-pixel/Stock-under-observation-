@@ -201,6 +201,7 @@ export interface BrainBriefSnapshot {
 
 export interface BrainCoordinatorDeps {
   brainDir?: string;
+  now?: () => Date;
   apiKey?: string | null;
   timeoutMs?: number;
   getSessionDate?: () => string | null;
@@ -1212,6 +1213,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const sidecarSnap = deps?.catalystSidecarSnapshot ?? getCachedCatalystSidecar();
   const announcementSnapshot = inputs.announcementsSnapshot;
   const announcementFetchedAtMs = Date.parse(announcementSnapshot?.fetchedAtUtc ?? '');
+  const nowMs = now().getTime();
   const bseFilingSource = announcementSnapshot?.sources?.find((source) => source.name === 'BSE Corporate Filings');
   const completeFreshFilingCoverage = Boolean(
     sessionDate &&
@@ -1220,8 +1222,8 @@ async function runSilentBrainCoordinatorUnlocked(
     bseFilingSource?.status === 'OK' &&
     announcementSnapshot.sourceMeta?.scope === 'UNIVERSE' &&
     Number.isFinite(announcementFetchedAtMs) &&
-    announcementFetchedAtMs <= Date.now() &&
-    Date.now() - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
+    announcementFetchedAtMs <= nowMs &&
+    nowMs - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
     Date.parse(announcementSnapshot.fetchedAtUtc) <= reportCutoffMs
   );
   const feedHealth: {
