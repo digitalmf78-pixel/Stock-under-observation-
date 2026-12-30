@@ -852,6 +852,7 @@ async function runSilentBrainCoordinatorUnlocked(
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
+  const force = Boolean(options?.force);
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const previousBrief = loadCachedBrainBrief(brainDir);
 
@@ -875,6 +876,7 @@ async function runSilentBrainCoordinatorUnlocked(
         macroNews: { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null },
         catalystSidecar: { status: 'ERROR', itemCount: 0, warningsCount: 0, errors: [reason] },
         casebook: { status: 'UNAVAILABLE', itemCount: 0, excludedCount: 0 },
+        sectorRotation: { status: 'UNAVAILABLE', fetchedAtUtc: null, error: reason },
       },
       anomalies: [...previousBrief.anomalies, { severity: 'HIGH', sourceDesk: 'coordinator', title: 'Core Brain Input Loading Failed', detail: reason }].slice(0, 30),
     };
@@ -901,7 +903,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const radarRes = runRadarLogbookDesk({
     sessionDate,
     logbook: inputs.logbook,
-    force,
+    force: true,
     brainDir,
   });
   const instRes = runInstitutionalDesk({
@@ -927,7 +929,7 @@ async function runSilentBrainCoordinatorUnlocked(
     eodSectorSentiment: inputs.eodSectorSentiment,
     announcementsSnapshot: inputs.announcementsSnapshot,
     announcementAsOfDate: inputs.riskWatchAsOfDate,
-    force: force || refreshRiskWatch,
+    force: true,
     brainDir,
   });
   const stratRes = runStrategyDiscoveryDesk({
