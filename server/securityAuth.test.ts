@@ -405,3 +405,35 @@ describe('trusted proxy hop configuration', () => {
     assert.equal(limiter.getClientIp(req), '192.0.2.44');
   });
 });
+
+
+describe('logout request throttling', () => {
+  it('bounds repeated logout requests per client without sharing the login failure budget', () => {
+    const limiter = new AuthRateLimiter({ logoutWindowMs: 60_000, logoutMaxRequests: 2, loginMaxAttempts: 5 });
+    const req = {
+      headers: {},
+      socket: { remoteAddress: '203.0.113.20' },
+      app: { get: () => false },
+    } as unknown as Request;
+    const makeResponse = () => {
+      const state = { statusCode: 200, headers: {} as Record<string, string>, body: null as unknown };
+      const res = {
+        setHeader(name: string, value: string) { state.headers[name] = value; },
+        status(code: number) { state.statusCode = code; return this; },
+        json(body: unknown) { state.body = body; return this; },
+      } as unknown as Response;
+      return { res, state };
+    };
+    let nextCalls = 0;
+    const first = makeResponse();
+    limiter.logoutRateLimiter(req, first.res, () => { nextCalls += 1; });
+    const second = makeResponse();
+    limiter.logoutRateLimiter(req, second.res, () => { nextCalls += 1; });
+    const third = makeResponse();
+    limiter.logoutRateLimiter(req, third.res, () => { nextCalls += 1; });
+    assert.equal(nextCalls, 2);
+    assert.equal(third.state.statusCode, 429);
+    assert.equal(third.state.headers['Retry-After'] !== undefined, true);
+    assert.equal(limiter.checkLoginRateLimit('203.0.113.20').allowed, true);
+  });
+});

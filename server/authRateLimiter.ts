@@ -10,6 +10,8 @@ export interface RateLimiterOptions {
   loginMaxAttempts?: number;
   setupWindowMs?: number;
   setupMaxAttempts?: number;
+  logoutWindowMs?: number;
+  logoutMaxRequests?: number;
   trustProxy?: boolean;
 }
 
@@ -31,6 +33,9 @@ function normalizeClientIp(raw: string): string {
 export class AuthRateLimiter {
   private readonly loginStore = new Map<string, RateLimitEntry>();
   private readonly setupStore = new Map<string, RateLimitEntry>();
+  private readonly logoutStore = new Map<string, RateLimitEntry>();
+  private readonly logoutWindowMs: number;
+  private readonly logoutMaxRequests: number;
   private readonly loginWindowMs: number;
   private readonly loginMaxAttempts: number;
   private readonly setupWindowMs: number;
@@ -42,6 +47,8 @@ export class AuthRateLimiter {
     this.loginMaxAttempts = options?.loginMaxAttempts ?? 5; // 5 failed attempts
     this.setupWindowMs = options?.setupWindowMs ?? 15 * 60 * 1000; // 15 minutes
     this.setupMaxAttempts = options?.setupMaxAttempts ?? 3; // 3 setup attempts
+    this.logoutWindowMs = options?.logoutWindowMs ?? 60_000;
+    this.logoutMaxRequests = options?.logoutMaxRequests ?? 30;
     this.trustProxy = options?.trustProxy;
   }
 
@@ -165,11 +172,13 @@ export class AuthRateLimiter {
   public reset(): void {
     this.loginStore.clear();
     this.setupStore.clear();
+    this.logoutStore.clear();
   }
 
   public resetForIp(ip: string): void {
     this.loginStore.delete(ip);
     this.setupStore.delete(ip);
+    this.logoutStore.delete(ip);
   }
 
   public loginRateLimiter = (req: Request, res: Response, next: NextFunction): void => {
@@ -185,6 +194,29 @@ export class AuthRateLimiter {
       });
       return;
     }
+    next();
+  };
+
+  public logoutRateLimiter = (req: Request, res: Response, next: NextFunction): void => {
+    const ip = this.getClientIp(req);
+    const now = Date.now();
+    this.pruneStore(this.logoutStore, this.logoutWindowMs, now);
+    let entry = this.logoutStore.get(ip);
+    if (!entry) {
+      entry = { attempts: [] };
+      this.logoutStore.set(ip, entry);
+    }
+    if (entry.attempts.length >= this.logoutMaxRequests) {
+      const retryAfter = Math.max(1, Math.ceil((entry.attempts[0]! + this.logoutWindowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.status(429).json({
+        error: 'Too many logout requests. Please try again later.',
+        code: 'RATE_LIMIT_EXCEEDED',
+        retryAfterSeconds: retryAfter,
+      });
+      return;
+    }
+    entry.attempts.push(now);
     next();
   };
 

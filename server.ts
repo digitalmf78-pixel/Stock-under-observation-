@@ -1300,7 +1300,7 @@ export async function createExpressApp(
     });
   });
 
-  app.post('/api/auth/logout', (req, res) => {
+  app.post('/api/auth/logout', authRateLimiter.logoutRateLimiter, (req, res) => {
     adminAuth.revokeToken(req);
     res.json({ ok: true });
   });
