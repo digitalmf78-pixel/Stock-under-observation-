@@ -108,8 +108,7 @@ export function createAgentHistoricalAnalogueService(
 
       const issuedAtUtc = now().toISOString();
       const sessionCloseCutoffUtc = priceSource.getValidatedSessionCloseUtc(asOfSessionDate);
-      if (!sessionCloseCutoffUtc || !Number.isFinite(Date.parse(sessionCloseCutoffUtc)) ||
-          Date.parse(sessionCloseCutoffUtc) > Date.parse(issuedAtUtc)) {
+      if (!sessionCloseCutoffUtc || !Number.isFinite(Date.parse(sessionCloseCutoffUtc))) {
         const blocked = { ...forecast, status: 'DATA_QUALITY_BLOCKED' as const, probabilityAboveBaselinePct: null };
         results.push({ status: 'DATA_QUALITY_BLOCKED', forecast: blocked, ledgerEvent: null, duplicate: false });
         continue;

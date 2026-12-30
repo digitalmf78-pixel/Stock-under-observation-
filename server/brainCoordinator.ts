@@ -789,7 +789,7 @@ export function validateGeminiSynthesisNumbers(
   const evidenceText = JSON.stringify(evidence ?? {}).replace(/"(?:eventId|evidenceId)":"[a-f0-9]{64}"/gi, '');
   const allowed = new Set((evidenceText.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? []).map(normalize));
   const numericOutput = output.replace(/\[source:[a-f0-9]{64}\]/gi, '');
-  const outputNumbers = numericOutput.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? [];
+  const outputNumbers = numericOutput.match(/(?<![A-Za-z0-9.])\d+(?:\.\d+)?(?![\d.])/g) ?? [];
   const unsupportedNumbers = [...new Set(outputNumbers.map(normalize).filter((value) => !allowed.has(value)))].slice(0, 10);
   const evidenceRecord = evidence && typeof evidence === 'object' ? evidence as { eventCasebookEvidence?: { items?: Array<{ eventId?: string }> }; macroNewsEvidence?: Array<{ evidenceId?: string }> } : {};
   const casebookItems = evidenceRecord.eventCasebookEvidence?.items ?? [];
@@ -1453,14 +1453,17 @@ async function runSilentBrainCoordinatorUnlocked(
 
       const compactSummary = {
         sessionDate,
-        macroNewsEvidence: macroNewsEvidence.filter((item) => item.publishedAtUtc >= reportWindow.reportWindowStartUtc && item.publishedAtUtc <= reportWindow.reportWindowEndUtc).slice(0, 20),
+        totalMacroNewsEvidenceCount: macroNewsEvidence.filter((item) => item.publishedAtUtc >= reportWindow.reportWindowStartUtc && item.publishedAtUtc <= reportWindow.reportWindowEndUtc).length,
+        macroNewsEvidence: macroNewsEvidence.filter((item) => item.publishedAtUtc >= reportWindow.reportWindowStartUtc && item.publishedAtUtc <= reportWindow.reportWindowEndUtc).slice(0, 8),
         cycleType,
         reportWindowStartUtc: reportWindow.reportWindowStartUtc,
         reportWindowEndUtc: reportWindow.reportWindowEndUtc,
         eventCasebookEvidence: {
           status: eventCasebookEvidence.status, asOfCutoffUtc: eventCasebookEvidence.asOfCutoffUtc,
           excludedCount: eventCasebookEvidence.excludedCount,
-          items: eventCasebookEvidence.items.filter((item) => item.eventTimeUtc >= reportWindow.reportWindowStartUtc && item.eventTimeUtc <= reportWindow.reportWindowEndUtc).slice(0, 20),
+          totalItemsInWindow: eventCasebookEvidence.items.filter((item) => item.eventTimeUtc >= reportWindow.reportWindowStartUtc && item.eventTimeUtc <= reportWindow.reportWindowEndUtc).length,
+          truncated: eventCasebookEvidence.items.filter((item) => item.eventTimeUtc >= reportWindow.reportWindowStartUtc && item.eventTimeUtc <= reportWindow.reportWindowEndUtc).length > 8,
+          items: eventCasebookEvidence.items.filter((item) => item.eventTimeUtc >= reportWindow.reportWindowStartUtc && item.eventTimeUtc <= reportWindow.reportWindowEndUtc).slice(0, 8),
         },
         marketRegime: inputs.marketRegime,
         regimeShifted,
@@ -1468,7 +1471,7 @@ async function runSilentBrainCoordinatorUnlocked(
           status: forecastContext.status,
           asOfCutoffUtc: forecastContext.asOfCutoffUtc,
           totalForecastCount: forecastContext.forecasts.length,
-          forecasts: forecastContext.forecasts.slice(0, 10).map((f) => ({
+          forecasts: forecastContext.forecasts.slice(0, 5).map((f) => ({
             symbol: f.symbol,
             horizonSessions: f.horizon,
             target: f.target,
@@ -1646,7 +1649,7 @@ async function runSilentBrainCoordinatorUnlocked(
                   sourceUrl: driver.sourceUrl ?? null, publishedAtUtc: driver.publishedAtUtc ?? null,
                   sourceVerification: driver.sourceVerification ?? 'UNVERIFIED',
                 }))
-              ).slice(0, 8),
+              ).slice(0, 5),
             }
           : {}),
         catShadow: `SC${catalystShadowEvaluation.summaryCounts.shadowCandidate}/CX${catalystShadowEvaluation.summaryCounts.contextOnly}/RJ${catalystShadowEvaluation.summaryCounts.shadowRejected}/IN${catalystShadowEvaluation.summaryCounts.insufficientData}`,

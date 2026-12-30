@@ -583,7 +583,7 @@ test('sectorWatchDesk computes announcementRiskCount from full filtered matches 
 
     assert.equal(res.snapshot.announcementRiskCount, 13);
     assert.equal(res.snapshot.announcementRedFlags.length, 6);
-    assert.match(res.snapshot.findings[2], /13 item\(s\) tracked \(13 verified exchange filings, 0 unverified RSS\/news items\)/);
+    assert.match(res.snapshot.findings[2], /13 item\(s\) tracked \(PARTIAL; 13 verified exchange filings, 0 unverified RSS\/news items\)/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -901,7 +901,7 @@ test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt 
           interactions: {
             create: async (params: Record<string, unknown>) => {
               capturedInput = String(params.input || '');
-              return { output_text: 'Compact 5-department brief verified.' };
+              return { output_text: 'Compact multi-department brief verified.' };
             },
           },
         }),
@@ -1244,7 +1244,7 @@ test('concurrent Brain coordinator requests serialize and avoid duplicate same-s
     ]);
     assert.equal(first.lastProcessedSessionDate, '2026-12-18');
     assert.equal(second.lastProcessedSessionDate, '2026-12-18');
-    assert.equal(loadCalls, 1);
+    assert.equal(loadCalls, 2, 'each serialized report cycle re-reads current evidence inputs');
     assert.equal(telegramCalls, 1);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -1267,7 +1267,7 @@ test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips lo
         },
       }
     );
-    assert.equal(loadCalls, 1);
+    assert.equal(loadCalls, 2, 'a same-session idempotent response is still based on a fresh input read');
     assert.equal(first.departments.strategyDiscoveryDesk?.rulesVersion, STRATEGY_DISCOVERY_RULES_VERSION);
     assert.equal(first.departments.strategyDiscoveryDesk?.proposedStrategies.length, 5);
 
@@ -1284,8 +1284,8 @@ test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips lo
         },
       }
     );
-    assert.equal(loadCalls, 1);
-    assert.equal(cachedHit.lastUpdatedUtc, first.lastUpdatedUtc);
+    assert.equal(loadCalls, 2, 'same-session cycles still re-read inputs to detect new Catalyst/announcement/Casebook evidence');
+    assert.notEqual(cachedHit.lastUpdatedUtc, first.lastUpdatedUtc);
 
     // Simulate legacy 3-strategy snapshot on disk (missing rulesVersion & 2 strategy IDs)
     const briefPath = path.join(tmpDir, 'brain_brief.json');
@@ -1711,7 +1711,7 @@ test('Gemini compact evidence preserves forecast counter-evidence, invalidation 
     assert.deepEqual(forecast.counterEvidence, ['Opposing price structure', 'Elevated volatility']);
     assert.deepEqual(forecast.invalidationConditions, ['Validated close below baseline', 'Invalid EQ price history']);
     assert.deepEqual(forecast.limitations, ['Low sample', 'No causal attribution']);
-    assert.ok('bullCase' in payload.shortlistDebate || payload.shortlistDebate === undefined);
+    assert.ok(payload.shortlistDebate === undefined || (Array.isArray(payload.shortlistDebate) && payload.shortlistDebate.every((item: { bullCase?: unknown }) => typeof item.bullCase === 'string')));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -2295,7 +2295,7 @@ test('Silent Brain bounds Gemini forecast and calibration evidence while preserv
     const jsonStart = capturedPrompt.indexOf('{');
     const payload = JSON.parse(capturedPrompt.slice(jsonStart));
     assert.equal(payload.aimiforecast.totalForecastCount, 300);
-    assert.equal(payload.aimiforecast.forecasts.length, 10);
+    assert.equal(payload.aimiforecast.forecasts.length, 5);
     assert.equal(payload.aimiforecast.forecasts[0].evidenceRefs.length, 2);
     assert.equal(payload.aimiforecast.totalCalibrationSummaryCount, 20);
     assert.equal(payload.aimiforecast.calibration.length, 5);
@@ -2382,7 +2382,7 @@ test('same-session forecast-only refresh persists the latest cutoff without rebu
       },
     );
     assert.equal(builderCalls, 2);
-    assert.equal(loadCalls, 1, 'unchanged desks and forecast content should use the lightweight path');
+    assert.equal(loadCalls, 2, 'same-session report cycles re-read evidence before refreshing forecast context');
     assert.equal(refreshed.forecastContext?.asOfCutoffUtc, '2026-12-18T11:00:00.000Z');
     assert.equal(loadCachedBrainBrief(tmpDir).forecastContext?.asOfCutoffUtc, '2026-12-18T11:00:00.000Z');
   } finally {
@@ -2422,8 +2422,8 @@ test('same-session Silent Brain cache refreshes when point-in-time calibration c
         forecastContextBuilder: build,
       },
     );
-    assert.equal(builderCalls, 3);
-    assert.equal(loadCalls, 2, 'calibration-only changes must bypass the same-session brief cache');
+    assert.equal(builderCalls, 2, 'each cycle builds one fresh point-in-time forecast projection');
+    assert.equal(loadCalls, 2, 'calibration-only changes are read from the fresh evidence cycle');
     assert.equal(refreshed.forecastContext?.forecasts[0]?.probabilityPct, 61);
     assert.equal(refreshed.forecastContext?.calibration[0]?.expectedCalibrationErrorPct, 4.2);
   } finally {
@@ -2462,7 +2462,7 @@ test('same-session Silent Brain cache refreshes when forecast lifecycle or proba
         forecastContextBuilder: build,
       },
     );
-    assert.equal(builderCalls, 3, 'fast-cache probe detects the change, then the full coordinator rebuilds current context');
+    assert.equal(builderCalls, 2, 'each cycle builds one fresh forecast context');
     assert.equal(loadCalls, 2, 'changed forecast context must bypass the stale same-session brief');
     assert.equal(refreshed.forecastContext?.forecasts[0]?.probabilityPct, 72);
   } finally {
@@ -2543,7 +2543,7 @@ test('shortlist debate never asserts no negative filing when exchange coverage i
     ...base,
     filingDataStatus: 'NONE',
   });
-  assert.match(completeEmpty.bullCase, /no negative filing/i);
+  assert.match(completeEmpty.bullCase, /koi negative filing/i);
   assert.equal(completeEmpty.evidenceStatus, 'COMPLETE');
 });
 

@@ -917,11 +917,13 @@ export function runSectorWatchDesk(params: {
 
   const announcementAsOfDate = (params.announcementAsOfDate || sessionDate).trim();
   const cutoffMs = params.announcementAsOfCutoffUtc ? Date.parse(params.announcementAsOfCutoffUtc) : NaN;
-  const rawAnnouncements = (params.announcementsSnapshot?.items ?? []).filter((item) => {
-    const publishedMs = Date.parse(item.publishedAtUtc);
-    const withinCutoff = !Number.isFinite(cutoffMs) || (Number.isFinite(publishedMs) && publishedMs <= cutoffMs);
-    return withinCutoff && (!announcementAsOfDate || isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate));
-  });
+  const rawAnnouncements = announcementAsOfDate
+    ? (params.announcementsSnapshot?.items ?? []).filter((item) => {
+        const publishedMs = Date.parse(item.publishedAtUtc);
+        const withinCutoff = !Number.isFinite(cutoffMs) || (Number.isFinite(publishedMs) && publishedMs <= cutoffMs);
+        return withinCutoff && isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate);
+      })
+    : [];
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
   );

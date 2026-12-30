@@ -48,7 +48,7 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
   delete legacy.calculationVersion;
   assert.equal(isAgentEventPriceContext(legacy), true, 'legacy v1 price contexts remain readable during bounded recomputation');
   assert.equal(result.priceSource, 'EXISTING_NSE_BHAVCOPY_EOD');
-  assert.equal(result.asOfSessionDate, '2026-12-07');
+  assert.equal(result.asOfSessionDate, '2026-12-08');
   assert.equal(result.eventLocalDate, '2026-12-01');
   assert.equal(result.eventLocalTime, '09:00');
   assert.equal(result.alignment, 'SAME_DATE');

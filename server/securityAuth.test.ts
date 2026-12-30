@@ -443,7 +443,7 @@ describe('admin token revocation persistence', () => {
   it('recovers a valid revocation backup and fails closed when both copies are corrupt', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-revocation-backup-'));
     const revocationStorePath = path.join(tmpDir, '.revoked_tokens.json');
-    const secret = 'test-session-secret-for-revocation-backup-2026';
+    const secret = 'K8z!4pQv#2026_R3vocationStore_9Lx';
     try {
       const initial = createAdminAuthManager({
         storePath: path.join(tmpDir, '.admin_auth.json'),
@@ -489,7 +489,7 @@ describe('admin token revocation persistence', () => {
       storePath: path.join(tmpDir, '.admin_auth.json'),
       revocationStorePath: path.join(parentFile, '.revoked_tokens.json'),
       getEnvPasscode: () => 'Passcode!123456',
-      getSessionSecret: () => 'test-session-secret-for-revocation-write-2026',
+      getSessionSecret: () => 'R4v0k3!Persist-Key_2026_XyZ#81',
       isProduction: true,
     });
     const login = auth.loginWithPasscode('Passcode!123456');
