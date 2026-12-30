@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { agentEventCasebook } from './agentEventCasebook.ts';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { buildAgentBrainForecastContext, type AgentBrainForecastContext } from './agentBrainForecastContext.ts';
@@ -148,6 +149,7 @@ export interface BrainBriefSnapshot {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
     catalystSidecar: { status: CatalystSidecarFreshness; itemCount: number; warningsCount: number; errors: string[] };
+    casebook: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
   };
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
@@ -169,6 +171,10 @@ export interface BrainBriefSnapshot {
   catalystShadowEvaluations?: CatalystShadowEvaluationReport | null;
   catalystShadowEvaluation?: CatalystShadowEvaluationReport | null;
   forecastContext?: AgentBrainForecastContext | null;
+  eventCasebookEvidence?: {
+    status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; asOfCutoffUtc: string; excludedCount: number;
+    items: Array<{ eventId: string; eventType: string; source: string; sourceVerification: string; eventTimeUtc: string; observedAtUtc: string; ingestedAtUtc: string | null; casebookLinkedAtUtc: string | null; symbols: string[]; sectors: string[]; headline: string | null; sourceUrl: string | null; impactDirection: string; impactDirectionReason: string | null; verificationReason: string | null; macroFreshnessStatus: string | null }>;
+  };
   departments: {
     radarLogbookDesk: RadarLogbookDeskSnapshot | null;
     institutionalDesk: InstitutionalDeskSnapshot | null;
@@ -431,6 +437,8 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           catalystShadowEvaluation:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           forecastContext: isValidCachedAgentBrainForecastContext(parsed.forecastContext) ? parsed.forecastContext : null,
+          eventCasebookEvidence: isBrainRecord(parsed.eventCasebookEvidence) && Array.isArray(parsed.eventCasebookEvidence.items)
+            ? parsed.eventCasebookEvidence as BrainBriefSnapshot['eventCasebookEvidence'] : undefined,
           departments: {
             radarLogbookDesk: isValidCachedDeskSnapshot(cachedDepartments.radarLogbookDesk, 'radarLogbookDesk')
               ? cachedDepartments.radarLogbookDesk as RadarLogbookDeskSnapshot
@@ -637,6 +645,62 @@ function buildDeterministicExecutiveBrief(params: {
       : ['• इस सत्र में कोई बड़ी असंगति नहीं मिली']),
   ];
   return lines.join('\n');
+}
+
+async function loadPointInTimeCasebookEvidence(asOfCutoffUtc: string): Promise<NonNullable<BrainBriefSnapshot['eventCasebookEvidence']>> {
+  const cutoffMs = Date.parse(asOfCutoffUtc);
+  if (!Number.isFinite(cutoffMs)) return { status: 'UNAVAILABLE', asOfCutoffUtc, excludedCount: 0, items: [] };
+  try {
+    const cases = await agentEventCasebook.listCases(1000, 0, 'newest');
+    const sinceMs = cutoffMs - 30 * 24 * 60 * 60 * 1000;
+    const byEvent = new Map<string, NonNullable<BrainBriefSnapshot['eventCasebookEvidence']>['items'][number]>();
+    let excludedCount = 0;
+    const safeUrl = (value: string | null): string | null => {
+      if (!value) return null;
+      try {
+        const url = new URL(value);
+        const host = url.hostname.toLowerCase();
+        if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 2048 ||
+            ['example.com', 'example.org', 'example.net', 'localhost', '127.0.0.1'].includes(host) ||
+            host.endsWith('.example.com') || host.endsWith('.example.org') || host.endsWith('.example.net') ||
+            host.endsWith('.test') || host.endsWith('.invalid')) return null;
+        return url.toString();
+      } catch { return null; }
+    };
+    for (const item of cases) for (const evidence of item.evidence) {
+      const eventMs = Date.parse(evidence.eventTimeUtc);
+      const observedMs = Date.parse(evidence.observedAtUtc);
+      const ingestedMs = evidence.ingestedAtUtc ? Date.parse(evidence.ingestedAtUtc) : NaN;
+      const linkedMs = evidence.casebookLinkedAtUtc ? Date.parse(evidence.casebookLinkedAtUtc) : NaN;
+      if (!Number.isFinite(eventMs) || !Number.isFinite(observedMs) || !Number.isFinite(ingestedMs) ||
+          !Number.isFinite(linkedMs) || eventMs < sinceMs || eventMs > cutoffMs ||
+          observedMs > cutoffMs || ingestedMs > cutoffMs || linkedMs > cutoffMs) {
+        excludedCount += 1; continue;
+      }
+      const prior = byEvent.get(evidence.eventId);
+      if (prior) {
+        prior.symbols = [...new Set([...prior.symbols, ...item.symbols])].sort();
+        prior.sectors = [...new Set([...prior.sectors, ...item.sectors])].sort();
+        continue;
+      }
+      byEvent.set(evidence.eventId, {
+        eventId: evidence.eventId, eventType: evidence.eventType, source: evidence.source,
+        sourceVerification: evidence.sourceVerification ?? 'UNVERIFIED',
+        eventTimeUtc: evidence.eventTimeUtc, observedAtUtc: evidence.observedAtUtc,
+        ingestedAtUtc: evidence.ingestedAtUtc ?? null, casebookLinkedAtUtc: evidence.casebookLinkedAtUtc ?? null,
+        symbols: [...item.symbols], sectors: [...item.sectors], headline: evidence.headline,
+        sourceUrl: safeUrl(evidence.sourceUrl), impactDirection: evidence.impactDirection ?? 'UNKNOWN',
+        impactDirectionReason: evidence.impactDirectionReason ?? null,
+        verificationReason: evidence.verificationReason ?? null,
+        macroFreshnessStatus: evidence.macroFreshnessStatus ?? null,
+      });
+    }
+    const items = [...byEvent.values()].sort((a, b) => b.eventTimeUtc.localeCompare(a.eventTimeUtc)).slice(0, 30);
+    return { status: excludedCount > 0 ? 'PARTIAL' : 'AVAILABLE', asOfCutoffUtc, excludedCount, items };
+  } catch (error) {
+    console.warn('[brainCoordinator] Casebook evidence read failed:', (error as Error)?.message ?? 'unknown error');
+    return { status: 'UNAVAILABLE', asOfCutoffUtc, excludedCount: 0, items: [] };
+  }
 }
 
 function getCurrentIstDateIso(now = new Date()): string {
@@ -848,6 +912,8 @@ async function runSilentBrainCoordinatorUnlocked(
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
+  const casebookCutoffUtc = new Date().toISOString();
+  const eventCasebookEvidence = await loadPointInTimeCasebookEvidence(casebookCutoffUtc);
   const forecastSymbols = Array.from(new Set(
     (inputs.logbook?.rows ?? [])
       .map((row) => (row?.symbol || '').trim().toUpperCase())
@@ -1063,11 +1129,12 @@ async function runSilentBrainCoordinatorUnlocked(
     announcements: inputs.feedHealth?.announcements ?? { status: inputs.announcementsSnapshot?.status === 'OK' ? 'OK' : inputs.announcementsSnapshot?.items?.length ? 'PARTIAL' : 'UNAVAILABLE', fetchedAtUtc: inputs.announcementsSnapshot?.fetchedAtUtc ?? null, error: inputs.announcementsSnapshot?.sourceMeta?.nseLastError ?? inputs.announcementsSnapshot?.sourceMeta?.bseLastError ?? null },
     macroNews: inputs.feedHealth?.macroNews ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null },
     catalystSidecar: { status: sidecarSnap.freshness, itemCount: sidecarSnap.itemsCount, warningsCount: sidecarSnap.warningsCount, errors: sidecarSnap.feedErrors.slice(0, 5) },
+    casebook: { status: eventCasebookEvidence.status, itemCount: eventCasebookEvidence.items.length, excludedCount: eventCasebookEvidence.excludedCount },
   };
   const anomalies: BrainAnomaly[] = [...deskAnomalies];
-  for (const [name, feed] of [['Announcements', feedHealth.announcements], ['Macro News', feedHealth.macroNews], ['Catalyst Sidecar', feedHealth.catalystSidecar]] as const) {
+  for (const [name, feed] of [['Announcements', feedHealth.announcements], ['Macro News', feedHealth.macroNews], ['Catalyst Sidecar', feedHealth.catalystSidecar], ['Event Casebook', feedHealth.casebook]] as const) {
     const status = feed.status;
-    if (status !== 'OK' && status !== 'FRESH') anomalies.push({ severity: status === 'UNAVAILABLE' || status === 'STALE' ? 'HIGH' : 'MEDIUM', sourceDesk: 'coordinator', title: name + ' Feed Health', detail: (name + ' feed status is ' + status + '; report evidence coverage may be partial. ' + ('error' in feed ? feed.error ?? '' : '')).slice(0, 250) });
+    if (status !== 'OK' && status !== 'FRESH' && status !== 'LIVE' && status !== 'AVAILABLE') anomalies.push({ severity: status === 'UNAVAILABLE' || status === 'STALE' || status === 'ERROR' ? 'HIGH' : 'MEDIUM', sourceDesk: 'coordinator', title: name + ' Feed Health', detail: (name + ' feed status is ' + status + '; report evidence coverage may be partial. ' + ('error' in feed ? feed.error ?? '' : '')).slice(0, 250) });
   }
   if (feedHealth.catalystSidecar.errors.length > 0) anomalies.push({ severity: 'MEDIUM', sourceDesk: 'coordinator', title: 'Catalyst Sidecar Feed Errors', detail: feedHealth.catalystSidecar.errors.join('; ').slice(0, 250) });
   const debateCandidateInputs: ShortlistDebateCandidateInput[] = (inputs.logbook?.rows ?? [])
@@ -1242,6 +1309,11 @@ async function runSilentBrainCoordinatorUnlocked(
 
       const compactSummary = {
         sessionDate,
+        eventCasebookEvidence: {
+          status: eventCasebookEvidence.status, asOfCutoffUtc: eventCasebookEvidence.asOfCutoffUtc,
+          excludedCount: eventCasebookEvidence.excludedCount,
+          items: eventCasebookEvidence.items.slice(0, 20),
+        },
         marketRegime: inputs.marketRegime,
         regimeShifted,
         aimiforecast: {
@@ -1549,6 +1621,7 @@ async function runSilentBrainCoordinatorUnlocked(
     catalystShadowEvaluations: catalystShadowEvaluation,
     catalystShadowEvaluation,
     forecastContext,
+    eventCasebookEvidence,
     departments: {
       radarLogbookDesk: radarRes.snapshot,
       institutionalDesk: instRes.snapshot,

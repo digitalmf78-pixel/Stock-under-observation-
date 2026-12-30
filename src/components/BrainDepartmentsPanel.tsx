@@ -251,6 +251,10 @@ interface BrainBriefResponse {
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
   forecastContext?: BrainForecastContext | null;
+  eventCasebookEvidence?: {
+    status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; asOfCutoffUtc: string; excludedCount: number;
+    items: Array<{ eventId: string; eventType: string; source: string; sourceVerification: string; eventTimeUtc: string; observedAtUtc: string; ingestedAtUtc: string | null; casebookLinkedAtUtc: string | null; symbols: string[]; sectors: string[]; headline: string | null; sourceUrl: string | null; impactDirection: string; impactDirectionReason: string | null; verificationReason: string | null; macroFreshnessStatus: string | null }>;
+  };
   sectorRotationSidecar?: {
     topCatalystDrivers: Array<{
       symbol: string; sector: string | null; category: string; weight: number; publishedAt: string; headline: string;
@@ -593,6 +597,21 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Event Casebook Evidence</h3><span className="text-[10px] text-slate-500">{brief?.eventCasebookEvidence?.status ?? 'UNAVAILABLE'} · {brief?.eventCasebookEvidence?.items.length ?? 0} items · cutoff {brief?.eventCasebookEvidence?.asOfCutoffUtc ?? 'N/A'}</span></div>
+            {(brief?.eventCasebookEvidence?.items ?? []).slice(0, 12).map((item) => (
+              <div key={item.eventId} className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px]">
+                <div className="font-semibold text-slate-800">{item.eventType} · {item.source} · {item.sourceVerification} · {item.impactDirection}</div>
+                <div>{item.headline ?? 'Headline unavailable'}</div>
+                <div className="text-slate-500">{item.eventTimeUtc} · observed {item.observedAtUtc} · {item.symbols.join(', ') || item.sectors.join(', ') || 'Global'}</div>
+                {item.impactDirectionReason && <div className="text-slate-600">Impact basis: {item.impactDirectionReason}</div>}
+                {item.verificationReason && <div className="text-slate-600">Verification: {item.verificationReason}</div>}
+                {item.macroFreshnessStatus && <div className="text-slate-500">Macro freshness: {item.macroFreshnessStatus}</div>}
+                {item.sourceUrl && <a className="underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Open source</a>}
+              </div>
+            ))}
           </div>
 
           {/* AIMI Forecast and point-in-time calibration — independent of Gemini prose */}
