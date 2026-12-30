@@ -1038,3 +1038,14 @@ Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, 
 - **Required fix:** cap serialized metadata at 12 KiB. Preserve ordinary metadata unchanged; when it exceeds the cap or cannot be serialized, store a compact truncation summary with original byte count (when available), key count and up to 20 bounded key names. Keep the existing bounded top-level error summary and never let diagnostics block the worker.
 - **Regression tests:** large nested error metadata must produce a cursor JSON no larger than 12 KiB and expose truncation metadata; circular/non-serializable metadata must fail closed to a bounded summary without throwing.
 - **Status:** CODED in Draft PR #232; exact-head CI pending. No live SQL writes were performed.
+
+
+## AIMI-24-88 — Enforce checkpoint metadata limit on the complete envelope
+
+- **Severity:** MEDIUM (diagnostic payload / storage resource control).
+- **Affected files/call-sites:** `server/agentWorkerCheckpoint.ts`; SQL checkpoint mirror projection used by all AIMI workers.
+- **Root cause:** AIMI-24-87 checked the serialized size of caller metadata alone, then added schema version, result status and error-count fields. Metadata just below 12 KiB could therefore produce a persisted `cursorJson` larger than the documented 12 KiB ceiling.
+- **Impact:** the bounded checkpoint contract could still exceed its own limit at the boundary, allowing larger-than-intended JSONB writes and inconsistent resource guarantees.
+- **Required fix:** measure the complete serialized `cursorJson` envelope. If it exceeds 12 KiB, replace caller metadata with the bounded truncation summary while retaining schema/status/error-count diagnostics.
+- **Regression tests:** metadata just below the standalone 12 KiB limit must still yield a complete envelope no larger than 12 KiB and set the truncation flag.
+- **Status:** CODED in Draft PR #232; exact-head CI pending. No live SQL writes were performed.
