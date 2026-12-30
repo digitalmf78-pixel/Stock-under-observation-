@@ -1633,7 +1633,9 @@ async function runSilentBrainCoordinatorUnlocked(
 
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
   const effectiveSessionDate = sessionDate || previousBrief.lastProcessedSessionDate;
-  let telegramDedupPersistenceStatus: TelegramDedupPersistenceStatus = previousBrief.telegramDedupPersistenceStatus ?? 'NOT_ATTEMPTED';
+  let telegramDedupPersistenceStatus: TelegramDedupPersistenceStatus = options?.sendTelegram === false || !sessionDate
+    ? 'NOT_ATTEMPTED'
+    : previousBrief.telegramDedupPersistenceStatus ?? 'NOT_ATTEMPTED';
   let telegramDigestSent = Boolean(
     effectiveSessionDate &&
       lastTelegramDigestSessionDate === effectiveSessionDate &&
