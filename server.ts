@@ -965,6 +965,9 @@ export async function createExpressApp(
   options: CreateExpressAppOptions = {}
 ): Promise<express.Express> {
   const app = express();
+  // Trust only an explicitly configured, deployment-verified proxy hop count.
+  // Never use blanket "true" or parse X-Forwarded-For directly in application code.
+  app.set('trust proxy', parseTrustProxyHops(process.env.TRUST_PROXY_HOPS));
   const reloadDependencies: ScannerReloadDependencies = {
     syncGitHubBhavcopyArchiveToLocal,
     auditBhavcopyArchiveContinuity,

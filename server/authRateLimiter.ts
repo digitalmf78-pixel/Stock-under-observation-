@@ -13,6 +13,15 @@ export interface RateLimiterOptions {
   trustProxy?: boolean;
 }
 
+export function parseTrustProxyHops(value: string | undefined): number | false {
+  const raw = value?.trim() ?? '';
+  if (!raw) return false;
+  if (!/^[1-5]$/.test(raw)) {
+    throw new Error('TRUST_PROXY_HOPS must be an integer from 1 to 5 after the deployment proxy chain has been verified.');
+  }
+  return Number(raw);
+}
+
 function normalizeClientIp(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';

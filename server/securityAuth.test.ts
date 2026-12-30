@@ -12,7 +12,7 @@ import {
   createAdminAuthManager,
   validateSessionSecret,
 } from './adminAuth.ts';
-import { AuthRateLimiter } from './authRateLimiter.ts';
+import { AuthRateLimiter, parseTrustProxyHops } from './authRateLimiter.ts';
 
 function createMockRes() {
   const resState = {
@@ -381,3 +381,27 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
 
 
 
+
+
+describe('trusted proxy hop configuration', () => {
+  it('defaults to no proxy trust and accepts only a bounded explicit hop count', () => {
+    assert.equal(parseTrustProxyHops(undefined), false);
+    assert.equal(parseTrustProxyHops(''), false);
+    assert.equal(parseTrustProxyHops('1'), 1);
+    assert.equal(parseTrustProxyHops('2'), 2);
+    for (const value of ['true', '0', '6', '-1', '1,2', 'loopback']) {
+      assert.throws(() => parseTrustProxyHops(value), /TRUST_PROXY_HOPS/);
+    }
+  });
+
+  it('uses Express-resolved req.ip when a verified proxy chain is configured', () => {
+    const limiter = new AuthRateLimiter();
+    const req = {
+      headers: { 'x-forwarded-for': '198.51.100.99, 203.0.113.55' },
+      ip: '192.0.2.44',
+      socket: { remoteAddress: '10.0.0.8' },
+      app: { get: (key: string) => key === 'trust proxy' ? 1 : undefined },
+    } as unknown as Request;
+    assert.equal(limiter.getClientIp(req), '192.0.2.44');
+  });
+});
