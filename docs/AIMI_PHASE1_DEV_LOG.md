@@ -974,3 +974,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - No cap was raised and no history was deleted. A safe solution needs immutable archive/segment storage, durable dedupe lookup, PIT-compatible reads, atomic rollover/restart recovery and backpressure that does not terminal-fail otherwise valid events. A simple truncation or larger cap is not acceptable.
 - No additional independent retention defect was confirmed beyond these registered findings during this pass.
 - These capacity items remain OPEN / DESIGN REQUIRED; no code change made for them. JSON remains authoritative; SQL/multi-host work remains blocked pending runtime and migration verification.
+
+
+### 2026-12-30 — Retention and capacity cross-store audit continuation
+
+- Re-inspected the Forecast Ledger, Event Store, Casebook, atomic JSON persistence and Event Consumer failure path.
+- Confirmed distinct registered capacity blockers remain open: AIMI-24-51 (Forecast Ledger 50,000 events / 128 MiB with no rollover), AIMI-24-61 (Event Store evicts terminal records and their dedupe history at 10,000), S0-30 (250 evidence refs per case; overflow throws and the consumer retries/fails), S0-31 (20,000 Casebook cases; overflow throws), S0-32 (64 KiB per payload and 10,000 events but no aggregate serialized-byte budget; whole-file read/write plus .bak can exceed safe heap/disk budget).
+- No cap was raised and no history was deleted. Safe remediation requires immutable archive/segment storage, durable dedupe lookup, point-in-time-compatible reads, atomic rollover/restart recovery and backpressure that does not terminal-fail otherwise valid events. A simple truncation or larger cap is not acceptable.
+- No additional independent retention defect was confirmed in this pass. These capacity items remain OPEN / DESIGN REQUIRED; no code change made for them.
+- JSON remains authoritative. SQL/multi-host recovery remains blocked pending runtime and migration verification.
