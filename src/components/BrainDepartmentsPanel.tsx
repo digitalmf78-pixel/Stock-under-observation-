@@ -339,6 +339,15 @@ export const BrainDepartmentsPanel: React.FC = () => {
         signal: AbortSignal.timeout(15000),
       });
       const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!res.ok) {
+        const code = data && typeof data === 'object' && 'error' in data
+          ? String((data as { error?: unknown }).error ?? '')
+          : '';
+        if (res.status === 503 && code === 'BRAIN_BRIEF_CACHE_RECOVERY_REQUIRED') {
+          throw new Error('Brain Brief cache recovery is required. The saved report could not be read; it is not being treated as a new or empty report.');
+        }
+        throw new Error('Brain Brief could not be loaded (' + res.status + ').');
+      }
       if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
       setBrief(data as BrainBriefResponse);
     } catch (err) {

@@ -2639,6 +2639,24 @@ test('Gemini validator requires valid Casebook citations for specific event clai
   assert.deepEqual(unknown.unsupportedEvidenceRefs, ['b'.repeat(64)]);
 });
 
+test('Gemini evidence validator requires a valid citation in every event-claim sentence', () => {
+  const evidence = {
+    eventCasebookEvidence: { items: [{ eventId: 'a'.repeat(64) }] },
+    macroNewsEvidence: [{ evidenceId: 'b'.repeat(64) }],
+  };
+  const oneCitationForTwoClaims = [
+    'Company received a major order [source:' + 'a'.repeat(64) + '].',
+    'A geopolitical catalyst may affect the sector.',
+  ].join(' ');
+  const result = validateGeminiSynthesisNumbers(oneCitationForTwoClaims, evidence);
+  assert.equal(result.missingEvidenceCitation, true);
+  const fullyCited = [
+    'Company received a major order [source:' + 'a'.repeat(64) + '].',
+    'A geopolitical catalyst may affect the sector [source:' + 'b'.repeat(64) + '].',
+  ].join(' ');
+  assert.equal(validateGeminiSynthesisNumbers(fullyCited, evidence).missingEvidenceCitation, false);
+});
+
 
 test('Gemini validator rejects unsupported event claims even when no Casebook or macro evidence exists', () => {
   const result = validateGeminiSynthesisNumbers('A new corporate event will drive the stock higher.', {});

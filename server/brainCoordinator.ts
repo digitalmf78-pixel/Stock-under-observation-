@@ -799,8 +799,12 @@ export function validateGeminiSynthesisNumbers(
   ].filter((value): value is string => typeof value === 'string'));
   const citations = [...output.matchAll(/\[source:([a-f0-9]{64})\]/gi)].map((match) => match[1]!.toLowerCase());
   const unsupportedEvidenceRefs = [...new Set(citations.filter((ref) => !allowedRefs.has(ref)))].slice(0, 10);
-  const requiresCitation = /\b(filing|announcement|bulk deal|block deal|catalyst|geopolitical|company order|corporate event)\b/i.test(output);
-  const missingEvidenceCitation = requiresCitation && citations.length === 0;
+  const eventClaimSentences = output
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => /\b(filing|announcement|bulk deal|block deal|catalyst|geopolitical|company order|corporate event)\b/i.test(sentence));
+  const missingEvidenceCitation = eventClaimSentences.some((sentence) =>
+    !/\[source:[a-f0-9]{64}\]/i.test(sentence)
+  );
   return {
     valid: unsupportedNumbers.length === 0 && unsupportedEvidenceRefs.length === 0 && !missingEvidenceCitation,
     unsupportedNumbers,
