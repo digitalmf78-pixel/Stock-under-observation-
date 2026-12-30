@@ -1065,3 +1065,16 @@ Branch: `audit/aimi-consolidated-remediation`
 - Recorded **S0-37 — LOW — confirmed source-level profile-data overwrite** in the consolidated register. This is not an auth bypass. Runtime audit reported the users table empty, so no live row loss is claimed.
 - Required fix: only update email when a valid non-empty claim is supplied, with SQL tests for missing, blank and changed email cases.
 - No SQL writes, source changes, migration, merge, AI Studio sync or publish were performed.
+
+
+## AI Studio deployed-revision authorization audit reconciliation (2026-12-30 10:40 IST)
+
+- Reconciled the user's strict read-only AI Studio runtime audit against Draft PR #232 source.
+- Runtime identity: exact Git SHA could not be established (`.git` absent and commit env vars null). Runtime source fingerprints were supplied for the AIMI router, auth middleware, SQL store and schema. The deployed `server/routes/aimiStoreRoutes.ts` fingerprint is `92aaba4ba2b03268f89290f60125640805c52de4277a12d2750bb1f402e22488`.
+- Confirmed deployed router uses only router-level Firebase `requireAuth`; route-level Admin RBAC is absent on POST `/events`, `/casebook`, `/forecasts`, `/checkpoints` and GET `/checkpoints`. Missing/invalid Bearer token tests returned 401. Non-admin mutating POST was deliberately not executed; source inspection establishes there is no 403 guard, but no unauthorized write is claimed.
+- Draft PR #232 source does contain `requireAdminAuth` on the mutating endpoints and checkpoint GET. The previous apparent contradiction is resolved: the Draft source patch is not merged or synced into the deployed AI Studio runtime.
+- Recorded **AUDIT-RT-SEC-007 — HIGH — CONFIRMED deployed runtime RBAC gap; intended source fix exists only in unmerged Draft PR #232** in the consolidated remediation register.
+- Runtime `GET /api/aimi-store/health` is absent and authenticated calls receive 404. Draft PR #232 adds an Admin-protected read-only `SELECT 1` endpoint. Because this endpoint is introduced by the Draft and no pre-existing monitoring contract was established, recorded it as a runtime parity observation, not a separately confirmed defect.
+- Deliberate Draft/runtime divergence is not itself a defect and does not authorize merge/sync. PR #232 remains Draft/unmerged; no AI Studio sync, deployment, source behavior change, SQL mutation, migration, secret change or publish was performed.
+- Runtime report confirms zero rows in the five SQL tables and no worker dual-write; this corroborates AUDIT-RT-SQL-001 / AIMI-24-13 and is not duplicated as a new finding.
+
