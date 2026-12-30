@@ -1006,3 +1006,13 @@ Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, 
 - Tombstones are retained without silent pruning, bounded by a 100,000-entry limit. When the dedupe index reaches its configured cap, terminal-event eviction fails closed with `AGENT_EVENT_DEDUPE_INDEX_FULL`; pending events are never discarded.
 - Old schemaVersion 1 documents without the optional tombstone array remain readable and normalize to an empty index.
 - Regression tests cover exact replay after eviction, changed-content conflict, and fail-closed behavior at the tombstone cap. Exact-head CI remains pending; no test PASS is claimed.
+
+## 2026-12-30 — AIMI-24-85 Event Store cross-index identity validation
+
+- **Severity:** HIGH (persisted-state integrity).
+- **Affected file/call-site:** `server/agentEventStore.ts`, `isStoreDocument()`; persisted `events` and `dedupeTombstones` arrays.
+- **Root cause:** validation enforced unique event IDs and dedupe keys independently within each array, but did not reject an identity duplicated across the active-event and tombstone indexes.
+- **Impact:** a malformed or manually altered store document could represent one source event in both indexes, creating ambiguous dedupe/eviction state and weakening the invariant that an event moves from the active queue to the tombstone index exactly once.
+- **Required fix:** validate event IDs and dedupe keys across the combined active-event plus tombstone document; fail closed on any cross-index collision.
+- **Regression test:** create a valid tombstone through normal Event Store operations, inject a matching active event record into the persisted document, and assert that the next read rejects the corrupted document without silently normalizing it.
+- **Status:** CODED in PR #232 commits `0e5e180d` and `9509b21b`; exact-head CI pending. No production store was modified.
