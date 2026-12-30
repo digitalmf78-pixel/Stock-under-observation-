@@ -313,6 +313,7 @@ test('concurrent incompatible terminal transitions are serialized and preserve a
   const tmp = makeTmpLedger();
   try {
     const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const secondInstance = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
     const prior = makeIssue(1);
     const newerBase = { ...makeIssue(1), modelVersion: 'v1.0.1', issuedAtUtc: '2026-01-05T11:05:00.000Z' };
     const newer = { ...newerBase, forecastId: createAgentForecastId(newerBase) };
@@ -320,12 +321,36 @@ test('concurrent incompatible terminal transitions are serialized and preserve a
     await ledger.issue(newer);
     const results = await Promise.allSettled([
       ledger.invalidate(prior.forecastId, 'CORPORATE_ACTION_DISCONTINUITY'),
-      ledger.supersede(prior.forecastId, newer.forecastId),
+      secondInstance.supersede(prior.forecastId, newer.forecastId),
     ]);
     assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
     assert.equal(results.filter((item) => item.status === 'rejected').length, 1);
-    const persisted = ledger.read();
+    const persisted = secondInstance.read();
     const terminal = persisted.events.filter((item) => item.forecastId === prior.forecastId && item.eventType !== 'ISSUED');
+    assert.equal(terminal.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('concurrent resolution and invalidation across ledger instances preserve one terminal state', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const now = () => new Date('2026-01-12T12:00:00.000Z');
+    const first = createAgentForecastLedger({ ledgerPath: tmp.file, now });
+    const second = createAgentForecastLedger({ ledgerPath: tmp.file, now });
+    const issue = makeIssue(1);
+    await first.issue(issue);
+    const results = await Promise.allSettled([
+      first.resolveFromBars(issue.forecastId, [
+        makeBar('2026-01-05', 100),
+        makeBar('2026-01-06', 101),
+      ], '2026-01-12'),
+      second.invalidate(issue.forecastId, 'CORPORATE_ACTION_DISCONTINUITY'),
+    ]);
+    assert.equal(results.filter((item) => item.status === 'rejected').length <= 1, true);
+    const persisted = first.read();
+    const terminal = persisted.events.filter((item) => item.forecastId === issue.forecastId && item.eventType !== 'ISSUED');
     assert.equal(terminal.length, 1);
   } finally {
     fs.rmSync(tmp.dir, { recursive: true, force: true });
