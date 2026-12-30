@@ -244,6 +244,38 @@ test('casebook rejects malformed anchor identity and duplicate case IDs on read'
   }
 });
 
+test('casebook rejects duplicate deterministic case IDs and inconsistent scope keys', async () => {
+  const duplicate = setup();
+  try {
+    await duplicate.casebook.upsertEvent(event('duplicate-id'));
+    const raw = JSON.parse(fs.readFileSync(duplicate.casebookPath, 'utf8')) as {
+      cases: Array<Record<string, unknown>>;
+    };
+    raw.cases[1].caseId = raw.cases[0].caseId;
+    fs.writeFileSync(duplicate.casebookPath, JSON.stringify(raw), 'utf8');
+    fs.rmSync(duplicate.casebookPath + '.bak', { force: true });
+    await assert.rejects(() => duplicate.casebook.listCases(), /corrupted JSON store|schema/i);
+  } finally {
+    fs.rmSync(duplicate.dir, { recursive: true, force: true });
+  }
+
+  const mismatched = setup();
+  try {
+    await mismatched.casebook.upsertEvent(event('scope-mismatch'));
+    const raw = JSON.parse(fs.readFileSync(mismatched.casebookPath, 'utf8')) as {
+      cases: Array<Record<string, unknown>>;
+    };
+    const symbolCase = raw.cases.find((item) => item.scopeType === 'SYMBOL');
+    assert.ok(symbolCase);
+    symbolCase.scopeKey = 'XYZ';
+    fs.writeFileSync(mismatched.casebookPath, JSON.stringify(raw), 'utf8');
+    fs.rmSync(mismatched.casebookPath + '.bak', { force: true });
+    await assert.rejects(() => mismatched.casebook.listCases(), /corrupted JSON store|schema/i);
+  } finally {
+    fs.rmSync(mismatched.dir, { recursive: true, force: true });
+  }
+});
+
 test('casebook persists verified source provenance and fail-closed impact metadata', async () => {
   const ctx = setup();
   try {
