@@ -925,3 +925,32 @@ The user supplied a STRICT READ-ONLY audit for Cloud Run revision `ais-dev-26pwc
 - No new ID was created for duplicate anchored Casebook cases, historical sector mapping availability, or the unproven all-five-desk torn-snapshot claim.
 - AIMI-24-43, AIMI-24-45/46, AIMI-24-67/71 and AUDIT-RT-WRK-013 remain the existing reconciliation targets described above.
 - No source code, tests, runtime state, SQL data, secret, migration, workflow, merge, AI Studio sync, deployment, publish or billing change was performed in this audit checkpoint. PR #232 remains Draft/unmerged.
+
+
+## 2026-12-30 — AI Studio runtime verification for AIMI-24-79..83 and PIT-041
+
+User-supplied strict read-only runtime report for revision `ais-dev-26pwc3yzi2dskt6b5sdku4-00008-xv8`, latest validated EOD `2026-12-29`, runtime Git SHA unavailable. Source/state fingerprints were supplied for the key AIMI files; no secret values were exposed. Reconciled against Draft PR #232 source at `fa2e608c04a1e3dbf9a87fd38bee43f97390cfe1`:
+
+- AIMI-24-79: runtime generation state had 11 UNAVAILABLE cycles, zero forecasts and no Forecast Ledger; generation loop was not reached because Scanner adapter returned NO_SCANNER_ROWS. The retry defect itself is CONFIRMED by source path: non-throwing blocked/insufficient results advance the symbol cursor and may allow completedSessionDate to be set. Live same-session retry was not triggered under read-only policy.
+- AIMI-24-80: runtime evidence is conclusive: 344/344 non-null Price Context records had returnAfter1SessionPct equal to eventSessionReturnPct. NSE Bhavcopy examples independently showed the true first post-event session return differed. This confirms persisted historical outcomes are affected; do not silently rewrite them during remediation.
+- AIMI-24-81: runtime inventory had zero .bak files. Source path confirms corrupt primary/no valid backup is caught by loadCachedBrainBrief and converted to a normal empty brief, which GET /api/brain/brief can return as HTTP 200. Actual corruption was not induced, correctly respecting read-only policy.
+- AIMI-24-82: runtime had 353/353 Price Context records dated 2026-12-30 while latest validated EOD was 2026-12-29. The monotonic guard rejects a lower asOfSessionDate, so the Draft provider's validated-date correction alone will not repair these existing records. This is a confirmed data-repair blocker; no live repair performed.
+- AIMI-24-83: runtime source uses 10:00Z / 15:30 IST as a universal close cutoff; the supplied NSE calendar includes special sessions with EOD 17:00. Special-session cutoff mismatch is confirmed.
+- PIT-041 refinement: all five currently persisted desk sidecars and the embedded Brain Brief matched the same 2026-12-29 generation at the inspected instant, so a torn five-desk snapshot was not observed. However, the coordinator writes desk sidecars before the final brief and the GET path is lock-free; a crash can leave sidecars newer than the brief, with fallback hydration able to mix them. More importantly, the runtime report demonstrates a concrete hybrid response: a persisted 2026-12-29 brief is enriched with live hasGeminiKey, Catalyst Sidecar, Sector Rotation Sidecar and shortlistDebate values. This is distinct from simple stale-cache invalidation and is recorded below as AIMI-24-84. Do not claim all five desk snapshots were mixed in the observed response.
+- Draft PR #232 source comparison: previously audited branch source contains fixes for the older validated-EOD date references (AIMI-24-40/41/42), but it does not yet contain remediation for AIMI-24-79..83 or the hybrid-generation issue. Runtime Git SHA is unavailable, so exact deployed-source parity remains unverified.
+- Runtime report's claim that every one of 353 contexts is future-dated is stronger than the earlier 380-context observation; both point to the same root cause AIMI-24-82, not a duplicate.
+- Read-only boundary maintained: no code edits, file writes, SQL mutations, worker/scheduler triggers, cache refreshes, deployment, sync, publish, or live data repair.
+
+| Runtime report item | Reconciliation |
+|---|---|
+| 79 | Confirms source defect; live generation trigger intentionally not run. |
+| 80 | Confirms source defect and persisted outcome corruption across 344 records. |
+| 81 | Confirms source path and zero backup inventory; no destructive corruption test. |
+| 82 | Confirms 353 future-dated contexts and monotonic correction block. |
+| 83 | Confirms universal close assumption conflicts with special-session calendar. |
+| PIT-041 | Confirms hybrid persisted/live response; five-desk torn snapshot not observed, only structurally possible. |
+
+| ID | Severity | Status | Affected files / call-sites | Root cause and impact | Required fix / regression tests |
+|---|---|---|---|---|---|
+| AIMI-24-84 | HIGH | CONFIRMED — RUNTIME RESPONSE LINEAGE | server.ts GET /api/brain/brief; server/brainCoordinator.ts loadCachedBrainBrief() and coordinator snapshot publication; live Catalyst/Sector Rotation/shortlist enrichment | The endpoint can return a persisted Brain Brief from one generation while injecting live runtime values (hasGeminiKey, Catalyst Sidecar, Sector Rotation Sidecar and shortlistDebate) from a later state. Consumers receive a single response with no common generation/as-of identity, so report narrative and attached context can disagree in time. Separately, desk sidecars are written before the final brief and lock-free reads/fallback hydration can observe a torn publication; the supplied audit did not observe all five desk snapshots mixed in one response, so do not overstate that sub-claim. | Publish an immutable generation envelope/ID and as-of timestamp across brief, all five desk snapshots and optional sidecars. GET should return one committed generation; do not merge newer live data into an older cached brief without explicit per-section timestamps/status. Add crash-between-desk-and-brief, concurrent GET, stale-sidecar fallback, and live-sidecar-newer-than-brief tests. |
+
