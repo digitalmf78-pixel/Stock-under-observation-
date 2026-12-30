@@ -14,6 +14,7 @@ import {
   getLiveSectorRotationDashboard,
 } from './services/liveSectorFeedService.ts';
 import {
+  buildMarketAnnouncementScopeFingerprint,
   getMarketAnnouncementsDashboard,
   loadCachedMarketAnnouncementsSnapshot,
 } from './services/marketAnnouncementFeed.ts';
@@ -759,6 +760,13 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   let liveSectorSnapshot = getCachedLiveSectorRotationSnapshot();
   let announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
     asOfDate: riskWatchAsOfDate || undefined,
+    scopeFingerprint: buildMarketAnnouncementScopeFingerprint({
+      screenerRows,
+      swingRadarItems: swingRadar.items,
+      logbookRows: logbook.rows,
+      footprintRecords: footprint?.records ?? [],
+      asOfDate: riskWatchAsOfDate || undefined,
+    }),
   });
   if (options?.refreshRiskWatch) {
     const [sectorResult, announcementsResult] = await Promise.allSettled([
@@ -883,7 +891,13 @@ async function runSilentBrainCoordinatorUnlocked(
         sectorWatchDesk: loadSectorWatchDesk(brainDir),
         strategyDiscoveryDesk: loadStrategyDiscoveryDesk(brainDir),
       };
-      if (doesRawBriefMatchDesks(preRawBrief, lightweightSessionDate, sidecarDesks)) {
+      if (
+        doesRawBriefMatchDesks(preRawBrief, lightweightSessionDate, sidecarDesks) &&
+        isBrainRecord(preRawBrief?.eventCasebookEvidence) &&
+        Array.isArray(preRawBrief.eventCasebookEvidence.items) &&
+        isBrainRecord(preRawBrief?.geminiSynthesis) &&
+        isBrainRecord(preRawBrief?.feedHealth)
+      ) {
         const liveSymbols = deps?.getForecastSymbols
           ? await deps.getForecastSymbols()
           : deps?.loadInputs
@@ -908,16 +922,9 @@ async function runSilentBrainCoordinatorUnlocked(
             JSON.stringify(previousBrief.forecastContext?.limitations ?? []) === JSON.stringify(refreshedForecastContext.limitations) &&
             previousBrief.forecastContext?.truncated === refreshedForecastContext.truncated;
           if (sameForecastContent) {
-            const refreshedBrief = {
-              ...previousBrief,
-              forecastContext: refreshedForecastContext,
-              hasGeminiKey: Boolean((deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim()),
-            };
-            atomicWriteJsonSync(getBriefFilePath(brainDir), refreshedBrief, {
-              pretty: true,
-              preserveBackup: true,
-            });
-            return refreshedBrief;
+            // Return the committed report generation unchanged. A new ledger cutoff,
+            // runtime key state, or sidecar snapshot must not be mixed into an older brief.
+            return previousBrief;
           }
         }
       }
