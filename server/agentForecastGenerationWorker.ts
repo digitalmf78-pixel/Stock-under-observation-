@@ -29,6 +29,8 @@ export interface AgentForecastGenerationState {
   lastCycleStatus: 'NEVER_RUN' | 'RUNNING' | 'SUCCESS' | 'PARTIAL' | 'UNAVAILABLE' | 'SESSION_COMPLETE';
   totalCycles: number;
   totalForecastsRecorded: number;
+  retryQueue?: Array<{ symbol: string; attempts: number; nextRetryAtUtc: string; reason: string }>;
+  lastUnavailableReason?: string | null;
 }
 
 export interface AgentForecastGenerationCycleResult {
@@ -83,7 +85,19 @@ function isState(value: unknown): value is AgentForecastGenerationState {
     (v.lastCycleCompletedAtUtc === null || isIsoUtc(v.lastCycleCompletedAtUtc)) &&
     ['NEVER_RUN', 'RUNNING', 'SUCCESS', 'PARTIAL', 'UNAVAILABLE', 'SESSION_COMPLETE'].includes(String(v.lastCycleStatus)) &&
     Number.isInteger(v.totalCycles) && Number(v.totalCycles) >= 0 &&
-    Number.isInteger(v.totalForecastsRecorded) && Number(v.totalForecastsRecorded) >= 0;
+    Number.isInteger(v.totalForecastsRecorded) && Number(v.totalForecastsRecorded) >= 0 &&
+    (v.retryQueue === undefined || (Array.isArray(v.retryQueue) && v.retryQueue.length <= 5000 &&
+      v.retryQueue.every((item) => Boolean(item && typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).symbol === 'string' &&
+        /^[A-Z0-9&.-]{1,30}$/.test(String((item as Record<string, unknown>).symbol)) &&
+        Number.isInteger((item as Record<string, unknown>).attempts) &&
+        Number((item as Record<string, unknown>).attempts) >= 1 &&
+        Number((item as Record<string, unknown>).attempts) <= 4 &&
+        isIsoUtc((item as Record<string, unknown>).nextRetryAtUtc) &&
+        typeof (item as Record<string, unknown>).reason === 'string' &&
+        String((item as Record<string, unknown>).reason).length <= 250)))) &&
+    (v.lastUnavailableReason === undefined || v.lastUnavailableReason === null ||
+      (typeof v.lastUnavailableReason === 'string' && v.lastUnavailableReason.length <= 250));
 }
 
 function emptyState(): AgentForecastGenerationState {
@@ -98,6 +112,8 @@ function emptyState(): AgentForecastGenerationState {
     lastCycleStatus: 'NEVER_RUN',
     totalCycles: 0,
     totalForecastsRecorded: 0,
+    retryQueue: [],
+    lastUnavailableReason: null,
   };
 }
 
@@ -223,7 +239,14 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
 
       const nextIndex = state.lastSymbol ? symbols.findIndex(symbol => symbol > state.lastSymbol!) : 0;
       const startIndex = nextIndex < 0 ? symbols.length : nextIndex;
-      const selected = symbols.slice(startIndex, startIndex + batchSize);
+      const retryQueue = [...(state.retryQueue ?? [])];
+      const nowMs = now().getTime();
+      const dueRetries = retryQueue
+        .filter((item) => symbols.includes(item.symbol) && Date.parse(item.nextRetryAtUtc) <= nowMs)
+        .map((item) => item.symbol);
+      const freshSelected = symbols.slice(startIndex, startIndex + Math.max(0, batchSize - dueRetries.length));
+      const selected = [...new Set([...dueRetries, ...freshSelected])].slice(0, batchSize);
+      const retrying = new Set(dueRetries);
       const existing = new Set<string>();
       try {
         for (const event of ledger.read().events) {
@@ -253,35 +276,75 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
               throw new Error('FORECAST_GENERATOR_RETURNED_INCOMPLETE_HORIZON_SET');
             }
             symbolsAttempted += 1;
+            let retryReason: string | null = null;
             for (const item of results) {
               if (item.status === 'RECORDED') {
                 forecastsRecorded += 1;
                 existing.add(forecastKey(symbol, item.forecast.horizon, sessionDate));
-              } else if (item.status === 'DATA_QUALITY_BLOCKED') dataQualityBlocked += 1;
-              else insufficient += 1;
+              } else if (item.status === 'DATA_QUALITY_BLOCKED') {
+                dataQualityBlocked += 1;
+                retryReason = 'DATA_QUALITY_BLOCKED';
+              } else if (item.status === 'INSUFFICIENT_HISTORY') {
+                insufficient += 1;
+                retryReason = 'INSUFFICIENT_HISTORY';
+              } else {
+                insufficient += 1;
+              }
+            }
+            const priorRetry = retryQueue.find((item) => item.symbol === symbol);
+            if (retryReason) {
+              const attempts = (priorRetry?.attempts ?? 0) + 1;
+              const filtered = retryQueue.filter((item) => item.symbol !== symbol);
+              if (attempts <= 4) {
+                const delayMs = Math.min(2 * 60 * 60_000, 15 * 60_000 * (2 ** (attempts - 1)));
+                filtered.push({
+                  symbol, attempts,
+                  nextRetryAtUtc: new Date(now().getTime() + delayMs).toISOString(),
+                  reason: retryReason,
+                });
+                retryQueue.splice(0, retryQueue.length, ...filtered);
+              } else {
+                retryQueue.splice(0, retryQueue.length, ...filtered);
+                errors.push(symbol + ': retry limit reached after repeated ' + retryReason);
+              }
+            } else {
+              retryQueue.splice(0, retryQueue.length, ...retryQueue.filter((item) => item.symbol !== symbol));
             }
           } catch (error) {
             errors.push(symbol + ': ' + (error instanceof Error ? error.message : String(error)).slice(0, 250));
             break;
           }
         }
-        const nextSymbol = symbol;
-        await withFileLock(statePath, () => {
-          const current = readState();
-          writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: nextSymbol, completedSessionDate: null });
-        });
+        if (!retrying.has(symbol)) {
+          await withFileLock(statePath, () => {
+            const current = readState();
+            writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: symbol, completedSessionDate: null });
+          });
+        }
         if (errors.length) break;
       }
 
-      const reachedEnd = startIndex + selected.length >= symbols.length && errors.length === 0;
+      const freshReachedEnd = startIndex + freshSelected.length >= symbols.length;
+      const pendingRetries = retryQueue.length > 0;
+      const waitingForRetry = pendingRetries && !retryQueue.some((item) => Date.parse(item.nextRetryAtUtc) <= now().getTime());
+      if (selected.length === 0 && waitingForRetry) {
+        errors.push('Retry backoff active for ' + retryQueue.length + ' symbol(s); next retry is scheduled.');
+      }
+      const reachedEnd = freshReachedEnd && !pendingRetries;
       const completedAtUtc = now().toISOString();
-      const status: AgentForecastGenerationCycleResult['status'] = errors.length ? 'PARTIAL' : reachedEnd ? 'SESSION_COMPLETE' : 'SUCCESS';
+      const status: AgentForecastGenerationCycleResult['status'] =
+        errors.length || pendingRetries ? 'PARTIAL' : reachedEnd ? 'SESSION_COMPLETE' : 'SUCCESS';
+      const lastUnavailableReason = retryQueue.length
+        ? retryQueue.map((item) => item.symbol + ':' + item.reason).join(', ').slice(0, 250)
+        : errors.length ? errors[0]!.slice(0, 250) : null;
       await withFileLock(statePath, () => {
         const current = readState();
         writeState({
           ...current,
           sessionDate,
           scannerUniverseHash,
+          retryQueue,
+          lastUnavailableReason,
           lastSymbol: reachedEnd ? null : current.lastSymbol,
           completedSessionDate: reachedEnd ? sessionDate : null,
           lastCycleCompletedAtUtc: completedAtUtc,
