@@ -225,20 +225,23 @@ function eventFromDedupeTombstone(tombstone: AgentEventDedupeTombstone): AgentEv
 }
 
 function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || !Array.isArray(value.events)) return false;
+  const tombstones = value.dedupeTombstones ?? [];
+  if (!Array.isArray(tombstones)) return false;
+  if (tombstones.length > AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES) return false;
+  if (value.events.length > AGENT_EVENT_STORE_MAX_EVENTS) return false;
+  if (!value.events.every(isAgentEventRecord) || !tombstones.every(isAgentEventDedupeTombstone)) return false;
+
+  // An event may move from the active queue to the tombstone index, but it
+  // must never exist in both places. Check identity across the entire document.
+  const allEventIds = [...value.events.map((event) => event.eventId), ...tombstones.map((item) => item.eventId)];
+  const allDedupeKeys = [...value.events.map((event) => event.dedupeKey), ...tombstones.map((item) => item.dedupeKey)];
+  if (new Set(allEventIds).size !== allEventIds.length) return false;
+  if (new Set(allDedupeKeys).size !== allDedupeKeys.length) return false;
+
   return value.schemaVersion === 1 &&
     Number.isInteger(value.revision) && Number(value.revision) >= 0 &&
-    typeof value.updatedAtUtc === 'string' && isIsoUtc(value.updatedAtUtc) &&
-    Array.isArray(value.events) &&
-    value.events.length <= AGENT_EVENT_STORE_MAX_EVENTS &&
-    value.events.every(isAgentEventRecord) &&
-    new Set(value.events.map((event) => event.eventId)).size === value.events.length &&
-    new Set(value.events.map((event) => event.dedupeKey)).size === value.events.length &&
-    (value.dedupeTombstones === undefined || (Array.isArray(value.dedupeTombstones) &&
-      value.dedupeTombstones.length <= AGENT_EVENT_STORE_MAX_DEDUPE_TOMBSTONES &&
-      value.dedupeTombstones.every(isAgentEventDedupeTombstone) &&
-      new Set(value.dedupeTombstones.map((item) => item.eventId)).size === value.dedupeTombstones.length &&
-      new Set(value.dedupeTombstones.map((item) => item.dedupeKey)).size === value.dedupeTombstones.length));
+    typeof value.updatedAtUtc === 'string' && isIsoUtc(value.updatedAtUtc);
 }
 
 function validateInput(input: AgentEventInput): void {
