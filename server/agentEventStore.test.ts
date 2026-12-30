@@ -159,6 +159,45 @@ test('event store rejects parseable records with mismatched identity and leaves 
   }
 });
 
+test('event store rejects mismatched dedupe keys and invalid terminal timestamps', async () => {
+  const badKey = setup();
+  try {
+    await badKey.store.ingest(event());
+    const raw = JSON.parse(fs.readFileSync(badKey.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    raw.events[0].dedupeKey = 'OTHER:article-001';
+    fs.writeFileSync(badKey.storePath, JSON.stringify(raw), 'utf8');
+    await assert.rejects(() => badKey.store.listPending(), /corrupted JSON store|schema/i);
+  } finally {
+    fs.rmSync(badKey.dir, { recursive: true, force: true });
+  }
+
+  const badStatus = setup();
+  try {
+    await badStatus.store.ingest(event());
+    const raw = JSON.parse(fs.readFileSync(badStatus.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    raw.events[0].status = 'PROCESSED';
+    raw.events[0].processedAtUtc = null;
+    fs.writeFileSync(badStatus.storePath, JSON.stringify(raw), 'utf8');
+    await assert.rejects(() => badStatus.store.listPending(), /corrupted JSON store|schema/i);
+  } finally {
+    fs.rmSync(badStatus.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store rejects duplicate event IDs and dedupe keys in one persisted document', async () => {
+  const ctx = setup();
+  try {
+    const first = await ctx.store.ingest(event());
+    const raw = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    raw.events.push({ ...raw.events[0] });
+    fs.writeFileSync(ctx.storePath, JSON.stringify(raw), 'utf8');
+    await assert.rejects(() => ctx.store.listPending(), /corrupted JSON store|schema/i);
+    assert.equal(first.event.eventId.length, 64);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test('event store refuses corrupt persisted data rather than replacing it with an empty store', async () => {
   const ctx = setup();
   try {
