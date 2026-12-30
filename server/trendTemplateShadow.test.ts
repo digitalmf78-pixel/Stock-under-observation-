@@ -329,8 +329,8 @@ test('Trend Template 200D rising comparison requires 221 validated bars; 220 bar
     history: makeHistory('ABC', dates221, (i) => 100 + i * 0.5),
     rsProxyScore: 85, freshnessStatus: 'EOD_FALLBACK', benchmarkHashPinned: true,
   });
-  assert.equal(at220.metrics.dma200Prev21d, null);
-  assert.notEqual(at221.metrics.dma200Prev21d, null);
+  assert.equal(at220.metrics.dma200Delta21dPct, null);
+  assert.notEqual(at221.metrics.dma200Delta21dPct, null);
   assert.equal(at220.rules.dma200Rising1Month, null);
   assert.notEqual(at221.rules.dma200Rising1Month, null);
 });
