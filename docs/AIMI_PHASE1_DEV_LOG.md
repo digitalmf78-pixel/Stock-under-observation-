@@ -1056,3 +1056,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - Recorded as **S0-36 — MEDIUM — confirmed source-level migration compatibility defect; migration not applied** in the consolidated remediation register.
 - Required fix: deterministic migration backfill using the exact application canonical hash contract, or a safe legacy-row hash computation on conflict. Add migration/replay tests for exact legacy retry and changed-content conflict.
 - No SQL write, migration, source-code fix, merge, AI Studio sync or publish was performed.
+
+
+## SQL user-profile upsert audit — missing email claim (2026-12-30)
+
+- Reviewed Firebase `requireAuth`, AIMI write routes and `getOrCreateUser()`.
+- `/events` and `/casebook` pass `req.user.email ?? ''`; the SQL upsert replaces the existing email on UID conflict, so a token without an email claim can erase a previously stored email.
+- Recorded **S0-37 — LOW — confirmed source-level profile-data overwrite** in the consolidated register. This is not an auth bypass. Runtime audit reported the users table empty, so no live row loss is claimed.
+- Required fix: only update email when a valid non-empty claim is supplied, with SQL tests for missing, blank and changed email cases.
+- No SQL writes, source changes, migration, merge, AI Studio sync or publish were performed.
