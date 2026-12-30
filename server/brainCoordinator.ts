@@ -8,7 +8,7 @@ import { buildRadarLogbook } from './radarLogbook.ts';
 import { syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
-import { loadMacroDashboardDiskCache, loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
+import { getOpenMacroAndNewsDashboard, loadMacroDashboardDiskCache, loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import {
   getCachedLiveSectorRotationSnapshot,
   getLiveSectorRotationDashboard,
@@ -70,7 +70,7 @@ import {
   evaluateCatalystShadowStrategies,
   type CatalystShadowEvaluationReport,
 } from './catalystShadowEvaluator.ts';
-import type { ShadowExitAggregateStats, ShadowFilterBucketStats } from '../src/types/trading.ts';
+import type { MacroNewsItem, ShadowExitAggregateStats, ShadowFilterBucketStats } from '../src/types/trading.ts';
 import {
   DEFAULT_BRAIN_DIR,
   getBrainDeskFilePath,
@@ -148,7 +148,7 @@ export interface BrainBriefSnapshot {
   };
   feedHealth?: {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
-    macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
+    macroNews: { status: 'OK' | 'PARTIAL' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null; error: string | null };
     catalystSidecar: { status: CatalystSidecarFreshness; itemCount: number; warningsCount: number; errors: string[] };
     casebook: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
     sectorRotation: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
@@ -173,6 +173,11 @@ export interface BrainBriefSnapshot {
   catalystShadowEvaluations?: CatalystShadowEvaluationReport | null;
   catalystShadowEvaluation?: CatalystShadowEvaluationReport | null;
   forecastContext?: AgentBrainForecastContext | null;
+  macroNewsEvidence?: Array<{
+    title: string; source: string; sourceUrl: string | null; publishedAtUtc: string;
+    category: string; horizon: string; sentiment: string; freshnessStatus: string;
+    positiveSectors: string[]; negativeSectors: string[];
+  }>;
   eventCasebookEvidence?: {
     status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; asOfCutoffUtc: string; excludedCount: number;
     items: Array<{ eventId: string; eventType: string; source: string; sourceVerification: string; eventTimeUtc: string; observedAtUtc: string; ingestedAtUtc: string | null; casebookLinkedAtUtc: string | null; symbols: string[]; sectors: string[]; headline: string | null; sourceUrl: string | null; impactDirection: string; impactDirectionReason: string | null; verificationReason: string | null; macroFreshnessStatus: string | null }>;
@@ -441,6 +446,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           forecastContext: isValidCachedAgentBrainForecastContext(parsed.forecastContext) ? parsed.forecastContext : null,
           eventCasebookEvidence: isBrainRecord(parsed.eventCasebookEvidence) && Array.isArray(parsed.eventCasebookEvidence.items)
             ? parsed.eventCasebookEvidence as BrainBriefSnapshot['eventCasebookEvidence'] : undefined,
+          macroNewsEvidence: Array.isArray(parsed.macroNewsEvidence) ? parsed.macroNewsEvidence as BrainBriefSnapshot['macroNewsEvidence'] : undefined,
           departments: {
             radarLogbookDesk: isValidCachedDeskSnapshot(cachedDepartments.radarLogbookDesk, 'radarLogbookDesk')
               ? cachedDepartments.radarLogbookDesk as RadarLogbookDeskSnapshot
@@ -752,10 +758,26 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     limit: 5000,
     refIso: sessionDate || undefined,
   });
-  const macroCache = loadMacroDashboardDiskCache();
   const overview = nsePipeline.getOverview();
   const ipoOverview = nsePipeline.getIpoOverview();
   const screenerRows = nsePipeline.getAllScreenerRows();
+  let macroDashboard: Awaited<ReturnType<typeof getOpenMacroAndNewsDashboard>> | null = null;
+  let macroRefreshError: string | null = null;
+  try {
+    macroDashboard = await getOpenMacroAndNewsDashboard({
+      allRows: screenerRows,
+      marketSentimentScore: null,
+      ema21BreadthPct: null,
+      forceRefresh: true,
+    });
+  } catch (error) {
+    macroRefreshError = String((error as Error)?.message ?? 'Macro feed refresh failed').replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
+  }
+  const macroCache = loadMacroDashboardDiskCache();
+  const macroData = macroDashboard ?? macroCache?.data ?? null;
+  const macroFetchedAt = macroDashboard?.regime?.fetchedAtUtc
+    ? Date.parse(macroDashboard.regime.fetchedAtUtc)
+    : macroCache?.fetchedAt ?? 0;
   const riskWatchAsOfDate = options?.refreshRiskWatch ? getCurrentIstDateIso() : sessionDate;
 
   let liveSectorSnapshot = getCachedLiveSectorRotationSnapshot();
@@ -809,11 +831,10 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     fundamentals,
     bulkDeals: bulkSnapshot.deals,
     bulkDealsTotal: bulkSnapshot.total,
-    fiiDiiDaily: macroCache?.data?.regime?.fiiDiiDaily ?? null,
-    fiiDiiFetchedAtUtc:
-      macroCache && macroCache.fetchedAt > 0 && macroCache.fetchedAt <= Date.now()
-        ? new Date(macroCache.fetchedAt).toISOString()
-        : null,
+    fiiDiiDaily: macroData?.regime?.fiiDiiDaily ?? null,
+    fiiDiiFetchedAtUtc: macroFetchedAt > 0 && macroFetchedAt <= Date.now() ? new Date(macroFetchedAt).toISOString() : null,
+    macroNewsItems: macroData?.newsItems ?? [],
+    macroNewsFetchedAtUtc: macroFetchedAt > 0 && macroFetchedAt <= Date.now() ? new Date(macroFetchedAt).toISOString() : null,
     liveSectorSnapshot,
     eodSectorSentiment: overview.sectorSentiment ?? [],
     announcementsSnapshot,
@@ -825,9 +846,15 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
         error: announcementsRefreshError ?? announcementsSnapshot?.sourceMeta?.nseLastError ?? announcementsSnapshot?.sourceMeta?.bseLastError ?? null,
       },
       macroNews: {
-        status: !macroCache ? 'UNAVAILABLE' : Date.now() - macroCache.fetchedAt > 24 * 60 * 60 * 1000 ? 'STALE' : 'OK',
-        fetchedAtUtc: macroCache && macroCache.fetchedAt > 0 ? new Date(macroCache.fetchedAt).toISOString() : null,
-        ageMinutes: macroCache && macroCache.fetchedAt > 0 ? Math.max(0, Math.round((Date.now() - macroCache.fetchedAt) / 60000)) : null,
+        status: !macroData || !macroData.feeds.some((feed) => feed.status === 'OK')
+          ? 'UNAVAILABLE'
+          : macroRefreshError || macroData.feeds.some((feed) => feed.status !== 'OK') ? 'PARTIAL'
+          : macroFetchedAt > 0 && Date.now() - macroFetchedAt > 24 * 60 * 60 * 1000 ? 'STALE' : 'OK',
+        fetchedAtUtc: macroFetchedAt > 0 && macroFetchedAt <= Date.now() ? new Date(macroFetchedAt).toISOString() : null,
+        ageMinutes: macroFetchedAt > 0 && macroFetchedAt <= Date.now() ? Math.max(0, Math.round((Date.now() - macroFetchedAt) / 60000)) : null,
+        error: macroRefreshError ?? (macroData && macroData.feeds.some((feed) => feed.status !== 'OK')
+          ? macroData.feeds.filter((feed) => feed.status !== 'OK').map((feed) => feed.name).join(', ') + ' unavailable'
+          : null),
       },
       sectorRotation: {
         status: !liveSectorSnapshot ? 'UNAVAILABLE' : sectorRefreshError ? 'STALE' : 'OK',
@@ -890,6 +917,30 @@ async function runSilentBrainCoordinatorUnlocked(
   const sessionDate = (inputs.sessionDate || '').trim();
   const casebookCutoffUtc = new Date().toISOString();
   const eventCasebookEvidence = await loadPointInTimeCasebookEvidence(casebookCutoffUtc);
+  const macroCutoffMs = Date.parse(casebookCutoffUtc);
+  const macroNewsEvidence = (inputs.macroNewsItems ?? [])
+    .filter((item) => {
+      const publishedMs = Date.parse(item.publishedAtUtc);
+      return Number.isFinite(publishedMs) && publishedMs <= macroCutoffMs &&
+        publishedMs >= macroCutoffMs - 7 * 24 * 60 * 60 * 1000;
+    })
+    .sort((a, b) => b.publishedAtUtc.localeCompare(a.publishedAtUtc))
+    .slice(0, 30)
+    .map((item) => {
+      let sourceUrl: string | null = null;
+      try {
+        const url = new URL(item.url);
+        if (url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048) sourceUrl = url.toString();
+      } catch { /* no clickable link for an unsafe source */ }
+      return {
+        title: item.title.slice(0, 240), source: item.source, sourceUrl,
+        publishedAtUtc: item.publishedAtUtc, category: item.category,
+        horizon: item.horizon, sentiment: item.sentiment,
+        freshnessStatus: item.freshnessStatus ?? 'UNAVAILABLE',
+        positiveSectors: item.positiveSectors.slice(0, 10),
+        negativeSectors: item.negativeSectors.slice(0, 10),
+      };
+    });
   const forecastSymbols = Array.from(new Set(
     (inputs.logbook?.rows ?? [])
       .map((row) => (row?.symbol || '').trim().toUpperCase())
@@ -1285,6 +1336,7 @@ async function runSilentBrainCoordinatorUnlocked(
 
       const compactSummary = {
         sessionDate,
+        macroNewsEvidence: macroNewsEvidence.slice(0, 20),
         eventCasebookEvidence: {
           status: eventCasebookEvidence.status, asOfCutoffUtc: eventCasebookEvidence.asOfCutoffUtc,
           excludedCount: eventCasebookEvidence.excludedCount,
@@ -1604,6 +1656,7 @@ async function runSilentBrainCoordinatorUnlocked(
     catalystShadowEvaluation,
     forecastContext,
     eventCasebookEvidence,
+    macroNewsEvidence,
     departments: {
       radarLogbookDesk: radarRes.snapshot,
       institutionalDesk: instRes.snapshot,

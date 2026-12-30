@@ -244,7 +244,7 @@ interface BrainBriefResponse {
   geminiSynthesis?: { attempted: boolean; status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH' | 'INPUTS_UNAVAILABLE'; failureReason: string | null };
   feedHealth?: {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
-    macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
+    macroNews: { status: 'OK' | 'PARTIAL' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null; error: string | null };
     sectorRotation: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     catalystSidecar: { status: string; itemCount: number; warningsCount: number; errors: string[] };
   };
@@ -252,6 +252,7 @@ interface BrainBriefResponse {
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
   forecastContext?: BrainForecastContext | null;
+  macroNewsEvidence?: Array<{ title: string; source: string; sourceUrl: string | null; publishedAtUtc: string; category: string; horizon: string; sentiment: string; freshnessStatus: string; positiveSectors: string[]; negativeSectors: string[] }>;
   eventCasebookEvidence?: {
     status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; asOfCutoffUtc: string; excludedCount: number;
     items: Array<{ eventId: string; eventType: string; source: string; sourceVerification: string; eventTimeUtc: string; observedAtUtc: string; ingestedAtUtc: string | null; casebookLinkedAtUtc: string | null; symbols: string[]; sectors: string[]; headline: string | null; sourceUrl: string | null; impactDirection: string; impactDirectionReason: string | null; verificationReason: string | null; macroFreshnessStatus: string | null }>;
@@ -599,6 +600,19 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Macro & Global News Evidence</h3><span className="text-[10px] text-slate-500">{brief?.feedHealth?.macroNews.status ?? 'UNAVAILABLE'} · {brief?.macroNewsEvidence?.length ?? 0} items · {brief?.feedHealth?.macroNews.fetchedAtUtc ?? 'N/A'}</span></div>
+            {(brief?.macroNewsEvidence ?? []).slice(0, 12).map((item, idx) => (
+              <div key={idx} className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px]">
+                <div className="font-semibold text-slate-800">{item.category} · {item.sentiment} · {item.freshnessStatus}</div>
+                <div>{item.title}</div>
+                <div className="text-slate-500">{item.source} · {item.publishedAtUtc} · {item.horizon}</div>
+                <div className="text-slate-500">Positive: {item.positiveSectors.join(', ') || 'N/A'} · Negative: {item.negativeSectors.join(', ') || 'N/A'}</div>
+                {item.sourceUrl && <a className="underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Open source</a>}
+              </div>
+            ))}
           </div>
 
           <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
