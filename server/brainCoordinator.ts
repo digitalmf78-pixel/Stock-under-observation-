@@ -751,9 +751,10 @@ export function validateGeminiSynthesisNumbers(
     const number = Number(value);
     return Number.isFinite(number) ? String(Number(number.toFixed(6))) : value;
   };
-  const evidenceText = JSON.stringify(evidence ?? {});
+  const evidenceText = JSON.stringify(evidence ?? {}).replace(/"(?:eventId|evidenceId)":"[a-f0-9]{64}"/gi, '');
   const allowed = new Set((evidenceText.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? []).map(normalize));
-  const outputNumbers = output.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? [];
+  const numericOutput = output.replace(/\[source:[a-f0-9]{64}\]/gi, '');
+  const outputNumbers = numericOutput.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? [];
   const unsupportedNumbers = [...new Set(outputNumbers.map(normalize).filter((value) => !allowed.has(value)))].slice(0, 10);
   const evidenceRecord = evidence && typeof evidence === 'object' ? evidence as { eventCasebookEvidence?: { items?: Array<{ eventId?: string }> }; macroNewsEvidence?: Array<{ evidenceId?: string }> } : {};
   const casebookItems = evidenceRecord.eventCasebookEvidence?.items ?? [];
@@ -763,7 +764,7 @@ export function validateGeminiSynthesisNumbers(
   ].filter((value): value is string => typeof value === 'string'));
   const citations = [...output.matchAll(/\[source:([a-f0-9]{64})\]/gi)].map((match) => match[1]!.toLowerCase());
   const unsupportedEvidenceRefs = [...new Set(citations.filter((ref) => !allowedRefs.has(ref)))].slice(0, 10);
-  const requiresCitation = casebookItems.length > 0 && /\b(filing|announcement|bulk deal|block deal|catalyst|geopolitical|company order|corporate event)\b/i.test(output);
+  const requiresCitation = /\b(filing|announcement|bulk deal|block deal|catalyst|geopolitical|company order|corporate event)\b/i.test(output);
   const missingEvidenceCitation = requiresCitation && citations.length === 0;
   return {
     valid: unsupportedNumbers.length === 0 && unsupportedEvidenceRefs.length === 0 && !missingEvidenceCitation,
