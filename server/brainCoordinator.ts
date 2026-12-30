@@ -417,7 +417,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           hasGeminiKey: typeof parsed.hasGeminiKey === 'boolean' ? parsed.hasGeminiKey : false,
           geminiSynthesis: isBrainRecord(parsed.geminiSynthesis) &&
             typeof parsed.geminiSynthesis.attempted === 'boolean' &&
-            ['SUCCEEDED', 'FAILED', 'EMPTY_RESPONSE', 'NO_API_KEY', 'SKIPPED_RISK_WATCH'].includes(String(parsed.geminiSynthesis.status)) &&
+            ['SUCCEEDED', 'FAILED', 'EMPTY_RESPONSE', 'NO_API_KEY', 'SKIPPED_RISK_WATCH', 'INPUTS_UNAVAILABLE'].includes(String(parsed.geminiSynthesis.status)) &&
             (parsed.geminiSynthesis.failureReason === null || typeof parsed.geminiSynthesis.failureReason === 'string')
               ? parsed.geminiSynthesis as BrainBriefSnapshot['geminiSynthesis']
               : undefined,
