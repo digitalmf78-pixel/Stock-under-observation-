@@ -286,6 +286,16 @@ function round2(val: number): number {
   return Number(val.toFixed(2));
 }
 
+function safeHttpsSourceUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function finiteOrNull(val: unknown): number | null {
   return typeof val === 'number' && Number.isFinite(val) ? val : null;
 }
@@ -923,7 +933,7 @@ export function runSectorWatchDesk(params: {
       headline: (item.headline || '').slice(0, 140),
       publishedAtUtc: item.publishedAtUtc || null,
       source: item.source || 'UNAVAILABLE',
-      sourceUrl: typeof item.attachmentUrl === 'string' && /^https:\/\//i.test(item.attachmentUrl) ? item.attachmentUrl : null,
+      sourceUrl: safeHttpsSourceUrl(item.attachmentUrl),
       sourceVerification: item.verified === true && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING') ? 'OFFICIAL_PRIMARY' as const : 'UNVERIFIED' as const,
       verified: item.verified === true,
     }));
