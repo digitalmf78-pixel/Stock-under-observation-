@@ -4,6 +4,7 @@ import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   buildAgentEventPriceContext,
   createAgentPriceContextProvider,
+  isAgentEventPriceContext,
 } from './agentPriceContext.ts';
 
 function bar(date: string, close: number, overrides: Partial<DailyBhavRow> = {}): DailyBhavRow {
