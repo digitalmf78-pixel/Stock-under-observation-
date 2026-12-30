@@ -1107,3 +1107,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added AIMI-24-67 (HIGH, confirmed source audit): any non-empty Gemini `output_text` is directly published as `executiveBrief` with `GEMINI_AI` status. No post-generation claim/evidence validation is applied. Existing tests cover positive stub outputs and compact payload construction, not adversarial unsupported claims. This is distinct from AIMI-24-43's missing-input-evidence defect.
 - Evidence anchors: `server/brainCoordinator.ts` lines 628–727, 818–820 and 1374–1400; `server/brainCoordinator.test.ts` positive Gemini stub tests around lines 889–920, 1676–1727 and 2146–2244.
 - These are source-level findings only; no live runtime reproduction is claimed. No code or tests were changed or executed. No SQL operation, migration, secret/config change, merge, AI Studio sync, deployment or publish occurred. PR #232 remains Draft/unmerged.
+
+
+## 2026-12-30 — AI Brain announcement coverage status audit
+
+- Added AIMI-24-68 (MEDIUM, confirmed source audit): runSectorWatchDesk() converts announcementsSnapshot === null into an empty list, reports announcementRiskCount = 0 and writes “0 item(s) tracked.” The Gemini compact summary carries the numeric zero without an availability state. A missing feed is therefore indistinguishable from a successful empty feed.
+- Evidence: server/brainDepartments.ts lines 896–905; server/brainCoordinator.test.ts null-snapshot fixtures around lines 251–252, 295–307, 1368–1373 and 1996.
+- This is related to AIMI-24-45's feed freshness/partial status but records the distinct false-zero projection. Required fix: separate available-empty from unavailable/stale and carry source status into deterministic and Gemini report data, with explicit regressions.
+- No code or tests changed or executed. No runtime write, SQL operation, migration, merge, AI Studio sync, deployment or publish.
