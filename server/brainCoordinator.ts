@@ -1014,7 +1014,7 @@ async function runSilentBrainCoordinatorUnlocked(
   ));
   const forecastContext = (deps?.forecastContextBuilder ?? buildAgentBrainForecastContext)(
     forecastSymbols,
-    { asOfCutoffUtc: new Date().toISOString() },
+    { asOfCutoffUtc: reportWindow.reportWindowEndUtc },
   );
 
   const radarRes = runRadarLogbookDesk({
