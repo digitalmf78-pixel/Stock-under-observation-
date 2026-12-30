@@ -247,6 +247,7 @@ interface BrainBriefResponse {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     macroNews: { status: 'OK' | 'PARTIAL' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null; error: string | null };
     sectorRotation?: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+    casebook?: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
     catalystSidecar: { status: string; itemCount: number; warningsCount: number; errors: string[] };
   };
   telegramDigestSent: boolean;
@@ -469,6 +470,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
               <span>Announcements: {brief?.feedHealth?.announcements.status ?? 'UNAVAILABLE'}</span>
               <span>Macro News: {brief?.feedHealth?.macroNews.status ?? 'UNAVAILABLE'}{brief?.feedHealth?.macroNews.ageMinutes != null ? ' · ' + brief.feedHealth.macroNews.ageMinutes + 'm' : ''}</span>
               <span>Sector Rotation: {brief?.feedHealth?.sectorRotation?.status ?? 'UNAVAILABLE'}</span>
+              <span>Event Casebook: {brief?.feedHealth?.casebook?.status ?? brief?.eventCasebookEvidence?.status ?? 'UNAVAILABLE'} · n={brief?.feedHealth?.casebook?.itemCount ?? brief?.eventCasebookEvidence?.items.length ?? 0} · excluded={brief?.feedHealth?.casebook?.excludedCount ?? brief?.eventCasebookEvidence?.excludedCount ?? 0}</span>
               <span>Catalyst: {brief?.feedHealth?.catalystSidecar.status ?? 'UNAVAILABLE'} · n={brief?.feedHealth?.catalystSidecar.itemCount ?? 0}</span>
               <span>Gemini: {brief?.geminiSynthesis?.status ?? 'NOT_RECORDED'}</span>
               <span>Telegram dedup: {brief?.telegramDedupPersistenceStatus ?? 'NOT_ATTEMPTED'}</span>
