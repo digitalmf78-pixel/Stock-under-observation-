@@ -132,9 +132,21 @@ function isCaseRecord(value: unknown): value is AgentEventCaseRecord {
     typeof value.scopeKey === 'string' && value.scopeKey.length > 0 &&
     Array.isArray(value.symbols) && value.symbols.every((s) => typeof s === 'string') &&
     Array.isArray(value.sectors) && value.sectors.every((s) => typeof s === 'string') &&
-    typeof value.anchorEventId === 'string' &&
+    typeof value.anchorEventId === 'string' && /^[a-f0-9]{64}$/i.test(value.anchorEventId) &&
     Array.isArray(value.evidence) && value.evidence.length > 0 &&
     value.evidence.length <= AGENT_EVENT_CASE_MAX_EVIDENCE && value.evidence.every(isEvidenceRef) &&
+    value.caseId === caseIdFor(
+      value.scopeType as AgentEventCaseScopeType,
+      value.scopeKey as string,
+      value.anchorEventId as string
+    ) &&
+    value.evidence.filter((ref) => ref.eventId === value.anchorEventId).length === 1 &&
+    new Set(value.evidence.map((ref) => ref.eventId)).size === value.evidence.length &&
+    (value.scopeType === 'SYMBOL'
+      ? /^[A-Z0-9&.-]{1,30}$/.test(value.scopeKey as string) && value.symbols.includes(value.scopeKey)
+      : value.scopeType === 'SECTOR'
+        ? value.scopeKey === (value.scopeKey as string).trim().toUpperCase() && value.sectors.includes(value.scopeKey)
+        : value.scopeKey === 'GLOBAL' && value.symbols.length === 0 && value.sectors.length === 0) &&
     isIsoUtc(value.firstEventTimeUtc) && isIsoUtc(value.lastEventTimeUtc) &&
     isIsoUtc(value.lastObservedAtUtc) && isIsoUtc(value.updatedAtUtc) &&
     value.assessmentStatus === 'EVIDENCE_LINKED' &&
@@ -147,7 +159,8 @@ function isCasebookDocument(value: unknown): value is AgentEventCasebookDocument
     Number.isInteger(value.revision) && Number(value.revision) >= 0 &&
     isIsoUtc(value.updatedAtUtc) &&
     Array.isArray(value.cases) && value.cases.length <= AGENT_EVENT_CASEBOOK_MAX_CASES &&
-    value.cases.every(isCaseRecord);
+    value.cases.every(isCaseRecord) &&
+    new Set(value.cases.map((item) => item.caseId)).size === value.cases.length;
 }
 
 function headlineOf(event: AgentEventRecord): string | null {
