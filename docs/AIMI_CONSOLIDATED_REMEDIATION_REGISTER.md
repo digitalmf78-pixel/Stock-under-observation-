@@ -656,3 +656,16 @@ The following findings were previously recorded in the development log or append
 - A new exact-head CI run for `30125d5006d220e6182d93b884baac01d6ceba6a` must be checked before any current-head CI claim.
 - This entry supersedes the earlier stale verification note naming `2cafa64dc5b359c2823d2701b1e222bba0481394` as the latest head.
 - No AI Studio sync, publish, deployment, live SQL operation or migration.
+
+
+### 2026-12-30 — CI completion for source-bearing head d545ff3d
+
+- Workflow run `52674480893` completed successfully against source-bearing commit `d545ff3d801ef9d75aa67c56b410ac2c313136d7`.
+- Verify job: SUCCESS. Typecheck, lint, unit/regression tests, build and production server runner verification all completed successfully.
+- Unit/regression test summary from job log: **1,335 passed, 0 failed, 1 skipped**.
+- Module 12 Frozen Replay job: SUCCESS.
+- The run was initially observed in progress; this entry records its final completed result.
+- Two subsequent commits `30125d5006d220e6182d93b884baac01d6ceba6a` and `d2e2d673cad3ce1ab8d449bf57c39c190240c243` contain documentation only: the archive design document and this register update. Compare against `d545ff3d` confirms only `docs/AIMI_STORAGE_ARCHIVE_DESIGN.md` and `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md` changed.
+- Therefore the source changes at `d545ff3d` are CI-verified; the newest PR head is docs-only and has no separate workflow run. Do not describe the newest documentation head as independently CI-tested.
+- AIMI-24-62/63/64/65 source changes are included in the verified source-bearing head, but remain coded in Draft PR and not active in AI Studio main.
+- PR #232 remains Draft/unmerged. No AI Studio sync/publish, live SQL operation or migration.
