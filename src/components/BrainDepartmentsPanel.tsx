@@ -459,6 +459,10 @@ export const BrainDepartmentsPanel: React.FC = () => {
               <span>Catalyst: {brief?.feedHealth?.catalystSidecar.status ?? 'UNAVAILABLE'} · n={brief?.feedHealth?.catalystSidecar.itemCount ?? 0}</span>
               <span>Gemini: {brief?.geminiSynthesis?.status ?? 'NOT_RECORDED'}</span>
               <span>Telegram dedup: {brief?.telegramDedupPersistenceStatus ?? 'NOT_ATTEMPTED'}</span>
+              {brief?.feedHealth?.announcements.error && <span className="text-amber-700">Announcements warning: {brief.feedHealth.announcements.error}</span>}
+              {brief?.feedHealth?.macroNews.error && <span className="text-amber-700">Macro warning: {brief.feedHealth.macroNews.error}</span>}
+              {brief?.feedHealth?.sectorRotation?.error && <span className="text-amber-700">Sector warning: {brief.feedHealth.sectorRotation.error}</span>}
+              {(brief?.feedHealth?.catalystSidecar.errors ?? []).map((error, idx) => <span key={idx} className="text-amber-700">Catalyst warning: {error}</span>)}
               <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Institutional: {brief?.departments.institutionalDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Volatility: {brief?.departments.volatilityBreakoutDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
@@ -622,7 +626,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
           </div>
 
           <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Event Casebook Evidence</h3><span className="text-[10px] text-slate-500">{brief?.eventCasebookEvidence?.status ?? 'UNAVAILABLE'} · {brief?.eventCasebookEvidence?.items.length ?? 0} items · cutoff {brief?.eventCasebookEvidence?.asOfCutoffUtc ?? 'N/A'}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Event Casebook Evidence</h3><span className="text-[10px] text-slate-500">{brief?.eventCasebookEvidence?.status ?? 'UNAVAILABLE'} · {brief?.eventCasebookEvidence?.items.length ?? 0} items · excluded {brief?.eventCasebookEvidence?.excludedCount ?? 0} · cutoff {brief?.eventCasebookEvidence?.asOfCutoffUtc ?? 'N/A'}</span></div>
             {(brief?.eventCasebookEvidence?.items ?? []).slice(0, 12).map((item) => (
               <div key={item.eventId} className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px]">
                 <div className="font-semibold text-slate-800">{item.eventType} · {item.source} · {item.sourceVerification} · {item.impactDirection}</div>
