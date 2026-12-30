@@ -980,7 +980,7 @@ test('runSilentBrainCoordinator heals stale raw brain_brief.json even when sidec
         loadInputs: async () => makeSampleInputs('2026-12-18'),
       }
     );
-    assert.equal(noOp.lastUpdatedUtc, rewrittenRaw.lastUpdatedUtc);
+    assert.notEqual(noOp.lastUpdatedUtc, rewrittenRaw.lastUpdatedUtc, 'each report cycle re-reads evidence and publishes a fresh snapshot');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1251,7 +1251,7 @@ test('concurrent Brain coordinator requests serialize and avoid duplicate same-s
   }
 });
 
-test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips loadInputs on fresh idempotent pre-check', async () => {
+test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion while re-reading current inputs', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-rules-ver-'));
   try {
     let loadCalls = 0;
@@ -1267,11 +1267,11 @@ test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips lo
         },
       }
     );
-    assert.equal(loadCalls, 2, 'a same-session idempotent response is still based on a fresh input read');
+    assert.equal(loadCalls, 1);
     assert.equal(first.departments.strategyDiscoveryDesk?.rulesVersion, STRATEGY_DISCOVERY_RULES_VERSION);
     assert.equal(first.departments.strategyDiscoveryDesk?.proposedStrategies.length, 5);
 
-    // Fast pre-load idempotency must return immediately without invoking loadInputs()
+    // A same-session request still reloads inputs so changed feeds cannot be hidden by a stale cache.
     const cachedHit = await runSilentBrainCoordinator(
       { force: false, sendTelegram: false },
       {
@@ -1280,11 +1280,11 @@ test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips lo
         getSessionDate: () => '2026-12-18',
         loadInputs: async () => {
           loadCalls += 1;
-          throw new Error('loadInputs must NOT run on fast idempotent hit');
+          return makeSampleInputs('2026-12-18');
         },
       }
     );
-    assert.equal(loadCalls, 2, 'same-session cycles still re-read inputs to detect new Catalyst/announcement/Casebook evidence');
+    assert.equal(loadCalls, 2, 'same-session cycles re-read current Catalyst/announcement/Casebook evidence');
     assert.notEqual(cachedHit.lastUpdatedUtc, first.lastUpdatedUtc);
 
     // Simulate legacy 3-strategy snapshot on disk (missing rulesVersion & 2 strategy IDs)
@@ -1312,7 +1312,7 @@ test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips lo
         },
       }
     );
-    assert.equal(loadCalls, 2);
+    assert.equal(loadCalls, 3);
     assert.equal(healed.departments.strategyDiscoveryDesk?.rulesVersion, STRATEGY_DISCOVERY_RULES_VERSION);
     assert.equal(healed.departments.strategyDiscoveryDesk?.proposedStrategies.length, 5);
   } finally {
@@ -2340,7 +2340,7 @@ test('same-session Brain cache rebuilds when the current Radar Logbook symbol se
     };
     await runSilentBrainCoordinator({ force: true, sendTelegram: false }, deps);
     const refreshed = await runSilentBrainCoordinator({ force: false, sendTelegram: false }, deps);
-    assert.equal(symbolProbeCalls, 1, 'force run bypasses the lightweight cache probe');
+    assert.equal(symbolProbeCalls, 0, 'the generation does not hydrate its symbol set from a live pre-load probe');
     assert.equal(loadCalls, 2);
     assert.equal(builderCalls, 2);
     assert.deepEqual(refreshed.forecastContext?.requestedSymbols, ['SYM1', 'SYM2', 'SYM3', 'SYM4']);
