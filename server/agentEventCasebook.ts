@@ -143,9 +143,9 @@ function isCaseRecord(value: unknown): value is AgentEventCaseRecord {
     value.evidence.filter((ref) => ref.eventId === value.anchorEventId).length === 1 &&
     new Set(value.evidence.map((ref) => ref.eventId)).size === value.evidence.length &&
     (value.scopeType === 'SYMBOL'
-      ? /^[A-Z0-9&.-]{1,30}$/.test(value.scopeKey as string) && value.symbols.includes(value.scopeKey)
+      ? /^[A-Z0-9&.-]{1,30}$/.test(value.scopeKey as string) && value.symbols.includes(value.scopeKey as string)
       : value.scopeType === 'SECTOR'
-        ? value.scopeKey === (value.scopeKey as string).trim().toUpperCase() && value.sectors.includes(value.scopeKey)
+        ? value.scopeKey === (value.scopeKey as string).trim().toUpperCase() && value.sectors.includes(value.scopeKey as string)
         : value.scopeKey === 'GLOBAL' && value.symbols.length === 0 && value.sectors.length === 0) &&
     isIsoUtc(value.firstEventTimeUtc) && isIsoUtc(value.lastEventTimeUtc) &&
     isIsoUtc(value.lastObservedAtUtc) && isIsoUtc(value.updatedAtUtc) &&
