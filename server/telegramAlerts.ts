@@ -84,6 +84,7 @@ const DEFAULT_STATE_FILE = path.join(process.cwd(), 'data', 'research', 'telegra
 
 let stateFileOverride: string | null = null;
 let memoryOnlyForTesting = false;
+let lastTelegramDedupPersistenceStatus: TelegramDedupPersistenceStatus = 'NOT_ATTEMPTED';
 let stateLoadedFromDisk = false;
 const sentAlertKeys = new Map<string, string>();
 const lastSymbolAlertAtMs = new Map<string, number>();
@@ -167,8 +168,11 @@ function ensureStateLoaded(): void {
   pruneState(Date.now());
 }
 
-function persistState(nowMs: number): void {
-  if (memoryOnlyForTesting) return;
+function persistState(nowMs: number): boolean {
+  if (memoryOnlyForTesting) {
+    lastTelegramDedupPersistenceStatus = 'MEMORY_ONLY_TEST';
+    return true;
+  }
   pruneState(nowMs);
   const payload: PersistedTelegramAlertsState = {
     version: 1,
@@ -177,9 +181,17 @@ function persistState(nowMs: number): void {
   };
   try {
     atomicWriteJsonSync(resolveStateFilePath(), payload);
+    lastTelegramDedupPersistenceStatus = 'PERSISTED';
+    return true;
   } catch (err) {
+    lastTelegramDedupPersistenceStatus = 'SENT_BUT_DEDUP_UNPERSISTED';
     console.warn(`[telegramAlerts] Failed to persist alert dedup state: ${(err as Error)?.message ?? err}`);
+    return false;
   }
+}
+
+export function getTelegramAlertsPersistenceStatus(): TelegramDedupPersistenceStatus {
+  return lastTelegramDedupPersistenceStatus;
 }
 
 export function getTelegramAlertsMode(): TelegramAlertMode {
@@ -210,6 +222,7 @@ export function buildCriticalAlertDedupKey(
 }
 
 export function setTelegramAlertsStatePathForTesting(filePath: string | null): void {
+  lastTelegramDedupPersistenceStatus = 'NOT_ATTEMPTED';
   stateFileOverride = filePath;
   memoryOnlyForTesting = false;
   stateLoadedFromDisk = false;
@@ -229,6 +242,7 @@ export function reloadTelegramAlertsStateFromDiskForTesting(): void {
 }
 
 export function resetTelegramAlertsDedupForTesting(): void {
+  lastTelegramDedupPersistenceStatus = 'NOT_ATTEMPTED';
   sentAlertKeys.clear();
   lastSymbolAlertAtMs.clear();
   inFlightKeys.clear();
@@ -640,22 +654,32 @@ export async function sendBrainDailyDigestTelegramAlert(
 ): Promise<boolean> {
   const mode = getTelegramAlertsMode();
   if (mode === 'OFF') {
+    lastTelegramDedupPersistenceStatus = 'DISABLED';
     return false;
   }
 
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
   if (!token || !chatId) {
+    lastTelegramDedupPersistenceStatus = 'NOT_CONFIGURED';
     return false;
   }
 
   const sessionDate = (payload.sessionDate || '').trim();
-  if (!sessionDate) return false;
+  if (!sessionDate) {
+    lastTelegramDedupPersistenceStatus = 'NOT_ATTEMPTED';
+    return false;
+  }
 
   ensureStateLoaded();
 
   const dedupKey = `BRAIN_DIGEST|${sessionDate}`;
-  if (sentAlertKeys.has(dedupKey) || inFlightKeys.has(dedupKey)) {
+  if (sentAlertKeys.has(dedupKey)) {
+    lastTelegramDedupPersistenceStatus = 'ALREADY_DEDUPED';
+    return false;
+  }
+  if (inFlightKeys.has(dedupKey)) {
+    lastTelegramDedupPersistenceStatus = 'IN_FLIGHT';
     return false;
   }
 
@@ -785,6 +809,7 @@ export async function sendBrainDailyDigestTelegramAlert(
     }
     return false;
   } catch (err) {
+    lastTelegramDedupPersistenceStatus = 'SEND_FAILED';
     console.warn(`[telegramAlerts] Brain digest send failed for ${sessionDate}: ${(err as Error)?.message ?? err}`);
     return false;
   } finally {

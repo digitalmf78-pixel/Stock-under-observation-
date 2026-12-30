@@ -19,7 +19,7 @@ import {
   loadCachedMarketAnnouncementsSnapshot,
 } from './services/marketAnnouncementFeed.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
-import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
+import { getTelegramAlertsPersistenceStatus, sendBrainDailyDigestTelegramAlert, type TelegramDedupPersistenceStatus } from './telegramAlerts.ts';
 import {
   selectTopBrokerCallShadowNoteForSymbol,
   type BrokerCallCandidateInput,
@@ -154,6 +154,7 @@ export interface BrainBriefSnapshot {
     sectorRotation?: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
   };
   telegramDigestSent: boolean;
+  telegramDedupPersistenceStatus?: TelegramDedupPersistenceStatus;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
   shortlistDebate?: ShortlistDebateResult | null;
@@ -429,6 +430,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
               : undefined,
           feedHealth: isBrainRecord(parsed.feedHealth) ? parsed.feedHealth as BrainBriefSnapshot['feedHealth'] : undefined,
           telegramDigestSent: typeof parsed.telegramDigestSent === 'boolean' ? parsed.telegramDigestSent : false,
+          telegramDedupPersistenceStatus: typeof parsed.telegramDedupPersistenceStatus === 'string' ? parsed.telegramDedupPersistenceStatus as TelegramDedupPersistenceStatus : 'NOT_ATTEMPTED',
           lastTelegramDigestSessionDate:
             typeof parsed.lastTelegramDigestSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastTelegramDigestSessionDate)
               ? parsed.lastTelegramDigestSessionDate
@@ -1642,6 +1644,7 @@ async function runSilentBrainCoordinatorUnlocked(
     geminiSynthesis: { attempted: geminiSynthesisAttempted, status: geminiSynthesisStatus, failureReason: geminiFailureReason },
     feedHealth,
     telegramDigestSent,
+    telegramDedupPersistenceStatus: getTelegramAlertsPersistenceStatus(),
     lastTelegramDigestSessionDate,
     anomalies,
     ...(shortlistDebate ? { shortlistDebate } : {}),

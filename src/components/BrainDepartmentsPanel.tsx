@@ -250,6 +250,7 @@ interface BrainBriefResponse {
     catalystSidecar: { status: string; itemCount: number; warningsCount: number; errors: string[] };
   };
   telegramDigestSent: boolean;
+  telegramDedupPersistenceStatus?: string;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
   forecastContext?: BrainForecastContext | null;
@@ -457,6 +458,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
               <span>Sector Rotation: {brief?.feedHealth?.sectorRotation?.status ?? 'UNAVAILABLE'}</span>
               <span>Catalyst: {brief?.feedHealth?.catalystSidecar.status ?? 'UNAVAILABLE'} · n={brief?.feedHealth?.catalystSidecar.itemCount ?? 0}</span>
               <span>Gemini: {brief?.geminiSynthesis?.status ?? 'NOT_RECORDED'}</span>
+              <span>Telegram dedup: {brief?.telegramDedupPersistenceStatus ?? 'NOT_ATTEMPTED'}</span>
               <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Institutional: {brief?.departments.institutionalDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Volatility: {brief?.departments.volatilityBreakoutDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
@@ -467,6 +469,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
             <p className="text-sm leading-relaxed text-slate-800">
               {brief?.executiveBrief || 'UNAVAILABLE'}
             </p>
+            {brief?.telegramDedupPersistenceStatus === 'SENT_BUT_DEDUP_UNPERSISTED' && (
+              <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-900">Telegram sent, but duplicate-prevention state was not persisted; a restart may resend this digest.</p>
+            )}
             {brief?.geminiSynthesis?.failureReason && (
               <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-900">Gemini fallback: {brief.geminiSynthesis.failureReason}</p>
             )}
