@@ -1,9 +1,13 @@
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import {
   buildSectorCatalystSummaries,
   buildUniqueAnnouncementId,
   buildMarketAnnouncementScopeFingerprint,
+  loadCachedMarketAnnouncementsSnapshot,
   classifyCorporateAnnouncement,
   computeWeekendLookbackWindow,
   evaluatePricedInStatus,
@@ -488,4 +492,31 @@ test('market announcement scope fingerprint is stable to ordering and changes wh
   });
   assert.equal(first, reordered);
   assert.notEqual(first, changedScope);
+});
+
+
+test('market announcement disk cache is never reused without an exact scope fingerprint match', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'market-announcement-scope-'));
+  const cacheDir = path.join(rootDir, 'data', 'research');
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const scopeFingerprint = 'a'.repeat(64);
+  const cache = {
+    available: true, status: 'OK', sessionWindow: 'POST_MARKET', windowLabel: 'test',
+    lookbackStartUtc: '2026-12-22T00:00:00.000Z', fetchedAtUtc: '2026-12-29T12:00:00.000Z',
+    totalFetched: 0, weekendCount: 0, materialCount: 0, filteredNoiseCount: 0,
+    sources: [], sourceMeta: { scopeFingerprint, asOfDate: '2026-12-29' },
+    items: [], sectorCatalysts: [],
+  };
+  fs.writeFileSync(path.join(cacheDir, 'market_announcements_cache.json'), JSON.stringify(cache), 'utf8');
+  try {
+    assert.equal(loadCachedMarketAnnouncementsSnapshot(rootDir, {
+      asOfDate: '2026-12-29', scopeFingerprint: 'b'.repeat(64),
+    }), null);
+    assert.equal(loadCachedMarketAnnouncementsSnapshot(rootDir, { asOfDate: '2026-12-29' }), null);
+    assert.equal(loadCachedMarketAnnouncementsSnapshot(rootDir, {
+      asOfDate: '2026-12-29', scopeFingerprint,
+    })?.items.length, 0);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
 });
