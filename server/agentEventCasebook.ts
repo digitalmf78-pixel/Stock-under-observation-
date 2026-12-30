@@ -132,7 +132,7 @@ function isCaseRecord(value: unknown): value is AgentEventCaseRecord {
     typeof value.scopeKey === 'string' && value.scopeKey.length > 0 &&
     Array.isArray(value.symbols) && value.symbols.every((s) => typeof s === 'string') &&
     Array.isArray(value.sectors) && value.sectors.every((s) => typeof s === 'string') &&
-    typeof value.anchorEventId === 'string' && /^[a-f0-9]{64}$/i.test(value.anchorEventId) &&
+    typeof value.anchorEventId === 'string' && value.anchorEventId.length === 64 &&
     Array.isArray(value.evidence) && value.evidence.length > 0 &&
     value.evidence.length <= AGENT_EVENT_CASE_MAX_EVIDENCE && value.evidence.every(isEvidenceRef) &&
     value.caseId === caseIdFor(
