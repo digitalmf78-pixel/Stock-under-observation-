@@ -72,3 +72,30 @@ test('event consumer counters derive IDLE, SUCCESS and PARTIAL distinctly', () =
     claimed: 3, retried: 0, terminalFailed: 0, lostLease: 0, errors: ['failed'],
   }), 'PARTIAL');
 });
+
+test('oversized or non-serializable checkpoint metadata is replaced by a bounded summary', () => {
+  const oversized = buildAimiWorkerCheckpointProjection({
+    resultStatus: 'PARTIAL',
+    metadata: {
+      scannerSymbols: 500,
+      errors: Array.from({ length: 500 }, (_, i) => `error-${i}-${'x'.repeat(500)}`),
+    },
+    errors: Array.from({ length: 500 }, (_, i) => `worker-error-${i}-${'y'.repeat(500)}`),
+  });
+  assert.ok(oversized);
+  assert.equal(oversized.cursorJson.metadataTruncated, true);
+  assert.ok(Number(oversized.cursorJson.metadataOriginalBytes) > 12 * 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify(oversized.cursorJson), 'utf8') <= 12 * 1024);
+  assert.equal(oversized.cursorJson.metadataKeyCount, 2);
+  assert.deepEqual(oversized.cursorJson.metadataKeys, ['scannerSymbols', 'errors']);
+
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  const nonSerializable = buildAimiWorkerCheckpointProjection({
+    resultStatus: 'FAILED',
+    metadata: circular,
+  });
+  assert.ok(nonSerializable);
+  assert.equal(nonSerializable.cursorJson.metadataTruncated, true);
+  assert.equal(nonSerializable.cursorJson.metadataOriginalBytes, null);
+});
