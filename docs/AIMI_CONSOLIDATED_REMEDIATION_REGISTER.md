@@ -635,3 +635,24 @@ The following findings were previously recorded in the development log or append
 - GitHub currently reports no workflow runs and no commit statuses for this exact head. Earlier CI runs on prior heads do not verify these changes.
 - AIMI-24-62/63/64/65 remain **CODED — CI PENDING**. No claim of test/build success is made.
 - PR #232 remains Draft and unmerged. No AI Studio sync/publish or live SQL operation.
+
+
+### 2026-12-30 — Storage archive design consolidation
+
+- Added `docs/AIMI_STORAGE_ARCHIVE_DESIGN.md` in commit `30125d5006d220e6182d93b884baac01d6ceba6a`.
+- The design separates the three storage contracts rather than applying one generic archive:
+  1. Forecast Ledger: immutable sequenced segments, forecast/lifecycle indexes, archive-aware generation/lifecycle/Brain/Calibration reads and point-in-time parity.
+  2. Event Store: immutable event history + durable source-event dedupe index, separated from bounded mutable queue/lease state with owner/fencing-token checks.
+  3. Casebook: immutable evidence additions + versioned price-context overlays, with archive-aware correlation, symbol evidence, pagination, stats and point-in-time filtering.
+- Common design includes checksummed segment manifests, atomic commit/recovery protocol, rebuildable indexes, bounded memory/I/O, explicit capacity backpressure, no deletion of immutable history, and restart/interrupted-rollover/two-process regression requirements.
+- **AIMI-24-51, AIMI-24-61, S0-30, S0-31 and S0-32 remain OPEN**. This is a design artifact, not an implementation or fix.
+- **AIMI-24-60 remains an architecture blocker** until AI Studio filesystem persistence, atomic rename/flush semantics and instance topology are verified. If local storage is ephemeral or instances do not share a durable filesystem, segmented JSON cannot provide the required shared durability; a verified transactional shared store with fencing is required.
+- No live SQL query, migration, dual-write, billing change, secret change, merge, AI Studio sync or publish.
+
+### 2026-12-30 — Latest PR / CI verification boundary
+
+- PR #232 latest head is `30125d5006d220e6182d93b884baac01d6ceba6a`; PR remains open, Draft and unmerged.
+- Previous exact-head CI run `52674480893` targets `d545ff3d801ef9d75aa67c56b410ac2c313136d7`; at last check both Verify (unit/regression tests) and Module 12 Frozen Replay were still in progress. This run does not verify the newer documentation commit.
+- A new exact-head CI run for `30125d5006d220e6182d93b884baac01d6ceba6a` must be checked before any current-head CI claim.
+- This entry supersedes the earlier stale verification note naming `2cafa64dc5b359c2823d2701b1e222bba0481394` as the latest head.
+- No AI Studio sync, publish, deployment, live SQL operation or migration.
