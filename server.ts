@@ -2703,10 +2703,15 @@ export async function createExpressApp(
     async (req, res) => {
       try {
         await nsePipeline.ensureLoadedAsync();
+        const bodyForce = req.body?.force;
+        if (bodyForce !== undefined && typeof bodyForce !== 'boolean') {
+          res.status(400).json({ error: 'force must be a JSON boolean.' });
+          return;
+        }
         const force =
           req.query.refresh === '1' ||
           req.query.refresh === 'true' ||
-          Boolean(req.body?.force);
+          bodyForce === true;
         const brief = await runSilentBrainCoordinator({
           force,
           sendTelegram: true,

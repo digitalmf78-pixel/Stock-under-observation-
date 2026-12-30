@@ -207,7 +207,7 @@ aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLi
       ? { valid: true as const, value: undefined }
       : parseOptionalFiniteNumber(value);
     const rvol = parsePatchNumber(body.rvol);
-    const deliveryPct = parsePatchNumber(body.deliveryPct);
+    const deliveryPct = body.deliveryPct === undefined ? { valid: true as const, value: undefined } : parseOptionalPercentage(body.deliveryPct);
     const forwardOutcome5dPct = parsePatchNumber(body.forwardOutcome5dPct);
     const maxAdverseExcursionPct = parsePatchNumber(body.maxAdverseExcursionPct);
     const catalystVerified = parseOptionalBoolean(body.catalystVerified);
@@ -222,10 +222,17 @@ aimiStoreRouter.post('/casebook', dependencies.requireAdminAuth, aimiWriteRateLi
     const sectorRank = parseOptionalBoundedString(body.sectorRank, 64);
     const catalystTag = parseOptionalBoundedString(body.catalystTag, 128);
     const preSpikeEmaStructure = parseOptionalBoundedString(body.preSpikeEmaStructure, 256);
+    const hasOutcomeValue = forwardOutcome5dPct.value !== undefined || maxAdverseExcursionPct.value !== undefined;
+    const hasOutcomeBundle = forwardOutcome5dPct.value !== undefined &&
+      maxAdverseExcursionPct.value !== undefined &&
+      typeof maturityDate.value === 'string';
+    const hasPartialOutcomeBundle = hasOutcomeValue && !hasOutcomeBundle;
+    const hasMaturityWithoutOutcome = typeof maturityDate.value === 'string' && !hasOutcomeValue;
     if (!rvol.valid || !deliveryPct.valid || !forwardOutcome5dPct.valid || !maxAdverseExcursionPct.valid ||
         !catalystVerified.valid || !lowSample.valid || !maturityDate.valid || !metadata.valid || !sampleFlag.valid ||
-        !sectorRank.valid || !catalystTag.valid || !preSpikeEmaStructure.valid) {
-      res.status(400).json({ error: 'Casebook optional fields must use valid JSON types, bounded strings, numbers, booleans, dates, enums, and metadata objects.' });
+        !sectorRank.valid || !catalystTag.valid || !preSpikeEmaStructure.valid ||
+        hasPartialOutcomeBundle || hasMaturityWithoutOutcome) {
+      res.status(400).json({ error: 'Casebook fields must be valid; deliveryPct must be 0–100 and forward outcome, MAE, and maturity date must be supplied together.' });
       return;
     }
     const user = await dependencies.getOrCreateUser(req.user!.uid, req.user!.email ?? '');

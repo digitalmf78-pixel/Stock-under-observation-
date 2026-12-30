@@ -135,3 +135,25 @@ test('non-production startup does not require SESSION_SECRET', () => {
     NODE_ENV: 'development',
   } as NodeJS.ProcessEnv));
 });
+
+
+test('Admin logout rejects invalid tokens without mutating revocation storage and persists valid revocation', (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-admin-revoke-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const revocationStorePath = path.join(directory, 'revoked.json');
+  const manager = createAdminAuthManager({
+    storePath: path.join(directory, 'admin.json'),
+    revocationStorePath,
+    getEnvPasscode: () => 'test-admin-passcode',
+    getSessionSecret: () => crypto.randomBytes(32).toString('hex'),
+    isProduction: false,
+  });
+  assert.equal(manager.revokeToken('attacker-controlled.invalid.token'), false);
+  assert.equal(fs.existsSync(revocationStorePath), false);
+  const login = manager.loginWithPasscode('test-admin-passcode');
+  assert.equal(login.ok, true);
+  assert.ok(login.token);
+  assert.equal(manager.revokeToken(login.token!), true);
+  assert.equal(manager.verifyToken(login.token!), false);
+  assert.equal(fs.existsSync(revocationStorePath), true);
+});

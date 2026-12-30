@@ -472,13 +472,13 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     return { ok: true, statusCode: 200, token: signToken() };
   }
 
-  function revokeToken(reqOrToken: string | Pick<Request, 'headers'>): void {
+  function revokeToken(reqOrToken: string | Pick<Request, 'headers'>): boolean {
     const token =
       typeof reqOrToken === 'string'
         ? reqOrToken
         : extractBearerToken(reqOrToken);
 
-    if (!token) return;
+    if (!token || !verifyToken(token)) return false;
 
     const dot = token.indexOf('.');
     let exp = Date.now() + TOKEN_TTL_MS;
@@ -503,6 +503,7 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     }
 
     saveRevocationStore();
+    return true;
   }
 
   function requireAdminAuth(req: Request, res: Response, next: NextFunction): void {

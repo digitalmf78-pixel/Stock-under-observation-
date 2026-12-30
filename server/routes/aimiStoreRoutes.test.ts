@@ -445,3 +445,31 @@ test('AIMI write routes enforce documented maximum lengths for required identifi
   assert.deepEqual(writes, ['event', 'casebook', 'forecast']);
   assert.equal(userLookups, 3);
 });
+
+
+test('Casebook validates delivery percentage and requires a complete matured outcome bundle', async () => {
+  const writes: unknown[] = [];
+  const router = createAimiStoreRouter({
+    requireAuth: authenticated,
+    requireAdminAuth: adminAllowed,
+    getOrCreateUser: async () => ({ id: 7 } as never),
+    upsertCasebookEntry: async (input) => { writes.push(input); return { caseKey: 'RELIANCE|2026-12-28' } as never; },
+  });
+  await withServer(router, async (request) => {
+    const post = (body: Record<string, unknown>) => request('/casebook', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const base = { symbol: 'RELIANCE', spikeDate: '2026-12-28' };
+    for (const deliveryPct of [-0.01, 100.01, '60']) {
+      assert.equal((await post({ ...base, deliveryPct })).status, 400);
+    }
+    for (const deliveryPct of [0, 60, 100]) {
+      assert.equal((await post({ ...base, deliveryPct })).status, 200);
+    }
+    assert.equal((await post({ ...base, forwardOutcome5dPct: 2 })).status, 400);
+    assert.equal((await post({ ...base, maxAdverseExcursionPct: -1, forwardOutcomeMaturityDate: '2026-12-30' })).status, 400);
+    assert.equal((await post({ ...base, forwardOutcome5dPct: 2, maxAdverseExcursionPct: -1, forwardOutcomeMaturityDate: '2026-12-30' })).status, 200);
+    assert.equal((await post({ ...base, forwardOutcomeMaturityDate: '2026-12-30' })).status, 400);
+  });
+  assert.equal(writes.length, 4);
+});
