@@ -200,3 +200,19 @@ describe('Inline BrokerCallShadowNote Extractor (PIT, Clickbait & Horizon Guards
     assert.equal(hzlSell.brokerRating, 'SELL');
   });
 });
+
+
+test('BrokerCallShadowNote retains safe source URL and exact UTC publication timestamp', () => {
+  const note = extractBrokerCallShadowNote({
+    symbol: 'PRIVISCL',
+    headline: 'Motilal Oswal initiates coverage on PRIVISCL with Buy, target price at Rs 4,850',
+    source: 'Business Standard',
+    kind: 'NEWS',
+    publishedAtUtc: '2026-12-21T08:30:15.000Z',
+    url: 'https://www.business-standard.com/markets/news/priviscl-broker-call',
+  }, '2026-12-21', 'PRIVISCL');
+  assert.ok(note);
+  assert.equal(note.sourceUrl, 'https://www.business-standard.com/markets/news/priviscl-broker-call');
+  assert.equal(note.publishedAtUtc, '2026-12-21T08:30:15.000Z');
+  assert.equal(note.sourceVerification, 'UNVERIFIED');
+});

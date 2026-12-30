@@ -183,3 +183,34 @@ test('buildSectorRotationSidecar classifies LEADING, IMPROVING, WEAKENING, and L
   assert.ok(digest.text.includes('सेक्टर रोटेशन अर्ली-वॉर्निंग (केवल पठन हेतु'));
   assert.ok(digest.text.length <= 3500);
 });
+
+
+test('sector catalyst driver retains safe source URL, verification and exact UTC timestamp', () => {
+  const sentiment = normalizeTypedNewsSentiment([{
+    symbol: 'BEL',
+    headline: 'BEL receives a material defence order',
+    publishedAtUtc: '2026-12-24T10:15:30.000Z',
+    source: 'NSE_FILING',
+    url: 'https://nsearchives.nseindia.in/content/filings/bel.pdf',
+    sourceVerification: 'OFFICIAL_PRIMARY',
+    category: 'ORDER_WIN',
+  }], { asOfDate: '2026-12-24' });
+  const report = buildSectorRotationSidecar({ asOfDate: '2026-12-24', sectors: [], sentiment });
+  assert.equal(report.topCatalystDrivers[0]?.source, 'NSE_FILING');
+  assert.equal(report.topCatalystDrivers[0]?.sourceUrl, 'https://nsearchives.nseindia.in/content/filings/bel.pdf');
+  assert.equal(report.topCatalystDrivers[0]?.publishedAtUtc, '2026-12-24T10:15:30.000Z');
+  assert.equal(report.topCatalystDrivers[0]?.sourceVerification, 'OFFICIAL_PRIMARY');
+});
+
+test('sector catalyst driver refuses unsafe non-HTTPS source links', () => {
+  const sentiment = normalizeTypedNewsSentiment([{
+    symbol: 'BEL',
+    headline: 'BEL receives a material defence order',
+    publishedAtUtc: '2026-12-24T10:15:30.000Z',
+    source: 'News RSS',
+    url: 'http://example.com/story',
+    category: 'ORDER_WIN',
+  }], { asOfDate: '2026-12-24' });
+  const report = buildSectorRotationSidecar({ asOfDate: '2026-12-24', sectors: [], sentiment });
+  assert.equal(report.topCatalystDrivers[0]?.sourceUrl, null);
+});
