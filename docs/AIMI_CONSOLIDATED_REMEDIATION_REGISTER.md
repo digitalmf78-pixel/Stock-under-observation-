@@ -1,9 +1,9 @@
 # AIMI Consolidated Remediation Register
 
-Updated: 2026-12-29  
+Updated: 2026-12-30  
 Branch: `audit/aimi-consolidated-remediation`  
 Base: `7ac4fe07b4b878b1af0dfd6fe1dd7a157680fa16`  
-Latest code-bearing commit: `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384`; exact-head CI PASS (`52537311793`).
+Latest code-bearing commit: `d545ff3d801ef9d75aa67c56b410ac2c313136d7`; exact-head CI PASS (`52674480893`, 1,335 passed / 0 failed / 1 skipped, Module 12 Frozen Replay PASS). Newer PR head commits are documentation-only.
 
 Status meanings:
 - **CODED — CI pending:** source change committed, but exact-head CI has not run.
@@ -11,7 +11,7 @@ Status meanings:
 - **OPEN:** no verified remediation yet.
 - **CLOSED:** explicitly resolved with evidence/confirmation.
 
-Verification reconciliation (2026-12-29): latest code-bearing commit `c4c23bce4d8bbcd4626144e9bb6e97ecd6c62384` passed exact-head Main CI run `52537311793` (Typecheck, Lint, Unit/Regression Tests, Build, production runner check, and Module 12 Frozen Replay). Dashboard focused run `52537311878` and EMA21/RSI14 focused run `52537311817` also passed all jobs. The branch commits after that code-bearing commit are documentation-only (verified by compare at this reconciliation). These results verify CI, not live SQL connectivity, runtime deployment, or AI Studio activation. PR #232 remains Draft/unmerged.
+Verification reconciliation (2026-12-30): latest code-bearing commit `d545ff3d801ef9d75aa67c56b410ac2c313136d7` passed exact-head CI run `52674480893`: Typecheck, Lint, Unit/Regression Tests (1,335 passed, 0 failed, 1 skipped), Build, production runner check, and Module 12 Frozen Replay all SUCCESS. The PR head after that code-bearing commit contains documentation-only updates; compare confirms only `docs/AIMI_STORAGE_ARCHIVE_DESIGN.md` and `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md` changed. These results verify source CI, not live SQL connectivity, runtime deployment, filesystem persistence, or AI Studio activation. PR #232 remains Draft/unmerged.
 
 | ID | Severity | Status | Affected files / call-sites | Root cause and impact | Required remaining fix / regression evidence |
 |---|---|---|---|---|---|
