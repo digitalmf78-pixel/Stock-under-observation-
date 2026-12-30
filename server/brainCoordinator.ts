@@ -744,7 +744,7 @@ async function loadPointInTimeCasebookEvidence(asOfCutoffUtc: string): Promise<N
 export function validateGeminiSynthesisNumbers(
   output: string,
   evidence: unknown
-): { valid: boolean; unsupportedNumbers: string[] } {
+): { valid: boolean; unsupportedNumbers: string[]; unsupportedEvidenceRefs: string[]; missingEvidenceCitation: boolean } {
   const normalize = (value: string) => {
     const number = Number(value);
     return Number.isFinite(number) ? String(Number(number.toFixed(6))) : value;
@@ -753,7 +753,19 @@ export function validateGeminiSynthesisNumbers(
   const allowed = new Set((evidenceText.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? []).map(normalize));
   const outputNumbers = output.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? [];
   const unsupportedNumbers = [...new Set(outputNumbers.map(normalize).filter((value) => !allowed.has(value)))].slice(0, 10);
-  return { valid: unsupportedNumbers.length === 0, unsupportedNumbers };
+  const evidenceRecord = evidence && typeof evidence === 'object' ? evidence as { eventCasebookEvidence?: { items?: Array<{ eventId?: string }> } } : {};
+  const casebookItems = evidenceRecord.eventCasebookEvidence?.items ?? [];
+  const allowedRefs = new Set(casebookItems.map((item) => item.eventId).filter((value): value is string => typeof value === 'string'));
+  const citations = [...output.matchAll(/\[source:([a-f0-9]{64})\]/gi)].map((match) => match[1]!.toLowerCase());
+  const unsupportedEvidenceRefs = [...new Set(citations.filter((ref) => !allowedRefs.has(ref)))].slice(0, 10);
+  const requiresCitation = casebookItems.length > 0 && /\b(filing|announcement|bulk deal|block deal|catalyst|geopolitical|company order|corporate event)\b/i.test(output);
+  const missingEvidenceCitation = requiresCitation && citations.length === 0;
+  return {
+    valid: unsupportedNumbers.length === 0 && unsupportedEvidenceRefs.length === 0 && !missingEvidenceCitation,
+    unsupportedNumbers,
+    unsupportedEvidenceRefs,
+    missingEvidenceCitation,
+  };
 }
 
 function getCurrentIstDateIso(now = new Date()): string {
@@ -1534,7 +1546,7 @@ async function runSilentBrainCoordinatorUnlocked(
           ai.interactions.create(
             {
               model: BRAIN_MODEL,
-              input: `Write a crisp 3-4 sentence EOD Multi-Department AI Brain brief strictly grounded in this compact JSON summary. Preserve UNAVAILABLE for missing values; never fabricate numbers.\n${JSON.stringify(compactSummary)}`,
+              input: `Write a crisp 3-4 sentence Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character eventId>] copied from eventCasebookEvidence.items. Never invent citations; if no matching eventId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
               system_instruction:
                 'You are an institutional EOD research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality.',
               generation_config: { thinking_level: 'minimal' },
@@ -1555,7 +1567,7 @@ async function runSilentBrainCoordinatorUnlocked(
           geminiSynthesisStatus = 'SUCCEEDED';
         } else {
           geminiSynthesisStatus = 'FAILED';
-          geminiFailureReason = 'Output rejected: unsupported numeric claims (' + validation.unsupportedNumbers.join(', ') + '); deterministic brief retained.';
+          geminiFailureReason = 'Output rejected: unsupported numeric claims (' + validation.unsupportedNumbers.join(', ') + '), unsupported evidence refs (' + validation.unsupportedEvidenceRefs.join(', ') + '), missing required event citation=' + validation.missingEvidenceCitation + '; deterministic brief retained.';
         }
       } else {
         geminiSynthesisStatus = 'EMPTY_RESPONSE';

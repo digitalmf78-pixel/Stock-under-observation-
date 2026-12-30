@@ -2578,3 +2578,20 @@ test('macro news evidence is PIT-bounded, seven-day limited, and only emits safe
   assert.equal(result[1]?.sourceUrl, null);
   assert.ok(result.every((item) => item.publishedAtUtc <= cutoff));
 });
+
+
+test('Gemini validator requires valid Casebook citations for specific event claims', () => {
+  const eventId = 'a'.repeat(64);
+  const evidence = {
+    sampleCount: 20,
+    eventCasebookEvidence: { items: [{ eventId }] },
+  };
+  const missing = validateGeminiSynthesisNumbers('A new NSE filing and catalyst were reported.', evidence);
+  assert.equal(missing.valid, false);
+  assert.equal(missing.missingEvidenceCitation, true);
+  const valid = validateGeminiSynthesisNumbers(`A new NSE filing was reported [source:${eventId}]. Sample 20.`, evidence);
+  assert.equal(valid.valid, true);
+  const unknown = validateGeminiSynthesisNumbers(`A new NSE filing was reported [source:${'b'.repeat(64)}]. Sample 20.`, evidence);
+  assert.equal(unknown.valid, false);
+  assert.deepEqual(unknown.unsupportedEvidenceRefs, ['b'.repeat(64)]);
+});
