@@ -169,6 +169,7 @@ test('forecast evidence cutoff never extends beyond issue time during the tradin
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
       getLatestValidatedSessionDate: () => asOf,
+      getValidatedSessionCloseUtc: () => asOf + 'T10:00:00.000Z',
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
@@ -201,6 +202,7 @@ test('forecast remains recordable with an explicit limitation when Casebook evid
   const service = createAgentHistoricalAnalogueService({
     priceSource: {
       getLatestValidatedSessionDate: () => asOf,
+      getValidatedSessionCloseUtc: () => asOf + 'T10:00:00.000Z',
       getAllHistoricalPriceHistories: () => data,
     },
     ledger: {
