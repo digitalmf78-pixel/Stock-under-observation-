@@ -1,57 +1,56 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-29",
-  "lastUpdatedUtc": "2026-12-29T23:12:29.913Z",
+  "lastUpdatedUtc": "2026-12-30T05:15:16.501Z",
   "sessionsProcessed": 7,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-29T23:12:25.056Z",
-  "heavyweightDampedCount": 4,
+  "feedAsOf": "2026-12-30T05:15:14.691Z",
+  "heavyweightDampedCount": 3,
   "dampedSectors": [
     "Dairy Products",
-    "2/3 Wheelers",
-    "Chemicals",
-    "IT Enabled Services"
+    "IT Enabled Services",
+    "Chemicals"
   ],
   "topSectors": [
     {
-      "sector": "2/3 Wheelers",
-      "primaryChangePct": 0.76,
-      "indexChangePct": -0.1,
-      "universeAvgChangePct": 1.34,
-      "heavyweightDivergenceDamped": true,
-      "breadthPct": 80,
-      "avgDeliveryPct": 33.5,
-      "rotationStatus": "NEUTRAL"
-    },
-    {
-      "sector": "Dairy Products",
-      "primaryChangePct": 0.56,
-      "indexChangePct": -0.35,
-      "universeAvgChangePct": 1.17,
-      "heavyweightDivergenceDamped": true,
-      "breadthPct": 50,
-      "avgDeliveryPct": 62.9,
+      "sector": "Hotels & Resorts",
+      "primaryChangePct": 1.06,
+      "indexChangePct": 1.06,
+      "universeAvgChangePct": 0.7,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 75,
+      "avgDeliveryPct": 61,
       "rotationStatus": "LEADING"
     },
     {
-      "sector": "Healthcare Service Provider",
-      "primaryChangePct": 0.54,
-      "indexChangePct": 0.54,
-      "universeAvgChangePct": 0.06,
+      "sector": "LPG/CNG/PNG/LNG Supplier",
+      "primaryChangePct": 0.75,
+      "indexChangePct": 0.75,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 53.8,
-      "rotationStatus": "IMPROVING"
+      "breadthPct": 0,
+      "avgDeliveryPct": 55.3,
+      "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Hospital",
-      "primaryChangePct": 0.54,
-      "indexChangePct": 0.54,
-      "universeAvgChangePct": -0.32,
+      "sector": "Software Products",
+      "primaryChangePct": 0.61,
+      "indexChangePct": 0.61,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 40,
-      "avgDeliveryPct": 56.3,
-      "rotationStatus": "NEUTRAL"
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 44,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Technology",
+      "primaryChangePct": 0.61,
+      "indexChangePct": 0.61,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 33.9,
+      "avgDeliveryPct": 53.4,
+      "rotationStatus": "LAGGING"
     }
   ],
   "laggingSectors": [
@@ -142,8 +141,8 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-29T23:12:25.056Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Dairy Products, 2/3 Wheelers, Chemicals, IT Enabled Services.",
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-30T05:15:14.691Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Dairy Products, IT Enabled Services, Chemicals.",
     "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
@@ -192,9 +191,9 @@
     {
       "sessionDate": "2026-12-29",
       "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 4,
+      "heavyweightDampedCount": 3,
       "announcementRiskCount": 10,
-      "topSector": "2/3 Wheelers"
+      "topSector": "Hotels & Resorts"
     }
   ]
 }
