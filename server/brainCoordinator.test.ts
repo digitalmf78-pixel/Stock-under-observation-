@@ -2530,11 +2530,14 @@ test('shortlist debate preserves verified filing source URL and exact UTC public
 test('core Brain input failure persists an explicit partial fallback instead of aborting the report cycle', async () => {
   const brainDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-input-failure-fallback-'));
   try {
-    const result = await runSilentBrainCoordinator({
-      brainDir,
-      apiKey: null,
-      loadInputs: async () => { throw new Error('announcement source unavailable'); },
-    }, { sendTelegram: false });
+    const result = await runSilentBrainCoordinator(
+      { sendTelegram: false },
+      {
+        brainDir,
+        apiKey: null,
+        loadInputs: async () => { throw new Error('announcement source unavailable'); },
+      }
+    );
     assert.equal(result.synthesisMode, 'DETERMINISTIC_FALLBACK');
     assert.equal(result.geminiSynthesis?.status, 'INPUTS_UNAVAILABLE');
     assert.match(result.executiveBrief, /No fresh research was generated/);
