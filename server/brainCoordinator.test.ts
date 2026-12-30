@@ -2249,6 +2249,7 @@ test('Silent Brain bounds Gemini forecast and calibration evidence while preserv
         loadInputs: async () => makeSampleInputs('2026-12-18'),
         forecastContextBuilder: (symbols, options) => {
           const context = makeForecastContext(63, [...symbols]);
+          context.limitations = Array.from({ length: 20 }, (_v, n) => `Context limitation ${n}`);
           const base = context.forecasts[0]!;
           const refs = Array.from({ length: 50 }, (_, index) => ({
             refType: 'AGENT_EVENT' as const,
@@ -2267,6 +2268,7 @@ test('Silent Brain bounds Gemini forecast and calibration evidence while preserv
             symbol: `SYM${index}`,
             evidenceRefs: refs,
             counterEvidence: Array.from({ length: 20 }, (_v, n) => `Counter evidence ${n}`),
+            invalidationConditions: Array.from({ length: 20 }, (_v, n) => `Invalidation condition ${n}`),
             limitations: Array.from({ length: 20 }, (_v, n) => `Limitation ${n}`),
           }));
           context.calibration = Array.from({ length: 20 }, (_, index) => ({
@@ -2297,6 +2299,18 @@ test('Silent Brain bounds Gemini forecast and calibration evidence while preserv
     assert.equal(payload.aimiforecast.totalForecastCount, 300);
     assert.equal(payload.aimiforecast.forecasts.length, 5);
     assert.equal(payload.aimiforecast.forecasts[0].evidenceRefs.length, 2);
+    assert.equal(payload.aimiforecast.forecasts[0].counterEvidence.length, 2);
+    assert.equal(payload.aimiforecast.forecasts[0].counterEvidenceTotalCount, 20);
+    assert.equal(payload.aimiforecast.forecasts[0].counterEvidenceTruncated, true);
+    assert.equal(payload.aimiforecast.forecasts[0].invalidationConditions.length, 2);
+    assert.equal(payload.aimiforecast.forecasts[0].invalidationConditionsTotalCount, 20);
+    assert.equal(payload.aimiforecast.forecasts[0].invalidationConditionsTruncated, true);
+    assert.equal(payload.aimiforecast.forecasts[0].limitations.length, 2);
+    assert.equal(payload.aimiforecast.forecasts[0].limitationsTotalCount, 20);
+    assert.equal(payload.aimiforecast.forecasts[0].limitationsTruncated, true);
+    assert.equal(payload.aimiforecast.limitations.length, 5);
+    assert.equal(payload.aimiforecast.totalLimitationsCount, 20);
+    assert.equal(payload.aimiforecast.limitationsTruncated, true);
     assert.equal(payload.aimiforecast.totalCalibrationSummaryCount, 20);
     assert.equal(payload.aimiforecast.calibration.length, 5);
     assert.ok(Buffer.byteLength(capturedPrompt, 'utf-8') < 12_000);
