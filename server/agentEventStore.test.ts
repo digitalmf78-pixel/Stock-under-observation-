@@ -131,11 +131,9 @@ test('event store evicts terminal events before accepting new events at capacity
   const ctx = setup(1);
   try {
     await ctx.store.ingest(event());
-    const raw = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
-    raw.events[0].status = 'PROCESSED';
-    raw.events[0].attemptCount = 1;
-    raw.events[0].processedAtUtc = '2026-12-28T10:00:00.000Z';
-    fs.writeFileSync(ctx.storePath, JSON.stringify(raw));
+    const claimed = await ctx.store.claimPending('capacity-test-worker', { limit: 1 });
+    assert.equal(claimed.length, 1);
+    assert.equal(await ctx.store.acknowledge(claimed[0]!.eventId, 'capacity-test-worker'), true);
     const next = await ctx.store.ingest(event({ sourceEventId: 'article-002' }));
     assert.equal(next.duplicate, false);
     assert.equal((await ctx.store.getStats()).total, 1);
