@@ -408,6 +408,13 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
               ? parsed.executiveBrief
               : 'No Silent Brain run recorded yet. Click "Run EOD Brain Sync" or wait for the next Bhavcopy update.',
           hasGeminiKey: typeof parsed.hasGeminiKey === 'boolean' ? parsed.hasGeminiKey : false,
+          geminiSynthesis: isBrainRecord(parsed.geminiSynthesis) &&
+            typeof parsed.geminiSynthesis.attempted === 'boolean' &&
+            ['SUCCEEDED', 'FAILED', 'EMPTY_RESPONSE', 'NO_API_KEY', 'SKIPPED_RISK_WATCH'].includes(String(parsed.geminiSynthesis.status)) &&
+            (parsed.geminiSynthesis.failureReason === null || typeof parsed.geminiSynthesis.failureReason === 'string')
+              ? parsed.geminiSynthesis as BrainBriefSnapshot['geminiSynthesis']
+              : undefined,
+          feedHealth: isBrainRecord(parsed.feedHealth) ? parsed.feedHealth as BrainBriefSnapshot['feedHealth'] : undefined,
           telegramDigestSent: typeof parsed.telegramDigestSent === 'boolean' ? parsed.telegramDigestSent : false,
           lastTelegramDigestSessionDate:
             typeof parsed.lastTelegramDigestSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastTelegramDigestSessionDate)

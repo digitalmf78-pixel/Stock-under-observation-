@@ -251,6 +251,12 @@ interface BrainBriefResponse {
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
   forecastContext?: BrainForecastContext | null;
+  sectorRotationSidecar?: {
+    topCatalystDrivers: Array<{
+      symbol: string; sector: string | null; category: string; weight: number; publishedAt: string; headline: string;
+      source?: string; sourceUrl?: string | null; publishedAtUtc?: string | null; sourceVerification?: string;
+    }>;
+  } | null;
   shortlistDebate?: {
     readOnly: true;
     asOfDate: string | null;
@@ -844,6 +850,19 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 ))}
               </ul>
 
+              {brief?.sectorRotationSidecar?.topCatalystDrivers?.length ? (
+                <div className="space-y-1 border-t border-slate-200 pt-2">
+                  <div className="text-[10px] font-bold uppercase text-slate-700">Catalyst drivers · source lineage</div>
+                  {brief.sectorRotationSidecar.topCatalystDrivers.slice(0, 4).map((driver, idx) => (
+                    <div key={idx} className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px]">
+                      <div className="font-semibold text-slate-800">{driver.symbol} · {driver.category} · {driver.weight}</div>
+                      <div>{driver.headline}</div>
+                      <div className="text-slate-500">{driver.source ?? 'Source unavailable'} · {driver.publishedAtUtc ?? driver.publishedAt} · {driver.sourceVerification ?? 'UNVERIFIED'}</div>
+                      {driver.sourceUrl && <a className="underline" href={driver.sourceUrl} target="_blank" rel="noreferrer">Open source</a>}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {sec && sec.announcementRedFlags.length > 0 && (
                 <div className="space-y-1 border-t border-slate-200 pt-2">
                   <div className="text-[10px] font-bold uppercase text-rose-700">
