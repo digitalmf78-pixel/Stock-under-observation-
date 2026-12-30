@@ -99,14 +99,42 @@ function isAgentEventType(value: unknown): value is AgentEventType {
   return typeof value === 'string' && (AGENT_EVENT_TYPES as readonly string[]).includes(value);
 }
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  if (isRecord(value)) {
+    return '{' + Object.keys(value).sort().map((key) =>
+      JSON.stringify(key) + ':' + canonicalJson(value[key])
+    ).join(',') + '}';
+  }
+  const encoded = JSON.stringify(value);
+  if (encoded === undefined) throw new Error('AGENT_EVENT_CONTENT_NOT_SERIALIZABLE');
+  return encoded;
+}
+
+function immutableContentHash(value: Pick<AgentEventInput, 'eventType' | 'source' | 'sourceEventId' | 'eventTimeUtc' | 'symbols' | 'sectors' | 'sourceUrl' | 'payload'> | AgentEventRecord): string {
+  const content = {
+    eventType: value.eventType,
+    source: value.source,
+    sourceEventId: value.sourceEventId.trim(),
+    eventTimeUtc: value.eventTimeUtc,
+    symbols: [...(value.symbols ?? [])].map((item) => item.toUpperCase()).sort(),
+    sectors: [...(value.sectors ?? [])].map((item) => item.trim().toUpperCase()).sort(),
+    sourceUrl: value.sourceUrl ?? null,
+    payload: value.payload,
+  };
+  return crypto.createHash('sha256').update(canonicalJson(content)).digest('hex');
+}
+
 function isAgentEventRecord(value: unknown): value is AgentEventRecord {
   if (!isRecord(value)) return false;
   return value.schemaVersion === 1 &&
-    typeof value.eventId === 'string' &&
+    typeof value.eventId === 'string' && /^[a-f0-9]{64}$/i.test(value.eventId) &&
     typeof value.dedupeKey === 'string' &&
     isAgentEventType(value.eventType) &&
-    typeof value.source === 'string' &&
-    typeof value.sourceEventId === 'string' &&
+    typeof value.source === 'string' && /^[A-Z0-9][A-Z0-9._-]{1,63}$/.test(value.source) &&
+    typeof value.sourceEventId === 'string' && value.sourceEventId.trim() === value.sourceEventId && value.sourceEventId.length >= 1 && value.sourceEventId.length <= 200 &&
+    value.dedupeKey === value.source + ':' + value.sourceEventId &&
+    value.eventId === crypto.createHash('sha256').update(value.dedupeKey).digest('hex') &&
     typeof value.eventTimeUtc === 'string' && isIsoUtc(value.eventTimeUtc) &&
     typeof value.observedAtUtc === 'string' && isIsoUtc(value.observedAtUtc) &&
     typeof value.ingestedAtUtc === 'string' && isIsoUtc(value.ingestedAtUtc) &&
@@ -121,7 +149,15 @@ function isAgentEventRecord(value: unknown): value is AgentEventRecord {
     (value.leaseOwner === null || (typeof value.leaseOwner === 'string' && value.leaseOwner.length > 0)) &&
     (value.leaseExpiresAtUtc === null || (typeof value.leaseExpiresAtUtc === 'string' && isIsoUtc(value.leaseExpiresAtUtc))) &&
     (value.nextAttemptAtUtc === null || (typeof value.nextAttemptAtUtc === 'string' && isIsoUtc(value.nextAttemptAtUtc))) &&
-    (value.status === 'PROCESSING' ? value.leaseOwner !== null && value.leaseExpiresAtUtc !== null : value.leaseOwner === null && value.leaseExpiresAtUtc === null);
+    (value.status === 'PROCESSING'
+      ? value.leaseOwner !== null && value.leaseExpiresAtUtc !== null && value.processedAtUtc === null && value.nextAttemptAtUtc === null && Number(value.attemptCount) > 0
+      : value.leaseOwner === null && value.leaseExpiresAtUtc === null) &&
+    (value.status === 'PROCESSED'
+      ? value.processedAtUtc !== null && value.nextAttemptAtUtc === null && value.lastError === null && Number(value.attemptCount) > 0
+      : value.processedAtUtc === null) &&
+    (value.status === 'FAILED'
+      ? value.nextAttemptAtUtc === null && Number(value.attemptCount) > 0
+      : true);
 }
 
 function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
@@ -131,7 +167,9 @@ function isStoreDocument(value: unknown): value is AgentEventStoreDocument {
     typeof value.updatedAtUtc === 'string' && isIsoUtc(value.updatedAtUtc) &&
     Array.isArray(value.events) &&
     value.events.length <= AGENT_EVENT_STORE_MAX_EVENTS &&
-    value.events.every(isAgentEventRecord);
+    value.events.every(isAgentEventRecord) &&
+    new Set(value.events.map((event) => event.eventId)).size === value.events.length &&
+    new Set(value.events.map((event) => event.dedupeKey)).size === value.events.length;
 }
 
 function validateInput(input: AgentEventInput): void {
@@ -208,6 +246,16 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         const dedupeKey = `${input.source}:${normalizedSourceEventId}`;
         const existing = store.events.find((event) => event.dedupeKey === dedupeKey);
         if (existing) {
+          const incomingHash = immutableContentHash({
+            ...input,
+            sourceEventId: normalizedSourceEventId,
+            symbols: input.symbols ?? [],
+            sectors: input.sectors ?? [],
+            sourceUrl: input.sourceUrl ?? null,
+          });
+          if (immutableContentHash(existing) !== incomingHash) {
+            throw new Error('AGENT_EVENT_SOURCE_ID_CONFLICT');
+          }
           return { accepted: true as const, duplicate: true as const, event: existing, revision: store.revision };
         }
         if (store.events.length >= maxEvents) {
