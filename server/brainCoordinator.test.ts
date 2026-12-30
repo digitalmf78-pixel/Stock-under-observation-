@@ -30,6 +30,7 @@ import {
 } from './telegramAlerts.ts';
 import { createExpressApp } from '../server.ts';
 import { buildBrainMemoryLine } from '../src/components/BrainMemoryBadge.tsx';
+import { evaluateShortlistDebateCandidate } from './shortlistDebatePass.ts';
 
 import {
   computeCandleClv,
@@ -2468,4 +2469,36 @@ test('Brain Brief cache fails closed on corrupt primary without backup and never
     else process.env.GEMINI_API_KEY = originalKey;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+
+test('shortlist debate never asserts no negative filing when exchange coverage is stale, partial, or unavailable', () => {
+  const base = {
+    symbol: 'ABC',
+    asOfDate: '2026-12-29',
+    closePrice: 100,
+    rvol: 1.5,
+    delivPer: 65,
+    avwapState: 'ABOVE_AVWAP',
+    verifiedFilings: [],
+  };
+  const unavailable = evaluateShortlistDebateCandidate({
+    ...base,
+    filingDataStatus: 'FILINGS_UNAVAILABLE',
+  });
+  assert.equal(unavailable.evidenceStatus, 'INSUFFICIENT_EVIDENCE');
+  assert.doesNotMatch(unavailable.bullCase, /no negative filing/i);
+
+  const partial = evaluateShortlistDebateCandidate({
+    ...base,
+    filingDataStatus: 'UNVERIFIED_SPIKE',
+  });
+  assert.doesNotMatch(partial.bullCase, /no negative filing/i);
+
+  const completeEmpty = evaluateShortlistDebateCandidate({
+    ...base,
+    filingDataStatus: 'NONE',
+  });
+  assert.match(completeEmpty.bullCase, /no negative filing/i);
+  assert.equal(completeEmpty.evidenceStatus, 'COMPLETE');
 });

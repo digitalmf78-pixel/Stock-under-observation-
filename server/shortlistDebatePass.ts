@@ -227,9 +227,8 @@ export function evaluateShortlistDebateCandidate(
   const filingStatusUpper = String(input.filingDataStatus || '').trim().toUpperCase();
   const filingsFeedAvailable =
     Boolean(asOfDate) &&
-    filingStatusUpper !== 'FILINGS_UNAVAILABLE' &&
-    filingStatusUpper !== 'UNAVAILABLE' &&
-    (rawFilings.length === 0 || pitFilings.length > 0 || filingStatusUpper === 'NONE' || filingStatusUpper === 'UNVERIFIED_SPIKE');
+    ((filingStatusUpper === 'NONE' && rawFilings.length === 0 && pitFilings.length === 0) ||
+      (filingStatusUpper === 'VERIFIED_FILING' && pitFilings.length > 0));
 
   const missingParts: string[] = [];
   if (!rvolDelivAvailable) missingParts.push('RVOL/Delivery %');

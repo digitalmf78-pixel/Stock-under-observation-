@@ -1015,6 +1015,20 @@ async function runSilentBrainCoordinatorUnlocked(
   const obsBySym = new Map(observationHighlights.map((o) => [o.symbol, o]));
   const brokerBySym = new Map(brokerCallShadowNotes.map((b) => [b.symbol, b]));
   const sidecarSnap = deps?.catalystSidecarSnapshot ?? getCachedCatalystSidecar();
+  const announcementSnapshot = inputs.announcementsSnapshot;
+  const announcementFetchedAtMs = Date.parse(announcementSnapshot?.fetchedAtUtc ?? '');
+  const bseFilingSource = announcementSnapshot?.sources?.find((source) => source.name === 'BSE Corporate Filings');
+  const completeFreshFilingCoverage = Boolean(
+    sessionDate &&
+    announcementSnapshot?.status === 'OK' &&
+    announcementSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
+    bseFilingSource?.status === 'OK' &&
+    announcementSnapshot.sourceMeta?.scope === 'SHORTLIST_ONLY' &&
+    Number.isFinite(announcementFetchedAtMs) &&
+    announcementFetchedAtMs <= Date.now() &&
+    Date.now() - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
+    isPublishedOnOrBeforeAsOfDate(announcementSnapshot.fetchedAtUtc, sessionDate)
+  );
   const debateCandidateInputs: ShortlistDebateCandidateInput[] = (inputs.logbook?.rows ?? [])
     .slice(0, 3)
     .map((row) => {
@@ -1041,7 +1055,9 @@ async function runSilentBrainCoordinatorUnlocked(
         sectorName: row.sector || null,
         marketRegime: inputs.marketRegime,
         shadowConfidenceCap: obs?.funnel.stage2Observation.confidenceCap ?? 50,
-        filingDataStatus: symFilings.length === 0 ? 'NONE' : hasRssOnly ? 'UNVERIFIED_SPIKE' : 'VERIFIED_FILING',
+        filingDataStatus: symFilings.length === 0
+          ? completeFreshFilingCoverage ? 'NONE' : 'FILINGS_UNAVAILABLE'
+          : hasRssOnly ? 'UNVERIFIED_SPIKE' : 'VERIFIED_FILING',
         verifiedFilings: symFilings.map((a) => ({
           headline: a.headline,
           publishedAtUtc: a.publishedAtUtc,
