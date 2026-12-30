@@ -251,7 +251,7 @@ test('casebook rejects duplicate deterministic case IDs and inconsistent scope k
     const raw = JSON.parse(fs.readFileSync(duplicate.casebookPath, 'utf8')) as {
       cases: Array<Record<string, unknown>>;
     };
-    raw.cases[1].caseId = raw.cases[0].caseId;
+    raw.cases[1] = { ...raw.cases[0] };
     fs.writeFileSync(duplicate.casebookPath, JSON.stringify(raw), 'utf8');
     fs.rmSync(duplicate.casebookPath + '.bak', { force: true });
     await assert.rejects(() => duplicate.casebook.listCases(), /corrupted JSON store|schema/i);
