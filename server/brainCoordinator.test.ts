@@ -2494,7 +2494,7 @@ test('shortlist debate never asserts no negative filing when exchange coverage i
     ...base,
     filingDataStatus: 'UNVERIFIED_SPIKE',
   });
-  assert.doesNotMatch(partial.bullCase, /no negative filing/i);
+  assert.doesNotMatch(partial.bullCase, /koi negative filing/i);
 
   const completeEmpty = evaluateShortlistDebateCandidate({
     ...base,
