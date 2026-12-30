@@ -809,6 +809,24 @@ export function validateGeminiSynthesisNumbers(
   };
 }
 
+export function isVerifiedExchangeFilingEvidence(item: {
+  source?: string | null;
+  verified?: boolean | null;
+  attachmentUrl?: string | null;
+}): boolean {
+  if (item.verified !== true || !['NSE_FILING', 'BSE_FILING'].includes(String(item.source))) return false;
+  try {
+    const url = new URL(String(item.attachmentUrl ?? ''));
+    if (url.protocol !== 'https:' || url.port || url.username || url.password || url.href.length > 2048) return false;
+    const host = url.hostname.toLowerCase();
+    return item.source === 'NSE_FILING'
+      ? host === 'nseindia.com' || host.endsWith('.nseindia.com') || host === 'nseindia.in' || host.endsWith('.nseindia.in')
+      : host === 'bseindia.com' || host.endsWith('.bseindia.com');
+  } catch {
+    return false;
+  }
+}
+
 function getCurrentIstDateIso(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
@@ -1253,7 +1271,7 @@ async function runSilentBrainCoordinatorUnlocked(
       const symFilings = pitAnnItems
         .filter((a) => (a.symbol || '').trim().toUpperCase() === sym)
         .slice(0, 5);
-      const hasRssOnly = symFilings.length > 0 && symFilings.every((a) => a.source === 'RSS_NEWS');
+      const hasVerifiedExchangeFiling = symFilings.some(isVerifiedExchangeFilingEvidence);
       return {
         symbol: sym,
         asOfDate: sessionDate || null,
@@ -1273,7 +1291,7 @@ async function runSilentBrainCoordinatorUnlocked(
         shadowConfidenceCap: obs?.funnel.stage2Observation.confidenceCap ?? 50,
         filingDataStatus: symFilings.length === 0
           ? completeFreshFilingCoverage ? 'NONE' : 'FILINGS_UNAVAILABLE'
-          : hasRssOnly ? 'UNVERIFIED_SPIKE' : 'VERIFIED_FILING',
+          : hasVerifiedExchangeFiling ? 'VERIFIED_FILING' : 'UNVERIFIED_SPIKE',
         verifiedFilings: symFilings.map((a) => ({
           headline: a.headline,
           publishedAtUtc: a.publishedAtUtc,
@@ -1282,7 +1300,7 @@ async function runSilentBrainCoordinatorUnlocked(
           exchange: a.exchange,
           sentiment: a.sentiment,
           sourceUrl: a.attachmentUrl ?? null,
-          sourceVerification: a.verified === true && (a.source === 'NSE_FILING' || a.source === 'BSE_FILING') ? 'OFFICIAL_PRIMARY' : 'UNVERIFIED',
+          sourceVerification: isVerifiedExchangeFilingEvidence(a) ? 'OFFICIAL_PRIMARY' : 'UNVERIFIED',
         })),
         brokerCallShadow: brokerBySym.get(sym) ?? null,
         observationDna: obs,

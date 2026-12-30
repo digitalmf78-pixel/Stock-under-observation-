@@ -31,6 +31,7 @@ import {
 import { createExpressApp } from '../server.ts';
 import { buildBrainMemoryLine } from '../src/components/BrainMemoryBadge.tsx';
 import { evaluateShortlistDebateCandidate } from './shortlistDebatePass.ts';
+import { isVerifiedExchangeFilingEvidence } from './brainCoordinator.ts';
 
 import {
   computeCandleClv,
@@ -2615,4 +2616,23 @@ test('Morning, EOD and risk-refresh cycles use the previous full-report cutoff',
   const eod = buildBrainReportWindow('EOD', '2026-12-30T10:30:00.000Z', risk.lastFullReportUpdatedUtc);
   assert.equal(eod.reportWindowStartUtc, '2026-12-30T03:20:00.000Z');
   assert.equal(eod.lastFullReportUpdatedUtc, '2026-12-30T10:30:00.000Z');
+});
+
+
+test('Brain marks only verified HTTPS NSE/BSE filing URLs as official-primary evidence', () => {
+  assert.equal(isVerifiedExchangeFilingEvidence({
+    source: 'NSE_FILING', verified: true, attachmentUrl: 'https://www.nseindia.com/filings/123',
+  }), true);
+  assert.equal(isVerifiedExchangeFilingEvidence({
+    source: 'BSE_FILING', verified: true, attachmentUrl: 'https://www.bseindia.com/xml-data/corpfiling/123',
+  }), true);
+  assert.equal(isVerifiedExchangeFilingEvidence({
+    source: 'NSE_FILING', verified: true, attachmentUrl: 'https://nseindia.com.attacker.example/filing',
+  }), false);
+  assert.equal(isVerifiedExchangeFilingEvidence({
+    source: 'BULK_BLOCK_CACHE', verified: true, attachmentUrl: 'https://www.nseindia.com/filings/123',
+  }), false);
+  assert.equal(isVerifiedExchangeFilingEvidence({
+    source: 'NSE_FILING', verified: true, attachmentUrl: 'http://www.nseindia.com/filings/123',
+  }), false);
 });
