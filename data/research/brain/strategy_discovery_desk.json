@@ -1,13 +1,148 @@
 {
-  "findings": [
-    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (80.6%). Low active primary setup count (4 observing/new).)",
-    "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
-  ],
-  "activated": true,
   "department": "strategyDiscoveryDesk",
-  "marketRegime": "CAUTION_50_PCT",
   "rulesVersion": 2,
-  "lastUpdatedUtc": "2026-12-29T14:40:43.126Z",
+  "lastProcessedSessionDate": "2026-12-30",
+  "lastUpdatedUtc": "2026-12-30T17:52:04.949Z",
+  "sessionsProcessed": 8,
+  "activated": true,
+  "activationReasons": [
+    "Defensive regime active (CAUTION_50_PCT).",
+    "Primary setup failure rate elevated (82.9%).",
+    "Low active primary setup count (3 observing/new)."
+  ],
+  "marketRegime": "CAUTION_50_PCT",
+  "primarySetupSignalCount": 3,
+  "primaryFailureRatePct": 82.9,
+  "proposedStrategies": [
+    {
+      "id": "HIGH_DELIVERY_ACCUMULATION",
+      "name": "High-Delivery Accumulation",
+      "ruleSummary": "deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector",
+      "sampleSize": 3,
+      "resolvedSampleSize": 0,
+      "winRatePct": null,
+      "profitFactor": null,
+      "avgReturnPct": null,
+      "slHitRatePct": null,
+      "t2HitCount": 0,
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "ICICIAMC",
+        "GRASIM",
+        "INDHOTEL"
+      ],
+      "rationale": "3 matching sample(s) tracked; 0/3 hard-resolved outcomes available (winRatePct kept null)."
+    },
+    {
+      "id": "LOW_BETA_DEFENSIVE_ROTATION",
+      "name": "Low-Beta / Defensive Rotation",
+      "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
+      "sampleSize": 0,
+      "resolvedSampleSize": 0,
+      "winRatePct": null,
+      "profitFactor": null,
+      "avgReturnPct": null,
+      "slHitRatePct": null,
+      "t2HitCount": 0,
+      "status": "INSUFFICIENT_DATA",
+      "matchingSymbols": [],
+      "rationale": "5 outperforming sector(s) detected (Private Sector Bank, E-Retail/ E-Commerce, Public Sector Bank), with 0 matching logbook rows."
+    },
+    {
+      "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
+      "name": "Volatility Contraction / Tight Base",
+      "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
+      "sampleSize": 34,
+      "resolvedSampleSize": 2,
+      "winRatePct": null,
+      "profitFactor": null,
+      "avgReturnPct": null,
+      "slHitRatePct": null,
+      "t2HitCount": 0,
+      "ohlcVcpComparison": {
+        "zoneSpreadRuleCount": 12,
+        "zoneSpreadRuleResolved": 2,
+        "zoneSpreadRuleWinRatePct": null,
+        "rangeRatioRuleCount": 3,
+        "rangeRatioRuleResolved": 1,
+        "rangeRatioRuleWinRatePct": null,
+        "rangeRatioNonNullCount": 12
+      },
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "KIMS",
+        "DELHIVERY",
+        "AAREYDRUGS",
+        "EFCIL",
+        "ICRA",
+        "ZOTA",
+        "TORNTPOWER",
+        "DODLA"
+      ],
+      "rationale": "34 tight-base candidate(s) in shadow watch; 2/3 hard-resolved outcomes (winRatePct kept null)."
+    },
+    {
+      "id": "EMA44_PULLBACK_60D_DELIVERY",
+      "name": "EMA44 Pullback + 5D Delivery Discipline",
+      "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
+      "sampleSize": 49,
+      "resolvedSampleSize": 31,
+      "winRatePct": 19.4,
+      "profitFactor": 0.52,
+      "avgReturnPct": -1.59,
+      "slHitRatePct": 80.6,
+      "t2HitCount": 2,
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "AJANTPHARM",
+        "ICICIAMC",
+        "TORNTPHARM",
+        "GRASIM",
+        "PHOENIXLTD",
+        "KIMS",
+        "INDHOTEL",
+        "KOTAKBANK"
+      ],
+      "rationale": "6/31 hard-resolved wins (19.4%) across 49 EMA44 pullback sample(s)."
+    },
+    {
+      "id": "VCP_CONTRACTION_RVOL",
+      "name": "VCP Contraction + RVOL >= 1.5",
+      "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
+      "sampleSize": 29,
+      "resolvedSampleSize": 10,
+      "winRatePct": 20,
+      "profitFactor": 0.59,
+      "avgReturnPct": -1.19,
+      "slHitRatePct": 80,
+      "t2HitCount": 1,
+      "ohlcVcpComparison": {
+        "zoneSpreadRuleCount": 29,
+        "zoneSpreadRuleResolved": 10,
+        "zoneSpreadRuleWinRatePct": 20,
+        "rangeRatioRuleCount": 8,
+        "rangeRatioRuleResolved": 3,
+        "rangeRatioRuleWinRatePct": 0,
+        "rangeRatioNonNullCount": 29
+      },
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "WELCORP",
+        "AJANTPHARM",
+        "ICICIAMC",
+        "TORNTPHARM",
+        "GRASIM",
+        "PHOENIXLTD",
+        "KIMS",
+        "INDHOTEL"
+      ],
+      "rationale": "2/10 hard-resolved wins (20%) across 29 VCP+RVOL sample(s)."
+    }
+  ],
+  "findings": [
+    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (82.9%). Low active primary setup count (3 observing/new).)",
+    "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 4 SHADOW_TESTING, 1 INSUFFICIENT_DATA."
+  ],
   "rollingHistory": [
     {
       "activated": true,
@@ -57,139 +192,13 @@
       "shadowTestingCount": 3,
       "candidateReadyCount": 0,
       "insufficientDataCount": 2
+    },
+    {
+      "sessionDate": "2026-12-30",
+      "activated": true,
+      "candidateReadyCount": 0,
+      "shadowTestingCount": 4,
+      "insufficientDataCount": 1
     }
-  ],
-  "activationReasons": [
-    "Defensive regime active (CAUTION_50_PCT).",
-    "Primary setup failure rate elevated (80.6%).",
-    "Low active primary setup count (4 observing/new)."
-  ],
-  "sessionsProcessed": 7,
-  "proposedStrategies": [
-    {
-      "id": "HIGH_DELIVERY_ACCUMULATION",
-      "name": "High-Delivery Accumulation",
-      "status": "INSUFFICIENT_DATA",
-      "rationale": "1 matching sample(s) tracked; 0/3 hard-resolved outcomes available (winRatePct kept null).",
-      "sampleSize": 1,
-      "t2HitCount": 0,
-      "winRatePct": null,
-      "ruleSummary": "deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector",
-      "avgReturnPct": null,
-      "profitFactor": null,
-      "slHitRatePct": null,
-      "matchingSymbols": [
-        "TORNTPHARM"
-      ],
-      "resolvedSampleSize": 0
-    },
-    {
-      "id": "LOW_BETA_DEFENSIVE_ROTATION",
-      "name": "Low-Beta / Defensive Rotation",
-      "status": "INSUFFICIENT_DATA",
-      "rationale": "6 outperforming sector(s) detected (Hotels & Resorts, Dairy Products, 2/3 Wheelers), with 0 matching logbook rows.",
-      "sampleSize": 0,
-      "t2HitCount": 0,
-      "winRatePct": null,
-      "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
-      "avgReturnPct": null,
-      "profitFactor": null,
-      "slHitRatePct": null,
-      "matchingSymbols": [],
-      "resolvedSampleSize": 0
-    },
-    {
-      "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
-      "name": "Volatility Contraction / Tight Base",
-      "status": "SHADOW_TESTING",
-      "rationale": "77 tight-base candidate(s) in shadow watch; 2/3 hard-resolved outcomes (winRatePct kept null).",
-      "sampleSize": 77,
-      "t2HitCount": 0,
-      "winRatePct": null,
-      "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
-      "avgReturnPct": null,
-      "profitFactor": null,
-      "slHitRatePct": null,
-      "matchingSymbols": [
-        "GHCL",
-        "DELHIVERY",
-        "AAREYDRUGS",
-        "EFCIL",
-        "ICRA",
-        "ALLDIGI",
-        "ZOTA",
-        "STARHEALTH"
-      ],
-      "ohlcVcpComparison": {
-        "rangeRatioRuleCount": 4,
-        "zoneSpreadRuleCount": 14,
-        "rangeRatioNonNullCount": 14,
-        "rangeRatioRuleResolved": 0,
-        "zoneSpreadRuleResolved": 2,
-        "rangeRatioRuleWinRatePct": null,
-        "zoneSpreadRuleWinRatePct": null
-      },
-      "resolvedSampleSize": 2
-    },
-    {
-      "id": "EMA44_PULLBACK_60D_DELIVERY",
-      "name": "EMA44 Pullback + 5D Delivery Discipline",
-      "status": "SHADOW_TESTING",
-      "rationale": "6/29 hard-resolved wins (20.7%) across 46 EMA44 pullback sample(s).",
-      "sampleSize": 46,
-      "t2HitCount": 2,
-      "winRatePct": 20.7,
-      "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
-      "avgReturnPct": -1.79,
-      "profitFactor": 0.5,
-      "slHitRatePct": 79.3,
-      "matchingSymbols": [
-        "TATACAP",
-        "TORNTPHARM",
-        "RAINBOW",
-        "FOSECOIND",
-        "CLEANMAX",
-        "KOTAKBANK",
-        "BBL",
-        "MANGLMCEM"
-      ],
-      "resolvedSampleSize": 29
-    },
-    {
-      "id": "VCP_CONTRACTION_RVOL",
-      "name": "VCP Contraction + RVOL >= 1.5",
-      "status": "SHADOW_TESTING",
-      "rationale": "2/8 hard-resolved wins (25%) across 23 VCP+RVOL sample(s).",
-      "sampleSize": 23,
-      "t2HitCount": 0,
-      "winRatePct": 25,
-      "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
-      "avgReturnPct": -1.29,
-      "profitFactor": 0.6,
-      "slHitRatePct": 75,
-      "matchingSymbols": [
-        "TORNTPHARM",
-        "RAINBOW",
-        "AMAGI",
-        "CLEANMAX",
-        "TATACAP",
-        "LENSKART",
-        "GHCL",
-        "GLAXO"
-      ],
-      "ohlcVcpComparison": {
-        "rangeRatioRuleCount": 6,
-        "zoneSpreadRuleCount": 23,
-        "rangeRatioNonNullCount": 23,
-        "rangeRatioRuleResolved": 2,
-        "zoneSpreadRuleResolved": 8,
-        "rangeRatioRuleWinRatePct": null,
-        "zoneSpreadRuleWinRatePct": 25
-      },
-      "resolvedSampleSize": 8
-    }
-  ],
-  "primaryFailureRatePct": 80.6,
-  "primarySetupSignalCount": 4,
-  "lastProcessedSessionDate": "2026-12-29"
+  ]
 }
