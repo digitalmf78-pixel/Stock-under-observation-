@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { maskImmatureCasebookOutcomes } from '../src/db/aimiStoreSafety.ts';
+import { isLegacyAimiEventReplay, maskImmatureCasebookOutcomes } from '../src/db/aimiStoreSafety.ts';
 
 const row = {
   caseKey: 'ABC|2026-01-01',
@@ -37,4 +37,21 @@ test('PIT casebook fails closed when cutoff is absent', () => {
   assert.equal(result.maxAdverseExcursionPct, null);
   assert.equal(result.sampleFlag, 'LOW_SAMPLE');
   assert.equal(result.lowSample, true);
+});
+
+
+test('legacy AIMI event rows without content_hash remain idempotent only for exact canonical replay', () => {
+  const existing = {
+    eventKey: 'ABC|2026-12-29|NEWS-1',
+    eventType: 'STOCK_NEWS',
+    symbol: 'abc',
+    asOfDate: '2026-12-29',
+    source: 'NSE',
+    severity: 'INFO',
+    payloadJson: { headline: 'Order win', value: 100 },
+  };
+  const exact = { ...existing, symbol: 'ABC' };
+  assert.equal(isLegacyAimiEventReplay(existing, exact), true);
+  assert.equal(isLegacyAimiEventReplay(existing, { ...exact, payloadJson: { headline: 'Different' } }), false);
+  assert.equal(isLegacyAimiEventReplay(existing, { ...exact, severity: 'HIGH' }), false);
 });

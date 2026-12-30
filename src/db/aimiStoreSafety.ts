@@ -59,3 +59,31 @@ export function createCanonicalContentHash(value: unknown): string {
   if (serialized === undefined) throw new Error('CONTENT_HASH_VALUE_NOT_SERIALIZABLE');
   return crypto.createHash('sha256').update(serialized).digest('hex');
 }
+
+
+export interface CanonicalAimiEventContent {
+  eventKey: string;
+  eventType: string;
+  symbol: string | null;
+  asOfDate: string;
+  source: string;
+  severity: string;
+  payloadJson: Record<string, unknown>;
+}
+
+/** Compare pre-content_hash rows using the exact canonical event contract used by new writes. */
+export function isLegacyAimiEventReplay(
+  existing: CanonicalAimiEventContent,
+  expected: CanonicalAimiEventContent,
+): boolean {
+  const canonicalExisting: CanonicalAimiEventContent = {
+    eventKey: existing.eventKey,
+    eventType: existing.eventType,
+    symbol: existing.symbol ? existing.symbol.toUpperCase() : null,
+    asOfDate: existing.asOfDate,
+    source: existing.source,
+    severity: existing.severity || 'INFO',
+    payloadJson: existing.payloadJson ?? {},
+  };
+  return createCanonicalContentHash(canonicalExisting) === createCanonicalContentHash(expected);
+}

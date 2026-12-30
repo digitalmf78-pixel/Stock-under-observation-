@@ -332,10 +332,11 @@ function emptyDocument(nowUtc: string): AgentForecastLedgerDocument {
 
 function loadDocument(filePath: string, maxEvents: number, nowUtc: string): AgentForecastLedgerDocument {
   const backupPath = `${filePath}.bak`;
-  for (const candidate of [filePath, backupPath]) {
-    if (fs.existsSync(candidate) && fs.statSync(candidate).size > AGENT_FORECAST_LEDGER_MAX_BYTES) {
-      if (candidate === backupPath && !fs.existsSync(filePath)) throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
-    }
+  if (fs.existsSync(filePath) && fs.statSync(filePath).size > AGENT_FORECAST_LEDGER_MAX_BYTES) {
+    throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
+  }
+  if (!fs.existsSync(filePath) && fs.existsSync(backupPath) && fs.statSync(backupPath).size > AGENT_FORECAST_LEDGER_MAX_BYTES) {
+    throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
   }
   const recovered = readJsonSafe<AgentForecastLedgerDocument | null>(filePath, null, {
     validate: (value): value is AgentForecastLedgerDocument => isLedgerDocument(value, maxEvents),

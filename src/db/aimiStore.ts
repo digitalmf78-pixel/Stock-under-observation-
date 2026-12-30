@@ -1,6 +1,6 @@
 import { and, desc, eq, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from './index.ts';
-import { createCanonicalContentHash, maskImmatureCasebookOutcomes } from './aimiStoreSafety.ts';
+import { createCanonicalContentHash, isLegacyAimiEventReplay, maskImmatureCasebookOutcomes } from './aimiStoreSafety.ts';
 import {
   aimiEvents,
   casebookEntries,
@@ -18,7 +18,11 @@ export async function getOrCreateUser(uid: string, email: string) {
       .values({ uid, email, updatedAt: new Date() })
       .onConflictDoUpdate({
         target: users.uid,
-        set: { email, updatedAt: new Date() },
+        set: {
+          // Firebase tokens may omit email; never erase an existing profile email with an empty claim.
+          email: sql`coalesce(nullif(excluded.email, ''), ${users.email})`,
+          updatedAt: new Date(),
+        },
       })
       .returning();
     return result[0];
@@ -61,11 +65,22 @@ export async function appendAimiEvent(input: {
     if (rows[0]) return rows[0];
 
     const existing = await db
-      .select({ contentHash: aimiEvents.contentHash })
+      .select({
+        eventKey: aimiEvents.eventKey,
+        eventType: aimiEvents.eventType,
+        symbol: aimiEvents.symbol,
+        asOfDate: aimiEvents.asOfDate,
+        source: aimiEvents.source,
+        severity: aimiEvents.severity,
+        payloadJson: aimiEvents.payloadJson,
+        contentHash: aimiEvents.contentHash,
+      })
       .from(aimiEvents)
       .where(eq(aimiEvents.eventKey, input.eventKey))
       .limit(1);
-    if (!existing[0] || !existing[0].contentHash || existing[0].contentHash !== contentHash) {
+    if (!existing[0]) throw new Error('AIMI_EVENT_KEY_CONFLICT');
+    const legacyEquivalent = !existing[0].contentHash && isLegacyAimiEventReplay(existing[0], normalized);
+    if (existing[0].contentHash !== contentHash && !legacyEquivalent) {
       throw new Error('AIMI_EVENT_KEY_CONFLICT');
     }
     return null;
