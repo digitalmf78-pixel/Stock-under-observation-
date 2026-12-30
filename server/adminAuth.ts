@@ -2,12 +2,23 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
-import { atomicWriteJsonSync } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 
 interface ClaimedAdminStore {
   salt: string;
   hash: string;
   claimedAtUtc: string;
+}
+
+function isRevocationStoreDocument(value: unknown): value is Record<string, { exp: number; revokedAt: string }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!key || key.length > 4096 || !entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const row = entry as Record<string, unknown>;
+    if (typeof row.exp !== 'number' || !Number.isFinite(row.exp) ||
+        typeof row.revokedAt !== 'string' || !Number.isFinite(Date.parse(row.revokedAt))) return false;
+  }
+  return true;
 }
 
 export interface AdminAuthStatus {
@@ -165,25 +176,15 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
   const revokedTokens = new Map<string, { exp: number; revokedAt: string }>();
 
   function loadRevocationStore(): void {
-    if (!fs.existsSync(revocationStorePath)) return;
-    try {
-      const raw = JSON.parse(fs.readFileSync(revocationStorePath, 'utf-8')) as Record<
-        string,
-        { exp?: number; revokedAt?: string }
-      >;
-      const now = Date.now();
-      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        for (const [key, val] of Object.entries(raw)) {
-          if (val && typeof val.exp === 'number' && val.exp > now) {
-            revokedTokens.set(key, {
-              exp: val.exp,
-              revokedAt: val.revokedAt || new Date().toISOString(),
-            });
-          }
-        }
-      }
-    } catch {
-      // ignore malformed revocation store
+    const raw = readJsonSafe<Record<string, { exp: number; revokedAt: string }> | null>(
+      revocationStorePath,
+      null,
+      { validate: isRevocationStoreDocument, throwOnCorruptWithoutBackup: true }
+    );
+    if (!raw) return;
+    const now = Date.now();
+    for (const [key, val] of Object.entries(raw)) {
+      if (val.exp > now) revokedTokens.set(key, { exp: val.exp, revokedAt: val.revokedAt });
     }
   }
 
@@ -203,15 +204,15 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     try {
       atomicWriteJsonSync(revocationStorePath, cleanStore, {
         pretty: false,
-        preserveBackup: false,
+        preserveBackup: true,
       });
       try {
         fs.chmodSync(revocationStorePath, 0o600);
       } catch {
         // ignore chmod errors if unsupported by filesystem
       }
-    } catch {
-      // ignore persistence errors if path is unwritable in test fixtures
+    } catch (error) {
+      throw new Error('ADMIN_REVOCATION_PERSISTENCE_FAILED', { cause: error });
     }
   }
 

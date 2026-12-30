@@ -437,3 +437,68 @@ describe('logout request throttling', () => {
     assert.equal(limiter.checkLoginRateLimit('203.0.113.20').allowed, true);
   });
 });
+
+
+describe('admin token revocation persistence', () => {
+  it('recovers a valid revocation backup and fails closed when both copies are corrupt', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-revocation-backup-'));
+    const revocationStorePath = path.join(tmpDir, '.revoked_tokens.json');
+    const secret = 'test-session-secret-for-revocation-backup-2026';
+    try {
+      const initial = createAdminAuthManager({
+        storePath: path.join(tmpDir, '.admin_auth.json'),
+        revocationStorePath,
+        getEnvPasscode: () => 'Passcode!123456',
+        getSessionSecret: () => secret,
+        isProduction: true,
+      });
+      const login = initial.loginWithPasscode('Passcode!123456');
+      assert.ok(login.token);
+      const backup = {
+        [login.token!]: { exp: Date.now() + 60_000, revokedAt: new Date().toISOString() },
+      };
+      fs.writeFileSync(revocationStorePath + '.bak', JSON.stringify(backup), 'utf8');
+      fs.writeFileSync(revocationStorePath, '{corrupt primary', 'utf8');
+      const recovered = createAdminAuthManager({
+        storePath: path.join(tmpDir, '.admin_auth.json'),
+        revocationStorePath,
+        getEnvPasscode: () => 'Passcode!123456',
+        getSessionSecret: () => secret,
+        isProduction: true,
+      });
+      assert.equal(recovered.verifyToken(login.token), false);
+      fs.writeFileSync(revocationStorePath, '{bad primary', 'utf8');
+      fs.writeFileSync(revocationStorePath + '.bak', '{bad backup', 'utf8');
+      assert.throws(() => createAdminAuthManager({
+        storePath: path.join(tmpDir, '.admin_auth.json'),
+        revocationStorePath,
+        getEnvPasscode: () => 'Passcode!123456',
+        getSessionSecret: () => secret,
+        isProduction: true,
+      }), /corrupt|invalid/i);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not report successful logout when revocation persistence fails', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-revocation-write-fail-'));
+    const parentFile = path.join(tmpDir, 'not-a-directory');
+    fs.writeFileSync(parentFile, 'block directory creation');
+    const auth = createAdminAuthManager({
+      storePath: path.join(tmpDir, '.admin_auth.json'),
+      revocationStorePath: path.join(parentFile, '.revoked_tokens.json'),
+      getEnvPasscode: () => 'Passcode!123456',
+      getSessionSecret: () => 'test-session-secret-for-revocation-write-2026',
+      isProduction: true,
+    });
+    const login = auth.loginWithPasscode('Passcode!123456');
+    try {
+      assert.ok(login.token);
+      assert.throws(() => auth.revokeToken(login.token!), /ADMIN_REVOCATION_PERSISTENCE_FAILED/);
+      assert.equal(auth.verifyToken(login.token), false, 'token stays revoked in this process while caller receives failure');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

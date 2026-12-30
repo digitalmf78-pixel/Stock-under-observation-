@@ -1301,8 +1301,15 @@ export async function createExpressApp(
   });
 
   app.post('/api/auth/logout', authRateLimiter.logoutRateLimiter, (req, res) => {
-    adminAuth.revokeToken(req);
-    res.json({ ok: true });
+    try {
+      adminAuth.revokeToken(req);
+      res.json({ ok: true });
+    } catch {
+      res.status(503).json({
+        error: 'Logout revocation could not be persisted. The session may remain valid after a restart.',
+        code: 'LOGOUT_REVOCATION_PERSISTENCE_FAILED',
+      });
+    }
   });
 
   // AIMI SQL store is independent of NSE Scanner readiness; keep it ahead of API warmup middleware.
