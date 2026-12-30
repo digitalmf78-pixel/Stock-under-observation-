@@ -1161,12 +1161,13 @@ async function runSilentBrainCoordinatorUnlocked(
     announcements: inputs.feedHealth?.announcements ?? { status: inputs.announcementsSnapshot?.status === 'OK' ? 'OK' : inputs.announcementsSnapshot?.items?.length ? 'PARTIAL' : 'UNAVAILABLE', fetchedAtUtc: inputs.announcementsSnapshot?.fetchedAtUtc ?? null, error: inputs.announcementsSnapshot?.sourceMeta?.nseLastError ?? inputs.announcementsSnapshot?.sourceMeta?.bseLastError ?? null },
     macroNews: inputs.feedHealth?.macroNews ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null, error: null },
     catalystSidecar: { status: sidecarSnap.freshness, itemCount: sidecarSnap.itemsCount, warningsCount: sidecarSnap.warningsCount, errors: sidecarSnap.feedErrors.slice(0, 5) },
+    sectorRotation: inputs.feedHealth?.sectorRotation ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, error: null },
     casebook: { status: eventCasebookEvidence.status, itemCount: eventCasebookEvidence.items.length, excludedCount: eventCasebookEvidence.excludedCount },
   };
   const anomalies: BrainAnomaly[] = [...deskAnomalies];
   for (const [name, feed] of [['Announcements', feedHealth.announcements], ['Macro News', feedHealth.macroNews], ['Catalyst Sidecar', feedHealth.catalystSidecar], ['Sector Rotation', feedHealth.sectorRotation], ['Event Casebook', feedHealth.casebook]] as const) {
     const status = feed.status;
-    if (status !== 'OK' && status !== 'FRESH' && status !== 'LIVE' && status !== 'AVAILABLE') anomalies.push({ severity: status === 'UNAVAILABLE' || status === 'STALE' || status === 'ERROR' ? 'HIGH' : 'MEDIUM', sourceDesk: 'coordinator', title: name + ' Feed Health', detail: (name + ' feed status is ' + status + '; report evidence coverage may be partial. ' + ('error' in feed ? feed.error ?? '' : '')).slice(0, 250) });
+    if (status !== 'OK' && status !== 'LIVE' && status !== 'AVAILABLE') anomalies.push({ severity: status === 'UNAVAILABLE' || status === 'STALE' || status === 'ERROR' ? 'HIGH' : 'MEDIUM', sourceDesk: 'coordinator', title: name + ' Feed Health', detail: (name + ' feed status is ' + status + '; report evidence coverage may be partial. ' + ('error' in feed ? feed.error ?? '' : '')).slice(0, 250) });
   }
   if (feedHealth.catalystSidecar.errors.length > 0) anomalies.push({ severity: 'MEDIUM', sourceDesk: 'coordinator', title: 'Catalyst Sidecar Feed Errors', detail: feedHealth.catalystSidecar.errors.join('; ').slice(0, 250) });
   const debateCandidateInputs: ShortlistDebateCandidateInput[] = (inputs.logbook?.rows ?? [])
@@ -1232,7 +1233,7 @@ async function runSilentBrainCoordinatorUnlocked(
       symbol: sym,
       slDate: row.slHitDate || null,
       asOfDate: sessionDate || null,
-      history: inputs.historyBySymbol?.get(sym) ?? null,
+      history: nsePipeline.getHistoryForSymbol(sym),
       stopLossPrice: typeof row.stopLoss === 'number' ? row.stopLoss : null,
       entryPrice: typeof row.entryTriggerPrice === 'number' ? row.entryTriggerPrice : null,
       rvol: typeof row.rvol === 'number' ? row.rvol : null,

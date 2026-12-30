@@ -260,6 +260,13 @@ export interface BrainDeskInputs {
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
   riskWatchAsOfDate?: string;
+  macroNewsItems?: MacroNewsItem[];
+  macroNewsFetchedAtUtc?: string | null;
+  feedHealth?: {
+    announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+    macroNews: { status: 'OK' | 'PARTIAL' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null; error: string | null };
+    sectorRotation?: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+  };
   historyBySymbol?: ReadonlyMap<string, ReadonlyArray<MinimalOhlcBar>>;
   ipoSummary?: {
     verifiedCount: number;
@@ -917,7 +924,7 @@ export function runSectorWatchDesk(params: {
       publishedAtUtc: item.publishedAtUtc || null,
       source: item.source || 'UNAVAILABLE',
       sourceUrl: typeof item.attachmentUrl === 'string' && /^https:\/\//i.test(item.attachmentUrl) ? item.attachmentUrl : null,
-      sourceVerification: item.verified === true && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING') ? 'OFFICIAL_PRIMARY' : 'UNVERIFIED',
+      sourceVerification: item.verified === true && (item.source === 'NSE_FILING' || item.source === 'BSE_FILING') ? 'OFFICIAL_PRIMARY' as const : 'UNVERIFIED' as const,
       verified: item.verified === true,
     }));
 
