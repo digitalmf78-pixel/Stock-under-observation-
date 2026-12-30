@@ -150,8 +150,8 @@ export interface BrainBriefSnapshot {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     macroNews: { status: 'OK' | 'PARTIAL' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null; error: string | null };
     catalystSidecar: { status: CatalystSidecarFreshness; itemCount: number; warningsCount: number; errors: string[] };
-    casebook: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
-    sectorRotation: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+    casebook?: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
+    sectorRotation?: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
   };
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
