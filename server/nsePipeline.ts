@@ -11,6 +11,7 @@ import {
   isNseTradingDay,
   isYahooOnlyOverrideRecord,
   loadNseTradingCalendar,
+  resolveValidatedSessionCloseUtc,
   loadLiveFundamentalOverrides,
   sanitizeInterestCoverageValue,
   toIstDateIso,
@@ -7977,8 +7978,7 @@ export class NsePipelineEngine {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ||
         !this.validatedBhavcopySessionDates.has(sessionDate)) return null;
     const calendar = this.nseTradingCalendar ?? loadNseTradingCalendar(this.getRootDir());
-    if (calendar.specialSessions.has(sessionDate)) return null;
-    return new Date(sessionDate + 'T10:00:00.000Z').toISOString();
+    return resolveValidatedSessionCloseUtc(sessionDate, this.validatedBhavcopySessionDates, calendar);
   }
 
   public getAllScreenerRows(): ScreenerRow[] {

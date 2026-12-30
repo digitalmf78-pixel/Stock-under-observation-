@@ -57,6 +57,9 @@
           "morning": "14:25",
           "eod": "17:00"
         }
+      },
+      "special_market_close_ist": {
+        "2026-11-08": "15:30"
       }
     }
   }

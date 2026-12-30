@@ -1013,19 +1013,22 @@ export function startFullFundamentalCollection(
 interface NseCalendarYear {
   holidays?: string[];
   special_sessions?: Record<string, string>;
+  special_market_close_ist?: Record<string, string>;
 }
 
-interface NseTradingCalendarData {
+export interface NseTradingCalendarData {
   holidaysByYear: Map<string, Set<string>>;
   specialSessions: Set<string>;
+  specialSessionCloseUtc: Map<string, string>;
 }
 
 export function loadNseTradingCalendar(rootDir: string = process.cwd()): NseTradingCalendarData {
   const file = path.join(rootDir, 'data', 'inputs', 'nse_trading_calendar.json');
   const holidaysByYear = new Map<string, Set<string>>();
   const specialSessions = new Set<string>();
+  const specialSessionCloseUtc = new Map<string, string>();
   if (!fs.existsSync(file)) {
-    return { holidaysByYear, specialSessions };
+    return { holidaysByYear, specialSessions, specialSessionCloseUtc };
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as {
@@ -1039,13 +1042,30 @@ export function loadNseTradingCalendar(rootDir: string = process.cwd()): NseTrad
       for (const dt of Object.keys(info?.special_sessions ?? {})) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) {
           specialSessions.add(dt);
+          const closeIst = info?.special_market_close_ist?.[dt];
+          if (typeof closeIst === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(closeIst)) {
+            const closeUtc = new Date(dt + 'T' + closeIst + ':00+05:30');
+            if (Number.isFinite(closeUtc.getTime())) specialSessionCloseUtc.set(dt, closeUtc.toISOString());
+          }
         }
       }
     }
   } catch {
     // Fallback to weekday-only heuristic when calendar unreadable
   }
-  return { holidaysByYear, specialSessions };
+  return { holidaysByYear, specialSessions, specialSessionCloseUtc };
+}
+
+export function resolveValidatedSessionCloseUtc(
+  sessionDate: string,
+  validatedSessionDates: ReadonlySet<string>,
+  calendar: NseTradingCalendarData
+): string | null {
+  if (!isValidCalendarIso(sessionDate) || !validatedSessionDates.has(sessionDate)) return null;
+  if (calendar.specialSessions.has(sessionDate)) {
+    return calendar.specialSessionCloseUtc.get(sessionDate) ?? null;
+  }
+  return new Date(sessionDate + 'T10:00:00.000Z').toISOString();
 }
 
 export function isNseTradingDay(isoDate: string, calendar?: NseTradingCalendarData): boolean {
