@@ -1253,3 +1253,5 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added bounded Gemini forecast projection: per-forecast counter-evidence, invalidation conditions and limitations are capped at two entries, context limitations at five, while total counts and truncation flags remain visible. Full persisted forecast records are not changed.
 - Recorded the prompt projection issue as AIMI-24-86. All seven source/test files are in commit `43750b4ad8b3e5bc4e58178788f7fb7b8046d73a`; exact-head CI for this commit is not yet observed.
 - PR #232 remains Draft/unmerged. No SQL/runtime data, migration, AI Studio sync, deployment, publish, secret, billing, or production state was changed.
+
+- CI rerun trigger: the consolidated remediation files are now at commit `a9d274fe75af0d4608ac07aab5eb1768bf862f36`; a subsequent documentation commit will request exact-head validation. No runtime or deployment action is implied.
