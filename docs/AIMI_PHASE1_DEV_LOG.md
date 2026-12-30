@@ -1270,3 +1270,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Boundary review of AIMI-24-87 found that metadata could be below 12 KiB while the persisted JSON envelope exceeded 12 KiB after schema/status/count fields were appended.
 - Updated the projection to measure the complete serialized envelope and fall back to the bounded metadata summary when the envelope crosses 12 KiB.
 - Added a regression test using metadata just below the standalone limit. Exact-head CI pending; no live SQL write, migration, sync, deployment or publish was performed.
+
+
+## 2026-12-30 — AIMI-24-89 Forecast retry exhaustion completion gate
+
+- Source review found that retry exhaustion removes the blocked symbol from the retry queue and records an error, but the final completion marker is calculated without checking the error list. If the fresh cursor is already at the end, a PARTIAL cycle can still persist `completedSessionDate`.
+- The same finalization predicate can mark completion after a ledger read error prevents processing when the fresh range is already exhausted.
+- Registered AIMI-24-89 as HIGH. Required remediation: completion requires no unresolved errors, and exhausted symbols must remain durably unresolved without a hot loop. Regression cases must cover retry exhaustion after end-of-universe and ledger-read failure at end-of-universe.
+- This commit records the finding only. No source fix, tests, runtime data, SQL, migration, AI Studio sync, deployment, publish, merge, secret, or billing change was performed.
