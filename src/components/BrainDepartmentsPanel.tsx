@@ -245,6 +245,7 @@ interface BrainBriefResponse {
   feedHealth?: {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
+    sectorRotation: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     catalystSidecar: { status: string; itemCount: number; warningsCount: number; errors: string[] };
   };
   telegramDigestSent: boolean;
@@ -451,6 +452,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
               <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Announcements: {brief?.feedHealth?.announcements.status ?? 'UNAVAILABLE'}</span>
               <span>Macro News: {brief?.feedHealth?.macroNews.status ?? 'UNAVAILABLE'}{brief?.feedHealth?.macroNews.ageMinutes != null ? ' · ' + brief.feedHealth.macroNews.ageMinutes + 'm' : ''}</span>
+              <span>Sector Rotation: {brief?.feedHealth?.sectorRotation.status ?? 'UNAVAILABLE'}</span>
               <span>Catalyst: {brief?.feedHealth?.catalystSidecar.status ?? 'UNAVAILABLE'} · n={brief?.feedHealth?.catalystSidecar.itemCount ?? 0}</span>
               <span>Gemini: {brief?.geminiSynthesis?.status ?? 'NOT_RECORDED'}</span>
               <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>

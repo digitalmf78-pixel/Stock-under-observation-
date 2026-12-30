@@ -151,6 +151,7 @@ export interface BrainBriefSnapshot {
     macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
     catalystSidecar: { status: CatalystSidecarFreshness; itemCount: number; warningsCount: number; errors: string[] };
     casebook: { status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; itemCount: number; excludedCount: number };
+    sectorRotation: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
   };
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
@@ -768,7 +769,9 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
       asOfDate: riskWatchAsOfDate || undefined,
     }),
   });
-  if (options?.refreshRiskWatch) {
+  let sectorRefreshError: string | null = null;
+  let announcementsRefreshError: string | null = null;
+  {
     const [sectorResult, announcementsResult] = await Promise.allSettled([
       getLiveSectorRotationDashboard({
         sectorSentiment: overview.sectorSentiment ?? [],
@@ -787,12 +790,14 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     if (sectorResult.status === 'fulfilled') {
       liveSectorSnapshot = sectorResult.value;
     } else {
-      console.warn(`[brainCoordinator] Live sector refresh failed; retaining cached snapshot: ${String(sectorResult.reason)}`);
+      sectorRefreshError = String(sectorResult.reason).replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
+      console.warn('[brainCoordinator] Live sector refresh failed; retaining cached snapshot:', sectorRefreshError);
     }
     if (announcementsResult.status === 'fulfilled') {
       announcementsSnapshot = announcementsResult.value;
     } else {
-      console.warn(`[brainCoordinator] Announcement refresh failed; retaining cached snapshot: ${String(announcementsResult.reason)}`);
+      announcementsRefreshError = String(announcementsResult.reason).replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
+      console.warn('[brainCoordinator] Announcement refresh failed; retaining cached snapshot:', announcementsRefreshError);
     }
   }
 
@@ -815,14 +820,19 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     ...(options?.refreshRiskWatch ? { riskWatchAsOfDate } : {}),
     feedHealth: {
       announcements: {
-        status: !announcementsSnapshot ? 'UNAVAILABLE' : announcementsSnapshot.status === 'OK' && announcementsSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' && announcementsSnapshot.sources?.some((source) => source.name === 'BSE Corporate Filings' && source.status === 'OK') ? 'OK' : announcementsSnapshot.items.length > 0 ? 'PARTIAL' : 'UNAVAILABLE',
+        status: !announcementsSnapshot ? 'UNAVAILABLE' : announcementsRefreshError ? 'PARTIAL' : announcementsSnapshot.status === 'OK' && announcementsSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' && announcementsSnapshot.sources?.some((source) => source.name === 'BSE Corporate Filings' && source.status === 'OK') ? 'OK' : announcementsSnapshot.items.length > 0 ? 'PARTIAL' : 'UNAVAILABLE',
         fetchedAtUtc: announcementsSnapshot?.fetchedAtUtc ?? null,
-        error: announcementsSnapshot?.sourceMeta?.nseLastError ?? announcementsSnapshot?.sourceMeta?.bseLastError ?? null,
+        error: announcementsRefreshError ?? announcementsSnapshot?.sourceMeta?.nseLastError ?? announcementsSnapshot?.sourceMeta?.bseLastError ?? null,
       },
       macroNews: {
         status: !macroCache ? 'UNAVAILABLE' : Date.now() - macroCache.fetchedAt > 24 * 60 * 60 * 1000 ? 'STALE' : 'OK',
         fetchedAtUtc: macroCache && macroCache.fetchedAt > 0 ? new Date(macroCache.fetchedAt).toISOString() : null,
         ageMinutes: macroCache && macroCache.fetchedAt > 0 ? Math.max(0, Math.round((Date.now() - macroCache.fetchedAt) / 60000)) : null,
+      },
+      sectorRotation: {
+        status: !liveSectorSnapshot ? 'UNAVAILABLE' : sectorRefreshError ? 'STALE' : 'OK',
+        fetchedAtUtc: null,
+        error: sectorRefreshError,
       },
     },
     historyBySymbol: ctx.historyBySymbol,
@@ -837,100 +847,16 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   };
 }
 
-async function loadCurrentBrainForecastSymbols(expectedSessionDate: string): Promise<string[] | null> {
-  try {
-    const snapshotsStore = syncT1T2DailySnapshots();
-    const swingRadar = await nsePipeline.getSwingRadarSummary({
-      maxItems: 60,
-      enrichNews: false,
-    });
-    const ctx = nsePipeline.getRadarLogbookContext();
-    const sessionDate = (ctx.latestDate || swingRadar.refDateIso || '').trim();
-    if (!sessionDate || sessionDate !== expectedSessionDate) return null;
-    const logbook = buildRadarLogbook({
-      snapshotsByDate: snapshotsStore.snapshotsByDate,
-      swingRadarItems: swingRadar.items,
-      historyBySymbol: ctx.historyBySymbol,
-      screenerBySymbol: ctx.screenerBySymbol,
-      fundamentalsBySymbol: ctx.fundamentalsBySymbol,
-      sessionDates: ctx.sessionDates,
-      latestDate: ctx.latestDate,
-      niftyBars: loadNiftyBenchmarkCache()?.bars,
-      windowDays: 21,
-      maxWaitSessions: 5,
-    });
-    return Array.from(new Set(
-      (logbook.rows ?? []).map((row) => (row.symbol || '').trim().toUpperCase()).filter(Boolean),
-    )).slice(0, 60);
-  } catch {
-    return null;
-  }
-}
-
 async function runSilentBrainCoordinatorUnlocked(
   options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
-  const force = Boolean(options?.force);
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const previousBrief = loadCachedBrainBrief(brainDir);
 
-  // Fast pre-load idempotency check: avoid heavy defaultLoadBrainInputs() (~7-8s)
-  // when cached raw brain_brief.json and all 5 desk sidecars already match the latest
-  // session date and strategy rulesVersion.
-  if (!force && !refreshRiskWatch && (deps?.getSessionDate || !deps?.loadInputs)) {
-    const getDate = deps?.getSessionDate ?? (() => nsePipeline.getScreenerSessionMeta()?.latestDate ?? null);
-    const lightweightSessionDate = (getDate() || '').trim();
-    if (lightweightSessionDate) {
-      const preRawBrief = readRawBrainBrief(brainDir);
-      const sidecarDesks = {
-        radarLogbookDesk: loadRadarLogbookDesk(brainDir),
-        institutionalDesk: loadInstitutionalDesk(brainDir),
-        volatilityBreakoutDesk: loadVolatilityBreakoutDesk(brainDir),
-        sectorWatchDesk: loadSectorWatchDesk(brainDir),
-        strategyDiscoveryDesk: loadStrategyDiscoveryDesk(brainDir),
-      };
-      if (
-        doesRawBriefMatchDesks(preRawBrief, lightweightSessionDate, sidecarDesks) &&
-        isBrainRecord(preRawBrief?.eventCasebookEvidence) &&
-        Array.isArray(preRawBrief.eventCasebookEvidence.items) &&
-        isBrainRecord(preRawBrief?.geminiSynthesis) &&
-        isBrainRecord(preRawBrief?.feedHealth)
-      ) {
-        const liveSymbols = deps?.getForecastSymbols
-          ? await deps.getForecastSymbols()
-          : deps?.loadInputs
-            ? previousBrief.forecastContext?.requestedSymbols ?? null
-            : await loadCurrentBrainForecastSymbols(lightweightSessionDate);
-        const currentSymbols = liveSymbols
-          ? Array.from(new Set(liveSymbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))).slice(0, 60).sort()
-          : [];
-        const cachedSymbols = [...(previousBrief.forecastContext?.requestedSymbols ?? [])].sort();
-        const sameScannerSymbols = currentSymbols.length > 0 &&
-          JSON.stringify(currentSymbols) === JSON.stringify(cachedSymbols);
-        if (sameScannerSymbols && cachedSymbols.length > 0) {
-          const refreshedForecastContext = (deps?.forecastContextBuilder ?? buildAgentBrainForecastContext)(
-            currentSymbols,
-            { asOfCutoffUtc: new Date().toISOString() },
-          );
-          const sameForecastContent =
-            previousBrief.forecastContext?.status === refreshedForecastContext.status &&
-            JSON.stringify(previousBrief.forecastContext?.requestedSymbols ?? []) === JSON.stringify(refreshedForecastContext.requestedSymbols) &&
-            JSON.stringify(previousBrief.forecastContext?.forecasts ?? []) === JSON.stringify(refreshedForecastContext.forecasts) &&
-            JSON.stringify(previousBrief.forecastContext?.calibration ?? []) === JSON.stringify(refreshedForecastContext.calibration) &&
-            JSON.stringify(previousBrief.forecastContext?.limitations ?? []) === JSON.stringify(refreshedForecastContext.limitations) &&
-            previousBrief.forecastContext?.truncated === refreshedForecastContext.truncated;
-          if (sameForecastContent) {
-            // Return the committed report generation unchanged. A new ledger cutoff,
-            // runtime key state, or sidecar snapshot must not be mixed into an older brief.
-            return previousBrief;
-          }
-        }
-      }
-    }
-  }
-
+  // Every report cycle re-reads its evidence sources; a session-date-only fast path
+  // can miss same-session Catalyst, announcement, macro and Casebook changes.
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   let inputs: BrainDeskInputs & { marketRegime: string };
   try {
@@ -1180,7 +1106,7 @@ async function runSilentBrainCoordinatorUnlocked(
     casebook: { status: eventCasebookEvidence.status, itemCount: eventCasebookEvidence.items.length, excludedCount: eventCasebookEvidence.excludedCount },
   };
   const anomalies: BrainAnomaly[] = [...deskAnomalies];
-  for (const [name, feed] of [['Announcements', feedHealth.announcements], ['Macro News', feedHealth.macroNews], ['Catalyst Sidecar', feedHealth.catalystSidecar], ['Event Casebook', feedHealth.casebook]] as const) {
+  for (const [name, feed] of [['Announcements', feedHealth.announcements], ['Macro News', feedHealth.macroNews], ['Catalyst Sidecar', feedHealth.catalystSidecar], ['Sector Rotation', feedHealth.sectorRotation], ['Event Casebook', feedHealth.casebook]] as const) {
     const status = feed.status;
     if (status !== 'OK' && status !== 'FRESH' && status !== 'LIVE' && status !== 'AVAILABLE') anomalies.push({ severity: status === 'UNAVAILABLE' || status === 'STALE' || status === 'ERROR' ? 'HIGH' : 'MEDIUM', sourceDesk: 'coordinator', title: name + ' Feed Health', detail: (name + ' feed status is ' + status + '; report evidence coverage may be partial. ' + ('error' in feed ? feed.error ?? '' : '')).slice(0, 250) });
   }
