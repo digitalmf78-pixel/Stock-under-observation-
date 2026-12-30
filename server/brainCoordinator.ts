@@ -433,8 +433,8 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
         };
     }
   } catch (err) {
-    console.warn(`[brainCoordinator] Failed to parse cached brain_brief.json: ${(err as Error)?.message ?? err}`);
-    // Fall through to honest empty brief
+    console.error(`[brainCoordinator] Cached Brain Brief is unreadable and recovery failed: ${(err as Error)?.message ?? err}`);
+    throw new Error('BRAIN_BRIEF_CACHE_RECOVERY_REQUIRED', { cause: err });
   }
 
   return {
