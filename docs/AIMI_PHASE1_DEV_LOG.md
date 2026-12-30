@@ -1255,3 +1255,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - PR #232 remains Draft/unmerged. No SQL/runtime data, migration, AI Studio sync, deployment, publish, secret, billing, or production state was changed.
 
 - CI rerun trigger: the consolidated remediation files are now at commit `a9d274fe75af0d4608ac07aab5eb1768bf862f36`; a subsequent documentation commit will request exact-head validation. No runtime or deployment action is implied.
+
+
+## 2026-12-30 — AIMI-24-87 checkpoint metadata bound
+
+- Source review found that worker checkpoint projection capped the top-level error string but copied worker metadata without a serialized-size bound. Price Context passes its error list both inside metadata and as the top-level errors field.
+- Added a 12 KiB serialized metadata ceiling. Normal metadata remains unchanged; oversized or non-serializable metadata is replaced with a bounded truncation summary (byte count when available, key count and up to 20 key names). The worker's own JSON state and cycle are not changed.
+- Added regression tests for a large diagnostic/error array and circular metadata.
+- Recorded as AIMI-24-87 in the consolidated remediation register. Exact-head CI has not yet run; no PASS is claimed. No runtime SQL write, migration, sync, deployment or publish was performed.
