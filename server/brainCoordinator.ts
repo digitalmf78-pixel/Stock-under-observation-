@@ -703,6 +703,21 @@ async function loadPointInTimeCasebookEvidence(asOfCutoffUtc: string): Promise<N
   }
 }
 
+export function validateGeminiSynthesisNumbers(
+  output: string,
+  evidence: unknown
+): { valid: boolean; unsupportedNumbers: string[] } {
+  const normalize = (value: string) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? String(Number(number.toFixed(6))) : value;
+  };
+  const evidenceText = JSON.stringify(evidence ?? {});
+  const allowed = new Set((evidenceText.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? []).map(normalize));
+  const outputNumbers = output.match(/(?<![A-Za-z])\d+(?:\.\d+)?(?![A-Za-z])/g) ?? [];
+  const unsupportedNumbers = [...new Set(outputNumbers.map(normalize).filter((value) => !allowed.has(value)))].slice(0, 10);
+  return { valid: unsupportedNumbers.length === 0, unsupportedNumbers };
+}
+
 function getCurrentIstDateIso(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
@@ -1538,9 +1553,15 @@ async function runSilentBrainCoordinatorUnlocked(
 
       const generated = interaction.output_text?.trim();
       if (generated) {
-        executiveBrief = generated;
-        synthesisMode = 'GEMINI_AI';
-        geminiSynthesisStatus = 'SUCCEEDED';
+        const validation = validateGeminiSynthesisNumbers(generated, compactSummary);
+        if (validation.valid) {
+          executiveBrief = generated;
+          synthesisMode = 'GEMINI_AI';
+          geminiSynthesisStatus = 'SUCCEEDED';
+        } else {
+          geminiSynthesisStatus = 'FAILED';
+          geminiFailureReason = 'Output rejected: unsupported numeric claims (' + validation.unsupportedNumbers.join(', ') + '); deterministic brief retained.';
+        }
       } else {
         geminiSynthesisStatus = 'EMPTY_RESPONSE';
         geminiFailureReason = 'Gemini returned an empty response; deterministic brief retained.';

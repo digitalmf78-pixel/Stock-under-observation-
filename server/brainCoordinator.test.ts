@@ -21,7 +21,7 @@ import {
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import { loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiSynthesisNumbers } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -2548,4 +2548,16 @@ test('core Brain input failure persists an explicit partial fallback instead of 
   } finally {
     fs.rmSync(brainDir, { recursive: true, force: true });
   }
+});
+
+
+test('Gemini synthesis validator rejects unsupported numeric claims and accepts evidence-backed numbers', () => {
+  const evidence = { sampleCount: 20, winRatePct: 55, rvol: 1.5, horizonSessions: 3 };
+  assert.deepEqual(validateGeminiSynthesisNumbers('Sample 20, win rate 55%, RVOL 1.5x, T+3.', evidence), {
+    valid: true,
+    unsupportedNumbers: [],
+  });
+  const rejected = validateGeminiSynthesisNumbers('The stock will rise 99% in 7 sessions.', evidence);
+  assert.equal(rejected.valid, false);
+  assert.deepEqual(rejected.unsupportedNumbers, ['99', '7']);
 });
