@@ -1174,3 +1174,25 @@ Branch: `audit/aimi-consolidated-remediation`
 - Bull/Bear/Neutral event evidence is still not wired from the Event Casebook into Brain Coordinator. Casebook itself has same-symbol event-time and observed-time cutoff query support and focused tests; the missing coordinator integration is already AIMI-24-43. Forecast context carries counter-evidence/invalidation fields in its typed projection, but the compact Gemini payload does not forward the full counter-evidence/invalidation details; this is part of the already-recorded evidence-input gap, not a new independent defect.
 - The Brain Brief primary cache is atomically written with backup preservation; its readers recover valid backups. Forecast Ledger primary-file recovery remains the separately tracked AUDIT-RT-WRK-013. No new unique defect ID established in this pass.
 - No application source/tests/runtime/database/secrets/migration changed. No sync, deployment, publish, merge or live data repair performed.
+
+
+## 2026-12-30 — Forecast / Casebook PIT & Brain recovery runtime audit reconciliation
+
+- Reviewed the user-supplied strict read-only audit for Cloud Run revision ais-dev-26pwc3yzi2dskt6b5sdku4-00008-xv8 (reported latest validated EOD 2026-12-29; runtime Git SHA unavailable).
+- Re-fetched the Draft branch source and regression tests for Scanner adapter, Price Context, Casebook, Forecast Generation, Forecast Lifecycle, Forecast Ledger, Brain Brief, Brain Departments and persistence.
+- Reconciled AUDIT-RT-PIT-031: runtime still exhibits the old calendar-date bug, but Draft PR #232 already uses the validated EOD date in the Scanner adapter, Historical Analogue and Lifecycle source (AIMI-24-40/41/42). Runtime remains unsynced; no new duplicate finding.
+- Reconciled AUDIT-RT-PIT-032: runtime Lifecycle cursor is absent, but Draft source already persists a fair rotating cursor with restart coverage (AIMI-24-08). AIMI-24-13 remains the separate SQL/durable multi-host checkpoint gap.
+- Reconciled AUDIT-RT-PIT-033 to existing AUDIT-RT-WRK-013: Forecast Ledger primary-only read still cannot recover a valid .bak. This remains open.
+- Added AIMI-24-79 (HIGH): Forecast Generation advances past DATA_QUALITY_BLOCKED / INSUFFICIENT_HISTORY symbols and can mark the session complete, preventing same-session retry after data recovers. Persisted unavailable reason is also missing.
+- Added AIMI-24-80 (MEDIUM): Casebook returnAfter1/3/5 values include the event-session bar; T+1/T+3/T+5 values are one session short versus their names and the Forecast Ledger forward-bar horizon semantics.
+- Added AIMI-24-81 (HIGH): loadCachedBrainBrief catches corrupt-primary/no-backup errors and returns a normal empty snapshot; GET /api/brain/brief can return HTTP 200 and falsely represent corruption as never-run.
+- Added AIMI-24-82 (HIGH): runtime future-dated Price Context values cannot be corrected downward because Casebook attachPriceContext rejects any lower asOfSessionDate. Draft provider uses validated EOD date, but the old bad values can remain latched until a narrowly scoped correction rule exists.
+- Added AIMI-24-83 (MEDIUM): Historical Analogue evidence cutoff hard-codes 10:00Z/15:30 IST for all sessions; special-session close times require validated session-calendar metadata.
+- PIT-036 duplicate anchored cases were not accepted as a defect: the case identity is deliberately event-anchor-specific and nearby evidence is linked into related cases. Need a clear product contract and downstream double-count reproduction before changing the data model.
+- PIT-037 was not accepted as a defect: current Scanner sector evidence is rejected fail-closed when it cannot prove historical membership. A PIT sector history source is needed; do not weaken the timestamp gate.
+- PIT-038 folds into AIMI-24-43 (full counter-evidence, invalidation conditions and bull/bear conflict must survive the Gemini evidence projection); AIMI-24-67 separately covers output validation.
+- PIT-039 folds into AIMI-24-71 (worker/feed health, unknown/unverified Casebook quality and full expandable counter-evidence/invalidation visibility).
+- PIT-040 added as AIMI-24-81. PIT-041 is only partially established: desks are separately written, but the Brain Brief embeds all five desk snapshots and the normal GET path uses valid embedded snapshots; no proof that all five are mixed on the normal path. Keep generation-ID/concurrency testing as an open consistency gate, not a new confirmed ID.
+- PIT-042 duplicates AIMI-24-45/46 (stale refresh/cache fingerprint) and AIMI-24-71 (Gemini fallback telemetry).
+- Source inspection confirms Forecast Ledger horizon outcomes use bars strictly after the baseline (futureRows.slice(0, horizon)); Price Context T+ labels must be aligned without changing the independent eventSessionReturnPct field.
+- No source code, tests, runtime, SQL rows, files, secrets, migration, workflow, merge, AI Studio sync, deployment, publish or billing change was performed. Draft PR #232 remains open, Draft and unmerged.
