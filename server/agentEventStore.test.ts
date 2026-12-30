@@ -127,6 +127,21 @@ test('event store evicts terminal events before accepting new events at capacity
   }
 });
 
+test('event store rejects parseable records with mismatched identity and leaves them untouched', async () => {
+  const ctx = setup();
+  try {
+    await ctx.store.ingest(event());
+    const before = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
+    before.events[0].eventId = 'f'.repeat(64);
+    const malformed = JSON.stringify(before);
+    fs.writeFileSync(ctx.storePath, malformed, 'utf8');
+    await assert.rejects(() => ctx.store.listPending(), /corrupted JSON store|schema/i);
+    assert.equal(fs.readFileSync(ctx.storePath, 'utf8'), malformed);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
 test('event store refuses corrupt persisted data rather than replacing it with an empty store', async () => {
   const ctx = setup();
   try {
