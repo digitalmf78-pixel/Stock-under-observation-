@@ -1572,6 +1572,7 @@ async function runSilentBrainCoordinatorUnlocked(
 
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
   const effectiveSessionDate = sessionDate || previousBrief.lastProcessedSessionDate;
+  let telegramDedupPersistenceStatus: TelegramDedupPersistenceStatus = previousBrief.telegramDedupPersistenceStatus ?? 'NOT_ATTEMPTED';
   let telegramDigestSent = Boolean(
     effectiveSessionDate &&
       lastTelegramDigestSessionDate === effectiveSessionDate &&
@@ -1625,6 +1626,7 @@ async function runSilentBrainCoordinatorUnlocked(
       ...(footprintSummary ? { footprintSummary } : {}),
       ...(inputs.ipoSummary ? { ipoSummary: inputs.ipoSummary } : {}),
     });
+    telegramDedupPersistenceStatus = deps?.telegramSender ? 'NOT_ATTEMPTED' : getTelegramAlertsPersistenceStatus();
     if (sent) {
       telegramDigestSent = true;
       lastTelegramDigestSessionDate = sessionDate;
@@ -1644,7 +1646,7 @@ async function runSilentBrainCoordinatorUnlocked(
     geminiSynthesis: { attempted: geminiSynthesisAttempted, status: geminiSynthesisStatus, failureReason: geminiFailureReason },
     feedHealth,
     telegramDigestSent,
-    telegramDedupPersistenceStatus: getTelegramAlertsPersistenceStatus(),
+    telegramDedupPersistenceStatus,
     lastTelegramDigestSessionDate,
     anomalies,
     ...(shortlistDebate ? { shortlistDebate } : {}),
