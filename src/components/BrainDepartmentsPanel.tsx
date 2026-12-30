@@ -239,6 +239,12 @@ interface BrainBriefResponse {
   synthesisMode: 'GEMINI_AI' | 'DETERMINISTIC_FALLBACK';
   executiveBrief: string;
   hasGeminiKey: boolean;
+  geminiSynthesis?: { attempted: boolean; status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH'; failureReason: string | null };
+  feedHealth?: {
+    announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+    macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
+    catalystSidecar: { status: string; itemCount: number; warningsCount: number; errors: string[] };
+  };
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
@@ -428,6 +434,10 @@ export const BrainDepartmentsPanel: React.FC = () => {
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
               <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Announcements: {brief?.feedHealth?.announcements.status ?? 'UNAVAILABLE'}</span>
+              <span>Macro News: {brief?.feedHealth?.macroNews.status ?? 'UNAVAILABLE'}{brief?.feedHealth?.macroNews.ageMinutes != null ? ' · ' + brief.feedHealth.macroNews.ageMinutes + 'm' : ''}</span>
+              <span>Catalyst: {brief?.feedHealth?.catalystSidecar.status ?? 'UNAVAILABLE'} · n={brief?.feedHealth?.catalystSidecar.itemCount ?? 0}</span>
+              <span>Gemini: {brief?.geminiSynthesis?.status ?? 'NOT_RECORDED'}</span>
               <span>Radar: {brief?.departments.radarLogbookDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Institutional: {brief?.departments.institutionalDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
               <span>Volatility: {brief?.departments.volatilityBreakoutDesk?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
@@ -438,6 +448,12 @@ export const BrainDepartmentsPanel: React.FC = () => {
             <p className="text-sm leading-relaxed text-slate-800">
               {brief?.executiveBrief || 'UNAVAILABLE'}
             </p>
+            {brief?.geminiSynthesis?.failureReason && (
+              <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-900">Gemini fallback: {brief.geminiSynthesis.failureReason}</p>
+            )}
+            {brief?.feedHealth?.catalystSidecar.errors?.length ? (
+              <p className="text-[10px] text-amber-800">Catalyst feed warnings: {brief.feedHealth.catalystSidecar.errors.join('; ')}</p>
+            ) : null}
 
             {brief && brief.anomalies.length > 0 && (
               <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 md:grid-cols-2">

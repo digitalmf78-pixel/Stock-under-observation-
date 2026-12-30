@@ -138,6 +138,16 @@ export interface BrainBriefSnapshot {
   synthesisMode: 'GEMINI_AI' | 'DETERMINISTIC_FALLBACK';
   executiveBrief: string;
   hasGeminiKey: boolean;
+  geminiSynthesis?: {
+    attempted: boolean;
+    status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH';
+    failureReason: string | null;
+  };
+  feedHealth?: {
+    announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
+    macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };
+    catalystSidecar: { status: CatalystSidecarFreshness; itemCount: number; warningsCount: number; errors: string[] };
+  };
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
@@ -708,6 +718,18 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     eodSectorSentiment: overview.sectorSentiment ?? [],
     announcementsSnapshot,
     ...(options?.refreshRiskWatch ? { riskWatchAsOfDate } : {}),
+    feedHealth: {
+      announcements: {
+        status: !announcementsSnapshot ? 'UNAVAILABLE' : announcementsSnapshot.status === 'OK' && announcementsSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' && announcementsSnapshot.sources?.some((source) => source.name === 'BSE Corporate Filings' && source.status === 'OK') ? 'OK' : announcementsSnapshot.items.length > 0 ? 'PARTIAL' : 'UNAVAILABLE',
+        fetchedAtUtc: announcementsSnapshot?.fetchedAtUtc ?? null,
+        error: announcementsSnapshot?.sourceMeta?.nseLastError ?? announcementsSnapshot?.sourceMeta?.bseLastError ?? null,
+      },
+      macroNews: {
+        status: !macroCache ? 'UNAVAILABLE' : Date.now() - macroCache.fetchedAt > 24 * 60 * 60 * 1000 ? 'STALE' : 'OK',
+        fetchedAtUtc: macroCache && macroCache.fetchedAt > 0 ? new Date(macroCache.fetchedAt).toISOString() : null,
+        ageMinutes: macroCache && macroCache.fetchedAt > 0 ? Math.max(0, Math.round((Date.now() - macroCache.fetchedAt) / 60000)) : null,
+      },
+    },
     historyBySymbol: ctx.historyBySymbol,
     ipoSummary: {
       verifiedCount: ipoOverview.stats.under1yCount ?? ipoOverview.stats.totalIpos,
@@ -908,7 +930,7 @@ async function runSilentBrainCoordinatorUnlocked(
     };
   }
 
-  const { anomalies, regimeShifted } = detectAnomalies({
+  const { anomalies: deskAnomalies, regimeShifted } = detectAnomalies({
     marketRegime: inputs.marketRegime,
     previousRegime: previousBrief.marketRegime,
     radar: radarRes.snapshot,
@@ -1029,6 +1051,17 @@ async function runSilentBrainCoordinatorUnlocked(
     Date.now() - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
     isPublishedOnOrBeforeAsOfDate(announcementSnapshot.fetchedAtUtc, sessionDate)
   );
+  const feedHealth: NonNullable<BrainBriefSnapshot['feedHealth']> = {
+    announcements: inputs.feedHealth?.announcements ?? { status: inputs.announcementsSnapshot?.status === 'OK' ? 'OK' : inputs.announcementsSnapshot?.items?.length ? 'PARTIAL' : 'UNAVAILABLE', fetchedAtUtc: inputs.announcementsSnapshot?.fetchedAtUtc ?? null, error: inputs.announcementsSnapshot?.sourceMeta?.nseLastError ?? inputs.announcementsSnapshot?.sourceMeta?.bseLastError ?? null },
+    macroNews: inputs.feedHealth?.macroNews ?? { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null },
+    catalystSidecar: { status: sidecarSnap.freshness, itemCount: sidecarSnap.itemsCount, warningsCount: sidecarSnap.warningsCount, errors: sidecarSnap.feedErrors.slice(0, 5) },
+  };
+  const anomalies: BrainAnomaly[] = [...deskAnomalies];
+  for (const [name, feed] of [['Announcements', feedHealth.announcements], ['Macro News', feedHealth.macroNews], ['Catalyst Sidecar', feedHealth.catalystSidecar]] as const) {
+    const status = feed.status;
+    if (status !== 'OK' && status !== 'FRESH') anomalies.push({ severity: status === 'UNAVAILABLE' || status === 'STALE' ? 'HIGH' : 'MEDIUM', sourceDesk: 'coordinator', title: name + ' Feed Health', detail: (name + ' feed status is ' + status + '; report evidence coverage may be partial. ' + ('error' in feed ? feed.error ?? '' : '')).slice(0, 250) });
+  }
+  if (feedHealth.catalystSidecar.errors.length > 0) anomalies.push({ severity: 'MEDIUM', sourceDesk: 'coordinator', title: 'Catalyst Sidecar Feed Errors', detail: feedHealth.catalystSidecar.errors.join('; ').slice(0, 250) });
   const debateCandidateInputs: ShortlistDebateCandidateInput[] = (inputs.logbook?.rows ?? [])
     .slice(0, 3)
     .map((row) => {
@@ -1169,6 +1202,9 @@ async function runSilentBrainCoordinatorUnlocked(
 
   const apiKey = (deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim();
   const hasGeminiKey = Boolean(apiKey);
+  let geminiSynthesisStatus: NonNullable<BrainBriefSnapshot['geminiSynthesis']>['status'] = !apiKey ? 'NO_API_KEY' : refreshRiskWatch ? 'SKIPPED_RISK_WATCH' : 'EMPTY_RESPONSE';
+  let geminiFailureReason: string | null = null;
+  const geminiSynthesisAttempted = Boolean(apiKey && !refreshRiskWatch);
   // Six-hour risk-watch refresh is a deterministic data/desk refresh, not a report cycle.
   // Preserve the agreed two deep Gemini synthesis windows (morning and EOD).
   if (apiKey && !refreshRiskWatch) {
@@ -1411,9 +1447,16 @@ async function runSilentBrainCoordinatorUnlocked(
       if (generated) {
         executiveBrief = generated;
         synthesisMode = 'GEMINI_AI';
+        geminiSynthesisStatus = 'SUCCEEDED';
+      } else {
+        geminiSynthesisStatus = 'EMPTY_RESPONSE';
+        geminiFailureReason = 'Gemini returned an empty response; deterministic brief retained.';
       }
     } catch (err) {
-      console.warn(`[brainCoordinator] Gemini synthesis fallback: ${(err as Error)?.message ?? err}`);
+      geminiSynthesisStatus = 'FAILED';
+      const rawReason = (err as Error)?.message ?? 'Unknown Gemini synthesis error';
+      geminiFailureReason = String(rawReason).replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
+      console.warn('[brainCoordinator] Gemini synthesis failed; deterministic fallback retained:', geminiFailureReason);
       // Keep deterministic fallback brief safely
     }
   }
@@ -1489,6 +1532,8 @@ async function runSilentBrainCoordinatorUnlocked(
     synthesisMode,
     executiveBrief,
     hasGeminiKey,
+    geminiSynthesis: { attempted: geminiSynthesisAttempted, status: geminiSynthesisStatus, failureReason: geminiFailureReason },
+    feedHealth,
     telegramDigestSent,
     lastTelegramDigestSessionDate,
     anomalies,
