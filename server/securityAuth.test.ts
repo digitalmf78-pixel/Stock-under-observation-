@@ -4,15 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import type { AddressInfo } from 'node:net';
+import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createExpressApp } from '../server.ts';
+import { createAimiStoreRouter } from './routes/aimiStoreRoutes.ts';
+import { createAuthMiddleware } from '../src/middleware/auth.ts';
 import {
   assertProductionSecurityConfig,
   createAdminAuthManager,
   validateSessionSecret,
 } from './adminAuth.ts';
 import { AuthRateLimiter } from './authRateLimiter.ts';
+import { createAgentForecastLifecycleWorker } from './agentForecastLifecycleWorker.ts';
 
 function createMockRes() {
   const resState = {
@@ -374,6 +378,459 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
         delete process.env.ADMIN_PASSCODE;
       } else {
         process.env.ADMIN_PASSCODE = prevPasscode;
+      }
+    }
+  });
+
+  it('protects GET /api/agent/forecast-lifecycle-status with admin auth and returns HTTP 503 when state is corrupt without valid backup', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lifecycle-status-api-'));
+    const statePath = path.join(tmpDir, 'agent_forecast_lifecycle_state.json');
+    const prevPasscode = process.env.ADMIN_PASSCODE;
+    process.env.ADMIN_PASSCODE = 'LifecycleStatusSecret!2026';
+
+    const worker = createAgentForecastLifecycleWorker({
+      statePath,
+      ledger: {
+        read: () => ({
+          schemaVersion: 1,
+          revision: 1,
+          updatedAtUtc: '2026-12-29T01:00:00.000Z',
+          events: [
+            {
+              schemaVersion: 1 as const,
+              recordId: 'r-1',
+              forecastId: 'f'.repeat(64),
+              eventType: 'ISSUED' as const,
+              recordedAtUtc: '2026-12-29T01:00:00.000Z',
+              issue: { symbol: 'AAA' },
+            },
+          ],
+        } as never),
+        async resolveFromBars() {
+          return { status: 'RESOLVED', event: {} as never };
+        },
+      },
+      priceSource: {
+        getLatestSessionRefIso: () => '2026-12-29',
+        getHistoryForSymbol: () => [],
+      },
+      now: () => new Date('2026-12-29T04:00:00.000Z'),
+    });
+
+    await worker.runCycle();
+
+    const app = await createExpressApp({
+      skipPipelineWarmup: true,
+      serveFrontend: false,
+      getForecastLifecycleStatus: () => ({
+        ...worker.getStatus(),
+        scheduler: { enabled: false, running: false, intervalMs: null },
+      }),
+    });
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    try {
+      const unauth = await fetch(`${baseUrl}/api/agent/forecast-lifecycle-status`);
+      assert.equal(unauth.status, 401);
+
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: 'LifecycleStatusSecret!2026' }),
+      });
+      assert.equal(loginRes.status, 200);
+      const { token } = (await loginRes.json()) as { token: string };
+
+      const okRes = await fetch(`${baseUrl}/api/agent/forecast-lifecycle-status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(okRes.status, 200);
+      const okBody = (await okRes.json()) as Record<string, unknown>;
+      assert.equal(okBody.lastProcessedForecastId, 'f'.repeat(64));
+      assert.equal(okBody.totalCycles, 1);
+      assert.equal(okBody.totalResolved, 1);
+      assert.equal(okBody.lastCycleAt, '2026-12-29T04:00:00.000Z');
+      assert.equal(okBody.lastError, null);
+      assert.ok(okBody.lastResult);
+
+      // Corrupt primary state JSON and delete .bak so recovery cannot silently fall back to empty default
+      fs.writeFileSync(statePath, '{CORRUPT_STATE', 'utf8');
+      if (fs.existsSync(`${statePath}.bak`)) {
+        fs.unlinkSync(`${statePath}.bak`);
+      }
+
+      const failRes = await fetch(`${baseUrl}/api/agent/forecast-lifecycle-status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(failRes.status, 503);
+      const failBody = (await failRes.json()) as { status?: string; error?: string };
+      assert.equal(failBody.status, 'UNAVAILABLE');
+      assert.ok(failBody.error);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      if (prevPasscode === undefined) {
+        delete process.env.ADMIN_PASSCODE;
+      } else {
+        process.env.ADMIN_PASSCODE = prevPasscode;
+      }
+    }
+  });
+
+  it('enforces 401 unauthenticated and 403 non-admin on /api/aimi-store/* routes while allowing verified admins', async () => {
+    const prevPasscode = process.env.ADMIN_PASSCODE;
+    process.env.ADMIN_PASSCODE = 'AimiStoreAdminSecret!2026';
+
+    const liveApp = await createExpressApp({
+      skipPipelineWarmup: true,
+      serveFrontend: false,
+    });
+    const liveServer = liveApp.listen(0);
+    await new Promise<void>((resolve) => liveServer.once('listening', resolve));
+    const liveAddress = liveServer.address() as AddressInfo;
+    const liveBaseUrl = `http://127.0.0.1:${liveAddress.port}`;
+
+    try {
+      const endpoints: Array<{ method: 'GET' | 'POST'; path: string; body?: Record<string, unknown> }> = [
+        { method: 'GET', path: '/api/aimi-store/events' },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/events',
+          body: { eventKey: 'evt-1', eventType: 'TEST', source: 'TEST', asOfDate: '2026-12-29' },
+        },
+        { method: 'GET', path: '/api/aimi-store/casebook' },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/casebook',
+          body: { symbol: 'INFY', spikeDate: '2026-12-29' },
+        },
+        { method: 'GET', path: '/api/aimi-store/forecasts' },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/forecasts',
+          body: {
+            forecastKey: 'fc-1',
+            symbol: 'INFY',
+            modelVersion: 'v1',
+            thesis: 'Test thesis',
+            asOfDate: '2026-12-29',
+          },
+        },
+        { method: 'GET', path: '/api/aimi-store/checkpoints' },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/checkpoints',
+          body: { workerName: 'lifecycle', lastStatus: 'OK' },
+        },
+      ];
+
+      for (const ep of endpoints) {
+        const res = await fetch(`${liveBaseUrl}${ep.path}`, {
+          method: ep.method,
+          headers: ep.body ? { 'Content-Type': 'application/json' } : undefined,
+          body: ep.body ? JSON.stringify(ep.body) : undefined,
+        });
+        assert.equal(res.status, 401, `Expected 401 unauthenticated for ${ep.method} ${ep.path}`);
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        liveServer.close((err) => (err ? reject(err) : resolve()));
+      });
+      if (prevPasscode === undefined) {
+        delete process.env.ADMIN_PASSCODE;
+      } else {
+        process.env.ADMIN_PASSCODE = prevPasscode;
+      }
+    }
+
+    let storeCallCount = 0;
+    const mockStore = {
+      async getOrCreateUser(uid: string, email: string) {
+        storeCallCount++;
+        return { id: 'user-db-id', firebaseUid: uid, email, createdAt: new Date() };
+      },
+      async appendAimiEvent() {
+        storeCallCount++;
+        return { id: 1 };
+      },
+      async listAimiEvents() {
+        storeCallCount++;
+        return [];
+      },
+      async upsertCasebookEntry() {
+        storeCallCount++;
+        return { id: 1 };
+      },
+      async listCasebookEntries() {
+        storeCallCount++;
+        return [];
+      },
+      async recordForecastEntry() {
+        storeCallCount++;
+        return { id: 1 };
+      },
+      async listForecastLedgerEntries() {
+        storeCallCount++;
+        return [];
+      },
+      async upsertWorkerCheckpoint() {
+        storeCallCount++;
+        return { workerName: 'lifecycle' };
+      },
+      async listWorkerCheckpoints() {
+        storeCallCount++;
+        return [];
+      },
+    };
+
+    const { requireAuth, requireAdminRole } = createAuthMiddleware({
+      verifyAdminSessionToken: (token) => token === 'valid-admin-passcode-token',
+      verifyIdToken: async (token) => {
+        if (token === 'fb.non.admin') {
+          return {
+            uid: 'user-regular',
+            email: 'user@example.com',
+            email_verified: true,
+          } as unknown as DecodedIdToken;
+        }
+        if (token === 'fb.unverified.email') {
+          return {
+            uid: 'user-unverified',
+            email: 'ops-admin@example.com',
+            email_verified: false,
+          } as unknown as DecodedIdToken;
+        }
+        if (token === 'fb.claim.admin') {
+          return {
+            uid: 'user-claim-admin',
+            email: 'claim-admin@example.com',
+            email_verified: true,
+            admin: true,
+          } as unknown as DecodedIdToken;
+        }
+        if (token === 'fb.uid.admin') {
+          return {
+            uid: 'allowlisted-uid',
+            email: 'uid-admin@example.com',
+            email_verified: true,
+          } as unknown as DecodedIdToken;
+        }
+        if (token === 'fb.email.admin') {
+          return {
+            uid: 'user-email-admin',
+            email: 'Ops-Admin@Example.com',
+            email_verified: true,
+          } as unknown as DecodedIdToken;
+        }
+        throw new Error('Invalid Firebase ID token');
+      },
+      getAdminUids: () => ['allowlisted-uid'],
+      getAdminEmails: () => ['ops-admin@example.com'],
+    });
+
+    const isolatedApp = express();
+    isolatedApp.use(express.json());
+    isolatedApp.use(
+      '/api/aimi-store',
+      createAimiStoreRouter({
+        requireAuthMiddleware: requireAuth,
+        requireAdminMiddleware: requireAdminRole,
+        store: mockStore as never,
+      }),
+    );
+
+    const isolatedServer = isolatedApp.listen(0);
+    await new Promise<void>((resolve) => isolatedServer.once('listening', resolve));
+    const isolatedAddr = isolatedServer.address() as AddressInfo;
+    const isolatedBaseUrl = `http://127.0.0.1:${isolatedAddr.port}`;
+
+    try {
+      // Malformed / invalid token -> 401 and store untouched
+      const badTokenRes = await fetch(`${isolatedBaseUrl}/api/aimi-store/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer not-a-jwt',
+        },
+        body: JSON.stringify({ eventKey: 'k1', eventType: 'T', source: 'S', asOfDate: '2026-12-29' }),
+      });
+      assert.equal(badTokenRes.status, 401);
+      assert.equal(storeCallCount, 0);
+
+      // Authenticated non-admin Firebase user -> 403 across reads & mutations, store untouched
+      for (const reqSpec of [
+        { method: 'GET', path: '/api/aimi-store/events' },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/events',
+          body: { eventKey: 'k1', eventType: 'T', source: 'S', asOfDate: '2026-12-29' },
+        },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/casebook',
+          body: { symbol: 'TCS', spikeDate: '2026-12-29' },
+        },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/forecasts',
+          body: { forecastKey: 'f1', symbol: 'TCS', modelVersion: 'v1', thesis: 'x', asOfDate: '2026-12-29' },
+        },
+        {
+          method: 'POST',
+          path: '/api/aimi-store/checkpoints',
+          body: { workerName: 'lifecycle', lastStatus: 'OK' },
+        },
+      ]) {
+        const forbiddenRes = await fetch(`${isolatedBaseUrl}${reqSpec.path}`, {
+          method: reqSpec.method,
+          headers: {
+            Authorization: 'Bearer fb.non.admin',
+            ...(reqSpec.body ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: reqSpec.body ? JSON.stringify(reqSpec.body) : undefined,
+        });
+        assert.equal(forbiddenRes.status, 403, `Expected 403 for non-admin ${reqSpec.method} ${reqSpec.path}`);
+      }
+      assert.equal(storeCallCount, 0);
+
+      // Unverified email matching AIMI_ADMIN_EMAILS must fail closed -> 403
+      const unverifiedRes = await fetch(`${isolatedBaseUrl}/api/aimi-store/checkpoints`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer fb.unverified.email',
+        },
+        body: JSON.stringify({ workerName: 'lifecycle', lastStatus: 'OK' }),
+      });
+      assert.equal(unverifiedRes.status, 403);
+      assert.equal(storeCallCount, 0);
+
+      // Verified admins succeed (claim admin, UID allowlist, verified email allowlist, passcode session)
+      const claimAdminRes = await fetch(`${isolatedBaseUrl}/api/aimi-store/events`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer fb.claim.admin',
+        },
+        body: JSON.stringify({ eventKey: 'k2', eventType: 'T', source: 'S', asOfDate: '2026-12-29' }),
+      });
+      assert.equal(claimAdminRes.status, 201);
+
+      const uidAdminRes = await fetch(`${isolatedBaseUrl}/api/aimi-store/checkpoints`, {
+        headers: { Authorization: 'Bearer fb.uid.admin' },
+      });
+      assert.equal(uidAdminRes.status, 200);
+
+      const emailAdminRes = await fetch(`${isolatedBaseUrl}/api/aimi-store/casebook`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer fb.email.admin',
+        },
+        body: JSON.stringify({ symbol: 'TCS', spikeDate: '2026-12-29' }),
+      });
+      assert.equal(emailAdminRes.status, 200);
+
+      const passcodeAdminRes = await fetch(`${isolatedBaseUrl}/api/aimi-store/forecasts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer valid-admin-passcode-token',
+        },
+        body: JSON.stringify({
+          forecastKey: 'f2',
+          symbol: 'TCS',
+          modelVersion: 'v1',
+          thesis: 'Verified admin thesis',
+          asOfDate: '2026-12-29',
+        }),
+      });
+      assert.equal(passcodeAdminRes.status, 201);
+      assert.ok(storeCallCount >= 4);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        isolatedServer.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+  });
+
+  it('falls back to SQL_USER and SQL_PASSWORD in drizzle.config.ts when SQL_ADMIN_* are unset without leaking secrets', async () => {
+    const keys = ['SQL_HOST', 'SQL_DB_NAME', 'SQL_USER', 'SQL_PASSWORD', 'SQL_ADMIN_USER', 'SQL_ADMIN_PASSWORD'] as const;
+    const saved: Partial<Record<(typeof keys)[number], string | undefined>> = {};
+    for (const k of keys) {
+      saved[k] = process.env[k];
+    }
+
+    try {
+      process.env.SQL_HOST = '127.0.0.1';
+      process.env.SQL_DB_NAME = 'aimi_test_db';
+      process.env.SQL_USER = 'runtime_user';
+      process.env.SQL_PASSWORD = 'runtime_test_password';
+      delete process.env.SQL_ADMIN_USER;
+      delete process.env.SQL_ADMIN_PASSWORD;
+
+      const mod = (await import('../src/db/drizzle.config.ts')) as {
+        resolveDrizzleDbCredentials: (env?: NodeJS.ProcessEnv) => {
+          host: string;
+          user: string;
+          password: string;
+          database: string;
+          ssl: false;
+        };
+      };
+
+      const fallbackCreds = mod.resolveDrizzleDbCredentials({
+        SQL_HOST: '10.0.0.5',
+        SQL_DB_NAME: 'aimi_db',
+        SQL_USER: 'aimi_user',
+        SQL_PASSWORD: 'test-runtime-password',
+      } as unknown as NodeJS.ProcessEnv);
+      assert.equal(fallbackCreds.host, '10.0.0.5');
+      assert.equal(fallbackCreds.database, 'aimi_db');
+      assert.equal(fallbackCreds.user, 'aimi_user');
+      assert.equal(fallbackCreds.password, 'test-runtime-password');
+
+      const adminOverrideCreds = mod.resolveDrizzleDbCredentials({
+        SQL_HOST: '10.0.0.5',
+        SQL_DB_NAME: 'aimi_db',
+        SQL_USER: 'aimi_user',
+        SQL_PASSWORD: 'test-runtime-password',
+        SQL_ADMIN_USER: 'aimi_admin',
+        SQL_ADMIN_PASSWORD: 'test-admin-password',
+      } as unknown as NodeJS.ProcessEnv);
+      assert.equal(adminOverrideCreds.user, 'aimi_admin');
+      assert.equal(adminOverrideCreds.password, 'test-admin-password');
+
+      assert.throws(
+        () =>
+          mod.resolveDrizzleDbCredentials({
+            SQL_HOST: '10.0.0.5',
+            SQL_DB_NAME: 'aimi_db',
+          } as unknown as NodeJS.ProcessEnv),
+        /SQL_ADMIN_USER or SQL_USER/,
+      );
+
+      assert.throws(
+        () =>
+          mod.resolveDrizzleDbCredentials({
+            SQL_HOST: '10.0.0.5',
+            SQL_DB_NAME: 'aimi_db',
+            SQL_USER: 'aimi_user',
+          } as unknown as NodeJS.ProcessEnv),
+        /SQL_ADMIN_PASSWORD or SQL_PASSWORD/,
+      );
+    } finally {
+      for (const k of keys) {
+        if (saved[k] === undefined) {
+          delete process.env[k];
+        } else {
+          process.env[k] = saved[k];
+        }
       }
     }
   });

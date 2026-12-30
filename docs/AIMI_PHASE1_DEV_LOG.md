@@ -460,3 +460,20 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Updated `server/brainCoordinator.ts` so the duplicate-desk early return is permitted only when forecast status, requested symbols, forecasts, calibration, limitations, and truncation state also match the newly built context. Changed forecast evidence now proceeds through the coordinator rebuild rather than returning stale cached forecast data.
 - Corrected the Radar Logbook symbol-change regression fixture: its single probe now returns the changed four-symbol set (the previous fixture returned the unchanged three-symbol set on the only probe, contradicting the test's intended scenario).
 - Regression validation is pending on the new exact PR head; no merge or AI Studio sync/publish has occurred.
+
+
+## Phase 2 Consolidated Remediation — Wave 3 Completion (`AIMI-24-CYC-08`) & `AIMI-24-89` (2026-12-30)
+- **Lifecycle Worker Persistence & Cursor Integrity (`AIMI-24-CYC-08`):**
+  - Updated `server/agentForecastLifecycleWorker.ts` so round-robin rotation computes the resume position against the append-only issued forecast list before filtering terminal forecast IDs (`RESOLVED` / `INVALIDATED` / `SUPERSEDED`), eliminating cursor resets and index `>= 100` starvation when `lastProcessedForecastId` reaches a terminal state between cycles.
+  - Preserved atomic `.json` + `.bak` persistence (`lastProcessedForecastId`, `totalCycles`, `totalResolved`, `lastCycleAt`, `lastError`, `lastResult`) with strict schema validation and fail-closed corruption handling (refuses silent empty defaults when both primary and `.bak` are corrupt/missing).
+  - Kept `GET /api/agent/forecast-lifecycle-status` (`server.ts`) behind `adminAuth.requireAdminAuth`, returning HTTP `200` with persisted validated state and HTTP `503 UNAVAILABLE` on corrupt unrecoverable storage, plus an explicit test seam on `createExpressApp`.
+- **Forecast Generation Telemetry, Bounded Backoff & Completion Gate (`AIMI-24-89`, `AIMI-24-CYC-08`):**
+  - Added schema-validated `retryQueue` and `unresolvedSymbols` tracking with configurable `maxRetries` (default 3) and bounded exponential backoff (`retryBaseDelayMs`, capped at 15 minutes) inside `server/agentForecastGenerationWorker.ts`, while remaining backward-compatible with legacy persisted generation state files.
+  - Enforced that `completedSessionDate` and `SESSION_COMPLETE` are set ONLY when no fresh candidates remain, `retryQueue` is empty, `unresolvedSymbols` is empty, and neither `ledger.read()` nor any symbol errored.
+  - When a symbol exhausts `maxRetries`, it moves from `retryQueue` into `unresolvedSymbols` (`reason: 'RETRY_EXHAUSTED'`) and advances `lastSymbol` monotonically past the exhausted symbol without resetting the cursor on incomplete/exhausted session ends; repeated same-session cycles perform `0` generator calls (eliminating hot loops) while keeping `completedSessionDate: null`.
+  - Verified that later trading sessions and changed Scanner universes reset state independently and proceed normally, while `DATA_QUALITY_BLOCKED` and `INSUFFICIENT_HISTORY` rules remain untouched.
+- **Verification & Documentation:**
+  - Created `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md` summarizing all confirmed AIMI Phase 2 defects (`AIMI-24-PCX-05`, `AIMI-24-PRS-09`, `AIMI-24-CYC-08`, `AIMI-24-LIN-07`, `AIMI-24-89`), exact root causes, fixes, regression tests, unchanged protected ledger SHA-256 checksums, and Cloud Run local-filesystem durability limitations.
+  - All regression tests ran inside isolated `os.tmpdir()` directories: focused suites (`agentForecastLifecycleWorker.test.ts`, `agentForecastGenerationWorker.test.ts`, `securityAuth.test.ts`, `brainCoordinator.test.ts`), full suite (`npm test` -> `1255/1255` across `115` suites), `npm run typecheck`, `npm run lint`, and `npm run build` passed.
+  - Container workspace contains no `.git` repository; workers use instance-local storage and locking (`withFileLock`), so cross-instance Cloud Run durability and 24/7 uninterrupted scheduling are explicitly NOT claimed.
+

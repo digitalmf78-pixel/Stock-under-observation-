@@ -11,14 +11,23 @@ import {
   type AgentEventBatchResult,
 } from './agentEventIngestion.ts';
 import { agentEventStore } from './agentEventStore.ts';
-import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+import { readJsonSafe, withFileLock } from './filePersistence.ts';
+import {
+  reconcileWorkerCheckpointSqlFirst,
+  resolveDefaultWorkerCheckpointSqlPort,
+  writeWorkerStateSqlFirst,
+  type WorkerCheckpointSqlMeta,
+  type WorkerCheckpointSqlPort,
+  type WorkerHydrationResult,
+} from './workerCheckpointSql.ts';
 
+const WORKER_NAME = 'agent_feed_poller';
 const DEFAULT_STATE_PATH = path.join(process.cwd(), 'data', 'research', 'agent_feed_poll_state.json');
 const DEFAULT_BATCH_SIZE = 10;
 const DEFAULT_CONCURRENCY = 2;
 const DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
 
-interface AgentFeedPollState {
+export interface AgentFeedPollState {
   schemaVersion: 1;
   nextSymbolIndex: number;
   lastCycleStartedAtUtc: string | null;
@@ -52,6 +61,7 @@ export interface AgentFeedPollerDependencies {
   fetchStockNews(symbol: string, companyName: string, forceRefresh: boolean): ReturnType<typeof fetchStockNews>;
   eventStore?: EventStorePort;
   statePath?: string;
+  sqlStore?: WorkerCheckpointSqlPort<AgentFeedPollState> | null;
   now?: () => Date;
   batchSize?: number;
   concurrency?: number;
@@ -126,8 +136,53 @@ async function mapLimit<T, R>(
   return results;
 }
 
+function parseOptionalDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+function extractPollMeta(state: AgentFeedPollState): WorkerCheckpointSqlMeta {
+  return {
+    lastSessionDate: null,
+    lastStatus: state.lastCycleStatus,
+    lastError: null,
+    lastStartedAt: parseOptionalDate(state.lastCycleStartedAtUtc),
+    lastCompletedAt: parseOptionalDate(state.lastCycleCompletedAtUtc),
+  };
+}
+
+function hasPollData(state: AgentFeedPollState): boolean {
+  return (
+    state.totalCycles > 0 ||
+    state.nextSymbolIndex > 0 ||
+    state.lastCycleStatus !== 'NEVER_RUN' ||
+    state.lastCycleStartedAtUtc !== null ||
+    state.lastCycleCompletedAtUtc !== null
+  );
+}
+
+function comparePollFreshness(a: AgentFeedPollState, b: AgentFeedPollState): number {
+  if (a.totalCycles !== b.totalCycles) return a.totalCycles - b.totalCycles;
+  const tsA = Math.max(
+    Date.parse(a.lastCycleCompletedAtUtc ?? '') || 0,
+    Date.parse(a.lastCycleStartedAtUtc ?? '') || 0,
+  );
+  const tsB = Math.max(
+    Date.parse(b.lastCycleCompletedAtUtc ?? '') || 0,
+    Date.parse(b.lastCycleStartedAtUtc ?? '') || 0,
+  );
+  return tsA - tsB;
+}
+
 export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
   const statePath = deps.statePath ?? DEFAULT_STATE_PATH;
+  const sqlStore = resolveDefaultWorkerCheckpointSqlPort<AgentFeedPollState>(
+    WORKER_NAME,
+    statePath,
+    DEFAULT_STATE_PATH,
+    deps.sqlStore,
+  );
   const now = deps.now ?? (() => new Date());
   const batchSize = deps.batchSize ?? DEFAULT_BATCH_SIZE;
   const concurrency = deps.concurrency ?? DEFAULT_CONCURRENCY;
@@ -140,6 +195,8 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
   }
 
   let inFlight: Promise<AgentFeedPollCycleResult> | null = null;
+  let sqlHydrated = false;
+  let hydratePromise: Promise<WorkerHydrationResult> | null = null;
 
   function readState(): AgentFeedPollState {
     return readJsonSafe(statePath, emptyState(), {
@@ -148,22 +205,58 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
     });
   }
 
-  function writeState(state: AgentFeedPollState): void {
-    atomicWriteJsonSync(statePath, state, { pretty: true, preserveBackup: true, validate: isPollState });
+  async function writeStateSqlFirst(state: AgentFeedPollState): Promise<void> {
+    await writeWorkerStateSqlFirst({
+      workerLabel: 'agentFeedPoller',
+      statePath,
+      state,
+      meta: extractPollMeta(state),
+      validate: isPollState,
+      sqlStore,
+    });
+  }
+
+  async function hydrateFromSql(): Promise<WorkerHydrationResult> {
+    if (hydratePromise) return hydratePromise;
+    hydratePromise = reconcileWorkerCheckpointSqlFirst<AgentFeedPollState>({
+      workerLabel: 'agentFeedPoller',
+      statePath,
+      emptyState,
+      validate: isPollState,
+      sqlStore,
+      extractMeta: extractPollMeta,
+      compareFreshness: comparePollFreshness,
+      hasData: hasPollData,
+    })
+      .then((res) => {
+        sqlHydrated = true;
+        return res.hydration;
+      })
+      .finally(() => {
+        hydratePromise = null;
+      });
+    return hydratePromise;
+  }
+
+  async function ensureHydrated(): Promise<void> {
+    if (!sqlStore || sqlHydrated) return;
+    await hydrateFromSql();
   }
 
   async function getStatus(): Promise<AgentFeedPollerStatus> {
+    await ensureHydrated();
     return withFileLock(statePath, () => readState());
   }
 
   async function runCycle(): Promise<AgentFeedPollCycleResult> {
     if (inFlight) return inFlight;
     inFlight = (async () => {
+      await ensureHydrated();
       const startedAtUtc = now().toISOString();
-      let state = await withFileLock(statePath, () => {
+      let state = await withFileLock(statePath, async () => {
         const current = readState();
         const next = { ...current, lastCycleStartedAtUtc: startedAtUtc, lastCycleStatus: 'RUNNING' as const };
-        writeState(next);
+        await writeStateSqlFirst(next);
         return next;
       });
       const errors: string[] = [];
@@ -238,9 +331,9 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
       const status: AgentFeedPollCycleResult['status'] = scannerSymbols === 0
         ? 'UNAVAILABLE'
         : hasAnyFailure ? 'PARTIAL' : 'SUCCESS';
-      await withFileLock(statePath, () => {
+      await withFileLock(statePath, async () => {
         const current = readState();
-        writeState({
+        await writeStateSqlFirst({
           ...current,
           nextSymbolIndex: state.nextSymbolIndex,
           lastCycleCompletedAtUtc: completedAtUtc,
@@ -265,7 +358,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
     return inFlight;
   }
 
-  return { runCycle, getStatus };
+  return { runCycle, getStatus, hydrateFromSql };
 }
 
 export function createDefaultAgentFeedPoller() {
@@ -296,6 +389,10 @@ export function createDefaultAgentFeedPoller() {
 }
 
 const defaultAgentFeedPoller = createDefaultAgentFeedPoller();
+
+export async function hydrateDefaultAgentFeedPollerFromSql() {
+  return defaultAgentFeedPoller.hydrateFromSql();
+}
 
 export async function getDefaultAgentFeedPollerStatus(): Promise<AgentFeedPollerStatus> {
   return defaultAgentFeedPoller.getStatus();

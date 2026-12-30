@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "lastProcessedForecastId": "f517b0ce0b8359d99ed8333f6d6939f3463c50b75db2a0774afdd9bcb01a236e",
+  "totalCycles": 16,
+  "totalResolved": 0,
+  "lastCycleAt": "2026-12-30T12:17:50.429Z",
+  "lastError": null,
+  "lastResult": {
+    "status": "SUCCESS",
+    "scanned": 97,
+    "resolved": 0,
+    "waitingForMaturity": 97,
+    "dataQualityBlocked": 0,
+    "alreadyTerminal": 0,
+    "errors": [],
+    "asOfSessionDate": "2026-12-29",
+    "completedAtUtc": "2026-12-30T12:17:50.429Z"
+  }
+}

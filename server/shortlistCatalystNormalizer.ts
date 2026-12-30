@@ -1103,7 +1103,7 @@ export async function runShortlistAnnouncementFallbackChain(params: {
   if (!params.deps?.nseBreaker && lastNseTransitionStatus !== resolvedNseStatus) {
     if (resolvedNseStatus === 'UNAVAILABLE' || resolvedNseStatus === 'CIRCUIT_OPEN') {
       console.info(
-        `[market-announcements] NSE transition: ${lastNseTransitionStatus ?? 'INIT'} -> ${resolvedNseStatus} (fallback active) | failures=${breakerState.consecutiveFailures} | error=${nseLastError ?? 'UNAVAILABLE'}`
+        `[market-announcements] NSE transition: ${lastNseTransitionStatus ?? 'INIT'} -> ${resolvedNseStatus} (fallback active) | failures=${breakerState.consecutiveFailures} | reason=${nseLastError ?? 'UNAVAILABLE'}`
       );
     } else if (
       lastNseTransitionStatus === 'UNAVAILABLE' ||

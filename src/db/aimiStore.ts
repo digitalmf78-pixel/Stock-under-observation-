@@ -1,14 +1,34 @@
-import { and, desc, eq, lte, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
   aimiEvents,
+  brainBriefs,
   casebookEntries,
   forecastLedger,
   users,
   workerCheckpoints,
 } from './schema.ts';
+import type { AgentEventRecord } from '../../server/agentEventStore.ts';
+import type { AgentEventCaseRecord } from '../../server/agentEventCasebook.ts';
+import type { AgentForecastLedgerEvent } from '../../server/agentForecastLedger.ts';
 
 const DB_ERROR_MESSAGE = 'Database query failed. Please try again later.';
+
+function safeErrorSummary(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unknown database error';
+}
+
+function toIstDateFromUtc(utcIso: string | null | undefined): string {
+  const parsed = utcIso ? Date.parse(utcIso) : NaN;
+  const ms = Number.isFinite(parsed) ? parsed : Date.now();
+  return new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+function parseOptionalTimestamp(utcIso: string | null | undefined): Date | null {
+  if (!utcIso) return null;
+  const ms = Date.parse(utcIso);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
 
 export async function getOrCreateUser(uid: string, email: string) {
   try {
@@ -22,7 +42,7 @@ export async function getOrCreateUser(uid: string, email: string) {
       .returning();
     return result[0];
   } catch (error) {
-    console.error('Database user upsert failed:', error);
+    console.error('Database user upsert failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -49,12 +69,13 @@ export async function appendAimiEvent(input: {
         severity: input.severity ?? 'INFO',
         payloadJson: input.payloadJson ?? {},
         createdByUserId: input.createdByUserId,
+        updatedAt: new Date(),
       })
       .onConflictDoNothing({ target: aimiEvents.eventKey })
       .returning();
     return rows[0] ?? null;
   } catch (error) {
-    console.error('Database aimi_events insert failed:', error);
+    console.error('Database aimi_events insert failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -77,7 +98,109 @@ export async function listAimiEvents(params: {
       .orderBy(desc(aimiEvents.asOfDate), desc(aimiEvents.id))
       .limit(safeLimit);
   } catch (error) {
-    console.error('Database aimi_events query failed:', error);
+    console.error('Database aimi_events query failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function upsertAgentEventRecords(
+  records: ReadonlyArray<AgentEventRecord>,
+): Promise<number> {
+  if (records.length === 0) return 0;
+  try {
+    const deduped = new Map<string, AgentEventRecord>();
+    for (const record of records) {
+      deduped.set(record.dedupeKey, record);
+    }
+    const items = Array.from(deduped.values());
+    const now = new Date();
+    const CHUNK_SIZE = 100;
+    let written = 0;
+
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const chunk = items.slice(i, i + CHUNK_SIZE);
+      await db
+        .insert(aimiEvents)
+        .values(
+          chunk.map((record) => ({
+            eventKey: record.dedupeKey,
+            eventId: record.eventId,
+            eventType: record.eventType,
+            symbol: record.symbols[0] ? record.symbols[0].toUpperCase() : null,
+            asOfDate: toIstDateFromUtc(record.eventTimeUtc),
+            source: record.source,
+            sourceEventId: record.sourceEventId,
+            eventTimeUtc: record.eventTimeUtc,
+            observedAtUtc: record.observedAtUtc,
+            ingestedAtUtc: record.ingestedAtUtc,
+            symbolsJson: [...record.symbols],
+            sectorsJson: [...record.sectors],
+            sourceUrl: record.sourceUrl,
+            severity:
+              typeof record.payload?.severity === 'string'
+                ? record.payload.severity.toUpperCase()
+                : 'INFO',
+            status: record.status,
+            attemptCount: record.attemptCount,
+            lastError: record.lastError,
+            processedAtUtc: record.processedAtUtc,
+            leaseOwner: record.leaseOwner,
+            leaseExpiresAtUtc: record.leaseExpiresAtUtc,
+            nextAttemptAtUtc: record.nextAttemptAtUtc,
+            payloadJson: { ...record.payload },
+            recordJson: record as unknown as Record<string, unknown>,
+            updatedAt: now,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: aimiEvents.eventKey,
+          set: {
+            eventId: sql`excluded.event_id`,
+            eventType: sql`excluded.event_type`,
+            symbol: sql`excluded.symbol`,
+            asOfDate: sql`excluded.as_of_date`,
+            source: sql`excluded.source`,
+            sourceEventId: sql`excluded.source_event_id`,
+            eventTimeUtc: sql`excluded.event_time_utc`,
+            observedAtUtc: sql`excluded.observed_at_utc`,
+            ingestedAtUtc: sql`excluded.ingested_at_utc`,
+            symbolsJson: sql`excluded.symbols_json`,
+            sectorsJson: sql`excluded.sectors_json`,
+            sourceUrl: sql`excluded.source_url`,
+            status: sql`excluded.status`,
+            attemptCount: sql`excluded.attempt_count`,
+            lastError: sql`excluded.last_error`,
+            processedAtUtc: sql`excluded.processed_at_utc`,
+            leaseOwner: sql`excluded.lease_owner`,
+            leaseExpiresAtUtc: sql`excluded.lease_expires_at_utc`,
+            nextAttemptAtUtc: sql`excluded.next_attempt_at_utc`,
+            payloadJson: sql`excluded.payload_json`,
+            recordJson: sql`excluded.record_json`,
+            updatedAt: now,
+          },
+        });
+      written += chunk.length;
+    }
+    return written;
+  } catch (error) {
+    console.error('Database agent_event_store upsert failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function listAgentEventRecords(): Promise<AgentEventRecord[]> {
+  try {
+    const rows = await db
+      .select({ recordJson: aimiEvents.recordJson })
+      .from(aimiEvents)
+      .where(isNotNull(aimiEvents.recordJson))
+      .orderBy(asc(aimiEvents.ingestedAtUtc), asc(aimiEvents.eventId), asc(aimiEvents.id));
+    return rows
+      .map((row) => row.recordJson)
+      .filter((record): record is Record<string, unknown> => Boolean(record))
+      .map((record) => record as unknown as AgentEventRecord);
+  } catch (error) {
+    console.error('Database agent_event_store list failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -144,7 +267,7 @@ export async function upsertCasebookEntry(input: {
       .returning();
     return rows[0];
   } catch (error) {
-    console.error('Database casebook_entries upsert failed:', error);
+    console.error('Database casebook_entries upsert failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -167,7 +290,109 @@ export async function listCasebookEntries(params: {
       .orderBy(desc(casebookEntries.spikeDate), desc(casebookEntries.id))
       .limit(safeLimit);
   } catch (error) {
-    console.error('Database casebook_entries query failed:', error);
+    console.error('Database casebook_entries query failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function upsertAgentCaseRecords(
+  records: ReadonlyArray<AgentEventCaseRecord>,
+): Promise<number> {
+  if (records.length === 0) return 0;
+  try {
+    const deduped = new Map<string, AgentEventCaseRecord>();
+    for (const record of records) {
+      deduped.set(record.caseId, record);
+    }
+    const items = Array.from(deduped.values());
+    const now = new Date();
+    const CHUNK_SIZE = 50;
+    let written = 0;
+
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const chunk = items.slice(i, i + CHUNK_SIZE);
+      await db
+        .insert(casebookEntries)
+        .values(
+          chunk.map((record) => ({
+            caseKey: record.caseId,
+            caseId: record.caseId,
+            scopeType: record.scopeType,
+            scopeKey: record.scopeKey,
+            anchorEventId: record.anchorEventId,
+            symbol:
+              record.scopeType === 'SYMBOL'
+                ? record.scopeKey
+                : (record.symbols[0]?.toUpperCase() ?? record.scopeKey),
+            spikeDate: toIstDateFromUtc(record.firstEventTimeUtc),
+            catalystTag: record.evidence[0]?.eventCategory ?? record.evidence[0]?.eventType ?? null,
+            catalystVerified: record.evidence.some(
+              (ev) =>
+                ev.sourceVerification === 'OFFICIAL_PRIMARY' ||
+                ev.sourceVerification === 'INDEPENDENT_CORROBORATED',
+            ),
+            evidenceCount: record.evidence.length,
+            firstEventTimeUtc: record.firstEventTimeUtc,
+            lastEventTimeUtc: record.lastEventTimeUtc,
+            lastObservedAtUtc: record.lastObservedAtUtc,
+            sourceUpdatedAtUtc: record.updatedAtUtc,
+            metadataJson: {
+              scopeType: record.scopeType,
+              scopeKey: record.scopeKey,
+              assessmentStatus: record.assessmentStatus,
+              causalStatus: record.causalStatus,
+            },
+            recordJson: record as unknown as Record<string, unknown>,
+            updatedAt: now,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: casebookEntries.caseKey,
+          set: {
+            caseId: sql`excluded.case_id`,
+            scopeType: sql`excluded.scope_type`,
+            scopeKey: sql`excluded.scope_key`,
+            anchorEventId: sql`excluded.anchor_event_id`,
+            symbol: sql`excluded.symbol`,
+            spikeDate: sql`excluded.spike_date`,
+            catalystTag: sql`excluded.catalyst_tag`,
+            catalystVerified: sql`excluded.catalyst_verified`,
+            evidenceCount: sql`excluded.evidence_count`,
+            firstEventTimeUtc: sql`excluded.first_event_time_utc`,
+            lastEventTimeUtc: sql`excluded.last_event_time_utc`,
+            lastObservedAtUtc: sql`excluded.last_observed_at_utc`,
+            sourceUpdatedAtUtc: sql`excluded.source_updated_at_utc`,
+            metadataJson: sql`excluded.metadata_json`,
+            recordJson: sql`excluded.record_json`,
+            updatedAt: now,
+          },
+        });
+      written += chunk.length;
+    }
+    return written;
+  } catch (error) {
+    console.error('Database agent_event_casebook upsert failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function listAgentCaseRecords(): Promise<AgentEventCaseRecord[]> {
+  try {
+    const rows = await db
+      .select({ recordJson: casebookEntries.recordJson })
+      .from(casebookEntries)
+      .where(and(isNotNull(casebookEntries.recordJson), isNotNull(casebookEntries.scopeType)))
+      .orderBy(
+        asc(casebookEntries.firstEventTimeUtc),
+        asc(casebookEntries.caseId),
+        asc(casebookEntries.id),
+      );
+    return rows
+      .map((row) => row.recordJson)
+      .filter((record): record is Record<string, unknown> => Boolean(record))
+      .map((record) => record as unknown as AgentEventCaseRecord);
+  } catch (error) {
+    console.error('Database agent_event_casebook list failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -202,7 +427,7 @@ export async function recordForecastEntry(input: {
       .returning();
     return rows[0] ?? null;
   } catch (error) {
-    console.error('Database forecast_ledger insert failed:', error);
+    console.error('Database forecast_ledger insert failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -225,13 +450,176 @@ export async function listForecastLedgerEntries(params: {
       .orderBy(desc(forecastLedger.asOfDate), desc(forecastLedger.id))
       .limit(safeLimit);
   } catch (error) {
-    console.error('Database forecast_ledger query failed:', error);
+    console.error('Database forecast_ledger query failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function upsertAgentForecastLedgerEvents(
+  events: ReadonlyArray<AgentForecastLedgerEvent>,
+): Promise<number> {
+  if (events.length === 0) return 0;
+  try {
+    const byForecast = new Map<string, AgentForecastLedgerEvent[]>();
+    for (const event of events) {
+      const list = byForecast.get(event.forecastId) ?? [];
+      list.push(event);
+      byForecast.set(event.forecastId, list);
+    }
+
+    const forecastIds = Array.from(byForecast.keys());
+    const existingRows =
+      forecastIds.length > 0
+        ? await db
+            .select({
+              forecastKey: forecastLedger.forecastKey,
+              eventsJson: forecastLedger.eventsJson,
+            })
+            .from(forecastLedger)
+            .where(inArray(forecastLedger.forecastKey, forecastIds))
+        : [];
+    const existingByForecast = new Map<string, AgentForecastLedgerEvent[]>();
+    for (const row of existingRows) {
+      if (Array.isArray(row.eventsJson)) {
+        existingByForecast.set(
+          row.forecastKey,
+          row.eventsJson as unknown as AgentForecastLedgerEvent[],
+        );
+      }
+    }
+
+    const now = new Date();
+    const rowsToUpsert: Array<typeof forecastLedger.$inferInsert> = [];
+    for (const [forecastId, incomingEvents] of byForecast.entries()) {
+      const mergedMap = new Map<string, AgentForecastLedgerEvent>();
+      for (const prev of existingByForecast.get(forecastId) ?? []) {
+        mergedMap.set(prev.recordId, prev);
+      }
+      for (const next of incomingEvents) {
+        mergedMap.set(next.recordId, next);
+      }
+      const merged = Array.from(mergedMap.values()).sort(
+        (a, b) =>
+          a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
+          (a.eventType === 'ISSUED' ? -1 : 1) - (b.eventType === 'ISSUED' ? -1 : 1) ||
+          a.recordId.localeCompare(b.recordId),
+      );
+
+      const issued = merged.find((ev) => ev.eventType === 'ISSUED' && ev.issue);
+      const terminal = merged.find((ev) => ev.eventType !== 'ISSUED');
+      if (!issued?.issue) continue;
+
+      const issue = issued.issue;
+      const resolution = terminal?.eventType === 'RESOLVED' ? terminal.resolution : undefined;
+      const status = terminal?.eventType ?? 'ISSUED';
+      rowsToUpsert.push({
+        forecastKey: forecastId,
+        forecastId,
+        symbol: issue.symbol.toUpperCase(),
+        asOfDate: issue.asOfSessionDate,
+        horizonDays: issue.horizon,
+        modelId: issue.modelId,
+        modelVersion: issue.modelVersion,
+        thesis: `${issue.target} (${issue.modelId} ${issue.modelVersion}, h=${issue.horizon})`,
+        confidencePct: issue.pPositivePct,
+        status,
+        outcomePct: resolution ? resolution.outcome : null,
+        maturityDate: resolution ? resolution.exitSessionDate : null,
+        evaluatedAt: resolution ? parseOptionalTimestamp(resolution.resolvedAtUtc) : null,
+        issuedAtUtc: issue.issuedAtUtc,
+        baselineClose: issue.baselineClose,
+        sampleQuality: issue.sampleQuality,
+        issueRecordId: issued.recordId,
+        terminalRecordId: terminal?.recordId ?? null,
+        terminalRecordedAtUtc: terminal?.recordedAtUtc ?? null,
+        payloadJson: {
+          schemaVersion: 1,
+          forecastId,
+          issue,
+          resolution: resolution ?? null,
+          reason: terminal?.reason ?? null,
+          supersededByForecastId: terminal?.supersededByForecastId ?? null,
+        },
+        eventsJson: merged as unknown as Record<string, unknown>[],
+        updatedAt: now,
+      });
+    }
+
+    const CHUNK_SIZE = 50;
+    let written = 0;
+    for (let i = 0; i < rowsToUpsert.length; i += CHUNK_SIZE) {
+      const chunk = rowsToUpsert.slice(i, i + CHUNK_SIZE);
+      await db
+        .insert(forecastLedger)
+        .values(chunk)
+        .onConflictDoUpdate({
+          target: forecastLedger.forecastKey,
+          set: {
+            forecastId: sql`excluded.forecast_id`,
+            symbol: sql`excluded.symbol`,
+            asOfDate: sql`excluded.as_of_date`,
+            horizonDays: sql`excluded.horizon_days`,
+            modelId: sql`excluded.model_id`,
+            modelVersion: sql`excluded.model_version`,
+            thesis: sql`excluded.thesis`,
+            confidencePct: sql`excluded.confidence_pct`,
+            status: sql`excluded.status`,
+            outcomePct: sql`excluded.outcome_pct`,
+            maturityDate: sql`excluded.maturity_date`,
+            evaluatedAt: sql`excluded.evaluated_at`,
+            issuedAtUtc: sql`excluded.issued_at_utc`,
+            baselineClose: sql`excluded.baseline_close`,
+            sampleQuality: sql`excluded.sample_quality`,
+            issueRecordId: sql`excluded.issue_record_id`,
+            terminalRecordId: sql`excluded.terminal_record_id`,
+            terminalRecordedAtUtc: sql`excluded.terminal_recorded_at_utc`,
+            payloadJson: sql`excluded.payload_json`,
+            eventsJson: sql`excluded.events_json`,
+            updatedAt: now,
+          },
+        });
+      written += chunk.length;
+    }
+    return written;
+  } catch (error) {
+    console.error('Database agent_forecast_ledger upsert failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function listAgentForecastLedgerEvents(): Promise<AgentForecastLedgerEvent[]> {
+  try {
+    const rows = await db
+      .select({ eventsJson: forecastLedger.eventsJson })
+      .from(forecastLedger)
+      .where(sql`jsonb_array_length(${forecastLedger.eventsJson}) > 0`);
+
+    const byRecordId = new Map<string, AgentForecastLedgerEvent>();
+    for (const row of rows) {
+      if (!Array.isArray(row.eventsJson)) continue;
+      for (const rawEvent of row.eventsJson) {
+        const event = rawEvent as unknown as AgentForecastLedgerEvent;
+        if (event && typeof event.recordId === 'string') {
+          byRecordId.set(event.recordId, event);
+        }
+      }
+    }
+
+    return Array.from(byRecordId.values()).sort(
+      (a, b) =>
+        a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
+        (a.eventType === 'ISSUED' ? 0 : 1) - (b.eventType === 'ISSUED' ? 0 : 1) ||
+        a.recordId.localeCompare(b.recordId),
+    );
+  } catch (error) {
+    console.error('Database agent_forecast_ledger list failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
 
 export async function upsertWorkerCheckpoint(input: {
   workerName: string;
+  stateVersion?: number;
   lastRunId?: string | null;
   lastSessionDate?: string | null;
   lastStatus: string;
@@ -246,6 +634,7 @@ export async function upsertWorkerCheckpoint(input: {
       .insert(workerCheckpoints)
       .values({
         workerName: input.workerName,
+        stateVersion: input.stateVersion ?? 1,
         lastRunId: input.lastRunId ?? null,
         lastSessionDate: input.lastSessionDate ?? null,
         lastStatus: input.lastStatus,
@@ -258,6 +647,7 @@ export async function upsertWorkerCheckpoint(input: {
       .onConflictDoUpdate({
         target: workerCheckpoints.workerName,
         set: {
+          stateVersion: input.stateVersion ?? 1,
           lastRunId: input.lastRunId ?? null,
           lastSessionDate: input.lastSessionDate ?? null,
           lastStatus: input.lastStatus,
@@ -271,7 +661,27 @@ export async function upsertWorkerCheckpoint(input: {
       .returning();
     return rows[0];
   } catch (error) {
-    console.error('Database worker_checkpoints upsert failed:', error);
+    console.error('Database worker_checkpoints upsert failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function readWorkerCheckpointState<T extends Record<string, unknown>>(
+  workerName: string,
+): Promise<T | null> {
+  try {
+    const rows = await db
+      .select({ cursorJson: workerCheckpoints.cursorJson })
+      .from(workerCheckpoints)
+      .where(eq(workerCheckpoints.workerName, workerName))
+      .limit(1);
+    const cursor = rows[0]?.cursorJson;
+    if (!cursor || typeof cursor !== 'object' || Object.keys(cursor).length === 0) {
+      return null;
+    }
+    return cursor as T;
+  } catch (error) {
+    console.error('Database worker_checkpoints read failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
@@ -283,7 +693,70 @@ export async function listWorkerCheckpoints() {
       .from(workerCheckpoints)
       .orderBy(workerCheckpoints.workerName);
   } catch (error) {
-    console.error('Database worker_checkpoints query failed:', error);
+    console.error('Database worker_checkpoints query failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function upsertBrainBriefRecord(
+  briefKey: string,
+  brief: {
+    schemaVersion?: number;
+    lastProcessedSessionDate: string | null;
+    lastUpdatedUtc: string;
+    marketRegime: string;
+    synthesisMode: string;
+    payload: Record<string, unknown>;
+  },
+): Promise<void> {
+  try {
+    const now = new Date();
+    await db
+      .insert(brainBriefs)
+      .values({
+        briefKey,
+        schemaVersion: brief.schemaVersion ?? 1,
+        lastProcessedSessionDate: brief.lastProcessedSessionDate,
+        lastUpdatedUtc: brief.lastUpdatedUtc,
+        marketRegime: brief.marketRegime,
+        synthesisMode: brief.synthesisMode,
+        payloadJson: brief.payload,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: brainBriefs.briefKey,
+        set: {
+          schemaVersion: brief.schemaVersion ?? 1,
+          lastProcessedSessionDate: brief.lastProcessedSessionDate,
+          lastUpdatedUtc: brief.lastUpdatedUtc,
+          marketRegime: brief.marketRegime,
+          synthesisMode: brief.synthesisMode,
+          payloadJson: brief.payload,
+          updatedAt: now,
+        },
+      });
+  } catch (error) {
+    console.error('Database brain_briefs upsert failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function readBrainBriefRecord(
+  briefKey = 'latest',
+): Promise<Record<string, unknown> | null> {
+  try {
+    const rows = await db
+      .select({ payloadJson: brainBriefs.payloadJson })
+      .from(brainBriefs)
+      .where(eq(brainBriefs.briefKey, briefKey))
+      .limit(1);
+    const payload = rows[0]?.payloadJson;
+    if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) {
+      return null;
+    }
+    return payload;
+  } catch (error) {
+    console.error('Database brain_briefs read failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+import { isSqlDatabaseConfigured } from '../src/db/index.ts';
+import { listAgentEventRecords, upsertAgentEventRecords } from '../src/db/aimiStore.ts';
 
 export const AGENT_EVENT_STORE_PATH = path.join(
   process.cwd(),
@@ -71,6 +73,23 @@ interface AgentEventStoreDocument {
 export type AgentEventIngestResult =
   | { accepted: true; duplicate: false; event: AgentEventRecord; revision: number }
   | { accepted: true; duplicate: true; event: AgentEventRecord; revision: number };
+
+export interface AgentEventSqlPort {
+  listEvents(): Promise<AgentEventRecord[]>;
+  upsertEvents(records: ReadonlyArray<AgentEventRecord>): Promise<number>;
+}
+
+export interface AgentEventHydrationResult {
+  status: 'SQL_HYDRATED' | 'LOCAL_BACKFILLED' | 'IN_SYNC' | 'FALLBACK_LOCAL';
+  totalEvents: number;
+  sqlWritten: number;
+  localUpdated: boolean;
+  error?: string;
+}
+
+function safeSqlErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -177,19 +196,49 @@ function createEmptyStore(now: string): AgentEventStoreDocument {
   return { schemaVersion: 1, revision: 0, updatedAtUtc: now, events: [] };
 }
 
+function statusPriority(status: AgentEventStatus): number {
+  if (status === 'PROCESSED' || status === 'FAILED') return 3;
+  if (status === 'PROCESSING') return 2;
+  return 1;
+}
+
+function preferEventRecord(a: AgentEventRecord, b: AgentEventRecord): AgentEventRecord {
+  if (b.attemptCount !== a.attemptCount) return b.attemptCount > a.attemptCount ? b : a;
+  const rankDiff = statusPriority(b.status) - statusPriority(a.status);
+  if (rankDiff !== 0) return rankDiff > 0 ? b : a;
+  const aProcessed = a.processedAtUtc ?? '';
+  const bProcessed = b.processedAtUtc ?? '';
+  if (bProcessed !== aProcessed) return bProcessed > aProcessed ? b : a;
+  return a;
+}
+
 export interface AgentEventStoreOptions {
   storePath?: string;
   now?: () => Date;
   maxEvents?: number;
+  sqlStore?: AgentEventSqlPort | null;
+}
+
+function resolveDefaultSqlPort(storePath: string, provided?: AgentEventSqlPort | null): AgentEventSqlPort | null {
+  if (provided !== undefined) return provided;
+  if (path.resolve(storePath) !== path.resolve(AGENT_EVENT_STORE_PATH)) return null;
+  if (!isSqlDatabaseConfigured()) return null;
+  return {
+    listEvents: () => listAgentEventRecords(),
+    upsertEvents: (records) => upsertAgentEventRecords(records),
+  };
 }
 
 export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
   const storePath = options.storePath ?? AGENT_EVENT_STORE_PATH;
   const now = options.now ?? (() => new Date());
   const maxEvents = options.maxEvents ?? AGENT_EVENT_STORE_MAX_EVENTS;
+  const sqlStore = resolveDefaultSqlPort(storePath, options.sqlStore);
   if (!Number.isInteger(maxEvents) || maxEvents < 1 || maxEvents > AGENT_EVENT_STORE_MAX_EVENTS) {
     throw new Error(`maxEvents must be between 1 and ${AGENT_EVENT_STORE_MAX_EVENTS}`);
   }
+
+  let hydratedOnce = sqlStore === null;
 
   function readStore(): AgentEventStoreDocument {
     const fallback = createEmptyStore(now().toISOString());
@@ -199,10 +248,155 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
     });
   }
 
+  async function tryWriteSql(records: ReadonlyArray<AgentEventRecord>): Promise<void> {
+    if (!sqlStore || records.length === 0) return;
+    try {
+      await sqlStore.upsertEvents(records);
+    } catch (error) {
+      console.warn(`[agentEventStore] SQL upsert unavailable; using local JSON fallback: ${safeSqlErrorMessage(error)}`);
+    }
+  }
+
+  async function hydrateLocked(): Promise<AgentEventHydrationResult> {
+    let localStore: AgentEventStoreDocument | null = null;
+    let localReadErr: unknown = null;
+    try {
+      localStore = readStore();
+    } catch (error) {
+      localReadErr = error;
+    }
+
+    if (!sqlStore) {
+      if (localReadErr) throw localReadErr;
+      hydratedOnce = true;
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalEvents: localStore?.events.length ?? 0,
+        sqlWritten: 0,
+        localUpdated: false,
+      };
+    }
+
+    let sqlEvents: AgentEventRecord[] = [];
+    try {
+      const rawSqlEvents = await sqlStore.listEvents();
+      sqlEvents = rawSqlEvents.filter(isAgentEventRecord);
+    } catch (error) {
+      hydratedOnce = true;
+      if (localReadErr) throw localReadErr;
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalEvents: localStore?.events.length ?? 0,
+        sqlWritten: 0,
+        localUpdated: false,
+        error: safeSqlErrorMessage(error),
+      };
+    }
+
+    if (localReadErr && sqlEvents.length === 0) {
+      throw localReadErr;
+    }
+
+    const baseLocal = localStore ?? createEmptyStore(now().toISOString());
+    const localMap = new Map<string, AgentEventRecord>();
+    for (const ev of baseLocal.events) localMap.set(ev.dedupeKey, ev);
+    const sqlMap = new Map<string, AgentEventRecord>();
+    for (const ev of sqlEvents) sqlMap.set(ev.dedupeKey, ev);
+
+    const mergedMap = new Map<string, AgentEventRecord>();
+    const sqlUpserts: AgentEventRecord[] = [];
+    let localUpdated = Boolean(localReadErr);
+
+    for (const [key, ev] of localMap) {
+      const sqlEv = sqlMap.get(key);
+      if (!sqlEv) {
+        mergedMap.set(key, ev);
+        sqlUpserts.push(ev);
+      } else {
+        const chosen = preferEventRecord(ev, sqlEv);
+        mergedMap.set(key, chosen);
+        if (chosen !== ev && JSON.stringify(chosen) !== JSON.stringify(ev)) {
+          localUpdated = true;
+        }
+        if (chosen !== sqlEv && JSON.stringify(chosen) !== JSON.stringify(sqlEv)) {
+          sqlUpserts.push(chosen);
+        }
+      }
+    }
+    for (const [key, sqlEv] of sqlMap) {
+      if (!localMap.has(key)) {
+        mergedMap.set(key, sqlEv);
+        localUpdated = true;
+      }
+    }
+
+    let mergedEvents = Array.from(mergedMap.values()).sort(
+      (a, b) => a.ingestedAtUtc.localeCompare(b.ingestedAtUtc) || a.eventId.localeCompare(b.eventId),
+    );
+    while (mergedEvents.length > maxEvents) {
+      const idx = mergedEvents.findIndex((e) => e.status === 'PROCESSED' || e.status === 'FAILED');
+      if (idx < 0) {
+        mergedEvents = mergedEvents.slice(mergedEvents.length - maxEvents);
+        break;
+      }
+      mergedEvents.splice(idx, 1);
+    }
+
+    let sqlWritten = 0;
+    if (sqlUpserts.length > 0) {
+      try {
+        sqlWritten = await sqlStore.upsertEvents(sqlUpserts);
+      } catch (error) {
+        console.warn(`[agentEventStore] SQL backfill failed; retaining local state: ${safeSqlErrorMessage(error)}`);
+      }
+    }
+
+    if (localUpdated && mergedEvents.length > 0) {
+      const nextStore: AgentEventStoreDocument = {
+        schemaVersion: 1,
+        revision: Math.max(baseLocal.revision, mergedEvents.length),
+        updatedAtUtc: now().toISOString(),
+        events: mergedEvents.map((e) => deepFreeze(structuredClone(e))),
+      };
+      atomicWriteJsonSync(storePath, nextStore, {
+        pretty: true,
+        preserveBackup: true,
+        validate: isStoreDocument,
+      });
+    }
+
+    hydratedOnce = true;
+    const status: AgentEventHydrationResult['status'] =
+      localUpdated && sqlWritten === 0
+        ? 'SQL_HYDRATED'
+        : sqlWritten > 0 && !localUpdated
+          ? 'LOCAL_BACKFILLED'
+          : (localUpdated || sqlWritten > 0)
+            ? 'SQL_HYDRATED'
+            : 'IN_SYNC';
+
+    return {
+      status,
+      totalEvents: mergedEvents.length,
+      sqlWritten,
+      localUpdated,
+    };
+  }
+
+  async function ensureHydratedLocked(): Promise<void> {
+    if (hydratedOnce || !sqlStore) return;
+    await hydrateLocked();
+  }
+
   return {
+    async hydrateFromSql(): Promise<AgentEventHydrationResult> {
+      return withFileLock(storePath, () => hydrateLocked());
+    },
+
     async ingest(input: AgentEventInput): Promise<AgentEventIngestResult> {
       validateInput(input);
-      return withFileLock(storePath, () => {
+      return withFileLock(storePath, async () => {
+        await ensureHydratedLocked();
         const store = readStore();
         const normalizedSourceEventId = input.sourceEventId.trim();
         const dedupeKey = `${input.source}:${normalizedSourceEventId}`;
@@ -243,6 +437,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         store.events.push(event);
         store.revision += 1;
         store.updatedAtUtc = ingestedAtUtc;
+        await tryWriteSql([event]);
         atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
         return { accepted: true as const, duplicate: false as const, event, revision: store.revision };
       });
@@ -250,10 +445,13 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
 
     async listPending(limit = 100): Promise<AgentEventRecord[]> {
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Pending event limit must be between 1 and 1000');
-      return withFileLock(storePath, () => readStore().events
-        .filter((event) => event.status === 'PENDING')
-        .slice(0, limit)
-        .map((event) => structuredClone(event)));
+      return withFileLock(storePath, async () => {
+        await ensureHydratedLocked();
+        return readStore().events
+          .filter((event) => event.status === 'PENDING')
+          .slice(0, limit)
+          .map((event) => structuredClone(event));
+      });
     },
 
     async claimPending(
@@ -268,10 +466,12 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       if (!Number.isInteger(leaseMs) || leaseMs < 1_000 || leaseMs > 3_600_000) throw new Error('Lease duration must be between 1 second and 1 hour');
       if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('maxAttempts must be between 1 and 20');
 
-      return withFileLock(storePath, () => {
+      return withFileLock(storePath, async () => {
+        await ensureHydratedLocked();
         const store = readStore();
         const claimedAt = now();
         const claimedAtUtc = claimedAt.toISOString();
+        const changedRecords: AgentEventRecord[] = [];
         let changed = false;
 
         for (const event of store.events) {
@@ -281,6 +481,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
             event.leaseOwner = null;
             event.leaseExpiresAtUtc = null;
             event.nextAttemptAtUtc = null;
+            changedRecords.push(structuredClone(event));
             changed = true;
           }
         }
@@ -294,13 +495,16 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
           event.leaseOwner = workerId;
           event.leaseExpiresAtUtc = new Date(claimedAt.getTime() + leaseMs).toISOString();
           event.nextAttemptAtUtc = null;
-          claimed.push(structuredClone(event));
+          const cloned = structuredClone(event);
+          claimed.push(cloned);
+          changedRecords.push(cloned);
           changed = true;
         }
 
         if (changed) {
           store.revision += 1;
           store.updatedAtUtc = claimedAtUtc;
+          await tryWriteSql(changedRecords);
           atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
         }
         return claimed;
@@ -308,7 +512,8 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
     },
 
     async acknowledge(eventId: string, workerId: string): Promise<boolean> {
-      return withFileLock(storePath, () => {
+      return withFileLock(storePath, async () => {
+        await ensureHydratedLocked();
         const store = readStore();
         const event = store.events.find((item) => item.eventId === eventId);
         const completedAt = now();
@@ -323,6 +528,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         event.lastError = null;
         store.revision += 1;
         store.updatedAtUtc = completedAtUtc;
+        await tryWriteSql([structuredClone(event)]);
         atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
         return true;
       });
@@ -338,7 +544,8 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       const maxAttempts = options.maxAttempts ?? 5;
       if (!Number.isInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 86_400_000) throw new Error('Retry delay must be between 0 and 24 hours');
       if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('maxAttempts must be between 1 and 20');
-      return withFileLock(storePath, () => {
+      return withFileLock(storePath, async () => {
+        await ensureHydratedLocked();
         const store = readStore();
         const event = store.events.find((item) => item.eventId === eventId);
         const failedAt = now();
@@ -354,13 +561,15 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
           : null;
         store.revision += 1;
         store.updatedAtUtc = failedAt.toISOString();
+        await tryWriteSql([structuredClone(event)]);
         atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
         return true;
       });
     },
 
     async getStats(): Promise<{ revision: number; total: number; pending: number; processing: number; processed: number; failed: number }> {
-      return withFileLock(storePath, () => {
+      return withFileLock(storePath, async () => {
+        await ensureHydratedLocked();
         const store = readStore();
         return {
           revision: store.revision,

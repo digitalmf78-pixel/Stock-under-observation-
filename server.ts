@@ -15,7 +15,16 @@ import {
 import { handleAdvisorChat } from './server/aiAdvisorAgent.ts';
 import { loadAgentMemory, updateMemoryFromLogbook } from './server/agentMemoryStore.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './server/brainCoordinator.ts';
-import { getBriefFilePath } from './server/brainCoordinator.ts';
+import { getBriefFilePath, hydrateBrainBriefFromSql } from './server/brainCoordinator.ts';
+import { hydrateAllAimiStoresFromSql } from './server/aimiSqlHydration.ts';
+import { checkSqlHealth, isSqlDatabaseConfigured, type SqlHealthStatus } from './src/db/index.ts';
+import { requireAdminRole, requireAuth } from './src/middleware/auth.ts';
+import { agentOpsAlert, sanitizeOpsAlertText } from './server/agentOpsAlert.ts';
+import { buildAimiOperationalHealthSummary } from './server/agentHealthSummary.ts';
+import {
+  hydrateScheduleCatchupFromSql,
+  runMissedScheduleCatchup,
+} from './server/agentScheduleCatchup.ts';
 import { withFileLock } from './server/filePersistence.ts';
 import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
@@ -935,6 +944,22 @@ export interface CreateExpressAppOptions {
   reloadAdminAuth?: express.RequestHandler;
   /** Test seam. Omitted dependencies retain their existing production implementations. */
   reloadDependencies?: Partial<ScannerReloadDependencies>;
+  /** Test seam. Defaults preserve production getDefaultAgentForecastLifecycleStatus. */
+  getForecastLifecycleStatus?: () => ReturnType<typeof getDefaultAgentForecastLifecycleStatus>;
+  /** Test seam. Defaults preserve production checkSqlHealth. */
+  checkSqlHealth?: () => Promise<SqlHealthStatus>;
+  /** Test seam. Defaults preserve production getDefaultAgentFeedPollerStatus. */
+  getFeedPollerStatus?: () => Promise<{ lastCycleStatus?: string; lastCycleCompletedAtUtc?: string | null; lastCycleStartedAtUtc?: string | null }>;
+  /** Test seam. Defaults preserve production getDefaultAgentPriceContextRefreshStatus. */
+  getPriceContextStatus?: () => Promise<{ lastCycleStatus?: string; lastCycleCompletedAtUtc?: string | null; lastCycleStartedAtUtc?: string | null }>;
+  /** Test seam. Defaults preserve production getDefaultAgentForecastGenerationStatus. */
+  getForecastGenerationStatus?: () => Promise<{ lastCycleStatus?: string; lastStatus?: string; lastCycleCompletedAtUtc?: string | null; lastAttemptAt?: string | null }>;
+  /** Test seam. Defaults preserve production loadCachedBrainBrief metadata lookup. */
+  getBrainBriefMeta?: () => { lastUpdatedUtc?: string | null; lastProcessedSessionDate?: string | null; synthesisMode?: string | null } | null;
+  /** Test seam. Defaults preserve production [requireAuth, requireAdminRole] middleware. */
+  runMorningEodAuth?: express.RequestHandler[];
+  /** Test seam. Defaults preserve production runMissedScheduleCatchup. */
+  runScheduleCatchup?: typeof runMissedScheduleCatchup;
 }
 
 function countLocalBhavcopyCsvFiles(rootDir: string): number {
@@ -976,6 +1001,10 @@ export async function createExpressApp(
     ...options.reloadDependencies,
   };
   const reloadAdminAuth = options.reloadAdminAuth ?? adminAuth.requireAdminAuth;
+  const getForecastLifecycleStatus =
+    options.getForecastLifecycleStatus ?? getDefaultAgentForecastLifecycleStatus;
+  const runMorningEodAuth = options.runMorningEodAuth ?? [requireAuth, requireAdminRole];
+  const runScheduleCatchup = options.runScheduleCatchup ?? runMissedScheduleCatchup;
   app.use(express.json({ limit: '1mb' }));
   app.use((req, res, next) => {
     const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
@@ -1103,7 +1132,7 @@ export async function createExpressApp(
 
   app.get('/api/agent/forecast-lifecycle-status', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
-      return res.json(getDefaultAgentForecastLifecycleStatus());
+      return res.json(getForecastLifecycleStatus());
     } catch (error) {
       return res.status(503).json({ status: 'UNAVAILABLE', error: error instanceof Error ? error.message : String(error) });
     }
@@ -1215,33 +1244,88 @@ export async function createExpressApp(
     }
   });
 
+  app.post('/api/agent/run-morning-eod', ...runMorningEodAuth, async (req, res) => {
+    try {
+      const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body))
+        ? (req.body as Record<string, unknown>)
+        : {};
+      const rawWindow = body.window === undefined ? 'AUTO' : body.window;
+      if (rawWindow !== 'MORNING' && rawWindow !== 'EOD' && rawWindow !== 'AUTO') {
+        return res.status(400).json({ error: 'Invalid window; expected MORNING, EOD, or AUTO.' });
+      }
+      if (body.force !== undefined && typeof body.force !== 'boolean') {
+        return res.status(400).json({ error: 'Invalid force flag; expected boolean.' });
+      }
+      const result = await runScheduleCatchup({
+        window: rawWindow,
+        force: body.force === true,
+        trigger: 'ADMIN',
+      });
+      return res.json({
+        status: 'OK',
+        sessionDateIst: result.sessionDateIst,
+        isWeekday: result.isWeekday,
+        trigger: result.trigger,
+        force: result.force,
+        outcomes: result.outcomes,
+      });
+    } catch (error) {
+      const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 180);
+      return res.status(503).json({ status: 'UNAVAILABLE', error: safeErr });
+    }
+  });
+
   app.get('/api/health', async (_req, res) => {
     const initialized = nsePipeline.isLoaded();
-    const health = initialized
-      ? nsePipeline.getBhavcopyHealthReport()
-      : await (async () => {
-          const audit = await getCachedPreInitAudit();
-          return {
-            filenameCount: audit.filenameCount,
-            validatedFileCount: audit.validatedFileCount,
-            expectedTradingSessionCount: audit.expectedTradingSessionCount,
-            missingSessionCount: audit.missingSessionCount,
-            invalidFileCount: audit.invalidFileCount,
-            duplicateFileCount: audit.duplicateFileCount,
-            latestValidatedEodDate: audit.latestValidatedEodDate,
-            latestExpectedEodDate: audit.latestExpectedEodDate,
-            dataContinuityStatus: audit.dataContinuityStatus,
-            recentHistoryComplete: audit.recentHistoryComplete,
-            missingSessionDates: audit.missingSessionDates,
-            recentMissingSessionDates: audit.recentMissingSessionDates,
-            invalidFiles: audit.invalidFiles,
-            duplicateFiles: audit.duplicateFiles,
-          };
-        })();
+    const [health, opsSummary] = await Promise.all([
+      initialized
+        ? Promise.resolve(nsePipeline.getBhavcopyHealthReport())
+        : (async () => {
+            const audit = await getCachedPreInitAudit();
+            return {
+              filenameCount: audit.filenameCount,
+              validatedFileCount: audit.validatedFileCount,
+              expectedTradingSessionCount: audit.expectedTradingSessionCount,
+              missingSessionCount: audit.missingSessionCount,
+              invalidFileCount: audit.invalidFileCount,
+              duplicateFileCount: audit.duplicateFileCount,
+              latestValidatedEodDate: audit.latestValidatedEodDate,
+              latestExpectedEodDate: audit.latestExpectedEodDate,
+              dataContinuityStatus: audit.dataContinuityStatus,
+              recentHistoryComplete: audit.recentHistoryComplete,
+              missingSessionDates: audit.missingSessionDates,
+              recentMissingSessionDates: audit.recentMissingSessionDates,
+              invalidFiles: audit.invalidFiles,
+              duplicateFiles: audit.duplicateFiles,
+            };
+          })(),
+      buildAimiOperationalHealthSummary({
+        checkSql: options.checkSqlHealth ?? checkSqlHealth,
+        getFeedPollerStatus: options.getFeedPollerStatus ?? getDefaultAgentFeedPollerStatus,
+        getPriceContextStatus:
+          options.getPriceContextStatus ?? getDefaultAgentPriceContextRefreshStatus,
+        getForecastLifecycleStatus,
+        getForecastGenerationStatus:
+          options.getForecastGenerationStatus ?? getDefaultAgentForecastGenerationStatus,
+        getBrainBriefMeta:
+          options.getBrainBriefMeta ??
+          (() => {
+            const brief = loadCachedBrainBrief();
+            if (!brief) return null;
+            return {
+              lastUpdatedUtc: brief.lastUpdatedUtc,
+              lastProcessedSessionDate: brief.lastProcessedSessionDate,
+              synthesisMode: brief.synthesisMode,
+            };
+          }),
+      }),
+    ]);
     res.json({
       status: 'ok',
       warmingUp: !initialized,
       startup: nsePipeline.getStartupProgress(),
+      sql: opsSummary.sql,
+      aimiWorkers: opsSummary.aimiWorkers,
       sessionsLoaded: health.validatedFileCount,
       minRequiredSessions: 200,
       meetsMinSessions: health.validatedFileCount >= 200,
@@ -2672,7 +2756,11 @@ export async function createExpressApp(
   // Silent Multi-Department AI Brain endpoints (fast cached read + idempotent EOD sync)
   app.get('/api/brain/brief', async (_req, res) => {
     try {
-      const brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
+      let brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
+      if (brief.lastProcessedSessionDate === null && isSqlDatabaseConfigured()) {
+        await hydrateBrainBriefFromSql().catch(() => undefined);
+        brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
+      }
       if (!brief.shortlistDebate && nsePipeline.isLoaded()) {
         try {
           const overview = nsePipeline.getOverview();
@@ -4747,14 +4835,82 @@ export async function startServer() {
           console.error('Startup background sync warning:', (err as Error).message);
         }
 
+        try {
+          const hydration = await hydrateAllAimiStoresFromSql();
+          if (hydration.sqlConfigured) {
+            console.log(
+              `[AIMI SQL hydration] eventStore=${hydration.eventStore?.status ?? 'SKIP'}, casebook=${hydration.casebook?.status ?? 'SKIP'}, forecastLedger=${hydration.forecastLedger?.status ?? 'SKIP'}, brainBrief=${hydration.brainBrief?.status ?? 'SKIP'}`,
+            );
+            const hydrationEntries: Array<[string, { status?: string; error?: string } | undefined]> = [
+              ['eventStore', hydration.eventStore],
+              ['casebook', hydration.casebook],
+              ['forecastLedger', hydration.forecastLedger],
+              ['brainBrief', hydration.brainBrief],
+              ['forecastGenerationWorker', hydration.forecastGenerationWorker],
+              ['forecastLifecycleWorker', hydration.forecastLifecycleWorker],
+              ['feedPoller', hydration.feedPoller],
+              ['priceContextRefresh', hydration.priceContextRefresh],
+            ];
+            for (const [storeName, entry] of hydrationEntries) {
+              if (entry?.status === 'ERROR') {
+                void agentOpsAlert.emitAlert({
+                  worker: storeName,
+                  kind: 'SQL_HYDRATION_FAILURE',
+                  reasonCode: 'HYDRATION_ERROR',
+                  summary: `${storeName} SQL hydration failed (${sanitizeOpsAlertText(entry.error ?? 'error', 140)}).`,
+                });
+              }
+            }
+          }
+        } catch (error) {
+          const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+          console.warn('[AIMI SQL hydration] startup check fell back to local stores:', safeErr);
+          void agentOpsAlert.emitAlert({
+            worker: 'aimi_sql_hydration',
+            kind: 'SQL_HYDRATION_FAILURE',
+            reasonCode: 'STARTUP_EXCEPTION',
+            summary: `Startup SQL hydration fell back to local stores (${safeErr}).`,
+          });
+        }
+
+        try {
+          await hydrateScheduleCatchupFromSql();
+          const catchup = await runMissedScheduleCatchup({ trigger: 'STARTUP' });
+          const summaryText = catchup.outcomes.map((o) => `${o.window}=${o.status}`).join(', ');
+          console.log(`[AIMI schedule catchup] ${catchup.sessionDateIst}: ${summaryText}`);
+        } catch (error) {
+          const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+          console.warn('[AIMI schedule catchup] startup check warning:', safeErr);
+          void agentOpsAlert.emitAlert({
+            worker: 'agent_schedule_catchup',
+            kind: 'CATCHUP_FAILURE',
+            reasonCode: 'STARTUP_EXCEPTION',
+            summary: `Startup schedule catch-up failed (${safeErr}).`,
+          });
+        }
+
         const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (schedulerEnabled && !agentFeedScheduler) {
           try {
             const configuredInterval = Number(process.env.AIMI_FEED_POLL_INTERVAL_MS);
             agentFeedScheduler = startAgentFeedScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'feedPoller',
+                  status: result.status,
+                  reasonCode: 'CYCLE_UNAVAILABLE',
+                });
+              },
               onError: (error) => {
-                console.error('[AIMI feed poll] cycle failed:', error instanceof Error ? error.message : String(error));
+                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                console.error('[AIMI feed poll] cycle failed:', safeErr);
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'feedPoller',
+                  status: 'ERROR',
+                  reasonCode: 'CYCLE_ERROR',
+                  summary: `feedPoller cycle error (${safeErr}).`,
+                });
               },
             });
             console.log('[AIMI feed poll] scheduler started.');
@@ -4770,7 +4926,14 @@ export async function startServer() {
             agentEventConsumerScheduler = startAgentEventConsumerScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
               onError: (error) => {
-                console.error('[AIMI event consumer] cycle failed:', error instanceof Error ? error.message : String(error));
+                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                console.error('[AIMI event consumer] cycle failed:', safeErr);
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'eventConsumer',
+                  status: 'ERROR',
+                  reasonCode: 'CYCLE_ERROR',
+                  summary: `eventConsumer cycle error (${safeErr}).`,
+                });
               },
             });
             console.log('[AIMI event consumer] scheduler started.');
@@ -4785,8 +4948,22 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_FORECAST_LIFECYCLE_INTERVAL_MS);
             agentForecastLifecycleScheduler = startAgentForecastLifecycleScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'forecastLifecycle',
+                  status: result.status,
+                  reasonCode: 'CYCLE_UNAVAILABLE',
+                });
+              },
               onError: (error) => {
-                console.error('[AIMI forecast lifecycle] cycle failed:', error instanceof Error ? error.message : String(error));
+                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                console.error('[AIMI forecast lifecycle] cycle failed:', safeErr);
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'forecastLifecycle',
+                  status: 'ERROR',
+                  reasonCode: 'CYCLE_ERROR',
+                  summary: `forecastLifecycle cycle error (${safeErr}).`,
+                });
               },
             });
             console.log('[AIMI forecast lifecycle] scheduler started.');
@@ -4801,8 +4978,22 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_FORECAST_GENERATION_INTERVAL_MS);
             agentForecastGenerationScheduler = startAgentForecastGenerationScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'forecastGeneration',
+                  status: result.status,
+                  reasonCode: 'CYCLE_UNAVAILABLE',
+                });
+              },
               onError: (error) => {
-                console.error('[AIMI forecast generation] cycle failed:', error instanceof Error ? error.message : String(error));
+                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                console.error('[AIMI forecast generation] cycle failed:', safeErr);
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'forecastGeneration',
+                  status: 'ERROR',
+                  reasonCode: 'CYCLE_ERROR',
+                  summary: `forecastGeneration cycle error (${safeErr}).`,
+                });
               },
             });
             console.log('[AIMI forecast generation] scheduler started.');
@@ -4817,8 +5008,22 @@ export async function startServer() {
             const configuredInterval = Number(process.env.AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS);
             agentPriceContextRefreshScheduler = startAgentPriceContextRefreshScheduler({
               intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+              onCycle: (result) => {
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'priceContextRefresh',
+                  status: result.status,
+                  reasonCode: 'CYCLE_UNAVAILABLE',
+                });
+              },
               onError: (error) => {
-                console.error('[AIMI price context refresh] cycle failed:', error instanceof Error ? error.message : String(error));
+                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                console.error('[AIMI price context refresh] cycle failed:', safeErr);
+                void agentOpsAlert.recordWorkerOutcome({
+                  worker: 'priceContextRefresh',
+                  status: 'ERROR',
+                  reasonCode: 'CYCLE_ERROR',
+                  summary: `priceContextRefresh cycle error (${safeErr}).`,
+                });
               },
             });
             console.log('[AIMI price context refresh] scheduler started.');

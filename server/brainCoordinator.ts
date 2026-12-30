@@ -22,6 +22,8 @@ import {
   loadCachedMarketAnnouncementsSnapshot,
 } from './services/marketAnnouncementFeed.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+import { isSqlDatabaseConfigured } from '../src/db/index.ts';
+import { readBrainBriefRecord, upsertBrainBriefRecord } from '../src/db/aimiStore.ts';
 import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
 import {
   selectTopBrokerCallShadowNoteForSymbol,
@@ -172,6 +174,17 @@ export interface BrainBriefSnapshot {
   };
 }
 
+export interface BrainBriefSqlPort {
+  read(briefKey?: string): Promise<BrainBriefSnapshot | null>;
+  write(briefKey: string, brief: BrainBriefSnapshot): Promise<void>;
+}
+
+export interface BrainBriefHydrationResult {
+  status: 'SQL_HYDRATED' | 'LOCAL_BACKFILLED' | 'IN_SYNC' | 'FALLBACK_LOCAL';
+  sessionDate: string | null;
+  error?: string;
+}
+
 export interface BrainCoordinatorDeps {
   brainDir?: string;
   apiKey?: string | null;
@@ -191,10 +204,208 @@ export interface BrainCoordinatorDeps {
   brokerCallCandidatesBySymbol?: ReadonlyMap<string, ReadonlyArray<BrokerCallCandidateInput>>;
   forecastContextBuilder?: (symbols: ReadonlyArray<string>, options?: { asOfCutoffUtc?: string }) => AgentBrainForecastContext;
   getForecastSymbols?: () => Promise<ReadonlyArray<string> | null>;
+  sqlStore?: BrainBriefSqlPort | null;
 }
 
 export function getBriefFilePath(brainDir: string = DEFAULT_BRAIN_DIR): string {
   return getBrainDeskFilePath('brain_brief.json', brainDir);
+}
+
+const BRAIN_DESK_FILENAMES: ReadonlyArray<{
+  key: keyof BrainBriefSnapshot['departments'];
+  filename: string;
+}> = [
+  { key: 'radarLogbookDesk', filename: 'radar_logbook_desk.json' },
+  { key: 'institutionalDesk', filename: 'institutional_desk.json' },
+  { key: 'volatilityBreakoutDesk', filename: 'volatility_breakout_desk.json' },
+  { key: 'sectorWatchDesk', filename: 'sector_watch_desk.json' },
+  { key: 'strategyDiscoveryDesk', filename: 'strategy_discovery_desk.json' },
+];
+
+function safeSqlErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function resolveDefaultBrainBriefSqlPort(
+  brainDir: string,
+  provided?: BrainBriefSqlPort | null,
+): BrainBriefSqlPort | null {
+  if (provided !== undefined) return provided;
+  if (path.resolve(brainDir) !== path.resolve(DEFAULT_BRAIN_DIR)) return null;
+  if (!isSqlDatabaseConfigured()) return null;
+  return {
+    read: (briefKey = 'latest') =>
+      readBrainBriefRecord(briefKey) as Promise<BrainBriefSnapshot | null>,
+    write: (briefKey, brief) =>
+      upsertBrainBriefRecord(briefKey, {
+        schemaVersion: brief.schemaVersion ?? 1,
+        lastProcessedSessionDate: brief.lastProcessedSessionDate ?? null,
+        lastUpdatedUtc: brief.lastUpdatedUtc ?? '',
+        marketRegime: brief.marketRegime ?? 'UNAVAILABLE',
+        synthesisMode: brief.synthesisMode ?? 'DETERMINISTIC_FALLBACK',
+        payload: brief as unknown as Record<string, unknown>,
+      }),
+  };
+}
+
+function hasBriefSessionData(brief: Partial<BrainBriefSnapshot> | null | undefined): boolean {
+  return Boolean(
+    brief &&
+      typeof brief.lastProcessedSessionDate === 'string' &&
+      isValidIsoCalendarDateFast(brief.lastProcessedSessionDate),
+  );
+}
+
+function compareBriefFreshness(
+  a: Partial<BrainBriefSnapshot>,
+  b: Partial<BrainBriefSnapshot>,
+): number {
+  const dateA =
+    typeof a.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(a.lastProcessedSessionDate)
+      ? a.lastProcessedSessionDate
+      : '';
+  const dateB =
+    typeof b.lastProcessedSessionDate === 'string' && isValidIsoCalendarDateFast(b.lastProcessedSessionDate)
+      ? b.lastProcessedSessionDate
+      : '';
+  if (dateA !== dateB) return dateA.localeCompare(dateB);
+  const tsA = typeof a.lastUpdatedUtc === 'string' ? Date.parse(a.lastUpdatedUtc) || 0 : 0;
+  const tsB = typeof b.lastUpdatedUtc === 'string' ? Date.parse(b.lastUpdatedUtc) || 0 : 0;
+  return tsA - tsB;
+}
+
+function restoreBrainBriefToDisk(brief: BrainBriefSnapshot, brainDir: string): void {
+  atomicWriteJsonSync(getBriefFilePath(brainDir), brief, {
+    pretty: true,
+    preserveBackup: true,
+  });
+  const depts = brief.departments;
+  if (depts && typeof depts === 'object') {
+    for (const entry of BRAIN_DESK_FILENAMES) {
+      const desk = depts[entry.key];
+      if (desk && isValidCachedDeskSnapshot(desk, entry.key)) {
+        atomicWriteJsonSync(getBrainDeskFilePath(entry.filename, brainDir), desk, {
+          pretty: true,
+          preserveBackup: true,
+        });
+      }
+    }
+  }
+}
+
+async function persistBrainBriefSqlFirst(
+  brief: BrainBriefSnapshot,
+  brainDir: string,
+  sqlStore: BrainBriefSqlPort | null,
+): Promise<void> {
+  if (sqlStore) {
+    try {
+      await sqlStore.write('latest', brief);
+    } catch (error) {
+      console.warn(
+        `[brainCoordinator] SQL brief write unavailable; using local JSON fallback: ${safeSqlErrorMessage(error)}`,
+      );
+    }
+  }
+  atomicWriteJsonSync(getBriefFilePath(brainDir), brief, {
+    pretty: true,
+    preserveBackup: true,
+  });
+}
+
+export async function hydrateBrainBriefFromSql(
+  options: { brainDir?: string; sqlStore?: BrainBriefSqlPort | null } = {},
+): Promise<BrainBriefHydrationResult> {
+  const brainDir = options.brainDir ?? DEFAULT_BRAIN_DIR;
+  const filePath = getBriefFilePath(brainDir);
+  const sqlPort = resolveDefaultBrainBriefSqlPort(brainDir, options.sqlStore);
+
+  return withFileLock(filePath, async () => {
+    let localRaw: Partial<BrainBriefSnapshot> | null = null;
+    let localReadErr: unknown = null;
+    try {
+      localRaw = readJsonSafe<Partial<BrainBriefSnapshot> | null>(filePath, null, {
+        validate: (parsed: unknown): parsed is Partial<BrainBriefSnapshot> =>
+          Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+        throwOnCorruptWithoutBackup: true,
+      });
+    } catch (error) {
+      localReadErr = error;
+    }
+
+    const localSession =
+      localRaw && typeof localRaw.lastProcessedSessionDate === 'string'
+        ? localRaw.lastProcessedSessionDate
+        : null;
+
+    if (!sqlPort) {
+      return {
+        status: 'FALLBACK_LOCAL',
+        sessionDate: localSession,
+      };
+    }
+
+    let sqlBrief: BrainBriefSnapshot | null = null;
+    try {
+      const candidate = await sqlPort.read('latest');
+      if (candidate && isBrainRecord(candidate)) {
+        sqlBrief = candidate;
+      }
+    } catch (error) {
+      return {
+        status: 'FALLBACK_LOCAL',
+        sessionDate: localSession,
+        error: safeSqlErrorMessage(error),
+      };
+    }
+
+    const sqlHasData = Boolean(
+      sqlBrief &&
+        (hasBriefSessionData(sqlBrief) ||
+          (typeof sqlBrief.lastUpdatedUtc === 'string' && sqlBrief.lastUpdatedUtc.length > 0)),
+    );
+    const localHasData = hasBriefSessionData(localRaw);
+
+    if (
+      sqlBrief &&
+      sqlHasData &&
+      (!localRaw || localReadErr || !localHasData || compareBriefFreshness(sqlBrief, localRaw) > 0)
+    ) {
+      restoreBrainBriefToDisk(sqlBrief, brainDir);
+      return {
+        status: 'SQL_HYDRATED',
+        sessionDate: sqlBrief.lastProcessedSessionDate ?? null,
+      };
+    }
+
+    if (
+      localRaw &&
+      localHasData &&
+      (!sqlBrief || !sqlHasData || compareBriefFreshness(localRaw, sqlBrief) > 0)
+    ) {
+      try {
+        await sqlPort.write('latest', loadCachedBrainBrief(brainDir));
+        return {
+          status: 'LOCAL_BACKFILLED',
+          sessionDate: localSession,
+        };
+      } catch (error) {
+        console.warn(
+          `[brainCoordinator] SQL brief backfill failed; retaining local snapshot: ${safeSqlErrorMessage(error)}`,
+        );
+        return {
+          status: 'FALLBACK_LOCAL',
+          sessionDate: localSession,
+          error: safeSqlErrorMessage(error),
+        };
+      }
+    }
+
+    return {
+      status: 'IN_SYNC',
+      sessionDate: localSession,
+    };
+  });
 }
 
 function readRawBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Partial<BrainBriefSnapshot> | null {
@@ -769,6 +980,7 @@ async function runSilentBrainCoordinatorUnlocked(
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
+  const sqlPort = resolveDefaultBrainBriefSqlPort(brainDir, deps?.sqlStore);
   const force = Boolean(options?.force);
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const previousBrief = loadCachedBrainBrief(brainDir);
@@ -818,10 +1030,7 @@ async function runSilentBrainCoordinatorUnlocked(
               forecastContext: refreshedForecastContext,
               hasGeminiKey: Boolean((deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim()),
             };
-            atomicWriteJsonSync(getBriefFilePath(brainDir), refreshedBrief, {
-              pretty: true,
-              preserveBackup: true,
-            });
+            await persistBrainBriefSqlFirst(refreshedBrief, brainDir, sqlPort);
             return refreshedBrief;
           }
         }
@@ -1548,10 +1757,7 @@ async function runSilentBrainCoordinatorUnlocked(
     },
   };
 
-  atomicWriteJsonSync(getBriefFilePath(brainDir), nextBrief, {
-    pretty: true,
-    preserveBackup: true,
-  });
+  await persistBrainBriefSqlFirst(nextBrief, brainDir, sqlPort);
 
   return nextBrief;
 }

@@ -5,9 +5,18 @@ import {
   type AgentForecastLedgerDocument,
   type AgentForecastResolveResult,
 } from './agentForecastLedger.ts';
-import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+import { readJsonSafe, withFileLock } from './filePersistence.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import {
+  reconcileWorkerCheckpointSqlFirst,
+  resolveDefaultWorkerCheckpointSqlPort,
+  writeWorkerStateSqlFirst,
+  type WorkerCheckpointSqlMeta,
+  type WorkerCheckpointSqlPort,
+  type WorkerHydrationResult,
+} from './workerCheckpointSql.ts';
 
+const WORKER_NAME = 'agent_forecast_lifecycle';
 const DEFAULT_STATE_PATH = path.join(process.cwd(), 'data', 'research', 'agent_forecast_lifecycle_state.json');
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 const DEFAULT_MAX_PER_CYCLE = 100;
@@ -52,6 +61,7 @@ export interface AgentForecastLifecycleWorkerDependencies {
   ledger?: LedgerPort;
   priceSource?: PriceSourcePort;
   statePath?: string;
+  sqlStore?: WorkerCheckpointSqlPort<AgentForecastLifecycleState> | null;
   maxPerCycle?: number;
   now?: () => Date;
 }
@@ -103,12 +113,48 @@ function emptyState(): AgentForecastLifecycleState {
   };
 }
 
+function extractLifecycleMeta(state: AgentForecastLifecycleState): WorkerCheckpointSqlMeta {
+  const completedAt = state.lastCycleAt ? new Date(state.lastCycleAt) : null;
+  return {
+    lastSessionDate: state.lastResult?.asOfSessionDate ?? null,
+    lastStatus: state.lastResult?.status ?? (state.lastError ? 'ERROR' : state.totalCycles > 0 ? 'SUCCESS' : 'NEVER_RUN'),
+    lastError: state.lastError,
+    lastStartedAt: null,
+    lastCompletedAt: completedAt && Number.isFinite(completedAt.getTime()) ? completedAt : null,
+  };
+}
+
+function hasLifecycleData(state: AgentForecastLifecycleState): boolean {
+  return (
+    state.totalCycles > 0 ||
+    state.totalResolved > 0 ||
+    state.lastCycleAt !== null ||
+    state.lastProcessedForecastId !== null ||
+    state.lastError !== null ||
+    state.lastResult !== null
+  );
+}
+
+function compareLifecycleFreshness(a: AgentForecastLifecycleState, b: AgentForecastLifecycleState): number {
+  if (a.totalCycles !== b.totalCycles) return a.totalCycles - b.totalCycles;
+  if (a.totalResolved !== b.totalResolved) return a.totalResolved - b.totalResolved;
+  const tsA = Date.parse(a.lastCycleAt ?? '') || 0;
+  const tsB = Date.parse(b.lastCycleAt ?? '') || 0;
+  return tsA - tsB;
+}
+
 export function createAgentForecastLifecycleWorker(
   deps: AgentForecastLifecycleWorkerDependencies = {},
 ) {
   const ledger = deps.ledger ?? agentForecastLedger;
   const priceSource = deps.priceSource ?? nsePipeline;
   const statePath = deps.statePath ?? DEFAULT_STATE_PATH;
+  const sqlStore = resolveDefaultWorkerCheckpointSqlPort<AgentForecastLifecycleState>(
+    WORKER_NAME,
+    statePath,
+    DEFAULT_STATE_PATH,
+    deps.sqlStore,
+  );
   const maxPerCycle = deps.maxPerCycle ?? DEFAULT_MAX_PER_CYCLE;
   const now = deps.now ?? (() => new Date());
   if (!Number.isInteger(maxPerCycle) || maxPerCycle < 1 || maxPerCycle > 1000) {
@@ -116,6 +162,8 @@ export function createAgentForecastLifecycleWorker(
   }
 
   let inFlight: Promise<AgentForecastLifecycleCycleResult> | null = null;
+  let sqlHydrated = false;
+  let hydratePromise: Promise<WorkerHydrationResult> | null = null;
 
   function readState(): AgentForecastLifecycleState {
     return readJsonSafe(statePath, emptyState(), {
@@ -127,21 +175,49 @@ export function createAgentForecastLifecycleWorker(
     });
   }
 
-  function writeState(state: AgentForecastLifecycleState): void {
-    atomicWriteJsonSync(statePath, state, {
-      pretty: true,
-      preserveBackup: true,
+  async function writeStateSqlFirst(state: AgentForecastLifecycleState): Promise<void> {
+    await writeWorkerStateSqlFirst({
+      workerLabel: 'agentForecastLifecycleWorker',
+      statePath,
+      state,
+      meta: extractLifecycleMeta(state),
       validate: isLifecycleState,
+      sqlStore,
     });
+  }
+
+  async function hydrateFromSql(): Promise<WorkerHydrationResult> {
+    if (hydratePromise) return hydratePromise;
+    hydratePromise = reconcileWorkerCheckpointSqlFirst<AgentForecastLifecycleState>({
+      workerLabel: 'agentForecastLifecycleWorker',
+      statePath,
+      emptyState,
+      validate: isLifecycleState,
+      sqlStore,
+      extractMeta: extractLifecycleMeta,
+      compareFreshness: compareLifecycleFreshness,
+      hasData: hasLifecycleData,
+    })
+      .then((res) => {
+        sqlHydrated = true;
+        return res.hydration;
+      })
+      .finally(() => {
+        hydratePromise = null;
+      });
+    return hydratePromise;
   }
 
   async function runCycle(): Promise<AgentForecastLifecycleCycleResult> {
     if (inFlight) return inFlight;
     inFlight = (async () => {
+      if (sqlStore && !sqlHydrated) {
+        await hydrateFromSql();
+      }
       const startedAtUtc = now().toISOString();
-      const initialState = await withFileLock(statePath, () => {
+      const initialState = await withFileLock(statePath, async () => {
         const current = readState();
-        writeState({
+        await writeStateSqlFirst({
           ...current,
           lastCycleAt: current.lastCycleAt ?? startedAtUtc,
         });
@@ -161,15 +237,18 @@ export function createAgentForecastLifecycleWorker(
           }
         }
 
-        const allPending = Array.from(issued.entries())
-          .filter(([forecastId]) => !terminal.has(forecastId));
-        const previousIndex = initialState.lastProcessedForecastId
-          ? allPending.findIndex(([forecastId]) => forecastId === initialState.lastProcessedForecastId)
+        const allIssued = Array.from(issued.entries());
+        const previousIssuedIndex = initialState.lastProcessedForecastId
+          ? allIssued.findIndex(([forecastId]) => forecastId === initialState.lastProcessedForecastId)
           : -1;
-        const startIndex = previousIndex >= 0 ? (previousIndex + 1) % Math.max(1, allPending.length) : 0;
-        const pending = allPending.length <= maxPerCycle
-          ? allPending
-          : Array.from({ length: maxPerCycle }, (_unused, index) => allPending[(startIndex + index) % allPending.length]!);
+        const rotateStart = previousIssuedIndex >= 0 && allIssued.length > 0
+          ? (previousIssuedIndex + 1) % allIssued.length
+          : 0;
+        const rotatedIssued = allIssued.length === 0
+          ? []
+          : [...allIssued.slice(rotateStart), ...allIssued.slice(0, rotateStart)];
+        const allPending = rotatedIssued.filter(([forecastId]) => !terminal.has(forecastId));
+        const pending = allPending.slice(0, maxPerCycle);
         let resolved = 0;
         let waitingForMaturity = 0;
         let dataQualityBlocked = 0;
@@ -211,9 +290,9 @@ export function createAgentForecastLifecycleWorker(
         };
         const cycleError = errors.length ? errors.join('; ').slice(0, 2000) : null;
 
-        await withFileLock(statePath, () => {
+        await withFileLock(statePath, async () => {
           const current = readState();
-          writeState({
+          await writeStateSqlFirst({
             schemaVersion: 1,
             lastProcessedForecastId: nextProcessedId,
             totalCycles: current.totalCycles + 1,
@@ -227,9 +306,9 @@ export function createAgentForecastLifecycleWorker(
       } catch (err) {
         const failedAtUtc = now().toISOString();
         const errMsg = (err instanceof Error ? err.message : String(err)).slice(0, 2000);
-        await withFileLock(statePath, () => {
+        await withFileLock(statePath, async () => {
           const current = readState();
-          writeState({
+          await writeStateSqlFirst({
             ...current,
             totalCycles: current.totalCycles + 1,
             lastCycleAt: failedAtUtc,
@@ -258,14 +337,14 @@ export function createAgentForecastLifecycleWorker(
       persistedState: state,
       limitations: [
         'This worker resolves already-issued forecasts only; it does not generate new forecasts.',
-        'It runs inside the Node server process and stops when that process stops or sleeps.',
-        'Ledger persistence uses the existing process-local filesystem lock; multi-host durability is not established.',
+        'It runs inside the Node server process and stops when that process stops or sleeps (not 24/7 across Cloud Run scale-to-zero or restarts).',
+        'State and ledger persistence are instance-local on disk using a process-local lock; cross-instance durability across Cloud Run containers is not guaranteed.',
         'Only validated NSE EQ Bhavcopy bars can resolve a forecast; incomplete horizons remain pending.',
       ],
     };
   }
 
-  return { runCycle, getStatus };
+  return { runCycle, getStatus, hydrateFromSql };
 }
 
 export interface AgentForecastLifecycleScheduler {
@@ -330,6 +409,10 @@ export function startAgentForecastLifecycleScheduler(options: {
     },
     runNow: tick,
   };
+}
+
+export async function hydrateDefaultAgentForecastLifecycleFromSql() {
+  return defaultWorker.hydrateFromSql();
 }
 
 export function getDefaultAgentForecastLifecycleStatus() {

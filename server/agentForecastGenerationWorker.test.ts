@@ -353,3 +353,210 @@ test('retryable UNAVAILABLE telemetry clears on recovery and reads legacy state 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('AIMI-24-89: retry exhaustion keeps completedSessionDate null, tracks unresolvedSymbols, avoids hot loop, preserves cursor, and allows later sessions', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-aimi-24-89-'));
+  const statePath = path.join(dir, 'state.json');
+  let session = '2026-12-29';
+  let clockMs = Date.parse('2026-12-29T02:00:00.000Z');
+  const attempts: Array<{ session: string; symbol: string }> = [];
+
+  const makeWorker = () =>
+    createAgentForecastGenerationWorker({
+      statePath,
+      batchSize: 2,
+      maxRetries: 3,
+      retryBaseDelayMs: 0,
+      now: () => new Date(clockMs),
+      scanner: { async readSnapshot() { return snapshot(session, ['AAA', 'BBB', 'CCC']); } },
+      ledger: { read: emptyLedger },
+      generator: {
+        async generateForSymbol(symbol, horizons) {
+          attempts.push({ session, symbol });
+          if (session === '2026-12-29' && symbol === 'AAA') {
+            throw new Error('persistent upstream model error');
+          }
+          return horizons.map((h) => recorded(symbol, h));
+        },
+      },
+    });
+
+  try {
+    const w1 = makeWorker();
+    // Cycle 1: AAA fails (1/3 -> retryQueue), BBB succeeds -> lastSymbol: BBB
+    const c1 = await w1.runCycle();
+    assert.equal(c1.status, 'PARTIAL');
+    let st = await w1.getStatus();
+    assert.equal(st.completedSessionDate, null);
+    assert.equal(st.lastSymbol, 'BBB');
+    assert.equal(st.retryable, true);
+    assert.equal(st.retryQueue.length, 1);
+    assert.equal(st.retryQueue[0]!.symbol, 'AAA');
+    assert.equal(st.retryQueue[0]!.attempts, 1);
+
+    // Cycle 2: AAA retries (2/3 -> retryQueue), CCC succeeds -> lastSymbol: CCC
+    clockMs += 1000;
+    const c2 = await w1.runCycle();
+    assert.equal(c2.status, 'PARTIAL');
+    st = await w1.getStatus();
+    assert.equal(st.completedSessionDate, null);
+    assert.equal(st.lastSymbol, 'CCC');
+    assert.equal(st.retryQueue[0]!.attempts, 2);
+
+    // Cycle 3: AAA retries (3/3 -> RETRY_EXHAUSTED -> moved to unresolvedSymbols); remaining fresh = 0.
+    // Must NEVER mark session complete or clear cursor back to null!
+    clockMs += 1000;
+    const c3 = await w1.runCycle();
+    assert.equal(c3.status, 'PARTIAL');
+    st = await w1.getStatus();
+    assert.equal(st.completedSessionDate, null);
+    assert.equal(st.lastSymbol, 'CCC');
+    assert.equal(st.retryable, false);
+    assert.equal(st.retryQueue.length, 0);
+    assert.equal(st.unresolvedSymbols.length, 1);
+    assert.equal(st.unresolvedSymbols[0]!.symbol, 'AAA');
+    assert.equal(st.unresolvedSymbols[0]!.attempts, 3);
+    assert.equal(st.unresolvedSymbols[0]!.reason, 'RETRY_EXHAUSTED');
+
+    // Cycle 4 after restart in the SAME session: must NOT hot-loop (0 generator invocations) or reset cursor or mark complete
+    const attemptsBeforeC4 = attempts.length;
+    clockMs += 60_000;
+    const wRestarted = makeWorker();
+    const c4 = await wRestarted.runCycle();
+    assert.equal(c4.status, 'PARTIAL');
+    assert.equal(attempts.length, attemptsBeforeC4);
+    assert.ok(c4.errors.some((e) => e.includes('AAA') && e.includes('RETRY_EXHAUSTED')));
+    st = await wRestarted.getStatus();
+    assert.equal(st.completedSessionDate, null);
+    assert.equal(st.lastSymbol, 'CCC');
+    assert.equal(st.unresolvedSymbols.length, 1);
+
+    // Cycle 5+6 in a LATER trading session ('2026-12-30') must proceed independently and reach SESSION_COMPLETE
+    session = '2026-12-30';
+    clockMs = Date.parse('2026-12-30T02:00:00.000Z');
+    const c5 = await wRestarted.runCycle();
+    assert.equal(c5.status, 'SUCCESS');
+    assert.equal(c5.sessionDate, '2026-12-30');
+    const c6 = await wRestarted.runCycle();
+    assert.equal(c6.status, 'SESSION_COMPLETE');
+    st = await wRestarted.getStatus();
+    assert.equal(st.completedSessionDate, '2026-12-30');
+    assert.equal(st.unresolvedSymbols.length, 0);
+    assert.equal(st.retryQueue.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('AIMI-24-89: ledger read failure at the end of Scanner universe never marks the session complete', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-ledger-fail-'));
+  const statePath = path.join(dir, 'state.json');
+  let failLedgerRead = false;
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    batchSize: 1,
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA', 'BBB']); } },
+    ledger: {
+      read() {
+        if (failLedgerRead) throw new Error('corrupt forecast ledger without backup');
+        return emptyLedger();
+      },
+    },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        return horizons.map((h) => recorded(symbol, h));
+      },
+    },
+  });
+
+  try {
+    const c1 = await worker.runCycle();
+    assert.equal(c1.status, 'SUCCESS');
+    assert.equal((await worker.getStatus()).lastSymbol, 'AAA');
+
+    // Only last symbol ('BBB') left at end of Scanner universe when ledger fails
+    failLedgerRead = true;
+    const c2 = await worker.runCycle();
+    assert.equal(c2.status, 'PARTIAL');
+    assert.ok(c2.errors.some((e) => e.includes('Forecast ledger:')));
+    const stAfterFail = await worker.getStatus();
+    assert.equal(stAfterFail.completedSessionDate, null);
+    assert.equal(stAfterFail.lastSymbol, 'AAA');
+    assert.equal(stAfterFail.retryable, true);
+
+    failLedgerRead = false;
+    const c3 = await worker.runCycle();
+    assert.equal(c3.status, 'SESSION_COMPLETE');
+    assert.equal((await worker.getStatus()).completedSessionDate, '2026-12-29');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('bounded exponential retry backoff defers failing symbol without blocking fresh symbols and clears errors on recovery', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-backoff-'));
+  const statePath = path.join(dir, 'state.json');
+  let clockMs = Date.parse('2026-12-29T02:00:00.000Z');
+  let failAAA = true;
+  const attempts: Array<{ at: string; symbol: string }> = [];
+
+  const worker = createAgentForecastGenerationWorker({
+    statePath,
+    batchSize: 1,
+    maxRetries: 3,
+    retryBaseDelayMs: 60_000,
+    now: () => new Date(clockMs),
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA', 'BBB', 'CCC']); } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        attempts.push({ at: new Date(clockMs).toISOString(), symbol });
+        if (symbol === 'AAA' && failAAA) throw new Error('transient model timeout');
+        return horizons.map((h) => recorded(symbol, h));
+      },
+    },
+  });
+
+  try {
+    // T=00:00: AAA fails (nextRetry = 00:01:00)
+    const c1 = await worker.runCycle();
+    assert.equal(c1.status, 'PARTIAL');
+    let st = await worker.getStatus();
+    assert.equal(st.retryQueue[0]!.nextRetryAtUtc, '2026-12-29T02:01:00.000Z');
+
+    // T=00:00:30: AAA deferred; BBB still executes cleanly instead of starving
+    clockMs = Date.parse('2026-12-29T02:00:30.000Z');
+    const c2 = await worker.runCycle();
+    assert.equal(c2.status, 'PARTIAL');
+    assert.equal(c2.symbolsAttempted, 1);
+    assert.equal(attempts[attempts.length - 1]!.symbol, 'BBB');
+
+    // T=00:01:05: AAA is due, fails attempt 2 -> delay doubles to 120_000 ms (02:03:05)
+    clockMs = Date.parse('2026-12-29T02:01:05.000Z');
+    const c3 = await worker.runCycle();
+    assert.equal(c3.status, 'PARTIAL');
+    st = await worker.getStatus();
+    assert.equal(st.retryQueue[0]!.attempts, 2);
+    assert.equal(st.retryQueue[0]!.nextRetryAtUtc, '2026-12-29T02:03:05.000Z');
+
+    // T=00:03:10: AAA due & recovers; CCC remains fresh -> SUCCESS with cleared errors
+    failAAA = false;
+    clockMs = Date.parse('2026-12-29T02:03:10.000Z');
+    const c4 = await worker.runCycle();
+    assert.equal(c4.status, 'SUCCESS');
+    st = await worker.getStatus();
+    assert.equal(st.retryQueue.length, 0);
+    assert.equal(st.lastError, null);
+    assert.equal(st.retryable, false);
+
+    // Final fresh symbol CCC completes session cleanly
+    clockMs = Date.parse('2026-12-29T02:04:00.000Z');
+    const c5 = await worker.runCycle();
+    assert.equal(c5.status, 'SESSION_COMPLETE');
+    st = await worker.getStatus();
+    assert.equal(st.completedSessionDate, '2026-12-29');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

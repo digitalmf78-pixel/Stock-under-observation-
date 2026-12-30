@@ -270,3 +270,98 @@ test('lifecycle scheduler rejects intervals outside its supported bounds', () =>
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('lifecycle worker does not reset cursor or starve index >= 100 when lastProcessedForecastId resolves in previous cycle', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-lifecycle-terminal-boundary-'));
+  const statePath = path.join(dir, 'agent_forecast_lifecycle_state.json');
+  const baseDoc = makeManyPendingDoc(125);
+  const terminalIds = new Set<string>();
+  const docWithTerminals = (): AgentForecastLedgerDocument => ({
+    ...baseDoc,
+    events: [
+      ...baseDoc.events,
+      ...Array.from(terminalIds).map((forecastId) => ({
+        schemaVersion: 1 as const,
+        recordId: 'res-' + forecastId,
+        forecastId,
+        eventType: 'RESOLVED' as const,
+        recordedAtUtc: '2026-12-29T03:00:00.000Z',
+      })),
+    ],
+  } as unknown as AgentForecastLedgerDocument);
+  const priceSource = {
+    getLatestSessionRefIso: () => '2026-12-28',
+    getHistoryForSymbol: () => [],
+  };
+
+  try {
+    const boundaryId = (99).toString(16).padStart(64, '0');
+    const cycle1Scanned: string[] = [];
+    const worker1 = createAgentForecastLifecycleWorker({
+      statePath,
+      maxPerCycle: 100,
+      ledger: {
+        read: docWithTerminals,
+        async resolveFromBars(id) {
+          cycle1Scanned.push(id);
+          if (id === boundaryId) {
+            terminalIds.add(id);
+            return { status: 'RESOLVED', event: {} as never };
+          }
+          return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 1 };
+        },
+      },
+      priceSource,
+      now: () => new Date('2026-12-29T03:00:00.000Z'),
+    });
+    const r1 = await worker1.runCycle();
+    assert.equal(r1.scanned, 100);
+    assert.equal(r1.resolved, 1);
+    assert.equal(worker1.getStatus().lastProcessedForecastId, boundaryId);
+
+    // After restart, boundaryId is now terminal and excluded from pending list; Cycle 2 MUST still start at index 100.
+    const cycle2Scanned: string[] = [];
+    const worker2 = createAgentForecastLifecycleWorker({
+      statePath,
+      maxPerCycle: 100,
+      ledger: {
+        read: docWithTerminals,
+        async resolveFromBars(id) {
+          cycle2Scanned.push(id);
+          return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 1 };
+        },
+      },
+      priceSource,
+      now: () => new Date('2026-12-29T03:05:00.000Z'),
+    });
+    const r2 = await worker2.runCycle();
+    assert.equal(r2.scanned, 100);
+    assert.equal(cycle2Scanned[0], (100).toString(16).padStart(64, '0'));
+    assert.equal(cycle2Scanned[24], (124).toString(16).padStart(64, '0'));
+    assert.equal(cycle2Scanned.includes(boundaryId), false);
+    assert.equal(new Set([...cycle1Scanned, ...cycle2Scanned]).size, 125);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('lifecycle worker refuses silent empty replacement when primary state JSON is corrupt without valid .bak', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-lifecycle-corrupt-nobak-'));
+  const statePath = path.join(dir, 'agent_forecast_lifecycle_state.json');
+  try {
+    fs.writeFileSync(statePath, '{CORRUPT_PRIMARY', 'utf8');
+    const worker = createAgentForecastLifecycleWorker({
+      statePath,
+      ledger: { read: makeDoc, async resolveFromBars() { return { status: 'WAITING_FOR_MATURITY', requiredSessions: 5, availableSessions: 0 }; } },
+      priceSource: { getLatestSessionRefIso: () => '2026-12-28', getHistoryForSymbol: () => [] },
+    });
+
+    assert.throws(() => worker.getStatus());
+    await assert.rejects(() => worker.runCycle());
+    // Corrupt file must remain untouched rather than being silently overwritten with empty default
+    assert.equal(fs.readFileSync(statePath, 'utf8'), '{CORRUPT_PRIMARY');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

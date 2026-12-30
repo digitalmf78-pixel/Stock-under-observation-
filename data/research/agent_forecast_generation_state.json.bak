@@ -1,12 +1,18 @@
 {
+  "lastError": null,
+  "retryable": false,
+  "lastStatus": "RUNNING",
+  "lastSymbol": "ADSL",
+  "retryQueue": [],
+  "sessionDate": "2026-12-29",
+  "totalCycles": 14,
+  "lastAttemptAt": "2026-12-30T12:25:07.741Z",
   "schemaVersion": 1,
-  "sessionDate": null,
-  "scannerUniverseHash": null,
-  "lastSymbol": null,
-  "completedSessionDate": null,
-  "lastCycleStartedAtUtc": "2026-12-30T05:36:01.772Z",
-  "lastCycleCompletedAtUtc": "2026-12-30T05:29:51.287Z",
   "lastCycleStatus": "RUNNING",
-  "totalCycles": 10,
-  "totalForecastsRecorded": 0
+  "unresolvedSymbols": [],
+  "scannerUniverseHash": "090c332376e6272c45e88b2b572e16f5366fe7ef85bd1746498824bbb8bd642f",
+  "completedSessionDate": null,
+  "lastCycleStartedAtUtc": "2026-12-30T12:25:07.741Z",
+  "totalForecastsRecorded": 35,
+  "lastCycleCompletedAtUtc": "2026-12-30T12:07:44.980Z"
 }

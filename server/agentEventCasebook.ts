@@ -4,6 +4,8 @@ import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersisten
 import { AGENT_EVENT_TYPES, type AgentEventRecord, type AgentEventType } from './agentEventStore.ts';
 import { isAgentEventPriceContext, type AgentEventPriceContext } from './agentPriceContext.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import { isSqlDatabaseConfigured } from '../src/db/index.ts';
+import { listAgentCaseRecords, upsertAgentCaseRecords } from '../src/db/aimiStore.ts';
 
 export const AGENT_EVENT_CASEBOOK_PATH = path.join(
   process.cwd(), 'data', 'research', 'agent_event_casebook.json'
@@ -72,10 +74,28 @@ interface AgentEventCasebookDocument {
   cases: AgentEventCaseRecord[];
 }
 
+export interface AgentCasebookSqlPort {
+  listCases(): Promise<AgentEventCaseRecord[]>;
+  upsertCases(records: ReadonlyArray<AgentEventCaseRecord>): Promise<number>;
+}
+
+export interface AgentEventCasebookHydrationResult {
+  status: 'SQL_HYDRATED' | 'LOCAL_BACKFILLED' | 'IN_SYNC' | 'FALLBACK_LOCAL';
+  totalCases: number;
+  sqlWritten: number;
+  localUpdated: boolean;
+  error?: string;
+}
+
 export interface AgentEventCasebookOptions {
   casebookPath?: string;
   now?: () => Date;
   maxCases?: number;
+  sqlStore?: AgentCasebookSqlPort | null;
+}
+
+function safeSqlErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -207,13 +227,74 @@ function createEmptyDocument(nowUtc: string): AgentEventCasebookDocument {
   return { schemaVersion: 1, revision: 0, updatedAtUtc: nowUtc, cases: [] };
 }
 
+function resolveDefaultSqlPort(
+  casebookPath: string,
+  provided?: AgentCasebookSqlPort | null,
+): AgentCasebookSqlPort | null {
+  if (provided !== undefined) return provided;
+  if (path.resolve(casebookPath) !== path.resolve(AGENT_EVENT_CASEBOOK_PATH)) return null;
+  if (!isSqlDatabaseConfigured()) return null;
+  return {
+    listCases: () => listAgentCaseRecords(),
+    upsertCases: (records) => upsertAgentCaseRecords(records),
+  };
+}
+
+function mergeCaseRecords(localCase: AgentEventCaseRecord, sqlCase: AgentEventCaseRecord): AgentEventCaseRecord {
+  const evidenceById = new Map<string, AgentCaseEvidenceRef>();
+  for (const ref of sqlCase.evidence) {
+    evidenceById.set(ref.eventId, structuredClone(ref));
+  }
+  for (const ref of localCase.evidence) {
+    const existing = evidenceById.get(ref.eventId);
+    if (!existing) {
+      evidenceById.set(ref.eventId, structuredClone(ref));
+      continue;
+    }
+    const mergedRef = structuredClone(
+      ref.observedAtUtc > existing.observedAtUtc ? ref : existing,
+    );
+    const localPc = ref.priceContext;
+    const sqlPc = existing.priceContext;
+    if (localPc && sqlPc) {
+      const localDate = localPc.asOfSessionDate ?? '';
+      const sqlDate = sqlPc.asOfSessionDate ?? '';
+      mergedRef.priceContext = structuredClone(localDate >= sqlDate ? localPc : sqlPc);
+    } else if (localPc || sqlPc) {
+      mergedRef.priceContext = structuredClone(localPc ?? sqlPc);
+    }
+    evidenceById.set(ref.eventId, mergedRef);
+  }
+  const mergedEvidence = Array.from(evidenceById.values())
+    .sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId))
+    .slice(0, AGENT_EVENT_CASE_MAX_EVIDENCE);
+  const times = mergedEvidence.map((ref) => Date.parse(ref.eventTimeUtc));
+  return {
+    ...structuredClone(localCase.updatedAtUtc >= sqlCase.updatedAtUtc ? localCase : sqlCase),
+    evidence: mergedEvidence,
+    firstEventTimeUtc: new Date(Math.min(...times)).toISOString(),
+    lastEventTimeUtc: new Date(Math.max(...times)).toISOString(),
+    lastObservedAtUtc: mergedEvidence.reduce(
+      (latest, ref) => (ref.observedAtUtc > latest ? ref.observedAtUtc : latest),
+      mergedEvidence[0]?.observedAtUtc ?? localCase.lastObservedAtUtc,
+    ),
+    updatedAtUtc:
+      localCase.updatedAtUtc >= sqlCase.updatedAtUtc
+        ? localCase.updatedAtUtc
+        : sqlCase.updatedAtUtc,
+  };
+}
+
 export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}) {
   const casebookPath = options.casebookPath ?? AGENT_EVENT_CASEBOOK_PATH;
   const now = options.now ?? (() => new Date());
   const maxCases = options.maxCases ?? AGENT_EVENT_CASEBOOK_MAX_CASES;
+  const sqlStore = resolveDefaultSqlPort(casebookPath, options.sqlStore);
   if (!Number.isInteger(maxCases) || maxCases < 1 || maxCases > AGENT_EVENT_CASEBOOK_MAX_CASES) {
     throw new Error('Invalid agent event casebook capacity');
   }
+
+  let hydratedOnce = sqlStore === null;
 
   function readDocument(): AgentEventCasebookDocument {
     return readJsonSafe(casebookPath, createEmptyDocument(now().toISOString()), {
@@ -222,13 +303,148 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
     });
   }
 
+  async function tryWriteSql(cases: ReadonlyArray<AgentEventCaseRecord>): Promise<void> {
+    if (!sqlStore || cases.length === 0) return;
+    try {
+      await sqlStore.upsertCases(cases);
+    } catch (error) {
+      console.warn(`[agentEventCasebook] SQL upsert unavailable; using local JSON fallback: ${safeSqlErrorMessage(error)}`);
+    }
+  }
+
+  async function hydrateLocked(): Promise<AgentEventCasebookHydrationResult> {
+    let localDoc: AgentEventCasebookDocument | null = null;
+    let localReadErr: unknown = null;
+    try {
+      localDoc = readDocument();
+    } catch (error) {
+      localReadErr = error;
+    }
+
+    if (!sqlStore) {
+      if (localReadErr) throw localReadErr;
+      hydratedOnce = true;
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalCases: localDoc?.cases.length ?? 0,
+        sqlWritten: 0,
+        localUpdated: false,
+      };
+    }
+
+    let sqlCases: AgentEventCaseRecord[] = [];
+    try {
+      const rawSqlCases = await sqlStore.listCases();
+      sqlCases = rawSqlCases.filter(isCaseRecord);
+    } catch (error) {
+      hydratedOnce = true;
+      if (localReadErr) throw localReadErr;
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalCases: localDoc?.cases.length ?? 0,
+        sqlWritten: 0,
+        localUpdated: false,
+        error: safeSqlErrorMessage(error),
+      };
+    }
+
+    if (localReadErr && sqlCases.length === 0) {
+      throw localReadErr;
+    }
+
+    const baseLocal = localDoc ?? createEmptyDocument(now().toISOString());
+    const localMap = new Map<string, AgentEventCaseRecord>();
+    for (const item of baseLocal.cases) localMap.set(item.caseId, item);
+    const sqlMap = new Map<string, AgentEventCaseRecord>();
+    for (const item of sqlCases) sqlMap.set(item.caseId, item);
+
+    const mergedCases: AgentEventCaseRecord[] = [];
+    const sqlUpserts: AgentEventCaseRecord[] = [];
+    let localUpdated = Boolean(localReadErr);
+
+    for (const [caseId, localCase] of localMap) {
+      const sqlCase = sqlMap.get(caseId);
+      if (!sqlCase) {
+        mergedCases.push(localCase);
+        sqlUpserts.push(localCase);
+      } else if (JSON.stringify(localCase) === JSON.stringify(sqlCase)) {
+        mergedCases.push(localCase);
+      } else {
+        const merged = mergeCaseRecords(localCase, sqlCase);
+        mergedCases.push(merged);
+        if (JSON.stringify(merged) !== JSON.stringify(localCase)) localUpdated = true;
+        if (JSON.stringify(merged) !== JSON.stringify(sqlCase)) sqlUpserts.push(merged);
+      }
+    }
+    for (const [caseId, sqlCase] of sqlMap) {
+      if (!localMap.has(caseId)) {
+        mergedCases.push(sqlCase);
+        localUpdated = true;
+      }
+    }
+
+    const boundedCases = mergedCases
+      .sort((a, b) => a.firstEventTimeUtc.localeCompare(b.firstEventTimeUtc) || a.caseId.localeCompare(b.caseId))
+      .slice(-maxCases);
+
+    let sqlWritten = 0;
+    if (sqlUpserts.length > 0) {
+      try {
+        sqlWritten = await sqlStore.upsertCases(sqlUpserts);
+      } catch (error) {
+        console.warn(`[agentEventCasebook] SQL backfill failed; retaining local state: ${safeSqlErrorMessage(error)}`);
+      }
+    }
+
+    if (localUpdated && boundedCases.length > 0) {
+      const nextDoc: AgentEventCasebookDocument = {
+        schemaVersion: 1,
+        revision: Math.max(baseLocal.revision, boundedCases.length),
+        updatedAtUtc: now().toISOString(),
+        cases: boundedCases,
+      };
+      atomicWriteJsonSync(casebookPath, nextDoc, {
+        pretty: true,
+        preserveBackup: true,
+        validate: isCasebookDocument,
+      });
+    }
+
+    hydratedOnce = true;
+    const status: AgentEventCasebookHydrationResult['status'] =
+      localUpdated && sqlWritten === 0
+        ? 'SQL_HYDRATED'
+        : sqlWritten > 0 && !localUpdated
+          ? 'LOCAL_BACKFILLED'
+          : (localUpdated || sqlWritten > 0)
+            ? 'SQL_HYDRATED'
+            : 'IN_SYNC';
+
+    return {
+      status,
+      totalCases: boundedCases.length,
+      sqlWritten,
+      localUpdated,
+    };
+  }
+
+  async function ensureHydratedLocked(): Promise<void> {
+    if (hydratedOnce || !sqlStore) return;
+    await hydrateLocked();
+  }
+
   return {
+    async hydrateFromSql(): Promise<AgentEventCasebookHydrationResult> {
+      return withFileLock(casebookPath, () => hydrateLocked());
+    },
+
     async upsertEvent(event: AgentEventRecord): Promise<{ createdCases: number; linkedCases: number; revision: number }> {
       if (!event || typeof event.eventId !== 'string' || event.eventId.length !== 64) {
         throw new Error('Invalid event supplied to casebook');
       }
       const observedNowUtc = now().toISOString();
-      return withFileLock(casebookPath, () => {
+      return withFileLock(casebookPath, async () => {
+        await ensureHydratedLocked();
         const document = readDocument();
         const priorCasebookLinkTime = document.cases
           .flatMap((item) => item.evidence)
@@ -238,6 +454,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         let createdCases = 0;
         let linkedCases = 0;
         let changed = false;
+        const modifiedCases = new Map<string, AgentEventCaseRecord>();
 
         for (const scope of scopeKeys(event)) {
           const eventTimeMs = Date.parse(event.eventTimeUtc);
@@ -274,6 +491,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
             document.cases.push(current);
             createdCases += 1;
             changed = true;
+            modifiedCases.set(current.caseId, current);
           }
 
           const affected = [...nearby, current].filter((item, index, all) =>
@@ -306,6 +524,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
             const evidenceChanged = prior !== JSON.stringify(item.evidence);
             if (evidenceChanged) {
               changed = true;
+              modifiedCases.set(item.caseId, item);
               if (item.caseId !== current.caseId) linkedCases += 1;
             }
           }
@@ -314,6 +533,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         if (changed) {
           document.revision += 1;
           document.updatedAtUtc = observedNowUtc;
+          await tryWriteSql(Array.from(modifiedCases.values()).map((c) => structuredClone(c)));
           atomicWriteJsonSync(casebookPath, document, {
             pretty: true,
             preserveBackup: true,
@@ -337,7 +557,8 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
           !Number.isInteger(limit) || limit < 1 || limit > 50) {
         throw new Error('Invalid point-in-time symbol evidence query');
       }
-      return withFileLock(casebookPath, () => {
+      return withFileLock(casebookPath, async () => {
+        await ensureHydratedLocked();
         const document = readDocument();
         const unique = new Map<string, AgentCaseEvidenceRef>();
         for (const item of document.cases) {
@@ -362,7 +583,8 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
     },
 
     async getStats(): Promise<{ revision: number; totalCases: number; evidenceLinks: number; scopes: number }> {
-      return withFileLock(casebookPath, () => {
+      return withFileLock(casebookPath, async () => {
+        await ensureHydratedLocked();
         const document = readDocument();
         const scopes = new Set(document.cases.map((item) => item.scopeType + ':' + item.scopeKey));
         return {
@@ -382,7 +604,8 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       if (!caseId || !eventId || !isAgentEventPriceContext(context) || context.eventId !== eventId) {
         throw new Error('Invalid price context attachment');
       }
-      return withFileLock(casebookPath, () => {
+      return withFileLock(casebookPath, async () => {
+        await ensureHydratedLocked();
         const document = readDocument();
         const target = document.cases.find((item) => item.caseId === caseId);
         if (!target || target.scopeType !== 'SYMBOL' || target.scopeKey !== context.symbol) return false;
@@ -400,6 +623,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         target.updatedAtUtc = now().toISOString();
         document.revision += 1;
         document.updatedAtUtc = target.updatedAtUtc;
+        await tryWriteSql([structuredClone(target)]);
         atomicWriteJsonSync(casebookPath, document, {
           pretty: true,
           preserveBackup: true,
@@ -417,7 +641,8 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Case list limit must be between 1 and 1000');
       if (!Number.isInteger(offset) || offset < 0 || offset > AGENT_EVENT_CASEBOOK_MAX_CASES) throw new Error('Case list offset is invalid');
       if (order !== 'newest' && order !== 'oldest') throw new Error('Case list order is invalid');
-      return withFileLock(casebookPath, () => {
+      return withFileLock(casebookPath, async () => {
+        await ensureHydratedLocked();
         const cases = readDocument().cases;
         const ordered = order === 'oldest' ? cases : [...cases].reverse();
         return ordered.slice(offset, offset + limit).map((item) => structuredClone(item));

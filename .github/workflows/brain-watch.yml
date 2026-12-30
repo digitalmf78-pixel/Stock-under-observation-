@@ -2,8 +2,8 @@ name: 24x7 Silent AI Brain Watch
 
 on:
   schedule:
-    # Market weekdays (Mon-Fri): Pre-market (08:50 IST = 03:20 UTC) & EOD (16:00 IST = 10:30 UTC)
-    - cron: '20 3 * * 1-5'
+    # Market weekdays (Mon-Fri): Pre-market (08:00 IST = 02:30 UTC) & EOD (16:00 IST = 10:30 UTC)
+    - cron: '30 2 * * 1-5'
     - cron: '30 10 * * 1-5'
     # Lightweight 6-hour announcement & risk watch
     - cron: '0 */6 * * *'

@@ -5,6 +5,11 @@ import type { DailyBhavRow } from '../src/types/trading.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
+import { isSqlDatabaseConfigured } from '../src/db/index.ts';
+import {
+  listAgentForecastLedgerEvents,
+  upsertAgentForecastLedgerEvents,
+} from '../src/db/aimiStore.ts';
 
 export const AGENT_FORECAST_LEDGER_PATH = path.join(
   process.cwd(), 'data', 'research', 'agent_forecast_ledger.json'
@@ -94,10 +99,28 @@ export interface AgentForecastLedgerDocument {
   events: AgentForecastLedgerEvent[];
 }
 
+export interface AgentForecastLedgerSqlPort {
+  listEvents(): Promise<AgentForecastLedgerEvent[]>;
+  upsertEvents(events: ReadonlyArray<AgentForecastLedgerEvent>): Promise<number>;
+}
+
+export interface AgentForecastLedgerHydrationResult {
+  status: 'SQL_HYDRATED' | 'LOCAL_BACKFILLED' | 'IN_SYNC' | 'FALLBACK_LOCAL';
+  totalEvents: number;
+  sqlWritten: number;
+  localUpdated: boolean;
+  error?: string;
+}
+
 export interface AgentForecastLedgerOptions {
   ledgerPath?: string;
   now?: () => Date;
   maxEvents?: number;
+  sqlStore?: AgentForecastLedgerSqlPort | null;
+}
+
+function safeSqlErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export interface AgentForecastCalibrationBin {
@@ -378,6 +401,19 @@ function validateIssue(input: AgentForecastIssue): void {
   if (expectedId !== input.forecastId) throw new Error('FORECAST_ID_MISMATCH');
 }
 
+function resolveDefaultSqlPort(
+  ledgerPath: string,
+  provided?: AgentForecastLedgerSqlPort | null,
+): AgentForecastLedgerSqlPort | null {
+  if (provided !== undefined) return provided;
+  if (path.resolve(ledgerPath) !== path.resolve(AGENT_FORECAST_LEDGER_PATH)) return null;
+  if (!isSqlDatabaseConfigured()) return null;
+  return {
+    listEvents: () => listAgentForecastLedgerEvents(),
+    upsertEvents: (events) => upsertAgentForecastLedgerEvents(events),
+  };
+}
+
 export function createAgentForecastLedger(options: AgentForecastLedgerOptions = {}) {
   const ledgerPath = options.ledgerPath ?? AGENT_FORECAST_LEDGER_PATH;
   const now = options.now ?? (() => new Date());
@@ -385,8 +421,153 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   const maxEvents = typeof requestedMaxEvents === 'number' && Number.isFinite(requestedMaxEvents)
     ? Math.min(AGENT_FORECAST_LEDGER_MAX_EVENTS, Math.max(100, Math.floor(requestedMaxEvents)))
     : AGENT_FORECAST_LEDGER_MAX_EVENTS;
+  const sqlStore = resolveDefaultSqlPort(ledgerPath, options.sqlStore);
 
   const nowUtc = () => now().toISOString();
+
+  async function tryWriteSql(events: ReadonlyArray<AgentForecastLedgerEvent>): Promise<void> {
+    if (!sqlStore || events.length === 0) return;
+    try {
+      await sqlStore.upsertEvents(events);
+    } catch (error) {
+      console.warn(`[agentForecastLedger] SQL upsert unavailable; using local JSON fallback: ${safeSqlErrorMessage(error)}`);
+    }
+  }
+
+  async function hydrateFromSql(): Promise<AgentForecastLedgerHydrationResult> {
+    return withFileLock(ledgerPath, async () => {
+      const stamp = nowUtc();
+      let localDoc: AgentForecastLedgerDocument | null = null;
+      let localReadErr: unknown = null;
+      try {
+        localDoc = loadDocument(ledgerPath, maxEvents, stamp);
+      } catch (error) {
+        localReadErr = error;
+      }
+
+      if (!sqlStore) {
+        if (localReadErr) throw localReadErr;
+        return {
+          status: 'FALLBACK_LOCAL',
+          totalEvents: localDoc?.events.length ?? 0,
+          sqlWritten: 0,
+          localUpdated: false,
+        };
+      }
+
+      let rawSqlEvents: AgentForecastLedgerEvent[] = [];
+      try {
+        rawSqlEvents = await sqlStore.listEvents();
+      } catch (error) {
+        if (localReadErr) throw localReadErr;
+        return {
+          status: 'FALLBACK_LOCAL',
+          totalEvents: localDoc?.events.length ?? 0,
+          sqlWritten: 0,
+          localUpdated: false,
+          error: safeSqlErrorMessage(error),
+        };
+      }
+
+      const validSqlEvents = rawSqlEvents
+        .filter(isLedgerEvent)
+        .sort(
+          (a, b) =>
+            a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
+            (a.eventType === 'ISSUED' ? 0 : 1) - (b.eventType === 'ISSUED' ? 0 : 1) ||
+            a.recordId.localeCompare(b.recordId),
+        );
+
+      if (localReadErr && validSqlEvents.length === 0) {
+        throw localReadErr;
+      }
+
+      const baseLocal = localDoc ?? emptyDocument(stamp);
+      const localIds = new Set(baseLocal.events.map((e) => e.recordId));
+      const sqlIds = new Set(validSqlEvents.map((e) => e.recordId));
+
+      const mergedByRecordId = new Map<string, AgentForecastLedgerEvent>();
+      for (const ev of validSqlEvents) mergedByRecordId.set(ev.recordId, ev);
+      for (const ev of baseLocal.events) mergedByRecordId.set(ev.recordId, ev);
+
+      const mergedEvents = Array.from(mergedByRecordId.values()).sort(
+        (a, b) =>
+          a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
+          (a.eventType === 'ISSUED' ? 0 : 1) - (b.eventType === 'ISSUED' ? 0 : 1) ||
+          a.recordId.localeCompare(b.recordId),
+      );
+      const lastEventUtc = mergedEvents.length > 0 ? mergedEvents[mergedEvents.length - 1]!.recordedAtUtc : stamp;
+      const mergedUpdatedAt = Date.parse(stamp) >= Date.parse(lastEventUtc) ? stamp : lastEventUtc;
+      const mergedDoc: AgentForecastLedgerDocument = {
+        schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+        revision: mergedEvents.length,
+        updatedAtUtc: mergedUpdatedAt,
+        events: mergedEvents,
+      };
+
+      let finalEvents = baseLocal.events;
+      let localUpdated = false;
+      let sqlUpserts: AgentForecastLedgerEvent[] = [];
+
+      if (isLedgerDocument(mergedDoc, maxEvents)) {
+        finalEvents = mergedEvents;
+        localUpdated = Boolean(localReadErr) || mergedEvents.some((e) => !localIds.has(e.recordId));
+        sqlUpserts = mergedEvents.filter((e) => !sqlIds.has(e.recordId));
+      } else {
+        // If merged conflicts, prefer valid SQL when local was empty/corrupt, else preserve valid local
+        const sqlLastUtc = validSqlEvents.length > 0 ? validSqlEvents[validSqlEvents.length - 1]!.recordedAtUtc : stamp;
+        const sqlDoc: AgentForecastLedgerDocument = {
+          schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+          revision: validSqlEvents.length,
+          updatedAtUtc: Date.parse(stamp) >= Date.parse(sqlLastUtc) ? stamp : sqlLastUtc,
+          events: validSqlEvents,
+        };
+        if ((localReadErr || baseLocal.events.length === 0) && validSqlEvents.length > 0 && isLedgerDocument(sqlDoc, maxEvents)) {
+          finalEvents = validSqlEvents;
+          localUpdated = true;
+        } else {
+          finalEvents = baseLocal.events;
+          sqlUpserts = baseLocal.events.filter((e) => !sqlIds.has(e.recordId));
+        }
+      }
+
+      let sqlWritten = 0;
+      if (sqlUpserts.length > 0) {
+        try {
+          sqlWritten = await sqlStore.upsertEvents(sqlUpserts);
+        } catch (error) {
+          console.warn(`[agentForecastLedger] SQL backfill failed; retaining local state: ${safeSqlErrorMessage(error)}`);
+        }
+      }
+
+      if (localUpdated && finalEvents.length > 0) {
+        const finalLastUtc = finalEvents[finalEvents.length - 1]!.recordedAtUtc;
+        const finalDoc: AgentForecastLedgerDocument = {
+          schemaVersion: AGENT_FORECAST_LEDGER_SCHEMA_VERSION,
+          revision: finalEvents.length,
+          updatedAtUtc: Date.parse(stamp) >= Date.parse(finalLastUtc) ? stamp : finalLastUtc,
+          events: finalEvents,
+        };
+        atomicWriteJsonSync(ledgerPath, finalDoc, { pretty: true, preserveBackup: true });
+      }
+
+      const status: AgentForecastLedgerHydrationResult['status'] =
+        localUpdated && sqlWritten === 0
+          ? 'SQL_HYDRATED'
+          : sqlWritten > 0 && !localUpdated
+            ? 'LOCAL_BACKFILLED'
+            : (localUpdated || sqlWritten > 0)
+              ? 'SQL_HYDRATED'
+              : 'IN_SYNC';
+
+      return {
+        status,
+        totalEvents: finalEvents.length,
+        sqlWritten,
+        localUpdated,
+      };
+    });
+  }
 
   const lifecyclePayloadHash = (event: AgentForecastLedgerEvent): string => {
     if (event.eventType === 'ISSUED') return stableHash(event.issue);
@@ -399,7 +580,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
   };
 
   async function appendEvent(event: AgentForecastLedgerEvent): Promise<{ event: AgentForecastLedgerEvent; duplicate: boolean }> {
-    return withFileLock(ledgerPath, () => {
+    return withFileLock(ledgerPath, async () => {
       const stamp = nowUtc();
       const doc = loadDocument(ledgerPath, maxEvents, stamp);
       const prior = doc.events.find((e) => e.recordId === event.recordId);
@@ -429,6 +610,8 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       if (Buffer.byteLength(JSON.stringify(next), 'utf8') > AGENT_FORECAST_LEDGER_MAX_BYTES) {
         throw new Error('FORECAST_LEDGER_SIZE_LIMIT_EXCEEDED');
       }
+      const forecastEvents = next.events.filter((e) => e.forecastId === event.forecastId);
+      await tryWriteSql(forecastEvents);
       atomicWriteJsonSync(ledgerPath, next, { pretty: true, preserveBackup: true });
       return { event, duplicate: false };
     });
@@ -677,7 +860,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
     return summaries.sort((a, b) => a.horizon - b.horizon || a.modelId.localeCompare(b.modelId) || a.modelVersion.localeCompare(b.modelVersion));
   }
 
-  return { issue, resolveFromBars, invalidate, supersede, read, list, calibrationSummaries };
+  return { issue, resolveFromBars, invalidate, supersede, read, list, calibrationSummaries, hydrateFromSql };
 }
 
 

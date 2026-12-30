@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+import { readJsonSafe, withFileLock } from './filePersistence.ts';
 import {
   agentEventCasebook,
   type AgentEventCaseRecord,
@@ -8,12 +8,21 @@ import {
   agentPriceContextProvider,
   type AgentEventPriceContext,
 } from './agentPriceContext.ts';
+import {
+  reconcileWorkerCheckpointSqlFirst,
+  resolveDefaultWorkerCheckpointSqlPort,
+  writeWorkerStateSqlFirst,
+  type WorkerCheckpointSqlMeta,
+  type WorkerCheckpointSqlPort,
+  type WorkerHydrationResult,
+} from './workerCheckpointSql.ts';
 
+const WORKER_NAME = 'agent_price_context_refresh';
 const DEFAULT_STATE_PATH = path.join(process.cwd(), 'data', 'research', 'agent_price_context_refresh_state.json');
 const DEFAULT_PAGE_SIZE = 100;
 const DEFAULT_MAX_EVALUATIONS = 20;
 
-interface RefreshState {
+export interface AgentPriceContextRefreshState {
   schemaVersion: 1;
   nextCaseOffset: number;
   nextEvidenceIndex: number;
@@ -24,6 +33,7 @@ interface RefreshState {
   lastCycleCompletedAtUtc: string | null;
   lastCycleStatus: 'NEVER_RUN' | 'RUNNING' | 'SUCCESS' | 'PARTIAL';
 }
+type RefreshState = AgentPriceContextRefreshState;
 
 export interface AgentPriceContextRefreshResult {
   status: 'SUCCESS' | 'PARTIAL';
@@ -52,6 +62,7 @@ export interface AgentPriceContextRefresherDependencies {
   casebook?: CasebookPort;
   provider?: PriceProviderPort;
   statePath?: string;
+  sqlStore?: WorkerCheckpointSqlPort<AgentPriceContextRefreshState> | null;
   pageSize?: number;
   maxEvaluations?: number;
   now?: () => Date;
@@ -94,16 +105,68 @@ function isRefreshState(value: unknown): value is RefreshState {
     ['NEVER_RUN', 'RUNNING', 'SUCCESS', 'PARTIAL'].includes(String(v.lastCycleStatus));
 }
 
+function parseOptionalDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+function extractRefreshMeta(state: RefreshState): WorkerCheckpointSqlMeta {
+  return {
+    lastSessionDate: null,
+    lastStatus: state.lastCycleStatus,
+    lastError: null,
+    lastStartedAt: parseOptionalDate(state.lastCycleStartedAtUtc),
+    lastCompletedAt: parseOptionalDate(state.lastCycleCompletedAtUtc),
+  };
+}
+
+function hasRefreshData(state: RefreshState): boolean {
+  return (
+    state.totalCycles > 0 ||
+    state.totalEvaluated > 0 ||
+    state.totalAttached > 0 ||
+    state.nextCaseOffset > 0 ||
+    state.nextEvidenceIndex > 0 ||
+    state.lastCycleStatus !== 'NEVER_RUN' ||
+    state.lastCycleStartedAtUtc !== null ||
+    state.lastCycleCompletedAtUtc !== null
+  );
+}
+
+function compareRefreshFreshness(a: RefreshState, b: RefreshState): number {
+  if (a.totalCycles !== b.totalCycles) return a.totalCycles - b.totalCycles;
+  if (a.totalEvaluated !== b.totalEvaluated) return a.totalEvaluated - b.totalEvaluated;
+  const tsA = Math.max(
+    Date.parse(a.lastCycleCompletedAtUtc ?? '') || 0,
+    Date.parse(a.lastCycleStartedAtUtc ?? '') || 0,
+  );
+  const tsB = Math.max(
+    Date.parse(b.lastCycleCompletedAtUtc ?? '') || 0,
+    Date.parse(b.lastCycleStartedAtUtc ?? '') || 0,
+  );
+  return tsA - tsB;
+}
+
 export function createAgentPriceContextRefresher(deps: AgentPriceContextRefresherDependencies = {}) {
   const casebook = deps.casebook ?? agentEventCasebook;
   const provider = deps.provider ?? agentPriceContextProvider;
   const statePath = deps.statePath ?? DEFAULT_STATE_PATH;
+  const sqlStore = resolveDefaultWorkerCheckpointSqlPort<RefreshState>(
+    WORKER_NAME,
+    statePath,
+    DEFAULT_STATE_PATH,
+    deps.sqlStore,
+  );
   const pageSize = deps.pageSize ?? DEFAULT_PAGE_SIZE;
   const maxEvaluations = deps.maxEvaluations ?? DEFAULT_MAX_EVALUATIONS;
   const now = deps.now ?? (() => new Date());
 
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 1000) throw new Error('Price-context page size must be between 1 and 1000');
   if (!Number.isInteger(maxEvaluations) || maxEvaluations < 1 || maxEvaluations > 100) throw new Error('Price-context evaluation batch must be between 1 and 100');
+
+  let sqlHydrated = false;
+  let hydratePromise: Promise<WorkerHydrationResult> | null = null;
 
   function readState(): RefreshState {
     return readJsonSafe(statePath, emptyState(), {
@@ -112,10 +175,46 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
     });
   }
 
-  async function saveState(state: RefreshState): Promise<void> {
-    await withFileLock(statePath, () => {
-      atomicWriteJsonSync(statePath, state, { pretty: true, preserveBackup: true, validate: isRefreshState });
+  async function writeStateSqlFirst(state: RefreshState): Promise<void> {
+    await writeWorkerStateSqlFirst({
+      workerLabel: 'agentPriceContextRefresh',
+      statePath,
+      state,
+      meta: extractRefreshMeta(state),
+      validate: isRefreshState,
+      sqlStore,
     });
+  }
+
+  async function saveState(state: RefreshState): Promise<void> {
+    await withFileLock(statePath, () => writeStateSqlFirst(state));
+  }
+
+  async function hydrateFromSql(): Promise<WorkerHydrationResult> {
+    if (hydratePromise) return hydratePromise;
+    hydratePromise = reconcileWorkerCheckpointSqlFirst<RefreshState>({
+      workerLabel: 'agentPriceContextRefresh',
+      statePath,
+      emptyState,
+      validate: isRefreshState,
+      sqlStore,
+      extractMeta: extractRefreshMeta,
+      compareFreshness: compareRefreshFreshness,
+      hasData: hasRefreshData,
+    })
+      .then((res) => {
+        sqlHydrated = true;
+        return res.hydration;
+      })
+      .finally(() => {
+        hydratePromise = null;
+      });
+    return hydratePromise;
+  }
+
+  async function ensureHydrated(): Promise<void> {
+    if (!sqlStore || sqlHydrated) return;
+    await hydrateFromSql();
   }
 
   let inFlight: Promise<AgentPriceContextRefreshResult> | null = null;
@@ -123,11 +222,12 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
   async function runCycle(): Promise<AgentPriceContextRefreshResult> {
     if (inFlight) return inFlight;
     inFlight = (async () => {
+      await ensureHydrated();
       const startedAtUtc = now().toISOString();
-      const state = await withFileLock(statePath, () => {
+      const state = await withFileLock(statePath, async () => {
         const current = readState();
         const next = { ...current, lastCycleStartedAtUtc: startedAtUtc, lastCycleStatus: 'RUNNING' as const };
-        atomicWriteJsonSync(statePath, next, { pretty: true, preserveBackup: true, validate: isRefreshState });
+        await writeStateSqlFirst(next);
         return next;
       });
       const errors: string[] = [];
@@ -225,6 +325,7 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
   }
 
   async function getStatus() {
+    await ensureHydrated();
     const [state, cases] = await Promise.all([
       withFileLock(statePath, () => readState()),
       casebook.getStats(),
@@ -232,7 +333,7 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
     return { ...state, cases };
   }
 
-  return { runCycle, getStatus };
+  return { runCycle, getStatus, hydrateFromSql };
 }
 
 export interface AgentPriceContextRefreshScheduler {
@@ -284,6 +385,10 @@ export function startAgentPriceContextRefreshScheduler(options: {
 }
 
 const defaultRefresher = createAgentPriceContextRefresher();
+
+export async function hydrateDefaultAgentPriceContextRefreshFromSql() {
+  return defaultRefresher.hydrateFromSql();
+}
 
 export async function getDefaultAgentPriceContextRefreshStatus() {
   return defaultRefresher.getStatus();
