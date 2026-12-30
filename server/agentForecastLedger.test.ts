@@ -309,6 +309,46 @@ test('all five approved horizons are accepted as separate forecast contracts', a
   }
 });
 
+test('concurrent incompatible terminal transitions are serialized and preserve a valid ledger', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const prior = makeIssue(1);
+    const newerBase = { ...makeIssue(1), modelVersion: 'v1.0.1', issuedAtUtc: '2026-01-05T11:05:00.000Z' };
+    const newer = { ...newerBase, forecastId: createAgentForecastId(newerBase) };
+    await ledger.issue(prior);
+    await ledger.issue(newer);
+    const results = await Promise.allSettled([
+      ledger.invalidate(prior.forecastId, 'CORPORATE_ACTION_DISCONTINUITY'),
+      ledger.supersede(prior.forecastId, newer.forecastId),
+    ]);
+    assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((item) => item.status === 'rejected').length, 1);
+    const persisted = ledger.read();
+    const terminal = persisted.events.filter((item) => item.forecastId === prior.forecastId && item.eventType !== 'ISSUED');
+    assert.equal(terminal.length, 1);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
+test('concurrent identical terminal retries remain idempotent', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({ ledgerPath: tmp.file, now: () => new Date('2026-01-05T12:00:00.000Z') });
+    const issue = makeIssue(1);
+    await ledger.issue(issue);
+    const results = await Promise.all([
+      ledger.invalidate(issue.forecastId, 'CORPORATE_ACTION_DISCONTINUITY'),
+      ledger.invalidate(issue.forecastId, 'CORPORATE_ACTION_DISCONTINUITY'),
+    ]);
+    assert.equal(results[0].recordId, results[1].recordId);
+    assert.equal(ledger.read().events.filter((item) => item.forecastId === issue.forecastId).length, 2);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
+
 test('invalidation is append-only and repeated identical invalidation is idempotent', async () => {
   const tmp = makeTmpLedger();
   try {
