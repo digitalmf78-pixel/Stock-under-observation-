@@ -551,6 +551,18 @@ export const BrainDepartmentsPanel: React.FC = () => {
                           <span className="font-semibold text-rose-800">Bear: </span>
                           <span className="text-slate-700">{d.bearCase}</span>
                         </div>
+                        {d.filingEvidence.length > 0 && (
+                          <div className="rounded border border-slate-200 bg-white px-2 py-1">
+                            <div className="font-semibold text-slate-700">PIT filing evidence</div>
+                            {d.filingEvidence.slice(0, 3).map((e, i) => (
+                              <div key={i} className="mt-1 text-[10px] text-slate-600">
+                                <span>{e.source ?? 'Source unavailable'} · {e.publishedAtUtc ?? 'Timestamp unavailable'} · {e.sourceVerification}</span>
+                                <div>{e.headline}</div>
+                                {e.sourceUrl && <a className="underline" href={e.sourceUrl} target="_blank" rel="noreferrer">Open source</a>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                         <div className="rounded border border-amber-200 bg-amber-50/70 px-2 py-1 text-slate-800">
                           <span className="font-semibold text-amber-900">Invalidation: </span>
                           {d.invalidatingTrigger}
@@ -842,7 +854,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
                       key={`${rf.symbol}-${idx}`}
                       className="rounded border border-rose-100 bg-rose-50/70 px-2 py-1 text-[11px] text-rose-900"
                     >
-                      <strong>{rf.symbol}</strong> ({rf.source}): {rf.headline}
+                      <div><strong>{rf.symbol}</strong> ({rf.source}): {rf.headline}</div>
+                      <div className="mt-0.5 text-[10px] text-rose-700">{rf.publishedAtUtc ?? 'Timestamp unavailable'} · {rf.sourceVerification}</div>
+                      {rf.sourceUrl && <a className="underline" href={rf.sourceUrl} target="_blank" rel="noreferrer">Open source</a>}
                     </div>
                   ))}
                 </div>
