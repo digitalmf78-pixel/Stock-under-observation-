@@ -2425,3 +2425,47 @@ test('same-session Silent Brain cache refreshes when forecast lifecycle or proba
   }
 });
 
+
+
+test('Brain Brief cache fails closed on corrupt primary without backup and never hydrates a different desk generation', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-corrupt-no-backup-'));
+  const originalKey = process.env.GEMINI_API_KEY;
+  try {
+    const file = path.join(tmpDir, 'brain_brief.json');
+    fs.writeFileSync(file, '{corrupt-primary', 'utf-8');
+    assert.throws(() => loadCachedBrainBrief(tmpDir), /BRAIN_BRIEF_CACHE_RECOVERY_REQUIRED/);
+    fs.rmSync(file, { force: true });
+
+    const sidecar = {
+      department: 'radarLogbookDesk',
+      lastProcessedSessionDate: '2026-12-29',
+      newTransitionSymbols: [],
+      totalObservations21d: 0,
+      observingCount: 0,
+      triggeredCount: 0,
+      newTransitionsTodayCount: 0,
+      t1HitCount: 0,
+      t2HitCount: 0,
+      slHitCount: 0,
+    };
+    fs.writeFileSync(path.join(tmpDir, 'radar_logbook_desk.json'), JSON.stringify(sidecar), 'utf-8');
+    process.env.GEMINI_API_KEY = 'present-in-current-runtime';
+    fs.writeFileSync(file, JSON.stringify({
+      schemaVersion: 1,
+      lastProcessedSessionDate: '2026-12-28',
+      lastUpdatedUtc: '2026-12-28T16:00:00.000Z',
+      marketRegime: 'NEUTRAL',
+      synthesisMode: 'DETERMINISTIC_FALLBACK',
+      executiveBrief: 'Persisted generation',
+      hasGeminiKey: false,
+      departments: {},
+    }), 'utf-8');
+    const cached = loadCachedBrainBrief(tmpDir);
+    assert.equal(cached.hasGeminiKey, false, 'runtime env must not overwrite persisted generation metadata');
+    assert.equal(cached.departments.radarLogbookDesk, null, 'a missing embedded desk must not be hydrated from a newer sidecar');
+  } finally {
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
