@@ -389,7 +389,8 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
     async attachPriceContext(
       caseId: string,
       eventId: string,
-      context: AgentEventPriceContext
+      context: AgentEventPriceContext,
+      correction?: { validatedEodDate: string; reason: 'FUTURE_AS_OF_DATE_CORRECTION' }
     ): Promise<boolean> {
       if (!caseId || !eventId || !isAgentEventPriceContext(context) || context.eventId !== eventId) {
         throw new Error('Invalid price context attachment');
@@ -402,7 +403,15 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         if (!evidence) return false;
         const previous = evidence.priceContext;
         if (previous?.asOfSessionDate &&
-            (!context.asOfSessionDate || context.asOfSessionDate < previous.asOfSessionDate)) return false;
+            (!context.asOfSessionDate || context.asOfSessionDate < previous.asOfSessionDate)) {
+          const provenFutureDateCorrection = Boolean(
+            correction?.reason === 'FUTURE_AS_OF_DATE_CORRECTION' &&
+            correction.validatedEodDate === context.asOfSessionDate &&
+            /^\d{4}-\d{2}-\d{2}$/.test(correction.validatedEodDate) &&
+            correction.validatedEodDate < previous.asOfSessionDate
+          );
+          if (!provenFutureDateCorrection) return false;
+        }
         if (context.sourceEventTimeUtc !== evidence.eventTimeUtc) return false;
         if (previous && JSON.stringify(previous) === JSON.stringify(context)) return false;
         evidence.priceContext = structuredClone(context);

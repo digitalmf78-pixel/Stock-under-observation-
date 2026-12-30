@@ -389,3 +389,62 @@ test('event ingested before forecast but linked into Casebook afterwards is excl
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('casebook permits only an explicitly proven correction of a future-dated price context', async () => {
+  const ctx = setup();
+  try {
+    const sourceEvent = event('future-correction', { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
+    await ctx.casebook.upsertEvent(sourceEvent);
+    const symbolCase = (await ctx.casebook.listCases()).find((item) => item.scopeType === 'SYMBOL')!;
+    const { buildAgentEventPriceContext } = await import('./agentPriceContext.ts');
+    const history = [
+      { date: '2026-12-25', symbol: 'ABC', series: 'EQ', prevClose: 99, open: 99, high: 101, low: 98, close: 100, avgPrice: 100, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null },
+      { date: '2026-12-29', symbol: 'ABC', series: 'EQ', prevClose: 100, open: 100, high: 102, low: 99, close: 101, avgPrice: 101, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null },
+    ] as const;
+    const future = buildAgentEventPriceContext(
+      { eventId: sourceEvent.eventId, eventTimeUtc: sourceEvent.eventTimeUtc }, 'ABC', history as never, '2026-12-30'
+    );
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, future), true);
+    const validated = buildAgentEventPriceContext(
+      { eventId: sourceEvent.eventId, eventTimeUtc: sourceEvent.eventTimeUtc }, 'ABC', history as never, '2026-12-29'
+    );
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, validated), false);
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, validated, {
+      validatedEodDate: '2026-12-29', reason: 'FUTURE_AS_OF_DATE_CORRECTION',
+    }), true);
+    const stored = (await ctx.casebook.listCases()).find((item) => item.caseId === symbolCase.caseId)?.evidence[0]?.priceContext;
+    assert.equal(stored?.asOfSessionDate, '2026-12-29');
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, validated, {
+      validatedEodDate: '2026-12-29', reason: 'FUTURE_AS_OF_DATE_CORRECTION',
+    }), false, 'same-date replay remains idempotent');
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('casebook does not roll back a valid newer price context or accept an ambiguous correction', async () => {
+  const ctx = setup();
+  try {
+    const sourceEvent = event('no-rollback', { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
+    await ctx.casebook.upsertEvent(sourceEvent);
+    const symbolCase = (await ctx.casebook.listCases()).find((item) => item.scopeType === 'SYMBOL')!;
+    const { buildAgentEventPriceContext } = await import('./agentPriceContext.ts');
+    const history = [
+      { date: '2026-12-25', symbol: 'ABC', series: 'EQ', prevClose: 99, open: 99, high: 101, low: 98, close: 100, avgPrice: 100, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null },
+      { date: '2026-12-30', symbol: 'ABC', series: 'EQ', prevClose: 100, open: 100, high: 102, low: 99, close: 101, avgPrice: 101, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null },
+    ] as const;
+    const newer = buildAgentEventPriceContext(
+      { eventId: sourceEvent.eventId, eventTimeUtc: sourceEvent.eventTimeUtc }, 'ABC', history as never, '2026-12-30'
+    );
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, newer), true);
+    const older = buildAgentEventPriceContext(
+      { eventId: sourceEvent.eventId, eventTimeUtc: sourceEvent.eventTimeUtc }, 'ABC', history as never, '2026-12-29'
+    );
+    assert.equal(await ctx.casebook.attachPriceContext(symbolCase.caseId, sourceEvent.eventId, older, {
+      validatedEodDate: '2026-12-28', reason: 'FUTURE_AS_OF_DATE_CORRECTION',
+    }), false);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

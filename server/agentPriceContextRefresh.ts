@@ -40,7 +40,12 @@ export interface AgentPriceContextRefreshResult {
 
 type CasebookPort = {
   listCases(limit?: number, offset?: number, order?: 'newest' | 'oldest'): Promise<AgentEventCaseRecord[]>;
-  attachPriceContext(caseId: string, eventId: string, context: AgentEventPriceContext): Promise<boolean>;
+  attachPriceContext(
+    caseId: string,
+    eventId: string,
+    context: AgentEventPriceContext,
+    correction?: { validatedEodDate: string; reason: 'FUTURE_AS_OF_DATE_CORRECTION' }
+  ): Promise<boolean>;
   getStats(): ReturnType<typeof agentEventCasebook.getStats>;
 };
 
@@ -191,7 +196,11 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
                 eventId: current.evidence.eventId,
                 eventTimeUtc: current.evidence.eventTimeUtc,
               }, current.item.scopeKey);
-              if (await casebook.attachPriceContext(current.item.caseId, current.evidence.eventId, context)) attached += 1;
+              const validatedEodDate = provider.getLatestValidatedSessionDate?.() ?? null;
+              const correction = context.asOfSessionDate && validatedEodDate === context.asOfSessionDate
+                ? { validatedEodDate, reason: 'FUTURE_AS_OF_DATE_CORRECTION' as const }
+                : undefined;
+              if (await casebook.attachPriceContext(current.item.caseId, current.evidence.eventId, context, correction)) attached += 1;
             } catch (error) {
               if (errors.length < 20) errors.push(
                 current.evidence.eventId + ': ' + (error instanceof Error ? error.message : String(error)).slice(0, 250)

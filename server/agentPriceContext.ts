@@ -300,6 +300,10 @@ export function createAgentPriceContextProvider(
     isReady(): boolean {
       return source.isLoaded?.() !== false && validIsoDate(source.getLatestValidatedSessionDate());
     },
+    getLatestValidatedSessionDate(): string | null {
+      const value = source.getLatestValidatedSessionDate();
+      return validIsoDate(value) ? value : null;
+    },
     evaluateEventSymbol(
       event: Pick<AgentEventRecord, 'eventId' | 'eventTimeUtc'>,
       symbol: string
