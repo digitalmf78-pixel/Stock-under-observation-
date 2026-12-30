@@ -1263,3 +1263,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added a 12 KiB serialized metadata ceiling. Normal metadata remains unchanged; oversized or non-serializable metadata is replaced with a bounded truncation summary (byte count when available, key count and up to 20 key names). The worker's own JSON state and cycle are not changed.
 - Added regression tests for a large diagnostic/error array and circular metadata.
 - Recorded as AIMI-24-87 in the consolidated remediation register. Exact-head CI has not yet run; no PASS is claimed. No runtime SQL write, migration, sync, deployment or publish was performed.
+
+
+## 2026-12-30 — AIMI-24-88 complete checkpoint envelope bound
+
+- Boundary review of AIMI-24-87 found that metadata could be below 12 KiB while the persisted JSON envelope exceeded 12 KiB after schema/status/count fields were appended.
+- Updated the projection to measure the complete serialized envelope and fall back to the bounded metadata summary when the envelope crosses 12 KiB.
+- Added a regression test using metadata just below the standalone limit. Exact-head CI pending; no live SQL write, migration, sync, deployment or publish was performed.
