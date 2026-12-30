@@ -120,7 +120,7 @@ function immutableContentHash(value: Pick<AgentEventInput, 'eventType' | 'source
     symbols: [...(value.symbols ?? [])].map((item) => item.toUpperCase()).sort(),
     sectors: [...(value.sectors ?? [])].map((item) => item.trim().toUpperCase()).sort(),
     sourceUrl: value.sourceUrl ?? null,
-    payload: value.payload,
+    payload: cloneJsonObject(value.payload),
   };
   return crypto.createHash('sha256').update(canonicalJson(content)).digest('hex');
 }
