@@ -957,3 +957,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - Latest PR head before this log entry: `b73d3e657c8264157c3ef57549f00e0edda5242d`.
 - CI: no exact-head workflow result has been verified for the latest code. Status remains CODED — CI PENDING. Do not mark any of these findings FIXED/VERIFIED until typecheck, lint, focused tests, full tests, build and exact-head CI pass.
 - PR #232 remains Draft/unmerged. No AI Studio sync/publish, live SQL operation, migration, or secret change.
+
+
+### 2026-12-30 — Latest exact-head verification check
+
+- Latest source-bearing head: `2cafa64dc5b359c2823d2701b1e222bba0481394`. PR metadata confirms Draft/open/unmerged.
+- The GitHub Actions run lookup and combined commit-status lookup returned no runs/statuses for this exact head. Historical CI on prior heads is not valid evidence for the new source changes.
+- AIMI-24-63 implementation computes canonical immutable content hash from persisted event fields at replay time (not a separate persisted hash field); exact replay is idempotent, changed content conflicts. `observedAtUtc` is excluded as volatile.
+- AIMI-24-62/63/64/65 remain CODED — CI PENDING. A GitHub connector commit did not expose a way to dispatch the existing workflows manually; no CI success is claimed.
+- PR #232 remains Draft/unmerged. No AI Studio sync/publish, SQL operation, migration or secret change.
