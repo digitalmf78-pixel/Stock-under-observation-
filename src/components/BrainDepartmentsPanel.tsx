@@ -255,6 +255,10 @@ interface BrainBriefResponse {
   anomalies: BrainAnomaly[];
   forecastContext?: BrainForecastContext | null;
   macroNewsEvidence?: Array<{ evidenceId: string; title: string; source: string; sourceUrl: string | null; publishedAtUtc: string; category: string; horizon: string; sentiment: string; freshnessStatus: string; positiveSectors: string[]; negativeSectors: string[] }>;
+  cycleType?: 'MORNING' | 'EOD' | 'RISK_REFRESH';
+  reportWindowStartUtc?: string | null;
+  reportWindowEndUtc?: string | null;
+  lastFullReportUpdatedUtc?: string | null;
   eventCasebookEvidence?: {
     status: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE'; asOfCutoffUtc: string; excludedCount: number;
     items: Array<{ eventId: string; eventType: string; source: string; sourceVerification: string; eventTimeUtc: string; observedAtUtc: string; ingestedAtUtc: string | null; casebookLinkedAtUtc: string | null; symbols: string[]; sectors: string[]; headline: string | null; sourceUrl: string | null; impactDirection: string; impactDirectionReason: string | null; verificationReason: string | null; macroFreshnessStatus: string | null }>;
@@ -452,7 +456,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
               </span>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
-              <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'}</span>
+              <span>Brain updated: {brief?.lastUpdatedUtc || 'UNAVAILABLE'} · Window {brief?.reportWindowStartUtc ?? 'N/A'} → {brief?.reportWindowEndUtc ?? 'N/A'}</span>
               <span>Announcements: {brief?.feedHealth?.announcements.status ?? 'UNAVAILABLE'}</span>
               <span>Macro News: {brief?.feedHealth?.macroNews.status ?? 'UNAVAILABLE'}{brief?.feedHealth?.macroNews.ageMinutes != null ? ' · ' + brief.feedHealth.macroNews.ageMinutes + 'm' : ''}</span>
               <span>Sector Rotation: {brief?.feedHealth?.sectorRotation?.status ?? 'UNAVAILABLE'}</span>
@@ -626,7 +630,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
           </div>
 
           <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Event Casebook Evidence</h3><span className="text-[10px] text-slate-500">{brief?.eventCasebookEvidence?.status ?? 'UNAVAILABLE'} · {brief?.eventCasebookEvidence?.items.length ?? 0} items · excluded {brief?.eventCasebookEvidence?.excludedCount ?? 0} · cutoff {brief?.eventCasebookEvidence?.asOfCutoffUtc ?? 'N/A'}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">Event Casebook Evidence · {brief?.cycleType ?? 'EOD'}</h3><span className="text-[10px] text-slate-500">{brief?.eventCasebookEvidence?.status ?? 'UNAVAILABLE'} · {brief?.eventCasebookEvidence?.items.length ?? 0} items · excluded {brief?.eventCasebookEvidence?.excludedCount ?? 0} · cutoff {brief?.eventCasebookEvidence?.asOfCutoffUtc ?? 'N/A'}</span></div>
             {(brief?.eventCasebookEvidence?.items ?? []).slice(0, 12).map((item) => (
               <div key={item.eventId} className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-[10px]">
                 <div className="font-semibold text-slate-800">{item.eventType} · {item.source} · {item.sourceVerification} · {item.impactDirection}</div>

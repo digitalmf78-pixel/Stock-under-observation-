@@ -132,7 +132,13 @@ export interface BrainAnomaly {
   detail: string;
 }
 
+export type BrainReportCycleType = 'MORNING' | 'EOD' | 'RISK_REFRESH';
+
 export interface BrainBriefSnapshot {
+  cycleType?: BrainReportCycleType;
+  reportWindowStartUtc?: string | null;
+  reportWindowEndUtc?: string | null;
+  lastFullReportUpdatedUtc?: string | null;
   schemaVersion: 1;
   lastProcessedSessionDate: string | null;
   lastUpdatedUtc: string;
@@ -447,6 +453,10 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           catalystShadowEvaluation:
             parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           forecastContext: isValidCachedAgentBrainForecastContext(parsed.forecastContext) ? parsed.forecastContext : null,
+          cycleType: ['MORNING', 'EOD', 'RISK_REFRESH'].includes(String(parsed.cycleType)) ? parsed.cycleType as BrainReportCycleType : 'EOD',
+          reportWindowStartUtc: typeof parsed.reportWindowStartUtc === 'string' ? parsed.reportWindowStartUtc : null,
+          reportWindowEndUtc: typeof parsed.reportWindowEndUtc === 'string' ? parsed.reportWindowEndUtc : null,
+          lastFullReportUpdatedUtc: typeof parsed.lastFullReportUpdatedUtc === 'string' ? parsed.lastFullReportUpdatedUtc : null,
           eventCasebookEvidence: isBrainRecord(parsed.eventCasebookEvidence) && Array.isArray(parsed.eventCasebookEvidence.items)
             ? parsed.eventCasebookEvidence as BrainBriefSnapshot['eventCasebookEvidence'] : undefined,
           macroNewsEvidence: Array.isArray(parsed.macroNewsEvidence) ? parsed.macroNewsEvidence as BrainBriefSnapshot['macroNewsEvidence'] : undefined,
@@ -476,6 +486,10 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
 
   return {
     schemaVersion: 1,
+    cycleType,
+    reportWindowStartUtc: reportWindow.reportWindowStartUtc,
+    reportWindowEndUtc: reportWindow.reportWindowEndUtc,
+    lastFullReportUpdatedUtc: reportWindow.lastFullReportUpdatedUtc,
     lastProcessedSessionDate: null,
     lastUpdatedUtc: '',
     marketRegime: 'UNAVAILABLE',
@@ -656,6 +670,24 @@ function buildDeterministicExecutiveBrief(params: {
       : ['• इस सत्र में कोई बड़ी असंगति नहीं मिली']),
   ];
   return lines.join('\n');
+}
+
+export function buildBrainReportWindow(
+  cycleType: BrainReportCycleType,
+  nowUtc: string,
+  previousFullReportUtc: string | null
+): { reportWindowStartUtc: string; reportWindowEndUtc: string; lastFullReportUpdatedUtc: string | null } {
+  const endMs = Date.parse(nowUtc);
+  const end = Number.isFinite(endMs) ? new Date(endMs).toISOString() : new Date().toISOString();
+  const priorMs = previousFullReportUtc ? Date.parse(previousFullReportUtc) : NaN;
+  const start = Number.isFinite(priorMs) && priorMs < Date.parse(end)
+    ? new Date(priorMs).toISOString()
+    : new Date(Date.parse(end) - 24 * 60 * 60 * 1000).toISOString();
+  return {
+    reportWindowStartUtc: start,
+    reportWindowEndUtc: end,
+    lastFullReportUpdatedUtc: cycleType === 'RISK_REFRESH' ? previousFullReportUtc : end,
+  };
 }
 
 export function buildMacroNewsEvidence(items: ReadonlyArray<MacroNewsItem>, asOfCutoffUtc: string): NonNullable<BrainBriefSnapshot['macroNewsEvidence']> {
@@ -923,13 +955,17 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
 }
 
 async function runSilentBrainCoordinatorUnlocked(
-  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean; cycleType?: BrainReportCycleType },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
   const force = Boolean(options?.force);
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
+  const cycleType: BrainReportCycleType = refreshRiskWatch ? 'RISK_REFRESH' : options?.cycleType ?? 'EOD';
   const previousBrief = loadCachedBrainBrief(brainDir);
+  const previousFullReportUtc = previousBrief.lastFullReportUpdatedUtc ??
+    (previousBrief.cycleType === 'RISK_REFRESH' ? null : previousBrief.reportWindowEndUtc ?? previousBrief.lastUpdatedUtc ?? null);
+  const reportWindow = buildBrainReportWindow(cycleType, now().toISOString(), previousFullReportUtc);
 
   // Every report cycle re-reads its evidence sources; a session-date-only fast path
   // can miss same-session Catalyst, announcement, macro and Casebook changes.
@@ -942,7 +978,11 @@ async function runSilentBrainCoordinatorUnlocked(
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
     const fallback: BrainBriefSnapshot = {
       ...previousBrief,
-      lastUpdatedUtc: new Date().toISOString(),
+      cycleType,
+      reportWindowStartUtc: reportWindow.reportWindowStartUtc,
+      reportWindowEndUtc: reportWindow.reportWindowEndUtc,
+      lastFullReportUpdatedUtc: previousFullReportUtc,
+      lastUpdatedUtc: now().toISOString(),
       synthesisMode: 'DETERMINISTIC_FALLBACK',
       executiveBrief: 'PARTIAL REPORT — core input loading failed. No fresh research was generated; prior desk snapshots remain unchanged with their original timestamps.',
       geminiSynthesis: { attempted: false, status: 'INPUTS_UNAVAILABLE', failureReason: reason },
@@ -963,7 +1003,7 @@ async function runSilentBrainCoordinatorUnlocked(
     return fallback;
   }
   const sessionDate = (inputs.sessionDate || '').trim();
-  const casebookCutoffUtc = new Date().toISOString();
+  const casebookCutoffUtc = reportWindow.reportWindowEndUtc;
   const eventCasebookEvidence = await loadPointInTimeCasebookEvidence(casebookCutoffUtc);
   const macroNewsEvidence = buildMacroNewsEvidence(inputs.macroNewsItems ?? [], casebookCutoffUtc);
   const forecastSymbols = Array.from(new Set(
@@ -1362,7 +1402,10 @@ async function runSilentBrainCoordinatorUnlocked(
 
       const compactSummary = {
         sessionDate,
-        macroNewsEvidence: macroNewsEvidence.slice(0, 20),
+        macroNewsEvidence: macroNewsEvidence.filter((item) => item.publishedAtUtc >= reportWindow.reportWindowStartUtc && item.publishedAtUtc <= reportWindow.reportWindowEndUtc).slice(0, 20),
+        cycleType,
+        reportWindowStartUtc: reportWindow.reportWindowStartUtc,
+        reportWindowEndUtc: reportWindow.reportWindowEndUtc,
         eventCasebookEvidence: {
           status: eventCasebookEvidence.status, asOfCutoffUtc: eventCasebookEvidence.asOfCutoffUtc,
           excludedCount: eventCasebookEvidence.excludedCount,
@@ -1552,7 +1595,7 @@ async function runSilentBrainCoordinatorUnlocked(
           ai.interactions.create(
             {
               model: BRAIN_MODEL,
-              input: `Write a crisp 3-4 sentence Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character evidenceId>] copied from eventCasebookEvidence.items or macroNewsEvidence. Never invent citations; if no matching evidenceId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
+              input: `Write a crisp 3-4 sentence ${cycleType === 'MORNING' ? 'Morning Intelligence' : cycleType === 'EOD' ? 'Market EOD' : 'Risk Watch'} Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character evidenceId>] copied from eventCasebookEvidence.items or macroNewsEvidence. Never invent citations; if no matching evidenceId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
               system_instruction:
                 'You are an institutional EOD research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality.',
               generation_config: { thinking_level: 'minimal' },
@@ -1706,7 +1749,7 @@ async function runSilentBrainCoordinatorUnlocked(
 
 /** Serialize all coordinator executions for the same Brain Brief store to prevent duplicate sends and snapshot races. */
 export function runSilentBrainCoordinator(
-  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean; cycleType?: BrainReportCycleType },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;

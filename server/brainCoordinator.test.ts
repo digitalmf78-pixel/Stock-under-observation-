@@ -21,7 +21,7 @@ import {
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { buildMacroNewsEvidence, loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiSynthesisNumbers } from './brainCoordinator.ts';
+import { buildBrainReportWindow, buildMacroNewsEvidence, loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiSynthesisNumbers } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -2601,4 +2601,18 @@ test('Gemini validator rejects unsupported event claims even when no Casebook or
   const result = validateGeminiSynthesisNumbers('A new corporate event will drive the stock higher.', {});
   assert.equal(result.valid, false);
   assert.equal(result.missingEvidenceCitation, true);
+});
+
+
+test('Morning, EOD and risk-refresh cycles use the previous full-report cutoff', () => {
+  const prior = '2026-12-29T10:30:00.000Z';
+  const morning = buildBrainReportWindow('MORNING', '2026-12-30T03:20:00.000Z', prior);
+  assert.equal(morning.reportWindowStartUtc, prior);
+  assert.equal(morning.lastFullReportUpdatedUtc, '2026-12-30T03:20:00.000Z');
+  const risk = buildBrainReportWindow('RISK_REFRESH', '2026-12-30T06:00:00.000Z', morning.lastFullReportUpdatedUtc);
+  assert.equal(risk.reportWindowStartUtc, '2026-12-30T03:20:00.000Z');
+  assert.equal(risk.lastFullReportUpdatedUtc, '2026-12-30T03:20:00.000Z');
+  const eod = buildBrainReportWindow('EOD', '2026-12-30T10:30:00.000Z', risk.lastFullReportUpdatedUtc);
+  assert.equal(eod.reportWindowStartUtc, '2026-12-30T03:20:00.000Z');
+  assert.equal(eod.lastFullReportUpdatedUtc, '2026-12-30T10:30:00.000Z');
 });

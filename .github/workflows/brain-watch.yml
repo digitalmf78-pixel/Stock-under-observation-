@@ -68,9 +68,11 @@ jobs:
           if [ "${{ inputs.force }}" = "true" ]; then
             bun x tsx scripts/run-brain-watch.mjs --force
           elif [ "${{ github.event.schedule }}" = "0 */6 * * *" ]; then
-            bun x tsx scripts/run-brain-watch.mjs --refresh-risk-watch --no-telegram
+            bun x tsx scripts/run-brain-watch.mjs --refresh-risk-watch --no-telegram --cycle=risk_refresh
+          elif [ "${{ github.event.schedule }}" = "20 3 * * 1-5" ]; then
+            bun x tsx scripts/run-brain-watch.mjs --cycle=morning
           else
-            bun x tsx scripts/run-brain-watch.mjs
+            bun x tsx scripts/run-brain-watch.mjs --cycle=eod
           fi
 
       - name: Upload Brain Brief artifact
