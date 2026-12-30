@@ -1196,3 +1196,16 @@ Branch: `audit/aimi-consolidated-remediation`
 - PIT-042 duplicates AIMI-24-45/46 (stale refresh/cache fingerprint) and AIMI-24-71 (Gemini fallback telemetry).
 - Source inspection confirms Forecast Ledger horizon outcomes use bars strictly after the baseline (futureRows.slice(0, horizon)); Price Context T+ labels must be aligned without changing the independent eventSessionReturnPct field.
 - No source code, tests, runtime, SQL rows, files, secrets, migration, workflow, merge, AI Studio sync, deployment, publish or billing change was performed. Draft PR #232 remains open, Draft and unmerged.
+
+
+## 2026-12-30 — AI Studio runtime verification reconciliation (AIMI-24-79..84)
+
+- Reviewed the user's strict read-only report for Cloud Run revision `ais-dev-26pwc3yzi2dskt6b5sdku4-00008-xv8`. Runtime Git SHA remains unavailable; exact source parity cannot be claimed.
+- AIMI-24-79: runtime generation had 11 UNAVAILABLE cycles, zero forecasts and no ledger because Scanner adapter did not provide rows. Source defect remains confirmed: blocked/insufficient non-throwing results advance the cursor and can allow same-session completion. No worker trigger was run.
+- AIMI-24-80: 344/344 non-null persisted Price Context records had T+1 equal to T0/event-session return; raw NSE Bhavcopy examples proved the actual first post-event session differed. Existing historical contexts require an explicit versioned/corrected recomputation plan; no live data rewrite.
+- AIMI-24-81: runtime had zero Brain Brief/desk .bak files. Corrupt-primary/no-backup path is caught and returned as a normal empty brief; GET can return HTTP 200. No file corruption test was attempted.
+- AIMI-24-82: runtime had 353/353 contexts with asOfSessionDate 2026-12-30 while validated EOD was 2026-12-29. The monotonic guard prevents a lower validated date from replacing the future value. This is a confirmed live data-correction blocker; no repair was performed.
+- AIMI-24-83: runtime cutoff hard-codes 10:00Z/15:30 IST for every session; calendar includes Muhurat session metadata with EOD 17:00. Resolve from validated session metadata.
+- PIT-041: all five sidecars and embedded brief matched the same generation at inspection time; no actual five-desk torn response was observed. However, lock-free reads and desk-first publication permit a torn fallback after interruption. Runtime also demonstrated a persisted 2026-12-29 brief enriched with later live Gemini-key/Catalyst/Sector Rotation/shortlist values. Recorded as distinct AIMI-24-84: hybrid-generation response without a shared generation/as-of identity.
+- Draft PR #232 contains the older validated-EOD accessor fixes for AIMI-24-40/41/42, but no fixes for AIMI-24-79..84 yet. Runtime SHA unavailable, so deployed parity remains unverified.
+- No application source/tests, runtime state, SQL data, secrets, migrations, workflows, deployment, AI Studio sync, publish, merge, or live data repair changed. Only this audit documentation and the consolidated remediation register were updated on the Draft PR branch.
