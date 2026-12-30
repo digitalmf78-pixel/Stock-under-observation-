@@ -56,6 +56,7 @@ export interface RawNewsSentimentInput {
   isBearishWarning?: boolean;
   source?: string | null;
   url?: string | null;
+  sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' | null;
 }
 
 export interface NormalizedTypedNewsItem {
@@ -71,6 +72,8 @@ export interface NormalizedTypedNewsItem {
   source: string;
   sourceRank: number;
   url: string | null;
+  publishedAtUtc?: string | null;
+  sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
 }
 
 export interface TypedNewsSentimentResult {
@@ -127,6 +130,10 @@ export interface SectorRotationSidecarEntry {
     weight: number;
     publishedAt: string;
     headline: string;
+    source?: string;
+    sourceUrl?: string | null;
+    publishedAtUtc?: string | null;
+    sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
   }>;
 }
 
@@ -158,6 +165,10 @@ export interface SectorRotationSidecarReport {
     weight: number;
     publishedAt: string;
     headline: string;
+    source?: string;
+    sourceUrl?: string | null;
+    publishedAtUtc?: string | null;
+    sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
   }>;
 }
 
@@ -464,7 +475,15 @@ export function normalizeTypedNewsSentiment(
       isBearishWarning: classified.isBearishWarning,
       source,
       sourceRank: srcRank,
-      url: typeof raw.url === 'string' && raw.url.trim() ? raw.url.trim() : null,
+      url: (() => {
+        try {
+          const url = new URL(String(raw.url ?? ''));
+          return url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 2048 ? url.toString() : null;
+        } catch { return null; }
+      })(),
+      publishedAtUtc: typeof raw.publishedAtUtc === 'string' && Number.isFinite(Date.parse(raw.publishedAtUtc))
+        ? new Date(raw.publishedAtUtc).toISOString() : null,
+      sourceVerification: raw.sourceVerification ?? 'UNVERIFIED',
     };
 
     const existing = dedupeMap.get(dedupeKey);
@@ -713,6 +732,10 @@ export function buildSectorRotationSidecar(params: {
         weight: it.weight,
         publishedAt: it.publishedAt,
         headline: it.headline,
+        source: it.source,
+        sourceUrl: it.url,
+        publishedAtUtc: it.publishedAtUtc ?? null,
+        sourceVerification: it.sourceVerification ?? 'UNVERIFIED',
       }));
 
     sectorEntries.push({
@@ -769,6 +792,10 @@ export function buildSectorRotationSidecar(params: {
       weight: it.weight,
       publishedAt: it.publishedAt,
       headline: it.headline,
+      source: it.source,
+      sourceUrl: it.url,
+      publishedAtUtc: it.publishedAtUtc ?? null,
+      sourceVerification: it.sourceVerification ?? 'UNVERIFIED',
     })),
   };
 }
@@ -849,6 +876,8 @@ export function buildSectorRotationSidecarFromSources(params: {
       sentiment: a.sentiment,
       source: a.exchange || a.source || 'FILING',
       url: a.attachmentUrl ?? null,
+      sourceVerification: a.verified === true && (a.source === 'NSE_FILING' || a.source === 'BSE_FILING')
+        ? 'OFFICIAL_PRIMARY' : 'UNVERIFIED',
     });
   }
 

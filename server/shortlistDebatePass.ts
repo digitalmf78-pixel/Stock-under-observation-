@@ -91,7 +91,7 @@ export interface ShortlistDebateItem {
   abstentionReason: string | null;
   bullCase: string;
   bearCase: string;
-  filingEvidence: Array<{
+  filingEvidence?: Array<{
     headline: string;
     publishedAtUtc: string | null;
     source: string | null;

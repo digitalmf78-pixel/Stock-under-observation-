@@ -161,8 +161,8 @@ export interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: MarketAnnouncementsResponse['items'][number]['source'] | 'UNAVAILABLE';
-    sourceUrl: string | null;
-    sourceVerification: 'OFFICIAL_PRIMARY' | 'UNVERIFIED';
+    sourceUrl?: string | null;
+    sourceVerification?: 'OFFICIAL_PRIMARY' | 'UNVERIFIED';
     verified: boolean;
   }>;
   findings: string[];

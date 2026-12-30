@@ -2502,3 +2502,26 @@ test('shortlist debate never asserts no negative filing when exchange coverage i
   assert.match(completeEmpty.bullCase, /no negative filing/i);
   assert.equal(completeEmpty.evidenceStatus, 'COMPLETE');
 });
+
+
+test('shortlist debate preserves verified filing source URL and exact UTC publication time', () => {
+  const result = evaluateShortlistDebateCandidate({
+    symbol: 'ABC',
+    asOfDate: '2026-12-29',
+    rvol: 1.5,
+    delivPer: 65,
+    avwapState: 'ABOVE_AVWAP',
+    filingDataStatus: 'VERIFIED_FILING',
+    verifiedFilings: [{
+      headline: 'ABC receives a new order',
+      publishedAtUtc: '2026-12-28T10:15:30.000Z',
+      source: 'NSE_FILING',
+      exchange: 'NSE',
+      sourceUrl: 'https://nsearchives.nseindia.in/content/filings/abc.pdf',
+      sourceVerification: 'OFFICIAL_PRIMARY',
+    }],
+  });
+  assert.equal(result.filingEvidence?.[0]?.publishedAtUtc, '2026-12-28T10:15:30.000Z');
+  assert.equal(result.filingEvidence?.[0]?.sourceUrl, 'https://nsearchives.nseindia.in/content/filings/abc.pdf');
+  assert.equal(result.filingEvidence?.[0]?.sourceVerification, 'OFFICIAL_PRIMARY');
+});

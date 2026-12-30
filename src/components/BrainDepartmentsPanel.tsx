@@ -124,8 +124,8 @@ interface SectorWatchDeskSnapshot {
     headline: string;
     publishedAtUtc: string | null;
     source: string;
-    sourceUrl: string | null;
-    sourceVerification: 'OFFICIAL_PRIMARY' | 'UNVERIFIED';
+    sourceUrl?: string | null;
+    sourceVerification?: 'OFFICIAL_PRIMARY' | 'UNVERIFIED';
     verified?: boolean;
   }>;
   findings: string[];
@@ -267,7 +267,7 @@ interface BrainBriefResponse {
       abstentionReason: string | null;
       bullCase: string;
       bearCase: string;
-      filingEvidence: Array<{ headline: string; publishedAtUtc: string | null; source: string | null; exchange: string | null; sourceUrl: string | null; sourceVerification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' }>;
+      filingEvidence?: Array<{ headline: string; publishedAtUtc: string | null; source: string | null; exchange: string | null; sourceUrl: string | null; sourceVerification: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED' }>;
       invalidatingTrigger: string;
       invalidatingPriceFloor: number | null;
       verdict: 'PROCEED_CAUTIOUS' | 'SHADOW_ONLY' | 'NO_TRADE_WAIT';
@@ -551,10 +551,10 @@ export const BrainDepartmentsPanel: React.FC = () => {
                           <span className="font-semibold text-rose-800">Bear: </span>
                           <span className="text-slate-700">{d.bearCase}</span>
                         </div>
-                        {d.filingEvidence.length > 0 && (
+                        {(d.filingEvidence ?? []).length > 0 && (
                           <div className="rounded border border-slate-200 bg-white px-2 py-1">
                             <div className="font-semibold text-slate-700">PIT filing evidence</div>
-                            {d.filingEvidence.slice(0, 3).map((e, i) => (
+                            {(d.filingEvidence ?? []).slice(0, 3).map((e, i) => (
                               <div key={i} className="mt-1 text-[10px] text-slate-600">
                                 <span>{e.source ?? 'Source unavailable'} · {e.publishedAtUtc ?? 'Timestamp unavailable'} · {e.sourceVerification}</span>
                                 <div>{e.headline}</div>
