@@ -456,7 +456,9 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           cycleType: ['MORNING', 'EOD', 'RISK_REFRESH'].includes(String(parsed.cycleType)) ? parsed.cycleType as BrainReportCycleType : 'EOD',
           reportWindowStartUtc: typeof parsed.reportWindowStartUtc === 'string' ? parsed.reportWindowStartUtc : null,
           reportWindowEndUtc: typeof parsed.reportWindowEndUtc === 'string' ? parsed.reportWindowEndUtc : null,
-          lastFullReportUpdatedUtc: typeof parsed.lastFullReportUpdatedUtc === 'string' ? parsed.lastFullReportUpdatedUtc : null,
+          lastFullReportUpdatedUtc: typeof parsed.lastFullReportUpdatedUtc === 'string'
+            ? parsed.lastFullReportUpdatedUtc
+            : parsed.cycleType === undefined && typeof parsed.lastUpdatedUtc === 'string' ? parsed.lastUpdatedUtc : null,
           eventCasebookEvidence: isBrainRecord(parsed.eventCasebookEvidence) && Array.isArray(parsed.eventCasebookEvidence.items)
             ? parsed.eventCasebookEvidence as BrainBriefSnapshot['eventCasebookEvidence'] : undefined,
           macroNewsEvidence: Array.isArray(parsed.macroNewsEvidence) ? parsed.macroNewsEvidence as BrainBriefSnapshot['macroNewsEvidence'] : undefined,
@@ -963,8 +965,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const cycleType: BrainReportCycleType = refreshRiskWatch ? 'RISK_REFRESH' : options?.cycleType ?? 'EOD';
   const previousBrief = loadCachedBrainBrief(brainDir);
-  const previousFullReportUtc = previousBrief.lastFullReportUpdatedUtc ??
-    (previousBrief.cycleType === 'RISK_REFRESH' ? null : previousBrief.reportWindowEndUtc ?? previousBrief.lastUpdatedUtc ?? null);
+  const previousFullReportUtc = previousBrief.lastFullReportUpdatedUtc ?? null;
   const reportWindow = buildBrainReportWindow(cycleType, now().toISOString(), previousFullReportUtc);
 
   // Every report cycle re-reads its evidence sources; a session-date-only fast path
