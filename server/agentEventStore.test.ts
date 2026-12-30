@@ -382,3 +382,48 @@ test('event store refuses terminal eviction when the immutable dedupe index is f
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('event store rejects identities duplicated between active events and dedupe tombstones', async () => {
+  const ctx = setup(1);
+  try {
+    const first = await ctx.store.ingest(event());
+    const claimed = await ctx.store.claimPending('cross-index-worker', { limit: 1 });
+    assert.equal(claimed.length, 1);
+    assert.equal(await ctx.store.acknowledge(first.event.eventId, 'cross-index-worker'), true);
+    await ctx.store.ingest(event({ sourceEventId: 'article-002' }));
+
+    const raw = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as {
+      events: Array<Record<string, unknown>>;
+      dedupeTombstones: Array<Record<string, unknown>>;
+    };
+    const tombstone = raw.dedupeTombstones.find((item) => item.eventId === first.event.eventId);
+    assert.ok(tombstone);
+    raw.events.push({
+      schemaVersion: 1,
+      eventId: tombstone.eventId,
+      dedupeKey: tombstone.dedupeKey,
+      eventType: tombstone.eventType,
+      source: tombstone.source,
+      sourceEventId: tombstone.sourceEventId,
+      eventTimeUtc: tombstone.eventTimeUtc,
+      observedAtUtc: tombstone.observedAtUtc,
+      ingestedAtUtc: tombstone.ingestedAtUtc,
+      symbols: [],
+      sectors: [],
+      sourceUrl: null,
+      payload: {},
+      status: tombstone.status,
+      attemptCount: tombstone.attemptCount,
+      lastError: tombstone.lastError,
+      processedAtUtc: tombstone.processedAtUtc,
+      leaseOwner: null,
+      leaseExpiresAtUtc: null,
+      nextAttemptAtUtc: null,
+    });
+    fs.writeFileSync(ctx.storePath, JSON.stringify(raw), 'utf8');
+
+    await assert.rejects(() => ctx.store.listPending(), /corrupted JSON store|schema/i);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
