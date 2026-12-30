@@ -738,26 +738,35 @@ export function mergeAndDeduplicateBulkBlockDeals(
       clientName === 'Institutional / Client' ||
       clientName === '-';
     const missingReasons: string[] = [];
+    const addReason = (reason: string) => {
+      const normalized = reason.trim().replace(/[.]+$/, '');
+      if (normalized && !missingReasons.some((item) => item.toLowerCase() === normalized.toLowerCase())) {
+        missingReasons.push(normalized);
+      }
+    };
     if (raw.verificationStatus === 'UNVERIFIED') {
-      missingReasons.push(raw.verificationNote || 'unverified source disclosure');
+      const priorNote = String(raw.verificationNote || '').replace(/^NSE disclosure unverified:\s*/i, '');
+      const priorReasons = priorNote.split(';').map((reason) => reason.trim()).filter(Boolean);
+      if (priorReasons.length) priorReasons.forEach(addReason);
+      else addReason('unverified source disclosure');
     }
     if (buySell === 'UNVERIFIED') {
-      missingReasons.push('missing BUY/SELL side attribution');
+      addReason('missing BUY/SELL side attribution');
     }
     if (tradePrice <= 0) {
-      missingReasons.push('missing or non-positive trade price');
+      addReason('missing or non-positive trade price');
     }
     if (symbol.startsWith('BSE:')) {
-      missingReasons.push('unmapped BSE symbol');
+      addReason('unmapped BSE symbol');
     }
     if (isClientUnknown) {
-      missingReasons.push('missing or UNKNOWN participant disclosure');
+      addReason('missing or UNKNOWN participant disclosure');
     }
 
     const verificationStatus: 'VERIFIED' | 'UNVERIFIED' =
       missingReasons.length === 0 ? 'VERIFIED' : 'UNVERIFIED';
     const verificationNote =
-      missingReasons.length > 0 ? missingReasons.join('; ') : raw.verificationNote;
+      missingReasons.length > 0 ? `NSE disclosure unverified: ${missingReasons.join('; ')}.` : raw.verificationNote;
 
     const valueCr = Number(((quantity * tradePrice) / 1e7).toFixed(4));
     const trancheSeq =

@@ -5,6 +5,7 @@ import {
   hasCurrentCatalystNewsCoverage,
   mergeCatalystNewsCacheState,
   resolveBseScripCode,
+  mergeAndDeduplicateBulkBlockDeals,
 } from './catalystFetcher.ts';
 
 test('per-stock BSE announcements fetch every page reported by the exchange row count', async () => {
@@ -206,4 +207,31 @@ test('BSE symbol lookup with no exact match is explicitly not applicable and doe
   assert.equal(result.scripCode, '');
   assert.equal(result.items.length, 0);
   assert.equal(result.sourceStatus, 'NOT_APPLICABLE');
+});
+
+
+test('bulk/block verification notes remain stable across repeated normalization passes', () => {
+  const input = [{
+    date: '2026-12-24',
+    dealType: 'BULK',
+    symbol: 'ABC',
+    clientName: 'UNKNOWN',
+    buySell: 'UNVERIFIED',
+    quantity: 100000,
+    tradePrice: 0,
+    valueCr: 0,
+    exchange: 'NSE',
+    verificationStatus: 'UNVERIFIED',
+    verificationNote: 'NSE disclosure unverified: missing participant disclosure.',
+  }] as any;
+  const once = mergeAndDeduplicateBulkBlockDeals([], input, '2026-12-24');
+  const twice = mergeAndDeduplicateBulkBlockDeals(once, [], '2026-12-24');
+  const thrice = mergeAndDeduplicateBulkBlockDeals(twice, [], '2026-12-24');
+  assert.equal(once.length, 1);
+  assert.equal(twice.length, 1);
+  assert.equal(thrice.length, 1);
+  assert.equal(thrice[0]?.verificationStatus, 'UNVERIFIED');
+  assert.equal(thrice[0]?.verificationNote, twice[0]?.verificationNote);
+  assert.equal(thrice[0]?.verificationNote, once[0]?.verificationNote);
+  assert.ok((thrice[0]?.verificationNote?.length ?? 0) < 200);
 });
