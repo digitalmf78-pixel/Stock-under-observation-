@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 1966,
-  "updatedAtUtc": "2026-12-30T12:29:30.656Z",
+  "revision": 1967,
+  "updatedAtUtc": "2026-12-30T14:40:40.974Z",
   "cases": [
     {
       "schemaVersion": 1,
@@ -235062,6 +235062,44 @@
       "lastEventTimeUtc": "2024-10-07T07:00:00.000Z",
       "lastObservedAtUtc": "2026-12-30T12:25:34.967Z",
       "updatedAtUtc": "2026-12-30T12:29:30.656Z",
+      "assessmentStatus": "EVIDENCE_LINKED",
+      "causalStatus": "NOT_ESTABLISHED"
+    },
+    {
+      "schemaVersion": 1,
+      "caseId": "a7a11919167c229e807c0d73514d8d085415a14d4ec6ef95cbe2c429f240242d",
+      "scopeType": "SYMBOL",
+      "scopeKey": "EIMCOELECO",
+      "symbols": [
+        "EIMCOELECO"
+      ],
+      "sectors": [],
+      "anchorEventId": "70b7fe63ffcb0e562bc5c66fc54cb824077851d3dc54c1783f1d196cb91cf221",
+      "evidence": [
+        {
+          "eventId": "70b7fe63ffcb0e562bc5c66fc54cb824077851d3dc54c1783f1d196cb91cf221",
+          "eventType": "NEWS_ITEM",
+          "source": "STOCK_NEWS",
+          "eventTimeUtc": "2017-07-23T15:05:30.000Z",
+          "observedAtUtc": "2026-12-30T13:36:56.605Z",
+          "ingestedAtUtc": "2026-12-30T13:37:26.152Z",
+          "casebookLinkedAtUtc": "2026-12-30T14:40:40.974Z",
+          "sourceUrl": "https://news.google.com/rss/articles/CBMiYEFVX3lxTFBJVy1zdmhNV1RQUUYwczYzM3ZBS1ZMbHl3VVpBV1FOMzROaXFwMHB4VW95WmRCMEFaLXhtNVZXcDBka3NacmRWUFJHbll5TjdzTzBGZlhlVWd3dlJLcDZNdw?oc=5",
+          "headline": "EIMCOELECO Stock Price and Chart — NSE:EIMCOELECO",
+          "sourceVerification": "UNVERIFIED",
+          "impactDirection": "UNKNOWN",
+          "impactDirectionBasis": "UNAVAILABLE",
+          "impactDirectionReason": "Neutral classification does not establish a positive or negative company-impact direction.",
+          "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+          "eventCategory": "NEWS",
+          "stale": false,
+          "unsafeOrMissingSourceUrl": false
+        }
+      ],
+      "firstEventTimeUtc": "2017-07-23T15:05:30.000Z",
+      "lastEventTimeUtc": "2017-07-23T15:05:30.000Z",
+      "lastObservedAtUtc": "2026-12-30T13:36:56.605Z",
+      "updatedAtUtc": "2026-12-30T14:40:40.974Z",
       "assessmentStatus": "EVIDENCE_LINKED",
       "causalStatus": "NOT_ESTABLISHED"
     }

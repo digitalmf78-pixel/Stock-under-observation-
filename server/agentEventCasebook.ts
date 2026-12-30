@@ -254,6 +254,14 @@ function mergeCaseRecords(localCase: AgentEventCaseRecord, sqlCase: AgentEventCa
     const mergedRef = structuredClone(
       ref.observedAtUtc > existing.observedAtUtc ? ref : existing,
     );
+    const earliestLink =
+      ref.casebookLinkedAtUtc && existing.casebookLinkedAtUtc
+        ? (ref.casebookLinkedAtUtc <= existing.casebookLinkedAtUtc ? ref.casebookLinkedAtUtc : existing.casebookLinkedAtUtc)
+        : (existing.casebookLinkedAtUtc ?? ref.casebookLinkedAtUtc);
+    if (earliestLink) mergedRef.casebookLinkedAtUtc = earliestLink;
+    const preservedIngest = existing.ingestedAtUtc ?? ref.ingestedAtUtc;
+    if (preservedIngest) mergedRef.ingestedAtUtc = preservedIngest;
+
     const localPc = ref.priceContext;
     const sqlPc = existing.priceContext;
     if (localPc && sqlPc) {
@@ -269,8 +277,14 @@ function mergeCaseRecords(localCase: AgentEventCaseRecord, sqlCase: AgentEventCa
     .sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId))
     .slice(0, AGENT_EVENT_CASE_MAX_EVIDENCE);
   const times = mergedEvidence.map((ref) => Date.parse(ref.eventTimeUtc));
+  const anchorSource = localCase.firstEventTimeUtc <= sqlCase.firstEventTimeUtc ? localCase : sqlCase;
+  const mergedSymbols = Array.from(new Set([...sqlCase.symbols, ...localCase.symbols]));
+  const mergedSectors = Array.from(new Set([...sqlCase.sectors, ...localCase.sectors]));
   return {
     ...structuredClone(localCase.updatedAtUtc >= sqlCase.updatedAtUtc ? localCase : sqlCase),
+    anchorEventId: anchorSource.anchorEventId,
+    symbols: mergedSymbols,
+    sectors: mergedSectors,
     evidence: mergedEvidence,
     firstEventTimeUtc: new Date(Math.min(...times)).toISOString(),
     lastEventTimeUtc: new Date(Math.max(...times)).toISOString(),
@@ -333,11 +347,13 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
     }
 
     let sqlCases: AgentEventCaseRecord[] = [];
+    let corruptSqlCount = 0;
     try {
       const rawSqlCases = await sqlStore.listCases();
       sqlCases = rawSqlCases.filter(isCaseRecord);
+      corruptSqlCount = rawSqlCases.length - sqlCases.length;
     } catch (error) {
-      hydratedOnce = true;
+      hydratedOnce = false;
       if (localReadErr) throw localReadErr;
       return {
         status: 'FALLBACK_LOCAL',
@@ -345,6 +361,18 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         sqlWritten: 0,
         localUpdated: false,
         error: safeSqlErrorMessage(error),
+      };
+    }
+
+    if (corruptSqlCount > 0 && sqlCases.length === 0) {
+      hydratedOnce = false;
+      if (localReadErr) throw localReadErr;
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalCases: localDoc?.cases.length ?? 0,
+        sqlWritten: 0,
+        localUpdated: false,
+        error: `CORRUPT_SQL_CASES:${corruptSqlCount}`,
       };
     }
 
@@ -388,11 +416,16 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       .slice(-maxCases);
 
     let sqlWritten = 0;
+    let backfillError: string | undefined;
     if (sqlUpserts.length > 0) {
       try {
         sqlWritten = await sqlStore.upsertCases(sqlUpserts);
+        if (sqlWritten < sqlUpserts.length) {
+          backfillError = `PARTIAL_SQL_BACKFILL:${sqlWritten}/${sqlUpserts.length}`;
+        }
       } catch (error) {
-        console.warn(`[agentEventCasebook] SQL backfill failed; retaining local state: ${safeSqlErrorMessage(error)}`);
+        backfillError = safeSqlErrorMessage(error);
+        console.warn(`[agentEventCasebook] SQL backfill failed; retaining local state: ${backfillError}`);
       }
     }
 
@@ -410,7 +443,19 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       });
     }
 
-    hydratedOnce = true;
+    const verifiedComplete = !backfillError && corruptSqlCount === 0;
+    hydratedOnce = verifiedComplete;
+
+    if (!verifiedComplete) {
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalCases: boundedCases.length,
+        sqlWritten,
+        localUpdated,
+        error: backfillError ?? `CORRUPT_SQL_CASES:${corruptSqlCount}`,
+      };
+    }
+
     const status: AgentEventCasebookHydrationResult['status'] =
       localUpdated && sqlWritten === 0
         ? 'SQL_HYDRATED'

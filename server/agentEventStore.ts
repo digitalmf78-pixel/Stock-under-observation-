@@ -278,11 +278,13 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
     }
 
     let sqlEvents: AgentEventRecord[] = [];
+    let corruptSqlCount = 0;
     try {
       const rawSqlEvents = await sqlStore.listEvents();
       sqlEvents = rawSqlEvents.filter(isAgentEventRecord);
+      corruptSqlCount = rawSqlEvents.length - sqlEvents.length;
     } catch (error) {
-      hydratedOnce = true;
+      hydratedOnce = false;
       if (localReadErr) throw localReadErr;
       return {
         status: 'FALLBACK_LOCAL',
@@ -290,6 +292,18 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         sqlWritten: 0,
         localUpdated: false,
         error: safeSqlErrorMessage(error),
+      };
+    }
+
+    if (corruptSqlCount > 0 && sqlEvents.length === 0) {
+      hydratedOnce = false;
+      if (localReadErr) throw localReadErr;
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalEvents: localStore?.events.length ?? 0,
+        sqlWritten: 0,
+        localUpdated: false,
+        error: `CORRUPT_SQL_EVENTS:${corruptSqlCount}`,
       };
     }
 
@@ -343,11 +357,16 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
     }
 
     let sqlWritten = 0;
+    let backfillError: string | undefined;
     if (sqlUpserts.length > 0) {
       try {
         sqlWritten = await sqlStore.upsertEvents(sqlUpserts);
+        if (sqlWritten < sqlUpserts.length) {
+          backfillError = `PARTIAL_SQL_BACKFILL:${sqlWritten}/${sqlUpserts.length}`;
+        }
       } catch (error) {
-        console.warn(`[agentEventStore] SQL backfill failed; retaining local state: ${safeSqlErrorMessage(error)}`);
+        backfillError = safeSqlErrorMessage(error);
+        console.warn(`[agentEventStore] SQL backfill failed; retaining local state: ${backfillError}`);
       }
     }
 
@@ -365,7 +384,19 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       });
     }
 
-    hydratedOnce = true;
+    const verifiedComplete = !backfillError && corruptSqlCount === 0;
+    hydratedOnce = verifiedComplete;
+
+    if (!verifiedComplete) {
+      return {
+        status: 'FALLBACK_LOCAL',
+        totalEvents: mergedEvents.length,
+        sqlWritten,
+        localUpdated,
+        error: backfillError ?? `CORRUPT_SQL_EVENTS:${corruptSqlCount}`,
+      };
+    }
+
     const status: AgentEventHydrationResult['status'] =
       localUpdated && sqlWritten === 0
         ? 'SQL_HYDRATED'

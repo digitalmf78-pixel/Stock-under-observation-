@@ -199,7 +199,7 @@ export function createAgentForecastLifecycleWorker(
       hasData: hasLifecycleData,
     })
       .then((res) => {
-        sqlHydrated = true;
+        sqlHydrated = res.hydration.status !== 'FALLBACK_LOCAL';
         return res.hydration;
       })
       .finally(() => {

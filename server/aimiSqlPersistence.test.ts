@@ -7,6 +7,7 @@ import test from 'node:test';
 import type { DailyBhavRow, RadarLogbookEntry, RadarLogbookResponse } from '../src/types/trading.ts';
 import { isSqlDatabaseConfigured } from '../src/db/index.ts';
 import * as dbSchema from '../src/db/schema.ts';
+import { mergeImmutableForecastEvents } from '../src/db/aimiStore.ts';
 import {
   createAgentEventCasebook,
   type AgentEventCaseRecord,
@@ -786,3 +787,303 @@ test('hydrateAllAimiStoresFromSql skips when SQL unconfigured and isolates per-s
   assert.equal(ran.brainBrief?.status, 'SQL_HYDRATED');
   assert.equal(ran.forecastLifecycleWorker?.status, 'SQL_HYDRATED');
 });
+
+test('Step 2 audit: schema exports complete column contract for all 5 AIMI tables', () => {
+  const colsOf = (table: object) => Object.keys(table);
+  for (const col of [
+    'eventKey', 'eventId', 'eventType', 'symbol', 'asOfDate', 'source', 'sourceEventId',
+    'eventTimeUtc', 'observedAtUtc', 'ingestedAtUtc', 'symbolsJson', 'sectorsJson',
+    'sourceUrl', 'severity', 'status', 'attemptCount', 'lastError', 'processedAtUtc',
+    'leaseOwner', 'leaseExpiresAtUtc', 'nextAttemptAtUtc', 'payloadJson', 'recordJson',
+  ]) {
+    assert.ok(colsOf(dbSchema.aimiEvents).includes(col), `aimiEvents missing ${col}`);
+  }
+  for (const col of [
+    'caseKey', 'caseId', 'scopeType', 'scopeKey', 'anchorEventId', 'symbol', 'spikeDate',
+    'catalystTag', 'catalystVerified', 'evidenceCount', 'firstEventTimeUtc', 'lastEventTimeUtc',
+    'lastObservedAtUtc', 'sourceUpdatedAtUtc', 'metadataJson', 'recordJson',
+  ]) {
+    assert.ok(colsOf(dbSchema.casebookEntries).includes(col), `casebookEntries missing ${col}`);
+  }
+  for (const col of [
+    'forecastKey', 'forecastId', 'symbol', 'asOfDate', 'horizonDays', 'modelId', 'modelVersion',
+    'thesis', 'confidencePct', 'status', 'outcomePct', 'maturityDate', 'evaluatedAt',
+    'issuedAtUtc', 'baselineClose', 'sampleQuality', 'issueRecordId', 'terminalRecordId',
+    'terminalRecordedAtUtc', 'payloadJson', 'eventsJson',
+  ]) {
+    assert.ok(colsOf(dbSchema.forecastLedger).includes(col), `forecastLedger missing ${col}`);
+  }
+  for (const col of [
+    'workerName', 'stateVersion', 'lastRunId', 'lastSessionDate', 'lastStatus',
+    'cursorJson', 'lastError', 'lastStartedAt', 'lastCompletedAt', 'updatedAt',
+  ]) {
+    assert.ok(colsOf(dbSchema.workerCheckpoints).includes(col), `workerCheckpoints missing ${col}`);
+  }
+  for (const col of [
+    'briefKey', 'schemaVersion', 'lastProcessedSessionDate', 'lastUpdatedUtc',
+    'marketRegime', 'synthesisMode', 'payloadJson', 'updatedAt',
+  ]) {
+    assert.ok(colsOf(dbSchema.brainBriefs).includes(col), `brainBriefs missing ${col}`);
+  }
+});
+
+test('Step 2 audit: corrupt SQL, interrupted/partial backfill, and repeated/concurrent hydration fail safe without clobbering local state', async () => {
+  const dir = makeTempDir('aimi-sql-audit-events-');
+  const cbDir = makeTempDir('aimi-sql-audit-cb-');
+  const ledgerDir = makeTempDir('aimi-sql-audit-ledger-');
+  const workerDir = makeTempDir('aimi-sql-audit-worker-');
+  const brainDir = makeTempDir('aimi-sql-audit-brain-');
+
+  try {
+    // 1) agentEventStore: seed valid local event, verify corrupt SQL does not overwrite,
+    // verify partial backfill returns FALLBACK_LOCAL, then retry completes backfill & second run is IN_SYNC.
+    const eventPath = path.join(dir, 'events.json');
+    const localEvStore = createAgentEventStore({ storePath: eventPath, sqlStore: null });
+    await localEvStore.ingest(makeEventInput('ev-a', 'TCS'));
+    await localEvStore.ingest(makeEventInput('ev-b', 'INFY'));
+
+    const corruptEvStore = createAgentEventStore({
+      storePath: eventPath,
+      sqlStore: {
+        async listEvents() {
+          return [{ bad: true } as unknown as AgentEventRecord];
+        },
+        async upsertEvents() {
+          throw new Error('should not be called on corrupt-only SQL');
+        },
+      },
+    });
+    const corruptEvRes = await corruptEvStore.hydrateFromSql();
+    assert.equal(corruptEvRes.status, 'FALLBACK_LOCAL');
+    assert.match(corruptEvRes.error ?? '', /CORRUPT_SQL_EVENTS/);
+    assert.equal((await localEvStore.getStats()).total, 2);
+
+    const backedUp = new Map<string, AgentEventRecord>();
+    let partialOnce = true;
+    const retryEvStore = createAgentEventStore({
+      storePath: eventPath,
+      sqlStore: {
+        async listEvents() {
+          return Array.from(backedUp.values());
+        },
+        async upsertEvents(records) {
+          if (partialOnce) {
+            partialOnce = false;
+            backedUp.set(records[0]!.dedupeKey, records[0]!);
+            return 1; // interrupted: only 1 of 2 written
+          }
+          for (const r of records) backedUp.set(r.dedupeKey, r);
+          return records.length;
+        },
+      },
+    });
+    const partialRes = await retryEvStore.hydrateFromSql();
+    assert.equal(partialRes.status, 'FALLBACK_LOCAL');
+    assert.match(partialRes.error ?? '', /PARTIAL_SQL_BACKFILL:1\/2/);
+
+    // Retry concurrently — must complete cleanly with zero duplicates and then IN_SYNC
+    const [retry1, retry2] = await Promise.all([
+      retryEvStore.hydrateFromSql(),
+      retryEvStore.hydrateFromSql(),
+    ]);
+    assert.ok([retry1.status, retry2.status].includes('LOCAL_BACKFILLED'));
+    assert.equal(backedUp.size, 2);
+    const inSyncRes = await retryEvStore.hydrateFromSql();
+    assert.equal(inSyncRes.status, 'IN_SYNC');
+    assert.equal(inSyncRes.sqlWritten, 0);
+
+    // 2) agentEventCasebook: corrupt SQL rejected, partial backfill reported, write-once provenance preserved on merge
+    const cbPath = path.join(cbDir, 'cases.json');
+    const localCb = createAgentEventCasebook({
+      casebookPath: cbPath,
+      sqlStore: null,
+      now: () => new Date('2026-12-28T09:05:00.000Z'),
+    });
+    const ev1 = makeCaseEvent('cb-ev-1', 'ABC', 9);
+    await localCb.upsertEvent(ev1);
+
+    const corruptCb = createAgentEventCasebook({
+      casebookPath: cbPath,
+      sqlStore: {
+        async listCases() {
+          return [{ invalid: true } as unknown as AgentEventCaseRecord];
+        },
+        async upsertCases() {
+          throw new Error('should not be called');
+        },
+      },
+    });
+    const corruptCbRes = await corruptCb.hydrateFromSql();
+    assert.equal(corruptCbRes.status, 'FALLBACK_LOCAL');
+    assert.match(corruptCbRes.error ?? '', /CORRUPT_SQL_CASES/);
+
+    // Write-once provenance merge: SQL has earlier casebookLinkedAtUtc and extra sector; local has newer observedAtUtc
+    const existingLocalCase = (await localCb.listCases(10)).find((c) => c.scopeType === 'SYMBOL')!;
+    const sqlOlderLinkCase: AgentEventCaseRecord = {
+      ...structuredClone(existingLocalCase),
+      sectors: ['Manufacturing'],
+      evidence: existingLocalCase.evidence.map((e) => ({
+        ...e,
+        casebookLinkedAtUtc: '2026-12-28T09:01:00.000Z',
+        observedAtUtc: '2026-12-28T09:00:30.000Z',
+      })),
+    };
+    const mergedSqlCases = new Map<string, AgentEventCaseRecord>([[sqlOlderLinkCase.caseId, sqlOlderLinkCase]]);
+    const mergeCb = createAgentEventCasebook({
+      casebookPath: cbPath,
+      sqlStore: {
+        async listCases() {
+          return Array.from(mergedSqlCases.values());
+        },
+        async upsertCases(records) {
+          for (const r of records) mergedSqlCases.set(r.caseId, r);
+          return records.length;
+        },
+      },
+    });
+    await mergeCb.hydrateFromSql();
+    const afterMerge = (await mergeCb.listCases(10)).find((c) => c.caseId === existingLocalCase.caseId)!;
+    assert.equal(afterMerge.anchorEventId, existingLocalCase.anchorEventId);
+    assert.equal(afterMerge.evidence[0]?.casebookLinkedAtUtc, '2026-12-28T09:01:00.000Z');
+    assert.equal(afterMerge.sectors.includes('Industrials'), true);
+    assert.equal(afterMerge.sectors.includes('Manufacturing'), true);
+
+    // 3) agentForecastLedger: corrupt SQL rejected; immutable merge rejects mutated recordId and second terminal event
+    const ledgerPath = path.join(ledgerDir, 'ledger.json');
+    const localLedger = createAgentForecastLedger({
+      ledgerPath,
+      sqlStore: null,
+      now: () => new Date('2026-12-29T11:30:00.000Z'),
+    });
+    const f1 = makeForecastIssue('MUTCO', 1);
+    const issued = (await localLedger.issue(f1)).event;
+    const bars = [makeBar('MUTCO', '2026-12-28', 100), makeBar('MUTCO', '2026-12-29', 104)];
+    const resolvedRes = await localLedger.resolveFromBars(f1.forecastId, bars, '2026-12-29');
+    assert.equal(resolvedRes.status, 'RESOLVED');
+    if (resolvedRes.status !== 'RESOLVED') throw new Error('expected RESOLVED');
+
+    // Pure immutable merge helper checks
+    const dup = mergeImmutableForecastEvents([issued, resolvedRes.event], [issued]);
+    assert.equal(dup.addedCount, 0);
+    assert.equal(dup.merged.length, 2);
+
+    const mutatedIssue: AgentForecastLedgerEvent = {
+      ...structuredClone(issued),
+      issue: { ...structuredClone(issued.issue!), pPositivePct: 99 },
+    };
+    assert.throws(
+      () => mergeImmutableForecastEvents([issued], [mutatedIssue]),
+      /FORECAST_LEDGER_EVENT_CONFLICT/,
+    );
+
+    const conflictingInvalidation: AgentForecastLedgerEvent = {
+      schemaVersion: 1,
+      recordId: crypto.createHash('sha256').update(JSON.stringify({ forecastId: f1.forecastId, eventType: 'INVALIDATED' })).digest('hex'),
+      forecastId: f1.forecastId,
+      eventType: 'INVALIDATED',
+      recordedAtUtc: '2026-12-29T12:00:00.000Z',
+      reason: 'Conflicting terminal attempt',
+    };
+    assert.throws(
+      () => mergeImmutableForecastEvents([issued, resolvedRes.event], [conflictingInvalidation]),
+      /FORECAST_ALREADY_TERMINAL/,
+    );
+
+    // Corrupt SQL ledger read must fail safe without touching valid local ledger
+    const corruptLedger = createAgentForecastLedger({
+      ledgerPath,
+      sqlStore: {
+        async listEvents() {
+          return [{ corrupt: 1 } as unknown as AgentForecastLedgerEvent];
+        },
+        async upsertEvents() {
+          throw new Error('should not be called');
+        },
+      },
+    });
+    const corruptLedgerRes = await corruptLedger.hydrateFromSql();
+    assert.equal(corruptLedgerRes.status, 'FALLBACK_LOCAL');
+    assert.match(corruptLedgerRes.error ?? '', /CORRUPT_SQL_FORECAST_EVENTS/);
+    assert.equal(localLedger.read().events.length, 2);
+
+    // 4) Worker checkpoint: corrupt SQL returns FALLBACK_LOCAL and does not latch sqlHydrated=true
+    const workerStatePath = path.join(workerDir, 'gen_state.json');
+    let serveCorrupt = true;
+    const validGenState: AgentForecastGenerationState = {
+      schemaVersion: 1,
+      totalCycles: 3,
+      totalForecastsRecorded: 12,
+      scannerUniverseHash: null,
+      lastCycleStartedAtUtc: '2026-12-29T10:00:00.000Z',
+      lastCycleCompletedAtUtc: '2026-12-29T10:01:00.000Z',
+      lastCycleStatus: 'SUCCESS',
+      sessionDate: '2026-12-29',
+      completedSessionDate: '2026-12-29',
+      lastSymbol: null,
+      lastStatus: 'SUCCESS',
+      lastAttemptAt: '2026-12-29T10:00:00.000Z',
+      lastError: null,
+      retryable: false,
+      retryQueue: [],
+      unresolvedSymbols: [],
+    };
+    const retryingWorker = createAgentForecastGenerationWorker({
+      ledger: localLedger,
+      statePath: workerStatePath,
+      sqlStore: {
+        async read() {
+          return serveCorrupt
+            ? ({ corrupt: true } as unknown as AgentForecastGenerationState)
+            : validGenState;
+        },
+        async write() {
+          return undefined;
+        },
+      },
+    });
+    const badHyd = await retryingWorker.hydrateFromSql();
+    assert.equal(badHyd.status, 'FALLBACK_LOCAL');
+    assert.equal(badHyd.error, 'CORRUPT_SQL_CHECKPOINT');
+
+    // Recover once SQL becomes valid: getStatus() calls ensureHydrated() which must retry because sqlHydrated stayed false
+    serveCorrupt = false;
+    const recoveredStatus = await retryingWorker.getStatus();
+    assert.equal(recoveredStatus.totalCycles, 3);
+    assert.equal(recoveredStatus.totalForecastsRecorded, 12);
+
+    // 5) Brain Brief: corrupt SQL row must fail safe with CORRUPT_SQL_BRAIN_BRIEF without overwriting valid local file
+    const briefPath = getBriefFilePath(brainDir);
+    fs.writeFileSync(
+      briefPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        lastProcessedSessionDate: '2026-12-29',
+        lastUpdatedUtc: '2026-12-29T10:30:00.000Z',
+        marketRegime: 'UPTREND_CONFIRMED',
+        synthesisMode: 'DETERMINISTIC_FALLBACK',
+      }),
+      'utf8',
+    );
+    const corruptBriefRes = await hydrateBrainBriefFromSql({
+      brainDir,
+      sqlStore: {
+        async read() {
+          return 'not-an-object' as unknown as BrainBriefSnapshot;
+        },
+        async write() {
+          throw new Error('should not be called');
+        },
+      },
+    });
+    assert.equal(corruptBriefRes.status, 'FALLBACK_LOCAL');
+    assert.equal(corruptBriefRes.error, 'CORRUPT_SQL_BRAIN_BRIEF');
+    assert.equal(corruptBriefRes.sessionDate, '2026-12-29');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(cbDir, { recursive: true, force: true });
+    fs.rmSync(ledgerDir, { recursive: true, force: true });
+    fs.rmSync(workerDir, { recursive: true, force: true });
+    fs.rmSync(brainDir, { recursive: true, force: true });
+  }
+});
+

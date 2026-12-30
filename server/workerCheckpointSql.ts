@@ -125,10 +125,15 @@ export async function reconcileWorkerCheckpointSqlFirst<T>(params: {
     }
 
     let sqlState: T | null = null;
+    let sqlCorrupt = false;
     try {
       const rawSql = await params.sqlStore.read();
-      if (rawSql && params.validate(rawSql)) {
-        sqlState = norm(rawSql);
+      if (rawSql !== null && rawSql !== undefined) {
+        if (params.validate(rawSql)) {
+          sqlState = norm(rawSql);
+        } else {
+          sqlCorrupt = true;
+        }
       }
     } catch (error) {
       if (localReadErr) throw localReadErr;
@@ -137,6 +142,17 @@ export async function reconcileWorkerCheckpointSqlFirst<T>(params: {
         hydration: {
           status: 'FALLBACK_LOCAL',
           error: safeSqlErrorMessage(error),
+        },
+      };
+    }
+
+    if (sqlCorrupt) {
+      if (localReadErr) throw localReadErr;
+      return {
+        state: localState ?? params.emptyState(),
+        hydration: {
+          status: 'FALLBACK_LOCAL',
+          error: 'CORRUPT_SQL_CHECKPOINT',
         },
       };
     }

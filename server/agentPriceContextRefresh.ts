@@ -203,7 +203,7 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
       hasData: hasRefreshData,
     })
       .then((res) => {
-        sqlHydrated = true;
+        sqlHydrated = res.hydration.status !== 'FALLBACK_LOCAL';
         return res.hydration;
       })
       .finally(() => {

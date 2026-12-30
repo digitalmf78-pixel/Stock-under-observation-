@@ -477,6 +477,18 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
             (a.eventType === 'ISSUED' ? 0 : 1) - (b.eventType === 'ISSUED' ? 0 : 1) ||
             a.recordId.localeCompare(b.recordId),
         );
+      const corruptSqlCount = rawSqlEvents.length - validSqlEvents.length;
+
+      if (corruptSqlCount > 0 && validSqlEvents.length === 0) {
+        if (localReadErr) throw localReadErr;
+        return {
+          status: 'FALLBACK_LOCAL',
+          totalEvents: localDoc?.events.length ?? 0,
+          sqlWritten: 0,
+          localUpdated: false,
+          error: `CORRUPT_SQL_FORECAST_EVENTS:${corruptSqlCount}`,
+        };
+      }
 
       if (localReadErr && validSqlEvents.length === 0) {
         throw localReadErr;
@@ -486,9 +498,16 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       const localIds = new Set(baseLocal.events.map((e) => e.recordId));
       const sqlIds = new Set(validSqlEvents.map((e) => e.recordId));
 
+      let conflictDetected = false;
       const mergedByRecordId = new Map<string, AgentForecastLedgerEvent>();
       for (const ev of validSqlEvents) mergedByRecordId.set(ev.recordId, ev);
-      for (const ev of baseLocal.events) mergedByRecordId.set(ev.recordId, ev);
+      for (const ev of baseLocal.events) {
+        const sqlPrior = mergedByRecordId.get(ev.recordId);
+        if (sqlPrior && lifecyclePayloadHash(sqlPrior) !== lifecyclePayloadHash(ev)) {
+          conflictDetected = true;
+        }
+        mergedByRecordId.set(ev.recordId, ev);
+      }
 
       const mergedEvents = Array.from(mergedByRecordId.values()).sort(
         (a, b) =>
@@ -509,7 +528,7 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
       let localUpdated = false;
       let sqlUpserts: AgentForecastLedgerEvent[] = [];
 
-      if (isLedgerDocument(mergedDoc, maxEvents)) {
+      if (!conflictDetected && isLedgerDocument(mergedDoc, maxEvents)) {
         finalEvents = mergedEvents;
         localUpdated = Boolean(localReadErr) || mergedEvents.some((e) => !localIds.has(e.recordId));
         sqlUpserts = mergedEvents.filter((e) => !sqlIds.has(e.recordId));
@@ -527,16 +546,23 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
           localUpdated = true;
         } else {
           finalEvents = baseLocal.events;
-          sqlUpserts = baseLocal.events.filter((e) => !sqlIds.has(e.recordId));
+          sqlUpserts = conflictDetected ? [] : baseLocal.events.filter((e) => !sqlIds.has(e.recordId));
         }
       }
 
       let sqlWritten = 0;
+      let backfillError: string | undefined;
       if (sqlUpserts.length > 0) {
+        const upsertForecastIds = new Set(sqlUpserts.map((e) => e.forecastId));
+        const completeEventsToBackfill = finalEvents.filter((e) => upsertForecastIds.has(e.forecastId));
         try {
-          sqlWritten = await sqlStore.upsertEvents(sqlUpserts);
+          sqlWritten = await sqlStore.upsertEvents(completeEventsToBackfill);
+          if (sqlWritten < upsertForecastIds.size) {
+            backfillError = `PARTIAL_SQL_BACKFILL:${sqlWritten}/${upsertForecastIds.size}`;
+          }
         } catch (error) {
-          console.warn(`[agentForecastLedger] SQL backfill failed; retaining local state: ${safeSqlErrorMessage(error)}`);
+          backfillError = safeSqlErrorMessage(error);
+          console.warn(`[agentForecastLedger] SQL backfill failed; retaining local state: ${backfillError}`);
         }
       }
 
@@ -549,6 +575,20 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
           events: finalEvents,
         };
         atomicWriteJsonSync(ledgerPath, finalDoc, { pretty: true, preserveBackup: true });
+      }
+
+      if (backfillError || corruptSqlCount > 0 || conflictDetected) {
+        return {
+          status: 'FALLBACK_LOCAL',
+          totalEvents: finalEvents.length,
+          sqlWritten,
+          localUpdated,
+          error:
+            backfillError ??
+            (conflictDetected
+              ? 'FORECAST_LEDGER_SQL_CONFLICT'
+              : `CORRUPT_SQL_FORECAST_EVENTS:${corruptSqlCount}`),
+        };
       }
 
       const status: AgentForecastLedgerHydrationResult['status'] =

@@ -346,16 +346,29 @@ export async function hydrateBrainBriefFromSql(
     }
 
     let sqlBrief: BrainBriefSnapshot | null = null;
+    let sqlCorrupt = false;
     try {
       const candidate = await sqlPort.read('latest');
-      if (candidate && isBrainRecord(candidate)) {
-        sqlBrief = candidate;
+      if (candidate !== null && candidate !== undefined) {
+        if (isBrainRecord(candidate)) {
+          sqlBrief = candidate;
+        } else {
+          sqlCorrupt = true;
+        }
       }
     } catch (error) {
       return {
         status: 'FALLBACK_LOCAL',
         sessionDate: localSession,
         error: safeSqlErrorMessage(error),
+      };
+    }
+
+    if (sqlCorrupt) {
+      return {
+        status: 'FALLBACK_LOCAL',
+        sessionDate: localSession,
+        error: 'CORRUPT_SQL_BRAIN_BRIEF',
       };
     }
 

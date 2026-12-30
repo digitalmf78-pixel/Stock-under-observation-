@@ -229,7 +229,7 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
       hasData: hasPollData,
     })
       .then((res) => {
-        sqlHydrated = true;
+        sqlHydrated = res.hydration.status !== 'FALLBACK_LOCAL';
         return res.hydration;
       })
       .finally(() => {

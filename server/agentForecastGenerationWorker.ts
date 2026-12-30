@@ -307,7 +307,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       hasData: hasGenerationData,
     })
       .then((res) => {
-        sqlHydrated = true;
+        sqlHydrated = res.hydration.status !== 'FALLBACK_LOCAL';
         return res.hydration;
       })
       .finally(() => {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
@@ -178,6 +179,22 @@ export async function upsertAgentEventRecords(
             recordJson: sql`excluded.record_json`,
             updatedAt: now,
           },
+          setWhere: sql`(
+            ${aimiEvents.recordJson} IS NULL
+            OR excluded.attempt_count > ${aimiEvents.attemptCount}
+            OR (
+              excluded.attempt_count = ${aimiEvents.attemptCount}
+              AND (
+                CASE excluded.status WHEN 'PROCESSED' THEN 3 WHEN 'FAILED' THEN 3 WHEN 'PROCESSING' THEN 2 ELSE 1 END
+                > CASE ${aimiEvents.status} WHEN 'PROCESSED' THEN 3 WHEN 'FAILED' THEN 3 WHEN 'PROCESSING' THEN 2 ELSE 1 END
+                OR (
+                  CASE excluded.status WHEN 'PROCESSED' THEN 3 WHEN 'FAILED' THEN 3 WHEN 'PROCESSING' THEN 2 ELSE 1 END
+                  = CASE ${aimiEvents.status} WHEN 'PROCESSED' THEN 3 WHEN 'FAILED' THEN 3 WHEN 'PROCESSING' THEN 2 ELSE 1 END
+                  AND COALESCE(excluded.processed_at_utc, '') >= COALESCE(${aimiEvents.processedAtUtc}, '')
+                )
+              )
+            )
+          )`,
         });
       written += chunk.length;
     }
@@ -366,6 +383,14 @@ export async function upsertAgentCaseRecords(
             recordJson: sql`excluded.record_json`,
             updatedAt: now,
           },
+          setWhere: sql`(
+            ${casebookEntries.recordJson} IS NULL
+            OR excluded.evidence_count > ${casebookEntries.evidenceCount}
+            OR (
+              excluded.evidence_count = ${casebookEntries.evidenceCount}
+              AND COALESCE(excluded.source_updated_at_utc, '') >= COALESCE(${casebookEntries.sourceUpdatedAtUtc}, '')
+            )
+          )`,
         });
       written += chunk.length;
     }
@@ -455,6 +480,68 @@ export async function listForecastLedgerEntries(params: {
   }
 }
 
+function stableForecastEventHash(value: unknown): string {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) {
+    throw new Error('FORECAST_LEDGER_VALUE_NOT_SERIALIZABLE');
+  }
+  return crypto.createHash('sha256').update(serialized).digest('hex');
+}
+
+function forecastLifecyclePayloadHash(event: AgentForecastLedgerEvent): string {
+  if (event.eventType === 'ISSUED') return stableForecastEventHash(event.issue);
+  if (event.eventType === 'RESOLVED') {
+    const resolution = event.resolution!;
+    return stableForecastEventHash({ ...resolution, resolvedAtUtc: null });
+  }
+  if (event.eventType === 'INVALIDATED') return stableForecastEventHash(event.reason);
+  return stableForecastEventHash(event.supersededByForecastId);
+}
+
+/**
+ * Pure append-only merge for a single forecast's immutable event history.
+ * Rejects mutated payloads for an existing recordId and conflicting second terminal events.
+ */
+export function mergeImmutableForecastEvents(
+  existingEvents: ReadonlyArray<AgentForecastLedgerEvent>,
+  incomingEvents: ReadonlyArray<AgentForecastLedgerEvent>,
+): { merged: AgentForecastLedgerEvent[]; addedCount: number } {
+  const mergedMap = new Map<string, AgentForecastLedgerEvent>();
+  let existingTerminal: AgentForecastLedgerEvent | null = null;
+
+  for (const prev of existingEvents) {
+    if (!prev || typeof prev.recordId !== 'string') continue;
+    mergedMap.set(prev.recordId, prev);
+    if (prev.eventType !== 'ISSUED') existingTerminal = prev;
+  }
+
+  let addedCount = 0;
+  for (const next of incomingEvents) {
+    if (!next || typeof next.recordId !== 'string') continue;
+    const prior = mergedMap.get(next.recordId);
+    if (prior) {
+      if (forecastLifecyclePayloadHash(prior) !== forecastLifecyclePayloadHash(next)) {
+        throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
+      }
+      continue;
+    }
+    if (next.eventType !== 'ISSUED' && existingTerminal && existingTerminal.recordId !== next.recordId) {
+      throw new Error('FORECAST_ALREADY_TERMINAL');
+    }
+    mergedMap.set(next.recordId, next);
+    if (next.eventType !== 'ISSUED') existingTerminal = next;
+    addedCount += 1;
+  }
+
+  const merged = Array.from(mergedMap.values()).sort(
+    (a, b) =>
+      a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
+      (a.eventType === 'ISSUED' ? -1 : 1) - (b.eventType === 'ISSUED' ? -1 : 1) ||
+      a.recordId.localeCompare(b.recordId),
+  );
+  return { merged, addedCount };
+}
+
 export async function upsertAgentForecastLedgerEvents(
   events: ReadonlyArray<AgentForecastLedgerEvent>,
 ): Promise<number> {
@@ -467,121 +554,127 @@ export async function upsertAgentForecastLedgerEvents(
       byForecast.set(event.forecastId, list);
     }
 
-    const forecastIds = Array.from(byForecast.keys());
-    const existingRows =
-      forecastIds.length > 0
-        ? await db
-            .select({
-              forecastKey: forecastLedger.forecastKey,
-              eventsJson: forecastLedger.eventsJson,
-            })
-            .from(forecastLedger)
-            .where(inArray(forecastLedger.forecastKey, forecastIds))
-        : [];
-    const existingByForecast = new Map<string, AgentForecastLedgerEvent[]>();
-    for (const row of existingRows) {
-      if (Array.isArray(row.eventsJson)) {
-        existingByForecast.set(
-          row.forecastKey,
-          row.eventsJson as unknown as AgentForecastLedgerEvent[],
-        );
-      }
-    }
-
+    const forecastIds = Array.from(byForecast.keys()).sort();
     const now = new Date();
-    const rowsToUpsert: Array<typeof forecastLedger.$inferInsert> = [];
-    for (const [forecastId, incomingEvents] of byForecast.entries()) {
-      const mergedMap = new Map<string, AgentForecastLedgerEvent>();
-      for (const prev of existingByForecast.get(forecastId) ?? []) {
-        mergedMap.set(prev.recordId, prev);
-      }
-      for (const next of incomingEvents) {
-        mergedMap.set(next.recordId, next);
-      }
-      const merged = Array.from(mergedMap.values()).sort(
-        (a, b) =>
-          a.recordedAtUtc.localeCompare(b.recordedAtUtc) ||
-          (a.eventType === 'ISSUED' ? -1 : 1) - (b.eventType === 'ISSUED' ? -1 : 1) ||
-          a.recordId.localeCompare(b.recordId),
-      );
 
-      const issued = merged.find((ev) => ev.eventType === 'ISSUED' && ev.issue);
-      const terminal = merged.find((ev) => ev.eventType !== 'ISSUED');
-      if (!issued?.issue) continue;
+    return await db.transaction(async (tx) => {
+      const existingRows =
+        forecastIds.length > 0
+          ? await tx
+              .select({
+                forecastKey: forecastLedger.forecastKey,
+                eventsJson: forecastLedger.eventsJson,
+              })
+              .from(forecastLedger)
+              .where(inArray(forecastLedger.forecastKey, forecastIds))
+              .for('update')
+          : [];
+      const existingByForecast = new Map<string, AgentForecastLedgerEvent[]>();
+      for (const row of existingRows) {
+        if (Array.isArray(row.eventsJson)) {
+          existingByForecast.set(
+            row.forecastKey,
+            row.eventsJson as unknown as AgentForecastLedgerEvent[],
+          );
+        }
+      }
 
-      const issue = issued.issue;
-      const resolution = terminal?.eventType === 'RESOLVED' ? terminal.resolution : undefined;
-      const status = terminal?.eventType ?? 'ISSUED';
-      rowsToUpsert.push({
-        forecastKey: forecastId,
-        forecastId,
-        symbol: issue.symbol.toUpperCase(),
-        asOfDate: issue.asOfSessionDate,
-        horizonDays: issue.horizon,
-        modelId: issue.modelId,
-        modelVersion: issue.modelVersion,
-        thesis: `${issue.target} (${issue.modelId} ${issue.modelVersion}, h=${issue.horizon})`,
-        confidencePct: issue.pPositivePct,
-        status,
-        outcomePct: resolution ? resolution.outcome : null,
-        maturityDate: resolution ? resolution.exitSessionDate : null,
-        evaluatedAt: resolution ? parseOptionalTimestamp(resolution.resolvedAtUtc) : null,
-        issuedAtUtc: issue.issuedAtUtc,
-        baselineClose: issue.baselineClose,
-        sampleQuality: issue.sampleQuality,
-        issueRecordId: issued.recordId,
-        terminalRecordId: terminal?.recordId ?? null,
-        terminalRecordedAtUtc: terminal?.recordedAtUtc ?? null,
-        payloadJson: {
-          schemaVersion: 1,
+      const rowsToUpsert: Array<typeof forecastLedger.$inferInsert> = [];
+      let unchangedCount = 0;
+      for (const [forecastId, incomingEvents] of byForecast.entries()) {
+        const existingEvents = existingByForecast.get(forecastId) ?? [];
+        const { merged, addedCount } = mergeImmutableForecastEvents(existingEvents, incomingEvents);
+
+        const issued = merged.find((ev) => ev.eventType === 'ISSUED' && ev.issue);
+        const terminal = merged.find((ev) => ev.eventType !== 'ISSUED');
+        if (!issued?.issue) continue;
+        if (existingEvents.length > 0 && addedCount === 0) {
+          unchangedCount += 1;
+          continue;
+        }
+
+        const issue = issued.issue;
+        const resolution = terminal?.eventType === 'RESOLVED' ? terminal.resolution : undefined;
+        const status = terminal?.eventType ?? 'ISSUED';
+        rowsToUpsert.push({
+          forecastKey: forecastId,
           forecastId,
-          issue,
-          resolution: resolution ?? null,
-          reason: terminal?.reason ?? null,
-          supersededByForecastId: terminal?.supersededByForecastId ?? null,
-        },
-        eventsJson: merged as unknown as Record<string, unknown>[],
-        updatedAt: now,
-      });
-    }
-
-    const CHUNK_SIZE = 50;
-    let written = 0;
-    for (let i = 0; i < rowsToUpsert.length; i += CHUNK_SIZE) {
-      const chunk = rowsToUpsert.slice(i, i + CHUNK_SIZE);
-      await db
-        .insert(forecastLedger)
-        .values(chunk)
-        .onConflictDoUpdate({
-          target: forecastLedger.forecastKey,
-          set: {
-            forecastId: sql`excluded.forecast_id`,
-            symbol: sql`excluded.symbol`,
-            asOfDate: sql`excluded.as_of_date`,
-            horizonDays: sql`excluded.horizon_days`,
-            modelId: sql`excluded.model_id`,
-            modelVersion: sql`excluded.model_version`,
-            thesis: sql`excluded.thesis`,
-            confidencePct: sql`excluded.confidence_pct`,
-            status: sql`excluded.status`,
-            outcomePct: sql`excluded.outcome_pct`,
-            maturityDate: sql`excluded.maturity_date`,
-            evaluatedAt: sql`excluded.evaluated_at`,
-            issuedAtUtc: sql`excluded.issued_at_utc`,
-            baselineClose: sql`excluded.baseline_close`,
-            sampleQuality: sql`excluded.sample_quality`,
-            issueRecordId: sql`excluded.issue_record_id`,
-            terminalRecordId: sql`excluded.terminal_record_id`,
-            terminalRecordedAtUtc: sql`excluded.terminal_recorded_at_utc`,
-            payloadJson: sql`excluded.payload_json`,
-            eventsJson: sql`excluded.events_json`,
-            updatedAt: now,
+          symbol: issue.symbol.toUpperCase(),
+          asOfDate: issue.asOfSessionDate,
+          horizonDays: issue.horizon,
+          modelId: issue.modelId,
+          modelVersion: issue.modelVersion,
+          thesis: `${issue.target} (${issue.modelId} ${issue.modelVersion}, h=${issue.horizon})`,
+          confidencePct: issue.pPositivePct,
+          status,
+          outcomePct: resolution ? resolution.outcome : null,
+          maturityDate: resolution ? resolution.exitSessionDate : null,
+          evaluatedAt: resolution ? parseOptionalTimestamp(resolution.resolvedAtUtc) : null,
+          issuedAtUtc: issue.issuedAtUtc,
+          baselineClose: issue.baselineClose,
+          sampleQuality: issue.sampleQuality,
+          issueRecordId: issued.recordId,
+          terminalRecordId: terminal?.recordId ?? null,
+          terminalRecordedAtUtc: terminal?.recordedAtUtc ?? null,
+          payloadJson: {
+            schemaVersion: 1,
+            forecastId,
+            issue,
+            resolution: resolution ?? null,
+            reason: terminal?.reason ?? null,
+            supersededByForecastId: terminal?.supersededByForecastId ?? null,
           },
+          eventsJson: merged as unknown as Record<string, unknown>[],
+          updatedAt: now,
         });
-      written += chunk.length;
-    }
-    return written;
+      }
+
+      const CHUNK_SIZE = 50;
+      let written = 0;
+      for (let i = 0; i < rowsToUpsert.length; i += CHUNK_SIZE) {
+        const chunk = rowsToUpsert.slice(i, i + CHUNK_SIZE);
+        await tx
+          .insert(forecastLedger)
+          .values(chunk)
+          .onConflictDoUpdate({
+            target: forecastLedger.forecastKey,
+            set: {
+              forecastId: sql`excluded.forecast_id`,
+              symbol: sql`excluded.symbol`,
+              asOfDate: sql`excluded.as_of_date`,
+              horizonDays: sql`excluded.horizon_days`,
+              modelId: sql`excluded.model_id`,
+              modelVersion: sql`excluded.model_version`,
+              thesis: sql`excluded.thesis`,
+              confidencePct: sql`excluded.confidence_pct`,
+              status: sql`excluded.status`,
+              outcomePct: sql`excluded.outcome_pct`,
+              maturityDate: sql`excluded.maturity_date`,
+              evaluatedAt: sql`excluded.evaluated_at`,
+              issuedAtUtc: sql`excluded.issued_at_utc`,
+              baselineClose: sql`excluded.baseline_close`,
+              sampleQuality: sql`excluded.sample_quality`,
+              issueRecordId: sql`excluded.issue_record_id`,
+              terminalRecordId: sql`excluded.terminal_record_id`,
+              terminalRecordedAtUtc: sql`excluded.terminal_recorded_at_utc`,
+              payloadJson: sql`excluded.payload_json`,
+              eventsJson: sql`excluded.events_json`,
+              updatedAt: now,
+            },
+            setWhere: sql`jsonb_array_length(excluded.events_json) > jsonb_array_length(${forecastLedger.eventsJson})`,
+          });
+        written += chunk.length;
+      }
+      return written + unchangedCount;
+    });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === 'FORECAST_LEDGER_EVENT_CONFLICT' ||
+        error.message === 'FORECAST_ALREADY_TERMINAL')
+    ) {
+      throw error;
+    }
     console.error('Database agent_forecast_ledger upsert failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
@@ -657,6 +750,19 @@ export async function upsertWorkerCheckpoint(input: {
           lastCompletedAt: input.lastCompletedAt ?? null,
           updatedAt: now,
         },
+        setWhere: sql`(
+          excluded.state_version > ${workerCheckpoints.stateVersion}
+          OR (
+            excluded.state_version = ${workerCheckpoints.stateVersion}
+            AND (
+              ${workerCheckpoints.lastCompletedAt} IS NULL
+              OR (
+                excluded.last_completed_at IS NOT NULL
+                AND excluded.last_completed_at >= ${workerCheckpoints.lastCompletedAt}
+              )
+            )
+          )
+        )`,
       })
       .returning();
     return rows[0];
@@ -734,6 +840,19 @@ export async function upsertBrainBriefRecord(
           payloadJson: brief.payload,
           updatedAt: now,
         },
+        setWhere: sql`(
+          (
+            excluded.last_processed_session_date IS NOT NULL
+            AND (
+              ${brainBriefs.lastProcessedSessionDate} IS NULL
+              OR excluded.last_processed_session_date > ${brainBriefs.lastProcessedSessionDate}
+            )
+          )
+          OR (
+            COALESCE(excluded.last_processed_session_date, '') = COALESCE(${brainBriefs.lastProcessedSessionDate}, '')
+            AND excluded.last_updated_utc >= ${brainBriefs.lastUpdatedUtc}
+          )
+        )`,
       });
   } catch (error) {
     console.error('Database brain_briefs upsert failed:', safeErrorSummary(error));
