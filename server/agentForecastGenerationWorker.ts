@@ -199,12 +199,12 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
       const scannerUniverseHash = crypto.createHash('sha256').update(symbols.join('|')).digest('hex');
 
       if (state.sessionDate !== sessionDate || state.scannerUniverseHash !== scannerUniverseHash) {
-        state = { ...state, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null };
+        state = { ...state, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null, retryQueue: [], lastUnavailableReason: null };
       }
       await withFileLock(statePath, () => {
         const current = readState();
         if (current.sessionDate !== sessionDate || current.scannerUniverseHash !== scannerUniverseHash) {
-          writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null });
+          writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: null, completedSessionDate: null, retryQueue: [], lastUnavailableReason: null });
         }
       });
 
@@ -269,6 +269,7 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
         alreadyIssued += AGENT_FORECAST_HORIZONS.length - missing.length;
         if (missing.length === 0) {
           symbolsAttempted += 1;
+          retryQueue.splice(0, retryQueue.length, ...retryQueue.filter((item) => item.symbol !== symbol));
         } else {
           try {
             const results = await generator.generateForSymbol(symbol, missing);
