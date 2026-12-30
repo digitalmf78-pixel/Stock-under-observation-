@@ -983,3 +983,15 @@ Branch: `audit/aimi-consolidated-remediation`
 - No cap was raised and no history was deleted. Safe remediation requires immutable archive/segment storage, durable dedupe lookup, point-in-time-compatible reads, atomic rollover/restart recovery and backpressure that does not terminal-fail otherwise valid events. A simple truncation or larger cap is not acceptable.
 - No additional independent retention defect was confirmed in this pass. These capacity items remain OPEN / DESIGN REQUIRED; no code change made for them.
 - JSON remains authoritative. SQL/multi-host recovery remains blocked pending runtime and migration verification.
+
+
+### 2026-12-30 — Archive design and CI verification update
+
+- Added `docs/AIMI_STORAGE_ARCHIVE_DESIGN.md` (commit `30125d5006d220e6182d93b884baac01d6ceba6a`) and recorded the design/dependencies in `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`.
+- The design separately specifies immutable Forecast Ledger segments, immutable Event Store evidence plus durable dedupe and mutable queue state, and Casebook evidence segments plus versioned enrichment overlays.
+- The design preserves PIT semantics, all source history, dedupe across rollover, lifecycle invariants, archive-aware consumer reads, bounded memory/I/O, explicit backpressure and interrupted-rollover recovery.
+- AIMI-24-51, AIMI-24-61, S0-30, S0-31 and S0-32 remain OPEN; no archive code, migration or production write has been implemented.
+- AIMI-24-60 remains a blocker pending proof of AI Studio filesystem persistence, atomic rename/flush guarantees and supported instance topology. Existing process-local file locks do not provide cross-host coordination.
+- Source-bearing commit `d545ff3d801ef9d75aa67c56b410ac2c313136d7` passed exact-head CI run `52674480893`: Verify SUCCESS (1,335 passed, 0 failed, 1 skipped; typecheck, lint, build and production runner checks passed) and Module 12 Frozen Replay SUCCESS.
+- Current PR head is documentation-only after `d545ff3d`; no separate CI run is available for that docs-only head. PR #232 remains Draft/unmerged.
+- No AI Studio sync/publish, live SQL operation, migration, billing change or secret change.
