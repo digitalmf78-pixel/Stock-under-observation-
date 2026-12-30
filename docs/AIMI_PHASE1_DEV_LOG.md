@@ -1005,3 +1005,11 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added S0-33 to `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`: fail Admin authentication closed when an existing revocation store cannot be loaded; preserve missing-file first-run behavior; add malformed JSON, wrong-shape and read-failure restart regressions.
 - No source code changed for S0-33. It remains CONFIRMED / OPEN.
 - The source-bearing code commit `d545ff3d` remains the CI verification anchor; this finding is audit-only and the PR remains Draft/unmerged.
+
+
+### 2026-12-30 — Source CI status reconciliation
+
+- Reconciled stale “CI pending” descriptions in the consolidated defect register against completed source-bearing commit `d545ff3d801ef9d75aa67c56b410ac2c313136d7` and successful workflow run `52674480893`.
+- Current source verification: 1,335 unit/regression tests passed, 0 failed, 1 skipped; Typecheck, Lint, Build, production runner and Module 12 Frozen Replay all passed.
+- Current PR head `b6d5723053accac6820fb3d52a2928c8937c0c73` is documentation-only after the verified source commit. It has no separate CI run.
+- “Source CI PASS” does not mean merged, active in AI Studio, live SQL-ready, multi-instance durable or deployment-verified. PR #232 remains Draft/unmerged.
