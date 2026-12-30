@@ -2343,7 +2343,7 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   audit: BhavcopyArchiveAudit;
   message: string;
 }> {
-  const minSessions = Math.max(1, options?.minSessions ?? 200);
+  const minSessions = Math.max(1, options?.minSessions ?? TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS);
   const targetSessions = Math.max(minSessions, options?.targetSessions ?? TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS);
   const maxLookback = Math.max(minSessions, options?.maxLookbackCalendarDays ?? 400);
   const concurrency = Math.min(8, Math.max(1, options?.concurrency ?? 5));
