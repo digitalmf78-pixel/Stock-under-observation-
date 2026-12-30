@@ -1303,7 +1303,11 @@ export async function createExpressApp(
 
   app.post('/api/auth/logout', authRateLimiter.logoutRateLimiter, (req, res) => {
     try {
-      adminAuth.revokeToken(req);
+      const revoked = adminAuth.revokeToken(req);
+      if (!revoked) {
+        res.status(401).json({ ok: false, error: 'A valid Admin session is required to log out.' });
+        return;
+      }
       res.json({ ok: true });
     } catch {
       res.status(503).json({
