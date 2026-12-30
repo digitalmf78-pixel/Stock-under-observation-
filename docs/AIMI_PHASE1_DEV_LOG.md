@@ -1023,3 +1023,15 @@ Branch: `audit/aimi-consolidated-remediation`
 - Recorded as **S0-34 — HIGH — OPEN** in `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`. Required fix: atomic first-claim operation on a verified shared durable store, with a two-process race regression proving exactly one winner and restart consistency.
 - Distinct from AIMI-24-60: S0-34 specifically affects the security-sensitive first-admin credential claim operation; AIMI-24-60 describes general process-local JSON lock limitations across Event Store / Casebook operations.
 - No source-code fix, test execution, database write, migration, merge, AI Studio sync, publish, billing or secret change was performed.
+
+
+## AI Studio independent runtime audit reconciliation (2026-12-30)
+
+- Received user-provided strict read-only AI Studio runtime audit dated 2026-12-30 10:15 IST.
+- Runtime report evidence: Node `pg.Pool` `SELECT 1` succeeds; required five SQL tables exist but contain zero rows. Core AIMI worker paths still use local JSON stores; SQL functions are exposed through `/api/aimi-store/*` routes but are not integrated into the background worker write paths. Recorded as AUDIT-RT-SQL-001; related to but broader than AIMI-24-13.
+- Runtime report states Cloud Run filesystems are per-instance and unshared, with one observed instance at audit time. `withFileLock` is process-local. Refined interpretation: primary runtime concern is ephemeral per-instance state and divergent local stores, not a demonstrated race on a shared volume. Recorded as AUDIT-RT-STR-002; related to AIMI-24-60.
+- Runtime report confirms in-process `setInterval` workers stop when Cloud Run scales to zero; external trigger and durable catch-up are needed. Recorded AUDIT-RT-SCH-003; related to AIMI-24-39.
+- Runtime report confirms no server-side 08:00/16:00 wall-clock cron; workflow morning schedule is 08:50 IST and EOD is 16:00 IST. Morning schedule remains 50 minutes later than agreed target. Recorded AUDIT-RT-SCH-004; related to AIMI-24-38/39. No workflow change made.
+- Runtime report says SESSION_SECRET env is missing and a per-instance file fallback is active. Current Draft PR #232 source inspection shows production validation rejects missing SESSION_SECRET; Draft is not merged/synced, so this is a runtime/source version difference. Recorded AUDIT-RT-SEC-005. No secret was read or changed.
+- Runtime report finding AUDIT-RT-SEC-006 claiming POST routes lack admin RBAC is not confirmed against current Draft PR #232: `/events`, `/casebook`, `/forecasts`, and `/checkpoints` POST handlers explicitly apply `dependencies.requireAdminAuth`; health and checkpoint reads are also admin-gated. Marked NOT CONFIRMED / likely older runtime source or incomplete audit. Actual deployed revision still needs matching and non-admin 403 tests.
+- No SQL dual-write, migration, schedule modification, secret change, billing change, source-code change, merge, AI Studio sync or publish was performed.
