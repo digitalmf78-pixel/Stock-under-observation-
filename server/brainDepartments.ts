@@ -155,7 +155,8 @@ export interface SectorWatchDeskSnapshot {
   dampedSectors: string[];
   topSectors: SectorWatchEntry[];
   laggingSectors: SectorWatchEntry[];
-  announcementRiskCount: number;
+  announcementCoverageStatus: 'AVAILABLE' | 'PARTIAL' | 'UNAVAILABLE';
+  announcementRiskCount: number | null;
   announcementRedFlags: Array<{
     symbol: string;
     headline: string;
@@ -170,7 +171,7 @@ export interface SectorWatchDeskSnapshot {
     sessionDate: string;
     feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
     heavyweightDampedCount: number;
-    announcementRiskCount: number;
+    announcementRiskCount: number | null;
     topSector: string | null;
   }>;
 }
@@ -921,7 +922,11 @@ export function runSectorWatchDesk(params: {
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
   );
-  const announcementRiskCount = allRedFlags.length;
+  const announcementCoverageStatus: SectorWatchDeskSnapshot['announcementCoverageStatus'] =
+    !params.announcementsSnapshot || (params.announcementsSnapshot.status !== 'OK' && params.announcementsSnapshot.items.length === 0)
+      ? 'UNAVAILABLE'
+      : params.announcementsSnapshot.status === 'OK' ? 'AVAILABLE' : 'PARTIAL';
+  const announcementRiskCount = announcementCoverageStatus === 'UNAVAILABLE' ? null : allRedFlags.length;
   const announcementRedFlags = allRedFlags
     .slice(0, 6)
     .map((item) => ({
@@ -948,7 +953,7 @@ export function runSectorWatchDesk(params: {
     dampedSectors.length > 0
       ? `Heavyweight distortion damped (heavyweightDivergenceDamped) on: ${dampedSectors.join(', ')}.`
       : 'No heavyweight index divergence damping triggered in the active sector snapshot.',
-    `Announcement/news risk watch: ${announcementRiskCount} item(s) tracked (${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`,
+    `Announcement/news risk watch: ${announcementRiskCount === null ? 'UNAVAILABLE' : announcementRiskCount} item(s) tracked (${announcementCoverageStatus}; ${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`,
   ];
 
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
@@ -963,6 +968,7 @@ export function runSectorWatchDesk(params: {
     dampedSectors,
     topSectors,
     laggingSectors,
+    announcementCoverageStatus,
     announcementRiskCount,
     announcementRedFlags,
     findings,
