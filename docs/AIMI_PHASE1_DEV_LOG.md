@@ -1237,3 +1237,10 @@ Branch: `audit/aimi-consolidated-remediation`
 - Added a compact immutable dedupe tombstone index before terminal Event Store record eviction. Exact replays remain duplicates after the full event payload has been evicted; changed immutable content conflicts.
 - Tombstones are not pruned. A bounded index cap causes fail-closed ingestion/eviction instead of losing dedupe history. Existing v1 documents without tombstones remain backward-compatible.
 - Added tests for replay after eviction, content conflict, and full-index behavior. Exact-head CI is still unavailable for the current app-authored branch head.
+
+## 2026-12-30 — AIMI-24-85 Event Store cross-index validation
+
+- During consolidated source review, found that active Event Store records and dedupe tombstones were checked for uniqueness separately, allowing a corrupted persisted document to contain the same event identity in both arrays.
+- Updated `isStoreDocument()` to validate event IDs and dedupe keys across the combined document, preserving fail-closed behavior.
+- Added a regression test that creates a tombstone through the Store API, injects a duplicate active record, and verifies the persisted document is rejected.
+- Recorded AIMI-24-85 in the consolidated remediation register. Source and regression changes are committed on the Draft PR #232 branch; exact-head CI has not yet been observed for the newest head. No runtime data, SQL, migration, AI Studio deployment, sync, publish, or merge was performed.
