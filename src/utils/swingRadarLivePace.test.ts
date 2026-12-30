@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   evaluatePreMarketAndIntradaySetup,
+  radarQuoteTime,
+  computeTimeAdjustedVolumePace,
   getIndianMarketSessionInfo,
 } from './swingRadarLivePace.ts';
 
@@ -135,4 +137,32 @@ test('evaluatePreMarketAndIntradaySetup distinguishes Gap & Go vs Gap & Fade Tra
   });
   assert.equal(fadeTrap.signal, 'GAP_AND_FADE_TRAP');
   assert.equal(fadeTrap.tone, 'rose');
+});
+
+test('Radar only accepts fresh ticks for the requested symbol and exchange window', () => {
+  const stamp = '2026-12-14T04:45:00Z';
+  const q = { available: true, symbol: 'BEL', tickerUsed: 'BEL.NS', livePrice: 100,
+    prevClose: 99, changePct: 1, dayHigh: 101, dayLow: 98, volume: 20000, marketTimeIst: '',
+    marketState: 'REGULAR', lastUpdated: stamp, isStale: false, source: 'NSE', note: '' };
+  const now = new Date('2026-12-14T04:55:00Z');
+  assert.equal(radarQuoteTime(q, 'BEL', now)?.getTime(), Date.parse(stamp));
+  assert.equal(radarQuoteTime(q, 'BEL', new Date('2026-12-14T05:01:00Z')), null);
+  assert.equal(radarQuoteTime({ ...q, isStale: true }, 'BEL', now), null);
+  assert.equal(radarQuoteTime({ ...q, lastUpdated: '' }, 'BEL', now), null);
+  assert.equal(radarQuoteTime(q, 'OTHER', now), null);
+  assert.equal(radarQuoteTime(q, 'BEL', new Date('2026-12-15T04:46:00Z')), null);
+  const pre = { ...q, marketState: 'PRE', lastUpdated: '2026-12-14T03:38:00Z' };
+  assert.ok(radarQuoteTime(pre, 'BEL', new Date('2026-12-14T03:39:00Z')));
+  assert.equal(radarQuoteTime(pre, 'BEL', new Date('2026-12-14T03:46:00Z')), null);
+});
+
+test('missing volume and missing baseline have distinct unavailable results while zero remains measured', () => {
+  const dateOverride = new Date('2026-12-14T04:45:00Z');
+  const pace = (liveVolume: number | null, avg20dVolume: number | null) =>
+    computeTimeAdjustedVolumePace({ liveVolume, avg20dVolume, dateOverride });
+  assert.equal(pace(null, 1000).statusBadge, 'Volume N/A');
+  assert.equal(pace(240, null).volumeStatus, 'BASELINE_UNAVAILABLE');
+  assert.equal(pace(240, null).projectedRvol, null);
+  assert.equal(pace(0, 1000).projectedRvol, 0);
+  assert.equal(pace(240, 1000).projectedRvol, 1);
 });

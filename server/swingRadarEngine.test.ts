@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   buildSwingRadarTradePlan,
   computeSwingRadarSummary,
+  radarVolumeBaseline,
   computeWeeklyAlignment,
   evaluateGeopoliticalSectorImpact,
   extractCatalystsAndAnnouncements,
@@ -1479,4 +1480,16 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+});
+
+it('measures the live Radar baseline on all 20 requested dates and the selected series', () => {
+  const bars = Array.from({ length: 20 }, (_, i) => ({
+    series: 'EQ', volume: i * 100, date: new Date(Date.UTC(2026, 11, i + 1)).toISOString().slice(0, 10),
+  }));
+  const dates = new Set(bars.map(b => b.date));
+  const other = { ...bars[0], series: 'BE', volume: 90000 };
+  assert.equal(radarVolumeBaseline([...bars, other], 'EQ', dates), 950);
+  assert.equal(radarVolumeBaseline([...bars.slice(1), other], 'EQ', dates), null);
+  assert.equal(radarVolumeBaseline([...bars, { ...bars[0], volume: 5 }], 'EQ', dates), null);
+  assert.equal(radarVolumeBaseline(bars.slice(1), 'EQ', new Set([...dates].slice(1))), null);
 });
