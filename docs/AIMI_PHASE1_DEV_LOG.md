@@ -1046,3 +1046,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Required next verification: inspect only sanitized request metadata for socket peer, XFF hop count/addresses, and Express `req.ip` in the active AI Studio runtime. Then configure only the exact verified proxy hop(s); never trust arbitrary XFF or use blanket trust-proxy mode. Add spoof-resistance and multi-client isolation tests.
 - This is distinct from AIMI-24-54: S0-35 concerns which client identity is selected; AIMI-24-54 concerns the limiter's process-local storage and reset/scale-out behavior.
 - No source behavior, proxy setting, rate-limit behavior, database, secret, migration, deployment, AI Studio sync, or publish was changed.
+
+
+## SQL migration compatibility audit — Event Store legacy hash backfill (2026-12-30)
+
+- Reconciled the migration and SQL event writer: `drizzle/0000_aimi_shadow_contract.sql` adds nullable `aimi_events.content_hash` but does not backfill legacy rows.
+- `src/db/aimiStore.ts` `appendAimiEvent()` handles a duplicate `eventKey` by selecting only `contentHash`; if it is null/missing, it returns `AIMI_EVENT_KEY_CONFLICT` without comparing the existing row's canonical fields.
+- Thus an exact retry of a pre-migration event after schema adoption would incorrectly return HTTP 409. Runtime audit observed zero `aimi_events` rows and migration remains unapplied, so no current live impact is claimed.
+- Recorded as **S0-36 — MEDIUM — confirmed source-level migration compatibility defect; migration not applied** in the consolidated remediation register.
+- Required fix: deterministic migration backfill using the exact application canonical hash contract, or a safe legacy-row hash computation on conflict. Add migration/replay tests for exact legacy retry and changed-content conflict.
+- No SQL write, migration, source-code fix, merge, AI Studio sync or publish was performed.
