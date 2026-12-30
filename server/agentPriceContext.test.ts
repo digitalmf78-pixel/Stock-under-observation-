@@ -42,6 +42,10 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
   ];
   const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-08');
   assert.equal(result.status, 'READY');
+  assert.equal(result.calculationVersion, 2);
+  const legacy = { ...result } as Record<string, unknown>;
+  delete legacy.calculationVersion;
+  assert.equal(isAgentEventPriceContext(legacy), true, 'legacy v1 price contexts remain readable during bounded recomputation');
   assert.equal(result.priceSource, 'EXISTING_NSE_BHAVCOPY_EOD');
   assert.equal(result.asOfSessionDate, '2026-12-07');
   assert.equal(result.eventLocalDate, '2026-12-01');
