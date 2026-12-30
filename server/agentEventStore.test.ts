@@ -133,6 +133,7 @@ test('event store evicts terminal events before accepting new events at capacity
     await ctx.store.ingest(event());
     const raw = JSON.parse(fs.readFileSync(ctx.storePath, 'utf8')) as { events: Array<Record<string, unknown>> };
     raw.events[0].status = 'PROCESSED';
+    raw.events[0].attemptCount = 1;
     raw.events[0].processedAtUtc = '2026-12-28T10:00:00.000Z';
     fs.writeFileSync(ctx.storePath, JSON.stringify(raw));
     const next = await ctx.store.ingest(event({ sourceEventId: 'article-002' }));
