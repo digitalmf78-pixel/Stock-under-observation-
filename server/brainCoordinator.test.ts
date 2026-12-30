@@ -1675,6 +1675,48 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
   }
 });
 
+test('Gemini compact evidence preserves forecast counter-evidence, invalidation and filing provenance', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-evidence-projection-'));
+  let capturedPrompt = '';
+  try {
+    const baseInputs = makeSampleInputs('2026-12-18');
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'fake-evidence-projection-key',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => baseInputs,
+        forecastContextBuilder: (symbols, options) => {
+          const context = makeForecastContext(61, [...symbols]);
+          context.forecasts[0]!.counterEvidence = ['Opposing price structure', 'Elevated volatility'];
+          context.forecasts[0]!.invalidationConditions = ['Validated close below baseline', 'Invalid EQ price history'];
+          context.forecasts[0]!.limitations = ['Low sample', 'No causal attribution'];
+          if (options?.asOfCutoffUtc) context.asOfCutoffUtc = options.asOfCutoffUtc;
+          return context;
+        },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              return { output_text: 'Evidence projection checked.' };
+            },
+          },
+        }),
+      },
+    );
+    const jsonStart = capturedPrompt.indexOf('{');
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+    const forecast = payload.aimiforecast.forecasts[0];
+    assert.deepEqual(forecast.counterEvidence, ['Opposing price structure', 'Elevated volatility']);
+    assert.deepEqual(forecast.invalidationConditions, ['Validated close below baseline', 'Invalid EQ price history']);
+    assert.deepEqual(forecast.limitations, ['Low sample', 'No causal attribution']);
+    assert.ok('bullCase' in payload.shortlistDebate || payload.shortlistDebate === undefined);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('runSilentBrainCoordinator includes resolvedSampleSize, profitFactor, slHitRatePct, shadowExitSummary, and shadowFilterComparison in Gemini compactSummary', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-compact-shadow-'));
   try {

@@ -1468,8 +1468,9 @@ async function runSilentBrainCoordinatorUnlocked(
               freshness: ref.freshness,
               sourceEventTimeUtc: ref.sourceEventTimeUtc,
             })),
-            counterEvidence: f.counterEvidence.slice(0, 1),
-            limitations: f.limitations.slice(0, 1),
+            counterEvidence: f.counterEvidence,
+            invalidationConditions: f.invalidationConditions,
+            limitations: f.limitations,
           })),
           totalCalibrationSummaryCount: forecastContext.calibration.length,
           calibration: forecastContext.calibration.slice(0, 5).map((c) => ({
@@ -1531,6 +1532,11 @@ async function runSilentBrainCoordinatorUnlocked(
           heavyweightDampedCount: secRes.snapshot.heavyweightDampedCount,
           topSectors: secRes.snapshot.topSectors.map((s) => s.sector),
           announcementRiskCount: secRes.snapshot.announcementRiskCount,
+          announcementRedFlags: secRes.snapshot.announcementRedFlags.slice(0, 5).map((item) => ({
+            symbol: item.symbol, headline: item.headline, publishedAtUtc: item.publishedAtUtc,
+            source: item.source, sourceUrl: item.sourceUrl ?? null,
+            sourceVerification: item.sourceVerification ?? 'UNVERIFIED', verified: item.verified,
+          })),
         },
         strategyDiscovery: {
           activated: stratRes.snapshot.activated,
@@ -1557,6 +1563,8 @@ async function runSilentBrainCoordinatorUnlocked(
           symbol: b.symbol,
           rating: b.brokerRating,
           reportDate: b.reportDate,
+          publishedAtUtc: b.publishedAtUtc ?? null,
+          sourceUrl: b.sourceUrl ?? null,
           verified: b.verified,
           status: b.observationStatus,
           cap: b.shadowConfidenceCap,
@@ -1578,6 +1586,15 @@ async function runSilentBrainCoordinatorUnlocked(
                 verdict: d.verdict,
                 evidence: d.evidenceStatus,
                 cap: d.shadowGuard.capPct,
+                bullCase: d.bullCase,
+                bearCase: d.bearCase,
+                abstentionReason: d.abstentionReason,
+                invalidatingTrigger: d.invalidatingTrigger,
+                filingEvidence: (d.filingEvidence ?? []).slice(0, 5).map((filing) => ({
+                  headline: filing.headline, publishedAtUtc: filing.publishedAtUtc,
+                  source: filing.source, exchange: filing.exchange,
+                  sourceUrl: filing.sourceUrl, sourceVerification: filing.sourceVerification,
+                })),
               })),
             }
           : {}),
@@ -1604,6 +1621,14 @@ async function runSilentBrainCoordinatorUnlocked(
         ...(sectorRotationSidecar.sectors.length > 0
           ? {
               secRot: `L${sectorRotationSidecar.summaryCounts.leading}/I${sectorRotationSidecar.summaryCounts.improving}/W${sectorRotationSidecar.summaryCounts.weakening}/Lg${sectorRotationSidecar.summaryCounts.lagging} n${sectorRotationSidecar.sentimentSummary.noiseCount}`,
+              topCatalystDrivers: sectorRotationSidecar.sectors.flatMap((sector) =>
+                sector.topCatalystDrivers.map((driver) => ({
+                  symbol: driver.symbol, sector: sector.sector, category: driver.category,
+                  weight: driver.weight, headline: driver.headline, source: driver.source ?? null,
+                  sourceUrl: driver.sourceUrl ?? null, publishedAtUtc: driver.publishedAtUtc ?? null,
+                  sourceVerification: driver.sourceVerification ?? 'UNVERIFIED',
+                }))
+              ).slice(0, 8),
             }
           : {}),
         catShadow: `SC${catalystShadowEvaluation.summaryCounts.shadowCandidate}/CX${catalystShadowEvaluation.summaryCounts.contextOnly}/RJ${catalystShadowEvaluation.summaryCounts.shadowRejected}/IN${catalystShadowEvaluation.summaryCounts.insufficientData}`,
@@ -1628,7 +1653,7 @@ async function runSilentBrainCoordinatorUnlocked(
           ai.interactions.create(
             {
               model: BRAIN_MODEL,
-              input: `Write a crisp 3-4 sentence ${cycleType === 'MORNING' ? 'Morning Intelligence' : cycleType === 'EOD' ? 'Market EOD' : 'Risk Watch'} Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character evidenceId>] copied from eventCasebookEvidence.items or macroNewsEvidence. Never invent citations; if no matching evidenceId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
+              input: `Write a crisp 3-4 sentence ${cycleType === 'MORNING' ? 'Morning Intelligence' : cycleType === 'EOD' ? 'Market EOD' : 'Risk Watch'} Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character evidenceId>] copied from eventCasebookEvidence.items or macroNewsEvidence. Never invent citations; if no matching evidenceId exists, label the statement as an unverified hypothesis or omit it. Preserve all supplied counterEvidence, invalidationConditions, bull/bear conflicts, filing source URLs, verification labels and UTC timestamps; do not silently drop contrary evidence.\n${JSON.stringify(compactSummary)}`,
               system_instruction:
                 'You are an autonomous market-intelligence research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality. Respect the supplied cycle type and UTC report window.',
               generation_config: { thinking_level: 'minimal' },
