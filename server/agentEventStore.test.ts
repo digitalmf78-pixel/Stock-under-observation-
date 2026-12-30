@@ -44,17 +44,43 @@ test('event store persists validated source events and returns them after recrea
   }
 });
 
-test('event store deduplicates source event IDs without incrementing revision', async () => {
+test('event store deduplicates exact source replays but rejects changed immutable content', async () => {
   const ctx = setup();
   try {
     const first = await ctx.store.ingest(event());
-    const duplicate = await ctx.store.ingest(event({ payload: { headline: 'Changed syndicated headline' } }));
+    const duplicate = await ctx.store.ingest(event({ observedAtUtc: '2026-12-28T09:05:00.000Z' }));
     assert.equal(duplicate.duplicate, true);
     assert.equal(duplicate.event.eventId, first.event.eventId);
     assert.equal(duplicate.revision, first.revision);
+    await assert.rejects(
+      ctx.store.ingest(event({ payload: { headline: 'Changed syndicated headline' } })),
+      /AGENT_EVENT_SOURCE_ID_CONFLICT/
+    );
     assert.equal((await ctx.store.getStats()).total, 1);
   } finally {
     fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('event store rejects source ID replays with changed time, symbols, URL or payload', async () => {
+  const variants: Partial<AgentEventInput>[] = [
+    { eventTimeUtc: '2026-12-28T09:02:00.000Z' },
+    { symbols: ['XYZ'] },
+    { sourceUrl: 'https://example.com/changed' },
+    { payload: { headline: 'Different evidence' } },
+  ];
+  for (const variant of variants) {
+    const ctx = setup();
+    try {
+      await ctx.store.ingest(event());
+      await assert.rejects(
+        ctx.store.ingest(event(variant)),
+        /AGENT_EVENT_SOURCE_ID_CONFLICT/
+      );
+      assert.equal((await ctx.store.getStats()).total, 1);
+    } finally {
+      fs.rmSync(ctx.dir, { recursive: true, force: true });
+    }
   }
 });
 
