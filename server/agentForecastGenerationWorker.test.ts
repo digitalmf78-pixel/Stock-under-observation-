@@ -323,3 +323,93 @@ test('scheduler stop drains its active cycle', async () => {
   assert.equal(drained, true);
   assert.equal(await scheduler.runNow(), null);
 });
+
+
+test('forecast generation retries a temporarily blocked symbol after bounded backoff, including after restart', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-blocked-retry-'));
+  const statePath = path.join(dir, 'state.json');
+  let now = new Date('2026-12-29T02:00:00.000Z');
+  let recovered = false;
+  let attempts = 0;
+  const makeWorker = () => createAgentForecastGenerationWorker({
+    statePath, batchSize: 1,
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA']); } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        attempts += 1;
+        return horizons.map((horizon) => {
+          const base = recorded(symbol, horizon);
+          return recovered ? base : {
+            ...base,
+            status: 'DATA_QUALITY_BLOCKED' as const,
+            forecast: { ...base.forecast, status: 'DATA_QUALITY_BLOCKED' as const, probabilityAboveBaselinePct: null },
+          };
+        });
+      },
+    },
+    now: () => now,
+  });
+  try {
+    const first = await makeWorker().runCycle();
+    assert.equal(first.status, 'PARTIAL');
+    assert.equal((await makeWorker().getStatus()).retryQueue?.length, 1);
+    assert.equal((await makeWorker().getStatus()).completedSessionDate, null);
+
+    const beforeBackoff = await makeWorker().runCycle();
+    assert.equal(beforeBackoff.status, 'PARTIAL');
+    assert.equal(attempts, 1, 'must not hot-loop before retry time');
+
+    now = new Date('2026-12-29T02:16:00.000Z');
+    recovered = true;
+    const afterRestart = await makeWorker().runCycle();
+    assert.equal(afterRestart.status, 'SESSION_COMPLETE');
+    assert.equal(afterRestart.forecastsRecorded, 5);
+    assert.equal(attempts, 2);
+    const state = await makeWorker().getStatus();
+    assert.equal(state.retryQueue?.length, 0);
+    assert.equal(state.completedSessionDate, '2026-12-29');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('insufficient-history retries are backoff-bounded and preserve an unavailable reason', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-forecast-generation-insufficient-retry-'));
+  const statePath = path.join(dir, 'state.json');
+  let now = new Date('2026-12-29T02:00:00.000Z');
+  let attempts = 0;
+  const worker = createAgentForecastGenerationWorker({
+    statePath, batchSize: 1,
+    scanner: { async readSnapshot() { return snapshot('2026-12-29', ['AAA']); } },
+    ledger: { read: emptyLedger },
+    generator: {
+      async generateForSymbol(symbol, horizons) {
+        attempts += 1;
+        return horizons.map((horizon) => {
+          const base = recorded(symbol, horizon);
+          return {
+            ...base,
+            status: 'INSUFFICIENT_HISTORY' as const,
+            forecast: { ...base.forecast, status: 'INSUFFICIENT_HISTORY' as const, probabilityAboveBaselinePct: null },
+          };
+        });
+      },
+    },
+    now: () => now,
+  });
+  try {
+    const first = await worker.runCycle();
+    assert.equal(first.status, 'PARTIAL');
+    assert.equal((await worker.getStatus()).retryQueue?.[0]?.attempts, 1);
+    assert.match(String((await worker.getStatus()).lastUnavailableReason), /INSUFFICIENT_HISTORY/);
+    const second = await worker.runCycle();
+    assert.equal(second.status, 'PARTIAL');
+    assert.equal(attempts, 1, 'backoff must prevent repeated immediate attempts');
+    now = new Date('2026-12-29T02:16:00.000Z');
+    await worker.runCycle();
+    assert.equal(attempts, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -315,12 +315,20 @@ export function createAgentForecastGenerationWorker(deps: AgentForecastGeneratio
             break;
           }
         }
-        if (!retrying.has(symbol)) {
-          await withFileLock(statePath, () => {
-            const current = readState();
-            writeState({ ...current, sessionDate, scannerUniverseHash, lastSymbol: symbol, completedSessionDate: null });
+        await withFileLock(statePath, () => {
+          const current = readState();
+          writeState({
+            ...current,
+            sessionDate,
+            scannerUniverseHash,
+            retryQueue,
+            lastUnavailableReason: retryQueue.length
+              ? retryQueue.map((item) => item.symbol + ':' + item.reason).join(', ').slice(0, 250)
+              : current.lastUnavailableReason ?? null,
+            lastSymbol: retrying.has(symbol) ? current.lastSymbol : symbol,
+            completedSessionDate: null,
           });
-        }
+        });
         if (errors.length) break;
       }
 
