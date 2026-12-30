@@ -1049,3 +1049,14 @@ Safety boundary: no merge, AI Studio sync, deployment, publish, billing change, 
 - **Required fix:** measure the complete serialized `cursorJson` envelope. If it exceeds 12 KiB, replace caller metadata with the bounded truncation summary while retaining schema/status/error-count diagnostics.
 - **Regression tests:** metadata just below the standalone 12 KiB limit must still yield a complete envelope no larger than 12 KiB and set the truncation flag.
 - **Status:** CODED in Draft PR #232; exact-head CI pending. No live SQL writes were performed.
+
+
+## AIMI-24-89 — Forecast generation can mark a failed retry cycle complete
+
+- **Severity:** HIGH (forecast coverage / lifecycle correctness).
+- **Affected file/call-site:** `server/agentForecastGenerationWorker.ts`, retry exhaustion handling and final `reachedEnd` / `completedSessionDate` calculation.
+- **Root cause:** after the fourth scheduled retry, the worker removes the blocked symbol from `retryQueue` and records a retry-limit error. The final completion predicate is calculated only from `freshReachedEnd && !pendingRetries`; it does not require `errors.length === 0`. When the fresh cursor has already reached the end of the universe, an exhausted blocked retry can therefore set `completedSessionDate` even though the cycle status is PARTIAL and that symbol has no complete forecast set. Similar finalization risk exists when a cycle-level ledger error prevents symbol processing but the fresh range is already exhausted.
+- **Impact:** status and durable completion marker can disagree. Later cycles may return SESSION_COMPLETE and stop processing for that session despite unresolved forecast coverage.
+- **Required fix:** completion must be fail-closed on every unresolved error, and retry exhaustion must remain durably visible as unresolved without a hot loop or silent cursor reset. Preserve bounded retry/backoff semantics and ensure subsequent sessions can proceed independently.
+- **Regression tests:** advance a multi-symbol universe to its end, keep one symbol DATA_QUALITY_BLOCKED/INSUFFICIENT_HISTORY through all retry attempts, and assert the retry-exhausted cycle remains PARTIAL with no completedSessionDate; assert later same-session cycles do not report SESSION_COMPLETE or hot-loop the exhausted symbol. Also inject a ledger read failure after the cursor has reached the end and assert no completion marker is written.
+- **Status:** CONFIRMED by source review; documentation-only registration in this commit. Remediation and regression tests remain OPEN; exact-head CI not run.
