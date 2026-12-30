@@ -924,11 +924,23 @@ export function runSectorWatchDesk(params: {
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
   );
+  const snapshotFetchedAtMs = Date.parse(params.announcementsSnapshot?.fetchedAtUtc ?? '');
+  const snapshotWithinCutoff = Number.isFinite(cutoffMs) && Number.isFinite(snapshotFetchedAtMs) && snapshotFetchedAtMs <= cutoffMs;
+  const bseSourceComplete = params.announcementsSnapshot?.sources?.some((source) =>
+    source.name === 'BSE Corporate Filings' && source.status === 'OK'
+  ) ?? false;
+  const completeCoverage = Boolean(
+    params.announcementsSnapshot?.status === 'OK' &&
+    params.announcementsSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
+    params.announcementsSnapshot.sourceMeta?.scope === 'SHORTLIST_ONLY' &&
+    bseSourceComplete && snapshotWithinCutoff
+  );
   const announcementCoverageStatus: SectorWatchDeskSnapshot['announcementCoverageStatus'] =
-    !params.announcementsSnapshot || (params.announcementsSnapshot.status !== 'OK' && params.announcementsSnapshot.items.length === 0)
-      ? 'UNAVAILABLE'
-      : params.announcementsSnapshot.status === 'OK' ? 'AVAILABLE' : 'PARTIAL';
-  const announcementRiskCount = announcementCoverageStatus === 'UNAVAILABLE' ? null : allRedFlags.length;
+    completeCoverage ? 'AVAILABLE' : rawAnnouncements.length > 0 ? 'PARTIAL' : 'UNAVAILABLE';
+  const announcementRiskCount = announcementCoverageStatus === 'AVAILABLE' ||
+    (announcementCoverageStatus === 'PARTIAL' && rawAnnouncements.length > 0)
+      ? allRedFlags.length
+      : null;
   const announcementRedFlags = allRedFlags
     .slice(0, 6)
     .map((item) => ({
