@@ -933,7 +933,7 @@ async function runSilentBrainCoordinatorUnlocked(
         casebook: { status: 'UNAVAILABLE', itemCount: 0, excludedCount: 0 },
         sectorRotation: { status: 'UNAVAILABLE', fetchedAtUtc: null, error: reason },
       },
-      anomalies: [...previousBrief.anomalies, { severity: 'HIGH', sourceDesk: 'coordinator', title: 'Core Brain Input Loading Failed', detail: reason }].slice(0, 30),
+      anomalies: [...previousBrief.anomalies, { severity: 'HIGH' as const, sourceDesk: 'coordinator' as const, title: 'Core Brain Input Loading Failed', detail: reason }].slice(0, 30),
     };
     try {
       atomicWriteJsonSync(getBriefFilePath(brainDir), fallback, { pretty: true, preserveBackup: true });
