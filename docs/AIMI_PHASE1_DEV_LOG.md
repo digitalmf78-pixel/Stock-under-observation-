@@ -944,3 +944,16 @@ Branch: `audit/aimi-consolidated-remediation`
 - Reconciled dependency gates: JSON-authority integrity fixes (AIMI-24-62/63/64/65) can be handled without live SQL; immutable archive/retention design (AIMI-24-51, AIMI-24-61, S0-30/31/32) must precede any capacity change; shared multi-host leases/checkpoints (AIMI-24-13/60) remain blocked on verified SQL runtime/schema/transactional behavior; external scheduler and M2M work remains blocked on durable authenticated AI Studio trigger/cycle infrastructure.
 - Register update commit: `8ac99e34d635cc5656acd4023b6cfb5bd6390ce5`.
 - CI boundary: this is a documentation-only commit. The last reported successful workflow runs were for an earlier code-bearing head; no exact-head CI is claimed for this documentation update. PR remains Draft/unmerged. No merge, AI Studio sync/publish, live SQL query, migration, or secret change.
+
+
+### 2026-12-30 — AIMI-24-62 through AIMI-24-65 source remediation coded
+
+- Re-read all three JSON-authority stores and their existing tests before changing code.
+- AIMI-24-62: Added terminal-state recheck inside Forecast Ledger's append lock, supersession-target validation against the locked document, full next-document validation before write, and race/idempotency regression tests.
+- AIMI-24-63: Added canonical immutable event-content comparison on source-ID replay. Exact replay remains duplicate; changed immutable content now throws `AGENT_EVENT_SOURCE_ID_CONFLICT`. Observation timestamp is excluded because it can legitimately vary between fetches.
+- AIMI-24-64: Strengthened Casebook validation with deterministic case ID recomputation, exactly-one-anchor requirement, unique evidence IDs, scope consistency and document-wide case ID uniqueness; added malformed anchor persistence regression.
+- AIMI-24-65: Strengthened Event Store validation with source/dedupe/event hash recomputation, document-wide uniqueness, and status-specific processed/lease/retry timestamp constraints. Added exact replay and conflicting replay coverage.
+- Commits: `ace324dc6f6473621d33c561cfd48e7879a4ee6a`, `e031dc663ab216ff8a1c3dc3100d8c8e8866711e`, `5c2f65360a6795e32fbebd5ae0bd46fbf43d451e`, `263c6678420b9a564a82107b338630aac1fe2545`, `83fced4dddb864fa9cb65178f32cc6286da6d270`, `3debba539dc3d18d2ef1c4293eb6a57744cb4c8d`, `eafed4afe3ed9c92a1a964189c6ecf029db7f2c5`.
+- Latest PR head before this log entry: `b73d3e657c8264157c3ef57549f00e0edda5242d`.
+- CI: no exact-head workflow result has been verified for the latest code. Status remains CODED — CI PENDING. Do not mark any of these findings FIXED/VERIFIED until typecheck, lint, focused tests, full tests, build and exact-head CI pass.
+- PR #232 remains Draft/unmerged. No AI Studio sync/publish, live SQL operation, migration, or secret change.
