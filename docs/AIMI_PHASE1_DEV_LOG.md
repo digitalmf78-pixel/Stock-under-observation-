@@ -1209,3 +1209,12 @@ Branch: `audit/aimi-consolidated-remediation`
 - PIT-041: all five sidecars and embedded brief matched the same generation at inspection time; no actual five-desk torn response was observed. However, lock-free reads and desk-first publication permit a torn fallback after interruption. Runtime also demonstrated a persisted 2026-12-29 brief enriched with later live Gemini-key/Catalyst/Sector Rotation/shortlist values. Recorded as distinct AIMI-24-84: hybrid-generation response without a shared generation/as-of identity.
 - Draft PR #232 contains the older validated-EOD accessor fixes for AIMI-24-40/41/42, but no fixes for AIMI-24-79..84 yet. Runtime SHA unavailable, so deployed parity remains unverified.
 - No application source/tests, runtime state, SQL data, secrets, migrations, workflows, deployment, AI Studio sync, publish, merge, or live data repair changed. Only this audit documentation and the consolidated remediation register were updated on the Draft PR branch.
+
+
+## 2026-12-30 — AIMI-24-83 official-session-timing reconciliation
+
+- Rechecked the runtime claim that the 2026 Muhurat session closed at 17:00 IST. The runtime calendar field is `special_scan_times.eod = 17:00`, which is the EOD scan/snapshot time, not the cash-equity exchange close.
+- Official NSE Capital Market circular CMTR/76941 dated 19-Oct-2026 specifies the 08-Nov-2026 Muhurat session: cash-equity normal market for CAS securities closes at 15:15 IST, and the closing-auction session concludes at 15:30 IST. The official NSE market-timings page also distinguishes normal cash-market hours from post-market operations.
+- Therefore the universal 15:30 IST / 10:00Z cash-equity cutoff is not contradicted by the 17:00 EOD scan timestamp. AIMI-24-83 is reclassified as NOT CONFIRMED for the asserted special-session bug. Do not change the cutoff to 17:00.
+- A potential CAS-security-specific 15:15 cutoff is not implemented because no validated per-symbol CAS participation history is currently established. Keep that as a future evidence requirement, not a confirmed defect.
+- Source references: NSE Circular CMTR/76941, https://archives.nseindia.com/content/circulars/CMTR76941.pdf ; NSE market timings, https://www.nseindia.in/static/market-data/market-timings .
