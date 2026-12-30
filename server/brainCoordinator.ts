@@ -1409,7 +1409,7 @@ async function runSilentBrainCoordinatorUnlocked(
         eventCasebookEvidence: {
           status: eventCasebookEvidence.status, asOfCutoffUtc: eventCasebookEvidence.asOfCutoffUtc,
           excludedCount: eventCasebookEvidence.excludedCount,
-          items: eventCasebookEvidence.items.slice(0, 20),
+          items: eventCasebookEvidence.items.filter((item) => item.eventTimeUtc >= reportWindow.reportWindowStartUtc && item.eventTimeUtc <= reportWindow.reportWindowEndUtc).slice(0, 20),
         },
         marketRegime: inputs.marketRegime,
         regimeShifted,
@@ -1597,7 +1597,7 @@ async function runSilentBrainCoordinatorUnlocked(
               model: BRAIN_MODEL,
               input: `Write a crisp 3-4 sentence ${cycleType === 'MORNING' ? 'Morning Intelligence' : cycleType === 'EOD' ? 'Market EOD' : 'Risk Watch'} Multi-Department AI Brain brief strictly grounded in this compact JSON summary and the report window. Preserve UNAVAILABLE for missing values; never fabricate numbers. For every specific filing, announcement, bulk/block deal, catalyst, geopolitical or corporate-event claim, append a citation exactly as [source:<64-character evidenceId>] copied from eventCasebookEvidence.items or macroNewsEvidence. Never invent citations; if no matching evidenceId exists, label the statement as an unverified hypothesis or omit it.\n${JSON.stringify(compactSummary)}`,
               system_instruction:
-                'You are an institutional EOD research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality.',
+                'You are an autonomous market-intelligence research coordinator. Zero fabrication. Concise plain English/Hinglish. Preserve provenance tags. AIMI forecast probabilities are immutable deterministic inputs: copy exactly or omit; never calculate, interpolate, or modify them. Event links do not prove causality. Respect the supplied cycle type and UTC report window.',
               generation_config: { thinking_level: 'minimal' },
               store: false,
             },
@@ -1698,8 +1698,12 @@ async function runSilentBrainCoordinatorUnlocked(
 
   const nextBrief: BrainBriefSnapshot = {
     schemaVersion: 1,
+    cycleType,
+    reportWindowStartUtc: reportWindow.reportWindowStartUtc,
+    reportWindowEndUtc: reportWindow.reportWindowEndUtc,
+    lastFullReportUpdatedUtc: reportWindow.lastFullReportUpdatedUtc,
     lastProcessedSessionDate: sessionDate || previousBrief.lastProcessedSessionDate || null,
-    lastUpdatedUtc: new Date().toISOString(),
+    lastUpdatedUtc: now().toISOString(),
     marketRegime: inputs.marketRegime,
     previousMarketRegime: previousBrief.marketRegime !== 'UNAVAILABLE' ? previousBrief.marketRegime : null,
     regimeShifted,
