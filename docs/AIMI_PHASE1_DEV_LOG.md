@@ -995,3 +995,13 @@ Branch: `audit/aimi-consolidated-remediation`
 - Source-bearing commit `d545ff3d801ef9d75aa67c56b410ac2c313136d7` passed exact-head CI run `52674480893`: Verify SUCCESS (1,335 passed, 0 failed, 1 skipped; typecheck, lint, build and production runner checks passed) and Module 12 Frozen Replay SUCCESS.
 - Current PR head is documentation-only after `d545ff3d`; no separate CI run is available for that docs-only head. PR #232 remains Draft/unmerged.
 - No AI Studio sync/publish, live SQL operation, migration, billing change or secret change.
+
+
+### 2026-12-30 — Additional auth persistence audit finding (S0-33)
+
+- Re-inspected `server/adminAuth.ts` revocation-store load/save and the current Admin auth regression suite.
+- Confirmed a separate fail-open startup path: `loadRevocationStore()` catches malformed/unreadable JSON and silently continues with an empty `revokedTokens` Map. After restart, an otherwise valid unexpired Admin token previously revoked by logout may pass `verifyToken()` if the revocation file cannot be parsed.
+- This is distinct from S0-28 (write failure during logout) and S0-27 (unverified token accepted into revocation persistence).
+- Added S0-33 to `docs/AIMI_CONSOLIDATED_REMEDIATION_REGISTER.md`: fail Admin authentication closed when an existing revocation store cannot be loaded; preserve missing-file first-run behavior; add malformed JSON, wrong-shape and read-failure restart regressions.
+- No source code changed for S0-33. It remains CONFIRMED / OPEN.
+- The source-bearing code commit `d545ff3d` remains the CI verification anchor; this finding is audit-only and the PR remains Draft/unmerged.
