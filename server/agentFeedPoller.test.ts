@@ -10,12 +10,12 @@ import { createAgentEventStore } from './agentEventStore.ts';
 function makeResponses(symbol: string): StockLiveNewsResponse {
   return {
     symbol, companyName: symbol, cacheDateIst: '2026-12-28',
-    fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'test',
+    fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'Reuters',
     hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
     items: [{
-      id: 'story-' + symbol, headline: symbol + ' announces expansion', source: 'Test Wire',
+      id: 'story-' + symbol, headline: symbol + ' announces expansion', source: 'Reuters',
       publishedAt: '2026-12-28T09:00:00.000Z', dateIso: '2026-12-28',
-      url: 'https://example.com/' + symbol, kind: 'NEWS', isRiskAlert: false,
+      url: 'https://www.reuters.com/markets/' + symbol.toLowerCase(), kind: 'NEWS', isRiskAlert: false,
     }],
   } as StockLiveNewsResponse;
 }
@@ -34,8 +34,8 @@ function macroResponse(): MacroNewsDashboardResponse {
     regime: {} as MacroNewsDashboardResponse['regime'],
     feeds: [], geopoliticalAlerts: [], dxyAvoidSectors: [], dxyDefensiveSectors: [],
     newsItems: [{
-      title: 'Regional shipping disruption', url: 'https://example.com/geo',
-      source: 'Test Wire', publishedAtUtc: '2026-12-28T09:00:00.000Z',
+      title: 'Regional shipping disruption', url: 'https://www.reuters.com/world/asia-pacific/shipping-disruption',
+      source: 'Reuters', publishedAtUtc: '2026-12-28T09:00:00.000Z',
       category: 'GEOPOLITICAL', horizon: 'STRUCTURAL', matchedRule: 'shipping-lanes',
       negativeSectors: ['Logistics'], positiveSectors: ['Defence'], sentiment: 'NEGATIVE',
     }],
@@ -205,7 +205,7 @@ function announcementResponseWithItem(): MarketAnnouncementsResponse {
     ...announcementResponse(),
     items: [{
       id: 'ann-1', source: 'NSE_FILING', publishedAtUtc: '2026-12-28T08:00:00.000Z',
-      symbol: 'AAA', sector: 'Energy', attachmentUrl: 'https://example.com/ann',
+      symbol: 'AAA', sector: 'Energy', attachmentUrl: 'https://www.nseindia.com/filings/ann',
       headline: 'AAA board meeting notice', verified: true,
     }],
   } as MarketAnnouncementsResponse;

@@ -1218,7 +1218,7 @@ async function runSilentBrainCoordinatorUnlocked(
     announcementSnapshot?.status === 'OK' &&
     announcementSnapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
     bseFilingSource?.status === 'OK' &&
-    announcementSnapshot.sourceMeta?.scope === 'SHORTLIST_ONLY' &&
+    announcementSnapshot.sourceMeta?.scope === 'UNIVERSE' &&
     Number.isFinite(announcementFetchedAtMs) &&
     announcementFetchedAtMs <= Date.now() &&
     Date.now() - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&

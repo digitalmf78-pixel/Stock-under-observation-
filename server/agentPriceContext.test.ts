@@ -40,7 +40,7 @@ test('maps pre-open event to same date and computes PIT 1/3/5-session returns an
     bar('2026-12-07', 105, { high: 106, low: 99 }),
     bar('2026-12-08', 106, { high: 107, low: 100 }),
   ];
-  const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-07');
+  const result = buildAgentEventPriceContext(event('2026-12-01T03:30:00.000Z'), 'abc', history, '2026-12-08');
   assert.equal(result.status, 'READY');
   assert.equal(result.priceSource, 'EXISTING_NSE_BHAVCOPY_EOD');
   assert.equal(result.asOfSessionDate, '2026-12-07');
@@ -84,7 +84,7 @@ test('maps after-close event to the next available EQ bar and never attributes t
     bar('2026-12-08', 106),
     bar('2026-12-09', 107),
   ];
-  const result = buildAgentEventPriceContext(event('2026-12-01T10:01:00.000Z'), 'ABC', history, '2026-12-08');
+  const result = buildAgentEventPriceContext(event('2026-12-01T10:01:00.000Z'), 'ABC', history, '2026-12-09');
   assert.equal(result.eventLocalTime, '15:31');
   assert.equal(result.alignment, 'AFTER_CLOSE_NEXT_SESSION');
   assert.equal(result.eventSessionDate, '2026-12-02');

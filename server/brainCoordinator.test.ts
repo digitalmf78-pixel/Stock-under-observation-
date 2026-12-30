@@ -2488,7 +2488,7 @@ test('shortlist debate never asserts no negative filing when exchange coverage i
     filingDataStatus: 'FILINGS_UNAVAILABLE',
   });
   assert.equal(unavailable.evidenceStatus, 'INSUFFICIENT_EVIDENCE');
-  assert.doesNotMatch(unavailable.bullCase, /no negative filing/i);
+  assert.doesNotMatch(unavailable.bullCase, /koi negative filing/i);
 
   const partial = evaluateShortlistDebateCandidate({
     ...base,

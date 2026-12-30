@@ -394,7 +394,7 @@ test('event ingested before forecast but linked into Casebook afterwards is excl
 test('casebook permits only an explicitly proven correction of a future-dated price context', async () => {
   const ctx = setup();
   try {
-    const sourceEvent = event('future-correction', { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
+    const sourceEvent = event('a'.repeat(64), { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
     await ctx.casebook.upsertEvent(sourceEvent);
     const symbolCase = (await ctx.casebook.listCases()).find((item) => item.scopeType === 'SYMBOL')!;
     const { buildAgentEventPriceContext } = await import('./agentPriceContext.ts');
@@ -426,7 +426,7 @@ test('casebook permits only an explicitly proven correction of a future-dated pr
 test('casebook does not roll back a valid newer price context or accept an ambiguous correction', async () => {
   const ctx = setup();
   try {
-    const sourceEvent = event('no-rollback', { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
+    const sourceEvent = event('b'.repeat(64), { eventTimeUtc: '2026-12-28T03:00:00.000Z' });
     await ctx.casebook.upsertEvent(sourceEvent);
     const symbolCase = (await ctx.casebook.listCases()).find((item) => item.scopeType === 'SYMBOL')!;
     const { buildAgentEventPriceContext } = await import('./agentPriceContext.ts');

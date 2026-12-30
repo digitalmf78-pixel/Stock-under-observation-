@@ -195,7 +195,8 @@ test('stock news only receives official-primary status with explicit filing meta
         { id: 'secondary', headline: 'ABC media story', source: 'Media', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://news.example-company.co.in/story', kind: 'NEWS', isRiskAlert: false, verificationStatus: 'SECONDARY_MEDIA' },
       ],
     } as unknown as StockLiveNewsResponse;
-    await ingestStockNewsResponse(base, store);
+    const result = await ingestStockNewsResponse(base, store);
+    assert.equal(result.rejected, 1, 'reserved lookalike placeholder host is rejected, not stored as evidence');
     const events = await store.listPending();
     assert.equal(events.find((event) => event.sourceEventId.endsWith(':official'))?.payload.sourceVerification, 'OFFICIAL_PRIMARY');
     assert.equal(events.find((event) => event.sourceEventId.endsWith(':spoofed'))?.payload.sourceVerification, 'UNVERIFIED');
@@ -334,9 +335,10 @@ test('recognizes official NSE archive host while rejecting deceptive lookalike h
           isRiskAlert: false, verificationStatus: 'OFFICIAL_FILING' },
       ],
     } as unknown as StockLiveNewsResponse;
-    await ingestStockNewsResponse(response, store);
+    const result = await ingestStockNewsResponse(response, store);
+    assert.equal(result.rejected, 1, 'reserved lookalike placeholder host is rejected');
     const rows = await store.listPending();
     assert.equal(rows.find(x => x.sourceEventId.endsWith(':archive-official'))?.payload.sourceVerification, 'OFFICIAL_PRIMARY');
-    assert.equal(rows.find(x => x.sourceEventId.endsWith(':archive-spoof'))?.payload.sourceVerification, 'UNVERIFIED');
+    assert.equal(rows.some(x => x.sourceEventId.endsWith(':archive-spoof')), false);
   });
 });
