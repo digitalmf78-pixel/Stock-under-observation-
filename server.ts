@@ -138,6 +138,7 @@ import {
 } from './server/patternMemoryShadow.ts';
 import { loadFundamentalDeepAttempts, recordFundamentalDeepAttempts, selectFundamentalDeepTargets } from './server/fundamentalDeepQueue.ts';
 import { authRateLimiter, parseTrustProxyHops } from './server/authRateLimiter.ts';
+import { TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS } from './server/bhavcopyHistoryRequirements.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
 import { scanLiveSwingRadarEmaSignals } from './server/liveEmaCandleTracker.ts';
 import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
@@ -1243,8 +1244,8 @@ export async function createExpressApp(
       warmingUp: !initialized,
       startup: nsePipeline.getStartupProgress(),
       sessionsLoaded: health.validatedFileCount,
-      minRequiredSessions: 200,
-      meetsMinSessions: health.validatedFileCount >= 200,
+      minRequiredSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
+      meetsMinSessions: health.validatedFileCount >= TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
       filenameCount: health.filenameCount,
       validatedFileCount: health.validatedFileCount,
       expectedTradingSessionCount: health.expectedTradingSessionCount,
@@ -3612,20 +3613,20 @@ export async function createExpressApp(
   app.post('/api/scanner/reload-all', reloadAdminAuth, async (_req, res) => {
     try {
       const archiveRead = await reloadDependencies.syncGitHubBhavcopyArchiveToLocal({ rootDir: options.rootDir ?? process.cwd() });
-      const preAudit = reloadDependencies.auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: false });
+      const preAudit = reloadDependencies.auditBhavcopyArchiveContinuity({ minSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS, useValidationCache: false });
       let backfilledDates: string[] = [];
       let backfilledRepairedDates: string[] = [];
       let backfilledUnavailableDates: string[] = [];
       let backfillMeetsMinSessions: boolean | null =
-        preAudit.validatedFileCount >= 200 && preAudit.missingSessionCount === 0 && preAudit.invalidFileCount === 0;
+        preAudit.validatedFileCount >= TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS && preAudit.missingSessionCount === 0 && preAudit.invalidFileCount === 0;
       if (
-        preAudit.validatedFileCount < 200 ||
+        preAudit.validatedFileCount < TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS ||
         preAudit.missingSessionCount > 0 ||
         preAudit.invalidFileCount > 0
       ) {
         const backfill = await reloadDependencies.backfillNseBhavcopiesToMinSessions({
-          minSessions: 200,
-          targetSessions: 220,
+          minSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
+          targetSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
         });
         backfilledDates = backfill.downloadedDates;
         backfilledRepairedDates = backfill.repairedDates;
@@ -4426,18 +4427,18 @@ export async function startServer() {
             syncT1T2DailySnapshots();
           }
           const preAudit = await auditBhavcopyArchiveContinuityAsync({
-            minSessions: 200,
+            minSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
             useValidationCache: true,
           });
           let backfilledCount = 0;
           if (
-            preAudit.validatedFileCount < 200 ||
+            preAudit.validatedFileCount < TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS ||
             !preAudit.recentHistoryComplete ||
             preAudit.invalidFileCount > 0
           ) {
             const backfill = await backfillNseBhavcopiesToMinSessions({
-              minSessions: 200,
-              targetSessions: 220,
+              minSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
+              targetSessions: TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS,
             });
             backfilledCount = backfill.downloadedDates.length;
             if (backfilledCount > 0) {

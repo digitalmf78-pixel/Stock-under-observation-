@@ -5,6 +5,7 @@ import type { NiftyBenchmarkBar } from './niftyRelativeStrength.ts';
 import {
   buildTrendTemplateReadOnlyTelemetry,
   computeEmaSlopeTag,
+  computeTrendTemplateFromHistory,
   evaluateOverextensionGuard,
   evaluateUniverseTrendTemplateReadOnly,
   formatTrendTemplateBriefLine,
@@ -312,4 +313,24 @@ test('Shortlist Debate Pass and SL Post-Mortem include Trend Template line witho
   assert.deepEqual(slWithTt.secondaryTags, slWithoutTt.secondaryTags);
   assert.deepEqual(slWithTt.shadowGuard, slWithoutTt.shadowGuard);
   assert.ok(slWithTt.hinglishNote.includes('Trend Template (8-Rule Stage 2)'));
+});
+
+
+test('Trend Template 200D rising comparison requires 221 validated bars; 220 bars remain incomplete', () => {
+  const dates220 = makeTradingDates(220, 2026);
+  const dates221 = makeTradingDates(221, 2026);
+  const at220 = computeTrendTemplateFromHistory({
+    symbol: 'ABC', asOfDate: dates220[dates220.length - 1],
+    history: makeHistory('ABC', dates220, (i) => 100 + i * 0.5),
+    rsProxyScore: 85, freshnessStatus: 'EOD_FALLBACK', benchmarkHashPinned: true,
+  });
+  const at221 = computeTrendTemplateFromHistory({
+    symbol: 'ABC', asOfDate: dates221[dates221.length - 1],
+    history: makeHistory('ABC', dates221, (i) => 100 + i * 0.5),
+    rsProxyScore: 85, freshnessStatus: 'EOD_FALLBACK', benchmarkHashPinned: true,
+  });
+  assert.equal(at220.metrics.dma200Prev21d, null);
+  assert.notEqual(at221.metrics.dma200Prev21d, null);
+  assert.equal(at220.rules.dma200Rising1Month, null);
+  assert.notEqual(at221.rules.dma200Rising1Month, null);
 });

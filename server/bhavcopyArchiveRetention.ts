@@ -1,3 +1,5 @@
+import { TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS } from './bhavcopyHistoryRequirements.ts';
+
 export interface BhavcopyRetentionResult {
   pruned: boolean;
   reason: string;
@@ -12,7 +14,7 @@ export interface BhavcopyRetentionResult {
  */
 export function requireCompleteBhavcopyRetention(
   result: BhavcopyRetentionResult,
-  targetSessions = 220
+  targetSessions = TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS
 ): void {
   if (!result.pruned || result.retainedSessions !== targetSessions) {
     throw new Error(

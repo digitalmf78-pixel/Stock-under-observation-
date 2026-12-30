@@ -1,3 +1,4 @@
+import { TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS } from './bhavcopyHistoryRequirements.ts';
 import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
@@ -1949,7 +1950,7 @@ export function pruneBhavcopyArchiveToLatestSessions(options?: {
 }): { pruned: boolean; reason: string; retainedSessions: number; removedFiles: string[] } {
   const rootDir = options?.rootDir ?? process.cwd();
   const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
-  const targetSessions = Math.max(1, options?.targetSessions ?? 220);
+  const targetSessions = Math.max(1, options?.targetSessions ?? TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS);
   const audit = auditBhavcopyArchiveContinuity({
     rootDir,
     deliveryDir,
@@ -2323,7 +2324,7 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   message: string;
 }> {
   const minSessions = Math.max(1, options?.minSessions ?? 200);
-  const targetSessions = Math.max(minSessions, options?.targetSessions ?? 220);
+  const targetSessions = Math.max(minSessions, options?.targetSessions ?? TREND_TEMPLATE_REQUIRED_HISTORY_SESSIONS);
   const maxLookback = Math.max(minSessions, options?.maxLookbackCalendarDays ?? 400);
   const concurrency = Math.min(8, Math.max(1, options?.concurrency ?? 5));
   const rootDir = options?.rootDir ?? process.cwd();
@@ -2343,7 +2344,7 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   const initialCachedCount = initialAudit.validatedFileCount;
   const calendar = loadNseTradingCalendar(rootDir);
 
-  // Never short-circuit merely on file count > 220: inspect all missing calendar gaps,
+  // Never short-circuit merely on file count > 221: inspect all missing calendar gaps,
   // invalid cached files, and missing recent 30D sessions first.
   const repairAndGapDates = new Set<string>(initialAudit.missingSessionDates);
   for (const inv of initialAudit.invalidFiles) {
