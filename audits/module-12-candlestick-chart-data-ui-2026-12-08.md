@@ -41,3 +41,11 @@ Date: 2026-12-08
 ## First integrated CI finding and correction
 - Full CI run 48087001679 failed at TypeScript typecheck on four added tests using test() instead of the imported it(). Corrected the declarations and added a test proving rrValid=false Pre-Result plans stay unmapped.
 - This was a test harness identifier issue. No production type errors were reported in that run; rerun exact-head CI before claiming PASS.
+
+## 30 December 2026 — daily change and live moving averages
+
+The chart readout derived daily change from the preceding plotted candle. Its first candle therefore lost a reported change, and a missing or filtered candle could turn a multi-session move into a daily percentage. EOD readouts now use each Bhavcopy row's positive PREV_CLOSE. A row without a valid reference has no daily percentage.
+
+A current live quote could also extend EMA21, EMA44 and other averages from an older EOD bar across a missing NSE session. The provisional candle now uses the quote's previous close when supplied. Only the immediately preceding NSE session can supply a fallback close or seed live moving averages. Fresh quoted OHLC remains visible across a gap.
+
+Two regression cases failed on the original code. After correction the chart, quote-freshness and provisional-candle suites passed all 49 tests, including the Friday-to-Monday case. Published Google AI Studio verification is pending.
