@@ -137,7 +137,7 @@ import {
   type PatternMemoryHorizon,
 } from './server/patternMemoryShadow.ts';
 import { loadFundamentalDeepAttempts, recordFundamentalDeepAttempts, selectFundamentalDeepTargets } from './server/fundamentalDeepQueue.ts';
-import { authRateLimiter } from './server/authRateLimiter.ts';
+import { authRateLimiter, parseTrustProxyHops } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
 import { scanLiveSwingRadarEmaSignals } from './server/liveEmaCandleTracker.ts';
 import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
