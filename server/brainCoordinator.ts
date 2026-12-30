@@ -966,7 +966,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const cycleType: BrainReportCycleType = refreshRiskWatch ? 'RISK_REFRESH' : options?.cycleType ?? 'EOD';
   const previousBrief = loadCachedBrainBrief(brainDir);
   const previousFullReportUtc = previousBrief.lastFullReportUpdatedUtc ?? null;
-  const reportWindow = buildBrainReportWindow(cycleType, now().toISOString(), previousFullReportUtc);
+  let reportWindow = buildBrainReportWindow(cycleType, now().toISOString(), previousFullReportUtc);
 
   // Every report cycle re-reads its evidence sources; a session-date-only fast path
   // can miss same-session Catalyst, announcement, macro and Casebook changes.
@@ -974,6 +974,8 @@ async function runSilentBrainCoordinatorUnlocked(
   let inputs: BrainDeskInputs & { marketRegime: string };
   try {
     inputs = await loadInputs();
+    reportWindow = buildBrainReportWindow(cycleType, now().toISOString(), previousFullReportUtc);
+    inputs.asOfCutoffUtc = reportWindow.reportWindowEndUtc;
   } catch (error) {
     const reason = String((error as Error)?.message ?? 'Core Brain input loading failed')
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
@@ -1046,6 +1048,7 @@ async function runSilentBrainCoordinatorUnlocked(
     eodSectorSentiment: inputs.eodSectorSentiment,
     announcementsSnapshot: inputs.announcementsSnapshot,
     announcementAsOfDate: inputs.riskWatchAsOfDate,
+    announcementAsOfCutoffUtc: reportWindow.reportWindowEndUtc,
     force: true,
     brainDir,
   });
@@ -1107,10 +1110,12 @@ async function runSilentBrainCoordinatorUnlocked(
     strategyDiscovery: stratRes.snapshot,
   });
 
-  const pitAnnItems = sessionDate
-    ? (inputs.announcementsSnapshot?.items ?? []).filter((a) =>
-        isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, sessionDate)
-      )
+  const reportCutoffMs = Date.parse(reportWindow.reportWindowEndUtc);
+  const pitAnnItems = Number.isFinite(reportCutoffMs)
+    ? (inputs.announcementsSnapshot?.items ?? []).filter((a) => {
+        const publishedMs = Date.parse(a.publishedAtUtc);
+        return Number.isFinite(publishedMs) && publishedMs <= reportCutoffMs;
+      })
     : [];
 
   const brokerCallShadowNotes: BrokerCallShadowNote[] = [];
@@ -1216,7 +1221,7 @@ async function runSilentBrainCoordinatorUnlocked(
     Number.isFinite(announcementFetchedAtMs) &&
     announcementFetchedAtMs <= Date.now() &&
     Date.now() - announcementFetchedAtMs <= 24 * 60 * 60 * 1000 &&
-    isPublishedOnOrBeforeAsOfDate(announcementSnapshot.fetchedAtUtc, sessionDate)
+    Date.parse(announcementSnapshot.fetchedAtUtc) <= reportCutoffMs
   );
   const feedHealth: NonNullable<BrainBriefSnapshot['feedHealth']> = {
     announcements: inputs.feedHealth?.announcements ?? { status: inputs.announcementsSnapshot?.status === 'OK' ? 'OK' : inputs.announcementsSnapshot?.items?.length ? 'PARTIAL' : 'UNAVAILABLE', fetchedAtUtc: inputs.announcementsSnapshot?.fetchedAtUtc ?? null, error: inputs.announcementsSnapshot?.sourceMeta?.nseLastError ?? inputs.announcementsSnapshot?.sourceMeta?.bseLastError ?? null },
@@ -1323,7 +1328,7 @@ async function runSilentBrainCoordinatorUnlocked(
     asOfDate: sessionDate || null,
     liveSectorSnapshot: inputs.liveSectorSnapshot,
     eodSectorSentiment: inputs.eodSectorSentiment,
-    announcements: inputs.announcementsSnapshot?.items ?? [],
+    announcements: pitAnnItems,
     catalystSidecarItems: sidecarSnap.items ?? [],
     sectorBySymbol: sectorBySymbolForSidecar,
   });

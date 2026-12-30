@@ -261,6 +261,7 @@ export interface BrainDeskInputs {
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
   riskWatchAsOfDate?: string;
+  asOfCutoffUtc?: string;
   macroNewsItems?: MacroNewsItem[];
   macroNewsFetchedAtUtc?: string | null;
   feedHealth?: {
@@ -853,6 +854,7 @@ export function runSectorWatchDesk(params: {
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
   announcementAsOfDate?: string;
+  announcementAsOfCutoffUtc?: string;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: SectorWatchDeskSnapshot; skippedAsDuplicate: boolean } {
