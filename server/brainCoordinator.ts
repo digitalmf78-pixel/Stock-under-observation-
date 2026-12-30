@@ -40,6 +40,7 @@ import {
   buildSlPostMortemReport,
   isValidSlPostMortemReport,
   selectRecentSlPostMortemEvents,
+  buildSlPostMortemInputFromHistory,
   type SlPostMortemInput,
   type SlPostMortemReport,
 } from './slPostMortemTagger.ts';
@@ -1116,38 +1117,23 @@ async function runSilentBrainCoordinatorUnlocked(
   const slRows = selectRecentSlPostMortemEvents(inputs.logbook?.rows ?? [], sessionDate, 5);
   const slPostMortemInputs: SlPostMortemInput[] = slRows.map((row) => {
     const sym = (row.symbol || '').trim().toUpperCase();
-    const slDate = row.slHitDate || null;
-    const bars = inputs.historyBySymbol?.get(sym);
-    const pitBars =
-      slDate && Array.isArray(bars)
-        ? bars
-            .filter((b) => b && b.date <= slDate)
-            .sort((a, b) => a.date.localeCompare(b.date))
-        : [];
-    const slIdx = slDate ? pitBars.findIndex((b) => b.date === slDate) : -1;
-    const slBar = slIdx >= 0 ? pitBars[slIdx] : null;
-    const prevBar = slIdx > 0 ? pitBars[slIdx - 1] : null;
-    const uInfo = resolveUniverseMembership(sym, slDate || sessionDate || null, membershipSnap);
-    return {
+    const uInfo = resolveUniverseMembership(sym, row.slHitDate || sessionDate || null, membershipSnap);
+    // Use the shared PIT-safe builder so exit-bar open/high/low/close and Trend Template
+    // are all anchored strictly to the SL date, never to the current EOD snapshot.
+    return buildSlPostMortemInputFromHistory({
       symbol: sym,
-      slDate,
+      slDate: row.slHitDate || null,
       asOfDate: sessionDate || null,
+      history: inputs.historyBySymbol?.get(sym) ?? null,
       stopLossPrice: typeof row.stopLoss === 'number' ? row.stopLoss : null,
       entryPrice: typeof row.entryTriggerPrice === 'number' ? row.entryTriggerPrice : null,
-      exitPrice: null,
-      prevClose: prevBar && typeof prevBar.close === 'number' ? prevBar.close : null,
-      highPrice: slBar && typeof slBar.high === 'number' ? slBar.high : null,
-      lowPrice: slBar && typeof slBar.low === 'number' ? slBar.low : null,
-      closePrice: slBar && typeof slBar.close === 'number' ? slBar.close : null,
       rvol: typeof row.rvol === 'number' ? row.rvol : null,
       delivPer: typeof row.delivPer === 'number' ? row.delivPer : null,
       providerSector: row.sector || null,
       isFno: uInfo.isFno,
-      daysSinceEntry:
-        typeof row.sessionsSinceTriggered === 'number' ? row.sessionsSinceTriggered : null,
+      daysSinceEntry: typeof row.sessionsSinceTriggered === 'number' ? row.sessionsSinceTriggered : null,
       brokerCallShadow: brokerBySym.get(sym) ?? null,
-      trendTemplate: ttBySym?.get(sym) ?? null,
-    };
+    });
   });
   const slPostMortem =
     slPostMortemInputs.length > 0

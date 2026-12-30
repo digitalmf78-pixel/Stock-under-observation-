@@ -428,3 +428,21 @@ test('isValidSlPostMortemReport rejects malformed nested cached report items', (
   malformed.items[0].metrics = null;
   assert.equal(isValidSlPostMortemReport(malformed), false);
 });
+
+test('buildSlPostMortemInputFromHistory includes the SL-date open price and excludes later bars', () => {
+  const input = buildSlPostMortemInputFromHistory({
+    symbol: 'TESTSYM',
+    slDate: '2026-12-18',
+    asOfDate: '2026-12-21',
+    history: [
+      makeBar({ date: '2026-12-17', close: 1000 }),
+      makeBar({ date: '2026-12-18', prevClose: 1000, open: 970, high: 980, low: 950, close: 960 }),
+      makeBar({ date: '2026-12-21', prevClose: 960, open: 1200, high: 1210, low: 1190, close: 1205 }),
+    ],
+  });
+  assert.equal(input.openPrice, 970);
+  assert.equal(input.highPrice, 980);
+  assert.equal(input.lowPrice, 950);
+  assert.equal(input.closePrice, 960);
+  assert.equal(input.prevClose, 1000);
+});
