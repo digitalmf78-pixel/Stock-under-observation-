@@ -21,6 +21,7 @@ export type AgentEventSessionAlignment =
 
 export interface AgentEventPriceContext {
   schemaVersion: 1;
+  calculationVersion?: 2;
   eventId: string;
   symbol: string;
   sourceEventTimeUtc: string;
@@ -75,6 +76,7 @@ export function isAgentEventPriceContext(value: unknown): value is AgentEventPri
   const nullableDate = (item: unknown) => item === null || validIsoDate(item);
   const nullableNumber = (item: unknown) => item === null || (typeof item === 'number' && Number.isFinite(item));
   return v.schemaVersion === 1 &&
+    (v.calculationVersion === undefined || v.calculationVersion === 2) &&
     typeof v.eventId === 'string' && /^[a-f0-9]{64}$/.test(v.eventId) &&
     typeof v.symbol === 'string' && /^[A-Z0-9&.-]{1,30}$/.test(v.symbol) &&
     validIsoUtc(v.sourceEventTimeUtc) &&
@@ -147,6 +149,7 @@ export function buildAgentEventPriceContext(
   const symbol = symbolInput.trim().toUpperCase();
   const base: AgentEventPriceContext = {
     schemaVersion: 1,
+    calculationVersion: 2,
     eventId: event.eventId,
     symbol,
     sourceEventTimeUtc: event.eventTimeUtc,
