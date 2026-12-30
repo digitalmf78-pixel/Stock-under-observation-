@@ -241,7 +241,7 @@ interface BrainBriefResponse {
   synthesisMode: 'GEMINI_AI' | 'DETERMINISTIC_FALLBACK';
   executiveBrief: string;
   hasGeminiKey: boolean;
-  geminiSynthesis?: { attempted: boolean; status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH'; failureReason: string | null };
+  geminiSynthesis?: { attempted: boolean; status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH' | 'INPUTS_UNAVAILABLE'; failureReason: string | null };
   feedHealth?: {
     announcements: { status: 'OK' | 'PARTIAL' | 'UNAVAILABLE'; fetchedAtUtc: string | null; error: string | null };
     macroNews: { status: 'OK' | 'STALE' | 'UNAVAILABLE'; fetchedAtUtc: string | null; ageMinutes: number | null };

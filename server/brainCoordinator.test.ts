@@ -2525,3 +2525,24 @@ test('shortlist debate preserves verified filing source URL and exact UTC public
   assert.equal(result.filingEvidence?.[0]?.sourceUrl, 'https://nsearchives.nseindia.in/content/filings/abc.pdf');
   assert.equal(result.filingEvidence?.[0]?.sourceVerification, 'OFFICIAL_PRIMARY');
 });
+
+
+test('core Brain input failure persists an explicit partial fallback instead of aborting the report cycle', async () => {
+  const brainDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-input-failure-fallback-'));
+  try {
+    const result = await runSilentBrainCoordinator({
+      brainDir,
+      apiKey: null,
+      loadInputs: async () => { throw new Error('announcement source unavailable'); },
+    }, { sendTelegram: false });
+    assert.equal(result.synthesisMode, 'DETERMINISTIC_FALLBACK');
+    assert.equal(result.geminiSynthesis?.status, 'INPUTS_UNAVAILABLE');
+    assert.match(result.executiveBrief, /No fresh research was generated/);
+    assert.equal(result.feedHealth?.announcements.status, 'UNAVAILABLE');
+    assert.ok(result.anomalies.some((item) => item.title === 'Core Brain Input Loading Failed'));
+    const persisted = loadCachedBrainBrief(brainDir);
+    assert.equal(persisted.geminiSynthesis?.status, 'INPUTS_UNAVAILABLE');
+  } finally {
+    fs.rmSync(brainDir, { recursive: true, force: true });
+  }
+});

@@ -142,7 +142,7 @@ export interface BrainBriefSnapshot {
   hasGeminiKey: boolean;
   geminiSynthesis?: {
     attempted: boolean;
-    status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH';
+    status: 'SUCCEEDED' | 'FAILED' | 'EMPTY_RESPONSE' | 'NO_API_KEY' | 'SKIPPED_RISK_WATCH' | 'INPUTS_UNAVAILABLE';
     failureReason: string | null;
   };
   feedHealth?: {
@@ -910,7 +910,33 @@ async function runSilentBrainCoordinatorUnlocked(
   }
 
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
-  const inputs = await loadInputs();
+  let inputs: BrainDeskInputs & { marketRegime: string };
+  try {
+    inputs = await loadInputs();
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? 'Core Brain input loading failed')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]').slice(0, 180);
+    const fallback: BrainBriefSnapshot = {
+      ...previousBrief,
+      lastUpdatedUtc: new Date().toISOString(),
+      synthesisMode: 'DETERMINISTIC_FALLBACK',
+      executiveBrief: 'PARTIAL REPORT — core input loading failed. No fresh research was generated; prior desk snapshots remain unchanged with their original timestamps.',
+      geminiSynthesis: { attempted: false, status: 'INPUTS_UNAVAILABLE', failureReason: reason },
+      feedHealth: {
+        announcements: { status: 'UNAVAILABLE', fetchedAtUtc: null, error: reason },
+        macroNews: { status: 'UNAVAILABLE', fetchedAtUtc: null, ageMinutes: null },
+        catalystSidecar: { status: 'ERROR', itemCount: 0, warningsCount: 0, errors: [reason] },
+        casebook: { status: 'UNAVAILABLE', itemCount: 0, excludedCount: 0 },
+      },
+      anomalies: [...previousBrief.anomalies, { severity: 'HIGH', sourceDesk: 'coordinator', title: 'Core Brain Input Loading Failed', detail: reason }].slice(0, 30),
+    };
+    try {
+      atomicWriteJsonSync(getBriefFilePath(brainDir), fallback, { pretty: true, preserveBackup: true });
+    } catch (persistError) {
+      console.error('[brainCoordinator] Failed to persist partial fallback brief:', (persistError as Error)?.message ?? 'unknown error');
+    }
+    return fallback;
+  }
   const sessionDate = (inputs.sessionDate || '').trim();
   const casebookCutoffUtc = new Date().toISOString();
   const eventCasebookEvidence = await loadPointInTimeCasebookEvidence(casebookCutoffUtc);
