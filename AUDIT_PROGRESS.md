@@ -5997,3 +5997,8 @@ This section supersedes older status statements where they conflict with the cur
 - Added **AIMI-BRAIN-34**: worker checkpoint and Brain Brief SQL errors were passed raw into console warnings and hydration error fields; database driver messages may contain connection URLs, hostnames, usernames, or credential-like values.
 - Reused `sanitizeOpsAlertText()` in worker checkpoint and Brain Brief SQL error helpers, with bounded output. Added regression coverage for PostgreSQL URI, host, password, and token redaction.
 - Exact-head CI pending; no finding is marked fixed until the latest head passes. PR #236 remains open/unmerged; no deploy, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Telegram dedup persistence failure (2026-12-31)
+- Added **AIMI-BRAIN-35**: `telegramAlerts.ts` `persistState()` suppresses dedup-state write exceptions. Digest sender can still return `true` after Telegram accepted the message even though the durable `sentKeys` marker was not saved; a restart can then resend.
+- This is distinct from AIMI-BRAIN-29's Telegram-success / Brain Brief-persistence crash window. Both are delivery semantics risks; no behavior was changed because at-most-once vs at-least-once requires the user's explicit choice.
