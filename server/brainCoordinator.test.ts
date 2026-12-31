@@ -412,7 +412,8 @@ test('server.ts has live runtime callers wired for brainCoordinator (zero dead c
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
   assert.match(serverSrc, /app\.get\('\/api\/brain\/brief'/);
   assert.match(serverSrc, /app\.post\(\s*'\/api\/brain\/run'/);
-  assert.match(serverSrc, /runSilentBrainCoordinator\(\{/);
+  assert.match(serverSrc, /runSilentBrainCoordinator\(\{\s*force:\s*true,\s*sendTelegram:\s*true/);
+  assert.match(serverSrc, /Silent Brain coordinator failed/);
 });
 
 test('volatilityBreakoutDesk uses hard-resolved denominator matching setupPatterns and tracks openMtmLossCount separately', () => {
@@ -899,7 +900,7 @@ test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt 
           interactions: {
             create: async (params: Record<string, unknown>) => {
               capturedInput = String(params.input || '');
-              return { output_text: 'Compact 5-department brief verified.' };
+              return { output_text: 'Compact department brief verified.' };
             },
           },
         }),
@@ -1976,10 +1977,11 @@ test('telegramDigestSent resets for a new session when that session digest is no
   }
 });
 
-test('refreshRiskWatch bypasses same-session cache and refreshes only the risk desk without double-counting sessions', async () => {
+test('refreshRiskWatch bypasses same-session cache, refreshes the risk desk, and skips Gemini synthesis', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-'));
   try {
     let loadCalls = 0;
+    let geminiCalls = 0;
     const first = await runSilentBrainCoordinator(
       { force: false, sendTelegram: false },
       {
@@ -2017,16 +2019,26 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
       { force: false, sendTelegram: false, refreshRiskWatch: true },
       {
         brainDir: tmpDir,
-        apiKey: '',
+        apiKey: 'mock-risk-refresh-key',
         getSessionDate: () => '2026-12-18',
         loadInputs: async () => {
           loadCalls += 1;
           return refreshedInputs;
         },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => {
+              geminiCalls += 1;
+              return { output_text: 'This must not run.' };
+            },
+          },
+        }),
       }
     );
 
     assert.equal(loadCalls, 2, 'risk refresh must bypass the same-session fast cache');
+    assert.equal(geminiCalls, 0, 'the lightweight risk watch must not invoke Gemini');
+    assert.equal(second.synthesisMode, 'DETERMINISTIC_FALLBACK');
     assert.equal(second.departments.sectorWatchDesk?.announcementRiskCount, 1);
     assert.equal(second.departments.sectorWatchDesk?.announcementRedFlags[0]?.symbol, 'RISKCO');
     assert.equal(second.departments.sectorWatchDesk?.sessionsProcessed, 1);
@@ -2475,7 +2487,7 @@ test('Wave 4 evidence lineage: Gemini prompt preserves multiple counterEvidence,
             create: async (params: Record<string, unknown>) => {
               capturedPrompt = String(params.input || '');
               capturedSystem = String(params.system_instruction || '');
-              return { output_text: 'Wave 4 grounded brief.' };
+              return { output_text: 'Grounded brief with source evidence.' };
             },
           },
         }),
@@ -2521,6 +2533,32 @@ test('Wave 4 evidence lineage: Gemini prompt preserves multiple counterEvidence,
     assert.equal(payload.shortlistDebate.items[0].impactDirection, 'UNKNOWN');
     assert.match(capturedSystem, /UNKNOWN/);
     assert.match(capturedSystem, /UNVERIFIED/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Gemini numeric claims absent from the compact evidence are rejected to deterministic fallback', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-gemini-unsupported-number-'));
+  try {
+    const brief = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-unsupported-number-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => ({
+              output_text: 'This setup has 987.65% success and delivers a 98765x return.',
+            }),
+          },
+        }),
+      },
+    );
+    assert.equal(brief.synthesisMode, 'DETERMINISTIC_FALLBACK');
+    assert.notMatch(brief.executiveBrief, /987\.65%|98765x/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
