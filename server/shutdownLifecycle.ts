@@ -1,6 +1,15 @@
 export interface ShutdownSignalSource {
   once(event: 'SIGTERM' | 'SIGINT', listener: () => void): unknown;
 }
+export function stopAllSchedulers(stoppers: Array<(() => void) | null | undefined>): unknown[] {
+  const errors: unknown[] = [];
+  for (const stop of stoppers) {
+    if (!stop) continue;
+    try { stop(); } catch (error) { errors.push(error); }
+  }
+  return errors;
+}
+
 export interface GracefulShutdownOptions {
   signalSource: ShutdownSignalSource;
   cancelPendingStartup: () => void;
