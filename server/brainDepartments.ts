@@ -155,6 +155,7 @@ export interface SectorWatchDeskSnapshot {
   dampedSectors: string[];
   topSectors: SectorWatchEntry[];
   laggingSectors: SectorWatchEntry[];
+  announcementCoverageStatus: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';
   announcementRiskCount: number;
   announcementRedFlags: Array<{
     symbol: string;
@@ -361,12 +362,23 @@ export function loadVolatilityBreakoutDesk(
   );
 }
 
+function normalizeSectorWatchSnapshot(snapshot: SectorWatchDeskSnapshot | null): SectorWatchDeskSnapshot | null {
+  if (!snapshot) return null;
+  const status = snapshot.announcementCoverageStatus;
+  return {
+    ...snapshot,
+    // Legacy snapshots predate explicit feed coverage and must not imply a verified zero.
+    announcementCoverageStatus:
+      status === 'AVAILABLE' || status === 'UNAVAILABLE' ? status : 'UNKNOWN',
+  };
+}
+
 export function loadSectorWatchDesk(
   brainDir: string = DEFAULT_BRAIN_DIR
 ): SectorWatchDeskSnapshot | null {
-  return readDeskJson<SectorWatchDeskSnapshot>(
+  return normalizeSectorWatchSnapshot(readDeskJson<SectorWatchDeskSnapshot>(
     getBrainDeskFilePath('sector_watch_desk.json', brainDir)
-  );
+  ));
 }
 
 export function loadStrategyDiscoveryDesk(
@@ -839,7 +851,7 @@ export function runSectorWatchDesk(params: {
 }): { snapshot: SectorWatchDeskSnapshot; skippedAsDuplicate: boolean } {
   const brainDir = params.brainDir ?? DEFAULT_BRAIN_DIR;
   const filePath = getBrainDeskFilePath('sector_watch_desk.json', brainDir);
-  const existing = readDeskJson<SectorWatchDeskSnapshot>(filePath);
+  const existing = normalizeSectorWatchSnapshot(readDeskJson<SectorWatchDeskSnapshot>(filePath));
   const sessionDate = (params.sessionDate || '').trim();
 
   if (
@@ -895,8 +907,12 @@ export function runSectorWatchDesk(params: {
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
   const announcementAsOfDate = (params.announcementAsOfDate || sessionDate).trim();
-  const rawAnnouncements = announcementAsOfDate
-    ? (params.announcementsSnapshot?.items ?? []).filter((item) =>
+  const announcementCoverageStatus: SectorWatchDeskSnapshot['announcementCoverageStatus'] =
+    params.announcementsSnapshot && Array.isArray(params.announcementsSnapshot.items)
+      ? 'AVAILABLE'
+      : 'UNAVAILABLE';
+  const rawAnnouncements = announcementCoverageStatus === 'AVAILABLE' && announcementAsOfDate
+    ? params.announcementsSnapshot!.items.filter((item) =>
         isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate)
       )
     : [];
@@ -928,7 +944,9 @@ export function runSectorWatchDesk(params: {
     dampedSectors.length > 0
       ? `Heavyweight distortion damped (heavyweightDivergenceDamped) on: ${dampedSectors.join(', ')}.`
       : 'No heavyweight index divergence damping triggered in the active sector snapshot.',
-    `Announcement/news risk watch: ${announcementRiskCount} item(s) tracked (${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`,
+    announcementCoverageStatus === 'AVAILABLE'
+      ? `Announcement/news risk watch: ${announcementRiskCount} item(s) tracked (${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`
+      : `Announcement/news risk watch: UNAVAILABLE; ${announcementRiskCount} is not a verified zero because the source snapshot is missing or invalid.`,
   ];
 
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
@@ -943,6 +961,7 @@ export function runSectorWatchDesk(params: {
     dampedSectors,
     topSectors,
     laggingSectors,
+    announcementCoverageStatus,
     announcementRiskCount,
     announcementRedFlags,
     findings,
