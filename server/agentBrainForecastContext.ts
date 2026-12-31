@@ -105,10 +105,17 @@ function isValidSymbol(value: string): boolean {
 export function resolveBrainEvidenceProvenance(
   ref: AgentForecastEvidenceRef & { sourceVerification?: unknown; impactDirection?: unknown },
 ): AgentBrainForecastEvidenceRef {
-  const sourceUrl =
-    typeof ref.sourceUrl === 'string' && /^https:\/\//i.test(ref.sourceUrl.trim())
-      ? ref.sourceUrl.trim()
-      : null;
+  let sourceUrl: string | null = null;
+  if (typeof ref.sourceUrl === 'string' && ref.sourceUrl.trim().length <= 2048) {
+    try {
+      const parsed = new URL(ref.sourceUrl.trim());
+      if (parsed.protocol === 'https:' && parsed.hostname && !parsed.username && !parsed.password) {
+        sourceUrl = ref.sourceUrl.trim();
+      }
+    } catch {
+      sourceUrl = null;
+    }
+  }
   const rawVerification =
     typeof ref.sourceVerification === 'string' && ref.sourceVerification.trim()
       ? ref.sourceVerification.trim()
