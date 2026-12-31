@@ -505,3 +505,17 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - No merge, deployment, AI Studio sync, or publish performed. Exact-head CI and focused regression results are pending.
 
 - Post-CI source review found and corrected two edge cases before considering the branch verified: (1) Gemini numeric grounding now reads only typed numeric quantitative fields and ignores date/URL/symbol/ID strings; (2) the cached coordinator path now preserves all valid Scanner symbols until the Forecast Context builder applies its explicit 60-symbol cap and PARTIAL status. Regression tests cover both. These follow-up commits require a new exact-head CI run; the earlier passing CI is not evidence for the new head.
+
+
+## AI Brain Continued Integration Audit (2026-12-31, PR #236)
+
+- Extended the consolidated defect register from AIMI-BRAIN-15 to AIMI-BRAIN-21. All findings are recorded with affected paths, root cause, impact, remediation, and regression-test expectations in `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- `AIMI-BRAIN-16`: lightweight six-hour risk refresh now preserves the same-session Gemini daily brief instead of replacing it with deterministic fallback prose; added regression coverage.
+- `AIMI-BRAIN-17`: Sector Watch now distinguishes a valid empty announcements snapshot from missing/unavailable coverage. Legacy snapshots without coverage metadata normalize to `UNKNOWN`; coverage status is projected to Gemini.
+- `AIMI-BRAIN-18`: Gemini institutional context now includes signed FII/DII net-flow values and their fetch timestamp, not only the aggregate regime status.
+- `AIMI-BRAIN-19`: Gemini numeric-claim validation preserves leading minus signs, so negative returns and signed flow values are matched against signed quantitative evidence.
+- `AIMI-BRAIN-20`: confirmed pending scheduling defect. The scheduled morning and EOD runs share session-date idempotency and Telegram digest keys; explicit MORNING/EOD cycle identity is required before both cycles can be delivered independently. No workflow or scheduler behavior was changed.
+- `AIMI-BRAIN-21`: Catalyst Sidecar cache reads now enforce the existing five-minute TTL, reject future/invalid timestamps as fresh, and propagate `CACHED_STALE` to item and by-symbol views; added regression coverage.
+- Exact-head CI and Frozen Replay for the latest source/docs head are pending at the time of this entry. Previous exact-head commit `3f16f079bb1573da0be3df36d339c547f2cca1f9` passed CI and focused audits, but that result does not verify later changes.
+- Remaining operational blockers: MORNING/EOD cycle identity, durable scheduled execution/recovery, and persistent multi-host runtime. The current coordinator also does not yet provide full global macro/geopolitical narrative and broad Casebook evidence to Gemini; these are capability gaps to review separately and not implemented as unapproved feature expansion.
+- No Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or auto-order behavior changed. No merge, deploy, AI Studio sync, or publish performed.
