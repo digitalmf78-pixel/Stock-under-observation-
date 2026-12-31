@@ -4795,13 +4795,16 @@ export async function startServer() {
 
           const refIso = nsePipeline.getLatestSessionRefIso();
           await syncNseBulkBlockDeals(refIso);
+          if (startupShutdownRequested) return;
 
           let startupFundRefreshDirty = false;
           const scheduleDeferredFundRefresh = () => {
+            if (startupShutdownRequested) return;
             startupFundRefreshDirty = true;
             if (pendingStartupFundRefreshTimer) return;
             const pollAndRun = () => {
               pendingStartupFundRefreshTimer = null;
+              if (startupShutdownRequested) return;
               if (getCollectionJobStatus().running) {
                 pendingStartupFundRefreshTimer = setTimeout(pollAndRun, 15_000).unref();
                 return;
@@ -4842,6 +4845,7 @@ export async function startServer() {
               }
             );
           }
+          if (startupShutdownRequested) return;
 
           const pauseFundRaw = (process.env.PAUSE_FUNDAMENTALS_SYNC ?? '').trim().toLowerCase();
           const startupFundAutoEnabled =
@@ -4850,6 +4854,7 @@ export async function startServer() {
             process.env.ENABLE_STARTUP_FUNDAMENTALS_SYNC === 'true';
 
           let startedCollection = false;
+          if (startupShutdownRequested) return;
           if (startupFundAutoEnabled && !getCollectionJobStatus().running) {
             const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 20);
             if (missingTargets.length > 0) {
@@ -4865,6 +4870,7 @@ export async function startServer() {
           }
 
           // Only run a single fundamentals/catalysts refresh after the startup batch settles
+          if (startupShutdownRequested) return;
           if (startupFundRefreshDirty && !startedCollection && !getCollectionJobStatus().running) {
             startupFundRefreshDirty = false;
             await nsePipeline.refreshFundamentalsAndCatalystsAsync();
