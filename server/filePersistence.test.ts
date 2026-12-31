@@ -213,3 +213,72 @@ test('corrupt primary and corrupt backup fail closed with RECOVERY_REQUIRED erro
     await assert.rejects(() => casebook.listCases(), /RECOVERY_REQUIRED/);
   });
 });
+
+test('primary valid and backup corrupt allows safe backup regeneration from valid primary without losing historical cases or evidence (CB-DATA-08)', async () => {
+  await withTempDir(async (dir) => {
+    const casebookPath = path.join(dir, 'agent_event_casebook.json');
+    const bakPath = `${casebookPath}.bak`;
+    const casebook = createAgentEventCasebook({
+      casebookPath,
+      now: () => new Date('2026-12-30T10:00:00.000Z'),
+    });
+    await casebook.upsertEvent({
+      schemaVersion: 1,
+      eventId: '1'.repeat(64),
+      dedupeKey: 'GNEWS:hist-1',
+      eventType: 'NEWS_ITEM',
+      source: 'GNEWS',
+      sourceEventId: 'hist-1',
+      eventTimeUtc: '2026-12-28T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+      symbols: ['TCS'],
+      sectors: [],
+      sourceUrl: 'https://example.com/tcs',
+      payload: { headline: 'TCS quarterly performance solid' },
+      status: 'PROCESSING',
+      attemptCount: 1,
+      lastError: null,
+      processedAtUtc: null,
+      leaseOwner: 'test',
+      leaseExpiresAtUtc: '2026-12-28T09:02:00.000Z',
+      nextAttemptAtUtc: null,
+    });
+
+    const initialCases = await casebook.listCases();
+    assert.equal(initialCases.length, 1);
+    assert.equal(initialCases[0]?.anchorEventId, '1'.repeat(64));
+
+    // Simulate corrupt backup with trailing garbage (like c8455ad) while primary is valid
+    const primaryRaw = fs.readFileSync(casebookPath, 'utf-8');
+    fs.writeFileSync(bakPath, primaryRaw + 'TRAILING_CORRUPT_BYTES_XYZ', 'utf-8');
+    assert.throws(() => JSON.parse(fs.readFileSync(bakPath, 'utf-8')));
+
+    // Safe read succeeds from valid primary
+    const casesBeforeRegen = await casebook.listCases();
+    assert.equal(casesBeforeRegen.length, 1);
+
+    // Regenerate backup atomically from valid primary using atomicWriteFileSync
+    atomicWriteFileSync(bakPath, primaryRaw, {
+      preserveBackup: false,
+      validateContent: (raw) => {
+        if (raw.trim().length === 0) return false;
+        try {
+          const p = JSON.parse(raw);
+          return p.schemaVersion === 1 && Array.isArray(p.cases) && p.cases.length === 1;
+        } catch {
+          return false;
+        }
+      },
+    });
+
+    // Verify generated backup is valid JSON and byte-for-byte identical to primary
+    const bakRawAfter = fs.readFileSync(bakPath, 'utf-8');
+    const bakParsed = JSON.parse(bakRawAfter);
+    assert.equal(bakRawAfter, primaryRaw);
+    assert.equal(bakParsed.cases.length, 1);
+    assert.equal(bakParsed.cases[0]?.anchorEventId, '1'.repeat(64));
+    assert.equal(bakParsed.cases[0]?.evidence?.length, 1);
+  });
+});
+
