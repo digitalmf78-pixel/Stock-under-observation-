@@ -136,6 +136,8 @@ export interface BrainAnomaly {
   detail: string;
 }
 
+export type BrainCycleType = 'MORNING' | 'EOD' | 'MANUAL';
+
 export interface BrainBriefSnapshot {
   schemaVersion: 1;
   lastProcessedSessionDate: string | null;
@@ -148,6 +150,9 @@ export interface BrainBriefSnapshot {
   hasGeminiKey: boolean;
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
+  /** Cycle-scoped completion and delivery markers, bounded to 60 recent cycles. */
+  completedCycleKeys?: string[];
+  telegramDigestCycleKeys?: string[];
   anomalies: BrainAnomaly[];
   shortlistDebate?: ShortlistDebateResult | null;
   slPostMortem?: SlPostMortemReport | null;
@@ -644,6 +649,9 @@ function isValidBrainBriefSqlPayload(value: unknown): value is BrainBriefSnapsho
   ) {
     return false;
   }
+  const validCycleKey = (key: unknown) => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(key);
+  if (value.completedCycleKeys !== undefined && (!Array.isArray(value.completedCycleKeys) || !value.completedCycleKeys.every(validCycleKey))) return false;
+  if (value.telegramDigestCycleKeys !== undefined && (!Array.isArray(value.telegramDigestCycleKeys) || !value.telegramDigestCycleKeys.every(validCycleKey))) return false;
   if (!Array.isArray(value.anomalies) || !value.anomalies.every(isValidCachedBrainAnomaly)) {
     return false;
   }
@@ -705,6 +713,8 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
       telegramDigestSent: false,
       lastTelegramDigestSessionDate: null,
+      completedCycleKeys: [],
+      telegramDigestCycleKeys: [],
       anomalies: [],
       shortlistDebate: null,
       slPostMortem: null,
@@ -756,6 +766,12 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
         typeof parsed.lastTelegramDigestSessionDate === 'string' && isValidIsoCalendarDateFast(parsed.lastTelegramDigestSessionDate)
           ? parsed.lastTelegramDigestSessionDate
           : null,
+      completedCycleKeys: Array.isArray(parsed.completedCycleKeys)
+        ? parsed.completedCycleKeys.filter((key): key is string => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(key)).slice(-60)
+        : [],
+      telegramDigestCycleKeys: Array.isArray(parsed.telegramDigestCycleKeys)
+        ? parsed.telegramDigestCycleKeys.filter((key): key is string => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(key)).slice(-60)
+        : [],
       anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies.filter(isValidCachedBrainAnomaly) : [],
       shortlistDebate: isValidCachedShortlistDebate(parsed.shortlistDebate) ? parsed.shortlistDebate : null,
       slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
@@ -1142,13 +1158,14 @@ async function loadCurrentBrainForecastSymbols(expectedSessionDate: string): Pro
 }
 
 async function runSilentBrainCoordinatorUnlocked(
-  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean; cycleType?: BrainCycleType },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
   const sqlPort = resolveDefaultBrainBriefSqlPort(brainDir, deps?.sqlStore);
   const force = Boolean(options?.force);
   const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
+  const cycleType: BrainCycleType = options?.cycleType ?? 'EOD';
   const previousBrief = loadCachedBrainBrief(brainDir);
 
   // Fast pre-load idempotency check: avoid heavy defaultLoadBrainInputs() (~7-8s)
@@ -1166,7 +1183,11 @@ async function runSilentBrainCoordinatorUnlocked(
         sectorWatchDesk: loadSectorWatchDesk(brainDir),
         strategyDiscoveryDesk: loadStrategyDiscoveryDesk(brainDir),
       };
-      if (doesRawBriefMatchDesks(preRawBrief, lightweightSessionDate, sidecarDesks)) {
+      const lightweightCycleKey = `${lightweightSessionDate}|${cycleType}`;
+      const cycleAlreadyCompleted = (previousBrief.completedCycleKeys ?? []).includes(lightweightCycleKey);
+      const cycleDigestAlreadySent = (previousBrief.telegramDigestCycleKeys ?? []).includes(lightweightCycleKey);
+      if (cycleAlreadyCompleted && (options?.sendTelegram === false || cycleDigestAlreadySent) &&
+          doesRawBriefMatchDesks(preRawBrief, lightweightSessionDate, sidecarDesks)) {
         const liveSymbols = deps?.getForecastSymbols
           ? await deps.getForecastSymbols()
           : deps?.loadInputs
@@ -1207,6 +1228,9 @@ async function runSilentBrainCoordinatorUnlocked(
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
+  const cycleKey = sessionDate ? `${sessionDate}|${cycleType}` : '';
+  const completedCycleKeys = [...(previousBrief.completedCycleKeys ?? [])];
+  const telegramDigestCycleKeys = [...(previousBrief.telegramDigestCycleKeys ?? [])];
   const forecastSymbols = normalizeBrainForecastSymbols(
     (inputs.logbook?.rows ?? []).map((row) => row?.symbol || ''),
   );
@@ -1842,16 +1866,11 @@ async function runSilentBrainCoordinatorUnlocked(
   }
 
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
-  const effectiveSessionDate = sessionDate || previousBrief.lastProcessedSessionDate;
-  let telegramDigestSent = Boolean(
-    effectiveSessionDate &&
-      lastTelegramDigestSessionDate === effectiveSessionDate &&
-      previousBrief.telegramDigestSent
-  );
-  const shouldSendTelegram =
-    options?.sendTelegram !== false &&
-    Boolean(sessionDate) &&
-    lastTelegramDigestSessionDate !== sessionDate;
+  const legacyEodDigestAlreadySent = cycleType === 'EOD' && telegramDigestCycleKeys.length === 0 &&
+    lastTelegramDigestSessionDate === sessionDate && previousBrief.telegramDigestSent;
+  let telegramDigestSent = Boolean(cycleKey && (telegramDigestCycleKeys.includes(cycleKey) || legacyEodDigestAlreadySent));
+  const shouldSendTelegram = options?.sendTelegram !== false && Boolean(sessionDate) &&
+    !telegramDigestCycleKeys.includes(cycleKey) && !legacyEodDigestAlreadySent;
 
   if (shouldSendTelegram) {
     const selectedFinal = inputs.footprint?.selectedFinalCandidates ?? [];
@@ -1876,6 +1895,7 @@ async function runSilentBrainCoordinatorUnlocked(
     const sender = deps?.telegramSender ?? sendBrainDailyDigestTelegramAlert;
     const sent = await sender({
       sessionDate,
+      cycleType,
       marketRegime: inputs.marketRegime,
       summaryText: executiveBrief,
       anomalyCount: anomalies.length,
@@ -1899,9 +1919,11 @@ async function runSilentBrainCoordinatorUnlocked(
     if (sent) {
       telegramDigestSent = true;
       lastTelegramDigestSessionDate = sessionDate;
+      if (!telegramDigestCycleKeys.includes(cycleKey)) telegramDigestCycleKeys.push(cycleKey);
     }
   }
 
+  if (cycleKey && !completedCycleKeys.includes(cycleKey)) completedCycleKeys.push(cycleKey);
   const nextBrief: BrainBriefSnapshot = {
     schemaVersion: 1,
     lastProcessedSessionDate: sessionDate || previousBrief.lastProcessedSessionDate || null,
@@ -1914,6 +1936,8 @@ async function runSilentBrainCoordinatorUnlocked(
     hasGeminiKey,
     telegramDigestSent,
     lastTelegramDigestSessionDate,
+    completedCycleKeys: completedCycleKeys.slice(-60),
+    telegramDigestCycleKeys: telegramDigestCycleKeys.slice(-60),
     anomalies,
     ...(shortlistDebate ? { shortlistDebate } : {}),
     ...(slPostMortem ? { slPostMortem } : {}),
@@ -1949,7 +1973,7 @@ async function runSilentBrainCoordinatorUnlocked(
 
 /** Serialize all coordinator executions for the same Brain Brief store to prevent duplicate sends and snapshot races. */
 export function runSilentBrainCoordinator(
-  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean; cycleType?: BrainCycleType },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;

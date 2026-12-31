@@ -10,10 +10,19 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Force re-run even if lastProcessedSessionDate already matched'
+        description: 'Force re-run even if this cycle already completed'
         required: false
         default: 'false'
         type: boolean
+      cycle_type:
+        description: 'Cycle identity for manual runs'
+        required: false
+        default: 'EOD'
+        type: choice
+        options:
+          - MORNING
+          - EOD
+          - MANUAL
 
 permissions:
   contents: write
@@ -65,12 +74,16 @@ jobs:
 
       - name: Run Silent Multi-Department AI Brain Watch
         run: |
-          if [ "${{ inputs.force }}" = "true" ]; then
-            bun x tsx scripts/run-brain-watch.mjs --force
-          elif [ "${{ github.event.schedule }}" = "0 */6 * * *" ]; then
+          if [ "${{ github.event.schedule }}" = "0 */6 * * *" ]; then
             bun x tsx scripts/run-brain-watch.mjs --refresh-risk-watch --no-telegram
+          elif [ "${{ github.event.schedule }}" = "30 2 * * 1-5" ]; then
+            bun x tsx scripts/run-brain-watch.mjs --cycle=MORNING
+          elif [ "${{ github.event.schedule }}" = "30 10 * * 1-5" ]; then
+            bun x tsx scripts/run-brain-watch.mjs --cycle=EOD
+          elif [ "${{ inputs.force }}" = "true" ]; then
+            bun x tsx scripts/run-brain-watch.mjs --force --cycle=${{ inputs.cycle_type }}
           else
-            bun x tsx scripts/run-brain-watch.mjs
+            bun x tsx scripts/run-brain-watch.mjs --cycle=${{ inputs.cycle_type }}
           fi
 
       - name: Upload Brain Brief artifact

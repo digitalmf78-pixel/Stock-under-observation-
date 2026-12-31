@@ -7,6 +7,8 @@ import { isBrainWatchSuccessful } from '../server/brainWatchStatus.ts';
 export async function runBrainWatchCli(args = process.argv.slice(2)) {
   const force = args.includes('--force') || process.env.BRAIN_WATCH_FORCE === 'true';
   const refreshRiskWatch = args.includes('--refresh-risk-watch');
+  const requestedCycle = args.find((arg) => arg.startsWith('--cycle='))?.slice('--cycle='.length)?.toUpperCase();
+  const cycleType = requestedCycle === 'MORNING' || requestedCycle === 'MANUAL' ? requestedCycle : 'EOD';
   const sendTelegram = !refreshRiskWatch && !args.includes('--no-telegram');
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
   const hasTelegramConfig = Boolean(
@@ -43,11 +45,13 @@ export async function runBrainWatchCli(args = process.argv.slice(2)) {
     force,
     sendTelegram,
     refreshRiskWatch,
+    cycleType,
   });
 
   const summary = {
     status: 'OK',
     sessionDate: brief.lastProcessedSessionDate,
+    cycleType,
     marketRegime: brief.marketRegime,
     synthesisMode: brief.synthesisMode,
     hasGeminiKey,

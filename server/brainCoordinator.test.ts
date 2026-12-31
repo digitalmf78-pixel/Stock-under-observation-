@@ -408,6 +408,35 @@ test('brainCoordinator falls back safely when GEMINI_API_KEY and Telegram env va
   }
 });
 
+
+test('morning and EOD Brain cycles are independently processed and Telegram-deduplicated for the same session', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-cycle-id-'));
+  try {
+    const sentCycles: string[] = [];
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      loadInputs: async () => makeSampleInputs('2026-12-18'),
+      telegramSender: async (payload: { cycleType?: string }) => {
+        sentCycles.push(payload.cycleType ?? 'EOD');
+        return true;
+      },
+    };
+    const morning = await runSilentBrainCoordinator({ cycleType: 'MORNING', sendTelegram: true }, deps);
+    const eod = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    const duplicateEod = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    assert.deepEqual(sentCycles, ['MORNING', 'EOD']);
+    assert.ok(morning.completedCycleKeys?.includes('2026-12-18|MORNING'));
+    assert.ok(eod.completedCycleKeys?.includes('2026-12-18|EOD'));
+    assert.ok(eod.telegramDigestCycleKeys?.includes('2026-12-18|MORNING'));
+    assert.ok(eod.telegramDigestCycleKeys?.includes('2026-12-18|EOD'));
+    assert.deepEqual(duplicateEod.telegramDigestCycleKeys, eod.telegramDigestCycleKeys);
+    assert.equal(eod.departments.radarLogbookDesk?.sessionsProcessed, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('server.ts has live runtime callers wired for brainCoordinator (zero dead code)', () => {
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
