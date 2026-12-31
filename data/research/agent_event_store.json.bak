@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 6850,
-  "updatedAtUtc": "2026-12-31T02:56:51.027Z",
+  "revision": 7036,
+  "updatedAtUtc": "2026-12-31T03:52:01.293Z",
   "events": [
     {
       "schemaVersion": 1,
@@ -195336,12 +195336,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
+      "status": "PROCESSED",
       "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T02:57:11.659Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195381,12 +195381,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 3,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:00:52.672Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195426,12 +195426,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:20.376Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195471,12 +195471,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:27.493Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195516,12 +195516,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:33.300Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195561,12 +195561,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:37.538Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195606,12 +195606,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:42.946Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195651,12 +195651,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:48.286Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195696,12 +195696,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "status": "PROCESSED",
+      "attemptCount": 4,
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T03:04:53.678Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195741,12 +195741,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:04:58.888Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195786,12 +195786,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:05:04.653Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195831,12 +195831,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:20.349Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195876,12 +195876,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:27.686Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195921,12 +195921,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:32.384Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -195966,12 +195966,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:37.389Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -196011,12 +196011,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:41.330Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -196056,12 +196056,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:45.895Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -196101,12 +196101,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:49.797Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -196146,12 +196146,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
-      "attemptCount": 1,
+      "status": "PROCESSED",
+      "attemptCount": 4,
       "lastError": null,
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-1116",
-      "leaseExpiresAtUtc": "2026-12-31T02:57:29.617Z",
+      "processedAtUtc": "2026-12-31T03:06:53.437Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -196191,10 +196191,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:06:57.222Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196236,10 +196236,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:07:00.766Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196281,10 +196281,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:07:04.436Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196326,10 +196326,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:36.421Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196371,10 +196371,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:40.006Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196416,10 +196416,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:43.018Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196461,10 +196461,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:46.754Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196506,10 +196506,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:50.389Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196551,10 +196551,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:54.094Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196596,10 +196596,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:08:57.772Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196641,10 +196641,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:09:01.565Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196686,10 +196686,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:09:05.075Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196731,10 +196731,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:09:16.580Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196776,10 +196776,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:09:27.887Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196821,10 +196821,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:12:06.179Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196866,10 +196866,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:12:27.559Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196911,10 +196911,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:12:39.275Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -196956,10 +196956,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:12:42.987Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197001,10 +197001,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:12.896Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197046,10 +197046,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:19.031Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197091,10 +197091,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:25.202Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197136,10 +197136,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:29.084Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197181,10 +197181,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:32.756Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197226,10 +197226,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:36.525Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197271,10 +197271,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:40.177Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197316,10 +197316,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:43.734Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197361,10 +197361,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:47.406Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197406,10 +197406,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:50.996Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197451,10 +197451,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:54.524Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197496,10 +197496,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:16:58.022Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197541,10 +197541,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:17:01.418Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197586,10 +197586,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:17:04.891Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197631,10 +197631,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:17:57.540Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197676,10 +197676,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:01.298Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197721,10 +197721,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:04.848Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197766,10 +197766,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:08.412Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197811,10 +197811,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:11.961Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197856,10 +197856,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:15.542Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197901,10 +197901,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:26.667Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197946,10 +197946,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:38.471Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -197991,10 +197991,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:18:49.777Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198036,10 +198036,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:18.815Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198081,10 +198081,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:30.264Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198126,10 +198126,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:34.070Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198171,10 +198171,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:37.754Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198216,10 +198216,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:41.519Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198261,10 +198261,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:45.228Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198306,10 +198306,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:48.988Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198351,10 +198351,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:21:52.752Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198396,10 +198396,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:23:38.117Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198441,10 +198441,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:23:41.683Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198486,10 +198486,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:23:45.376Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198531,10 +198531,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:23:48.876Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198576,10 +198576,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:23:52.504Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198621,10 +198621,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:23:56.110Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198666,10 +198666,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:24:03.115Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198711,10 +198711,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:24:06.910Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198756,10 +198756,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:24:10.572Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198801,10 +198801,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:24:14.694Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198846,10 +198846,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:24:18.651Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198891,10 +198891,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:24:22.785Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198936,10 +198936,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:26:50.305Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -198981,10 +198981,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:27:09.237Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199026,10 +199026,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:23.230Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199071,10 +199071,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:30.020Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199116,10 +199116,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:35.388Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199161,10 +199161,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:40.529Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199206,10 +199206,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:47.047Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199251,10 +199251,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:52.159Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199296,10 +199296,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:32:57.454Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199341,10 +199341,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:33:02.979Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199386,10 +199386,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:33:08.728Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199431,10 +199431,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:34:53.620Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199476,10 +199476,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:34:58.761Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199521,10 +199521,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:03.984Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199566,10 +199566,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:09.181Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199611,10 +199611,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:13.259Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199656,10 +199656,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:16.806Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199701,10 +199701,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:19.795Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199746,10 +199746,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:23.359Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199791,10 +199791,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:26.855Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199836,10 +199836,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:30.333Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199881,10 +199881,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:33.977Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199926,10 +199926,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:35:45.525Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -199971,10 +199971,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:37:28.464Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200016,10 +200016,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:37:33.427Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200061,10 +200061,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:37:38.520Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200106,10 +200106,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:37:43.470Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200151,10 +200151,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:37:48.183Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200196,10 +200196,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:37:59.008Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200241,10 +200241,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:38:10.319Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200286,10 +200286,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:15.065Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200331,10 +200331,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:18.647Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200376,10 +200376,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:22.300Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200421,10 +200421,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:25.821Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200466,10 +200466,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:29.391Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200511,10 +200511,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:33.078Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200556,10 +200556,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:36.653Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200601,10 +200601,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:40.410Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200646,10 +200646,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:44.417Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200691,10 +200691,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:48.066Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200736,10 +200736,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:51.888Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200781,10 +200781,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:55.644Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200826,10 +200826,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:41:59.621Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200871,10 +200871,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 1,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:42:11.251Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200916,10 +200916,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:43:44.852Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -200961,10 +200961,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:44:03.253Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201006,10 +201006,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:44:18.872Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201051,10 +201051,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:44:32.647Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201096,10 +201096,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:48:15.611Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201141,10 +201141,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:48:34.296Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201186,10 +201186,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:48:55.085Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201231,10 +201231,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:18.903Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201276,10 +201276,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:22.613Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201321,10 +201321,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:26.614Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201366,10 +201366,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:30.807Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201411,10 +201411,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:34.402Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201456,10 +201456,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:37.945Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201501,10 +201501,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:41.427Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201546,10 +201546,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:45.096Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201591,10 +201591,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:47.960Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201636,10 +201636,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:51.600Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201681,10 +201681,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:55.192Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201726,10 +201726,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:50:58.673Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201771,10 +201771,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:02.522Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201816,10 +201816,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:06.650Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201861,10 +201861,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:10.444Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201906,10 +201906,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:14.332Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201951,10 +201951,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 3,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:51.704Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -201996,10 +201996,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:55.019Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -202041,10 +202041,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:51:57.831Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -202086,10 +202086,10 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSED",
+      "attemptCount": 2,
       "lastError": null,
-      "processedAtUtc": null,
+      "processedAtUtc": "2026-12-31T03:52:01.293Z",
       "leaseOwner": null,
       "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
@@ -202131,12 +202131,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202176,12 +202176,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202221,12 +202221,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202266,12 +202266,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202311,12 +202311,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202356,12 +202356,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202401,12 +202401,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202446,12 +202446,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202491,12 +202491,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202536,12 +202536,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202581,12 +202581,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202626,12 +202626,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202671,12 +202671,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202716,12 +202716,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202761,12 +202761,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -202806,12 +202806,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PENDING",
-      "attemptCount": 0,
+      "status": "PROCESSING",
+      "attemptCount": 1,
       "lastError": null,
       "processedAtUtc": null,
-      "leaseOwner": null,
-      "leaseExpiresAtUtc": null,
+      "leaseOwner": "aimi-consumer-2051",
+      "leaseExpiresAtUtc": "2026-12-31T03:52:47.952Z",
       "nextAttemptAtUtc": null
     },
     {
@@ -304658,6 +304658,839 @@
         "negatedRiskCleared": false,
         "deduplicatedSources": [
           "Upstox"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "474e7156c657269c70663c26b0251536b7ee6b47b0725561aaeef93860f04924",
+      "dedupeKey": "STOCK_NEWS:SPECTRUM:google-6a43942a2fe1de98",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "SPECTRUM:google-6a43942a2fe1de98",
+      "eventTimeUtc": "2026-12-30T07:14:00.000Z",
+      "observedAtUtc": "2026-12-31T03:05:53.909Z",
+      "ingestedAtUtc": "2026-12-31T03:06:04.402Z",
+      "symbols": [
+        "SPECTRUM"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMihwJBVV95cUxNYzA2X1BJSlhRMUhfSndYMWpvbjlHLTBpMVNYOFo0QlgyR21SU0c5eTFRakxTRGxNb0QxTHUtQ191RXgwRHpXVThGX2ZwQm1WYm5ZZkRiTUFYUmpQdUtENGxqOWtWbXp1Z0M4UDA4RFVsRWNPRzBaMGNUbFIzcGhTNzFjOElSbkRhMERrRmVfQV84U3hQekR3aXZCd0ZPZXJ2eWVHSWpieFo3bjJlR0lxTWV0QndKUXdrdkZUcHkzQzFHUkFLUDNTMlctQkwzaGRXb1ZrU2xjVkJhZ0Z2UWt1QVRiNTA5VHhSRXBSQjRabjZ6Vlp2SE51YVZsYS04ZXc5N2hVdjF1SQ?oc=5",
+      "payload": {
+        "headline": "Spectrum Talent Management Limited (NSE:SPECTSTM) Consortium Selected as Anchor Industry Partner for ITI Cluster",
+        "provider": "Kalkine India",
+        "companyName": "Spectrum Electrical Industries Ltd",
+        "publishedAt": "2026-12-30T07:14:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 1,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kalkine India"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "1c581bc08e01e53b614c03aedef3eada338b1c61b20cc624a9ad352284980496",
+      "dedupeKey": "STOCK_NEWS:SPECTRUM:google-9bfe05827287331b",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "SPECTRUM:google-9bfe05827287331b",
+      "eventTimeUtc": "2026-12-28T10:33:00.000Z",
+      "observedAtUtc": "2026-12-31T03:05:53.909Z",
+      "ingestedAtUtc": "2026-12-31T03:06:08.089Z",
+      "symbols": [
+        "SPECTRUM"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxOZUtFOHBUV0ZVd3N4LUx0amRVbXl1dExJdFdDUW9oQTEzMEc2cjh4aDZZd3M0Z3ZZTWVjTEJ4ei1nWHpvd202b0dYZnBnT1BFLWFQR1RRcDZ6UVV3R1hMTl9Hb2xmNHIwbDlMdW5acVJUUjN5MWs3Qy1sdmJ3cWo3Vk9MTC1sQV9ZZ3NzS1NmZkQyLTRhUTFNVzFBNUYwNkwyN3A3Qi1JSkVSWnZ5VmZ4Y3NKS1NTV0VVX1VQSTR3WDkyMkFPVWNPdFFQeHRXMWRwekZ6S2cwRE5uR3c?oc=5",
+      "payload": {
+        "headline": "Spectrum Talent Management SPECTSTM Trading Window Closure Q3 FY27",
+        "provider": "Kalkine India",
+        "companyName": "Spectrum Electrical Industries Ltd",
+        "publishedAt": "2026-12-28T10:33:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 3,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kalkine India"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "c2f86c80b57dea987630a27bca4bb5ba37f549dcf21abd8df89c2a11ff1dd598",
+      "dedupeKey": "STOCK_NEWS:SPECTRUM:google-14c88ce0ac6e516a",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "SPECTRUM:google-14c88ce0ac6e516a",
+      "eventTimeUtc": "2026-12-28T10:04:00.000Z",
+      "observedAtUtc": "2026-12-31T03:05:53.909Z",
+      "ingestedAtUtc": "2026-12-31T03:06:15.392Z",
+      "symbols": [
+        "SPECTRUM"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMif0FVX3lxTE9aTENaUFpUMEdGOHBvTFQ2SEtsNF85ZXR5NjVLcW5fVjljbm1wRldBc0Z1ZjFYWXg3TjlROVVaWHAxV0VNM3Njb1VmV2M4dDdGR1ZFUkU5aDFVajYwQUFDZTJYcWhYWkc1WGJQZDhyaEpKS2RyUmRnU3ZGUnVPMXc?oc=5",
+      "payload": {
+        "headline": "Spectrum Talent Management Upper Circuit Today: Price, Data and Peers",
+        "provider": "Univest",
+        "companyName": "Spectrum Electrical Industries Ltd",
+        "publishedAt": "2026-12-28T10:04:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 3,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Univest"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "f3b20b2d5b72d5a82cd11e852b2bd5790ff959f3b341754c751e08054598992a",
+      "dedupeKey": "STOCK_NEWS:SPECTRUM:google-52947789f0149ea7",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "SPECTRUM:google-52947789f0149ea7",
+      "eventTimeUtc": "2026-12-25T10:40:49.000Z",
+      "observedAtUtc": "2026-12-31T03:05:53.909Z",
+      "ingestedAtUtc": "2026-12-31T03:06:23.093Z",
+      "symbols": [
+        "SPECTRUM"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxNbDFjV1R2a3lITnVaMElJdWNWcVpNSFZtS1c1aG1TRFBEMGVNQ3R0cy1SQXBGNk1JVVRoN2ZZLTV4VV9POHVpYl9RQVc5dXNGbWZnMDg1NG0xeEpGRTM3dGxjZlI1T2lQUmdqQVJlRU9yV1NSQ1BLQWQ4ZTZ1VE9LUUhPRmV3bXNSTHBieVJnTTR0OVVtcjAxVlBycVBBNnFGSGh4ZEdxZE4wejQ?oc=5",
+      "payload": {
+        "headline": "Spectrum Electrical Profit and Loss Reports",
+        "provider": "The Economic Times",
+        "companyName": "Spectrum Electrical Industries Ltd",
+        "publishedAt": "2026-12-25T10:40:49.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 6,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "The Economic Times"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "5283ca3dffaf34870e70278f8b1c7cd8a285833ae2587a65a25a8ad0ba44efad",
+      "dedupeKey": "STOCK_NEWS:RAJMET:google-45330151322e7938",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "RAJMET:google-45330151322e7938",
+      "eventTimeUtc": "2026-12-29T07:09:00.000Z",
+      "observedAtUtc": "2026-12-31T03:06:53.636Z",
+      "ingestedAtUtc": "2026-12-31T03:07:07.119Z",
+      "symbols": [
+        "RAJMET"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMixAFBVV95cUxOME12aHlpdzJmNGlGemUza2RubkJPOUdRRjduNU1FRnNBMHNYN3JsaFlpRGF3SWx1cWJvS1lQMTBPQWpSQU95RTdpTmphczNSUUpCZTFNOXVTQ0ItSE40NlZ2NDJMN2wyakhvYWVvRUVFMElJakZyLWlWQVBPbHJ1cGltcEwtOUpMODA1VUFIMGpHSW1oaTR2NVZQVW95dHRYZUlmVk04MHFZS29iYnUzSndsZWFCWWdEdnZ6ZGxlUkEwU0hR?oc=5",
+      "payload": {
+        "headline": "Rajnandini Metal RAJMET Trading Window Closed Jan 2027",
+        "provider": "Kalkine India",
+        "companyName": "Rajnandini Metal Ltd",
+        "publishedAt": "2026-12-29T07:09:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 2,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kalkine India"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "e66da5109d72d2903026c192fc3f6a7d7ed6410bbd7332fb72fc06869f2cb0ad",
+      "dedupeKey": "STOCK_NEWS:LGBBROSLTD:google-470b00a5c83c2863",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "LGBBROSLTD:google-470b00a5c83c2863",
+      "eventTimeUtc": "2026-12-26T11:46:42.000Z",
+      "observedAtUtc": "2026-12-31T03:15:48.210Z",
+      "ingestedAtUtc": "2026-12-31T03:16:09.001Z",
+      "symbols": [
+        "LGBBROSLTD"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi6wFBVV95cUxPaUdFNWxzellOOVkzMnRsRi1KUTRWaV9OMVlfajFkeGFOcTVqQWVCSzRzUFZJSUFLbW0zM2ZrWVF0VWpkRHlRMkFPU3Y2SGJwWHJ5cWlJQWh3OHpYSHk2OHlkX05EaHl3dkZvWU54QjBqVmhHeXZoYmgxTjBKVG5GMTJVRDBZOENMY3ZIamNXcy02M0hfS1JfdjZZTEdzdXU1S0VyMUl3ZDV6Z1RNeFJzbklYZENuSm5hVTY1NEd6dTFUaW5rYlN1YkZobkVXZERlaENRRjBwdTdDeGhZMkJYSFZyODFxSUo3MVJB?oc=5",
+      "payload": {
+        "headline": "L.G. Balakrishnan & Bros Announces Trading Window Closure From January 1, 2027",
+        "provider": "The Globe and Mail",
+        "companyName": "L.G. Balakrishnan & Bros Limited",
+        "publishedAt": "2026-12-26T11:46:42.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 5,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "The Globe and Mail"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "6162632bec8168af029bb57fd4bc14b2a50ce96d0277a67f570b61e4d2cc19ac",
+      "dedupeKey": "STOCK_NEWS:LGBBROSLTD:google-4a7d8cd6f0f1b8e5",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "LGBBROSLTD:google-4a7d8cd6f0f1b8e5",
+      "eventTimeUtc": "2026-12-25T10:54:00.000Z",
+      "observedAtUtc": "2026-12-31T03:15:48.210Z",
+      "ingestedAtUtc": "2026-12-31T03:16:15.221Z",
+      "symbols": [
+        "LGBBROSLTD"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxNSXdsT1VsV1ZSbFlUNmdRZTZvWFVUQW9UdVphanM4MzNlT2JzWFo1SVo0S010QndPQWdCbWw2RVZSWnlVcjdCbnRFYzFrbzR4b3RxUEdPcENUcUw2R1ZiVFZoc2c2SGpuRGVzSl9YekZBSVVxZS1GeS0wc25EX21iSDZmemp2alE3Qm5mSVg5ejJDbm9lQTZaS2pzcEJtWS1nT1FGdDM3MG5VelM2ZWt4ZGUyZWk5X1BoaTJIWXZuX3pJN1N4MkF6bA?oc=5",
+      "payload": {
+        "headline": "LGB Brothers NSE:LGBBROSLTD Trading Window Closure Jan 2027",
+        "provider": "Kalkine India",
+        "companyName": "L.G. Balakrishnan & Bros Limited",
+        "publishedAt": "2026-12-25T10:54:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 6,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kalkine India"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "91f8c1efb13511af913aa654059e2c1ee97d4f4b6eb82cc523ff2ec6d98d8429",
+      "dedupeKey": "STOCK_NEWS:LGBBROSLTD:google-523bb2e0157b0700",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "LGBBROSLTD:google-523bb2e0157b0700",
+      "eventTimeUtc": "2026-12-22T05:27:00.000Z",
+      "observedAtUtc": "2026-12-31T03:15:48.210Z",
+      "ingestedAtUtc": "2026-12-31T03:16:21.424Z",
+      "symbols": [
+        "LGBBROSLTD"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMingFBVV95cUxNb1NRX1U1VFRfTDViRWY1VmtUaWtBdU14ajN1M2hROFpMeGdoUGNSN3lBVFNkYkdPQ3FkRWQ5UmM3dVh1dXIwb1ljLWZGX2k0SVBrWHg4S0FIRVpVSVFVNXluNVMzSTU2WkJFXzJTLWo2Ny1zRU9pWkM5MmVNLTdKTWxxSkJwbHFTVEtBRkZXbmRMRG56aldSTFY5U0lOUQ?oc=5",
+      "payload": {
+        "headline": "LG Balakrishnan & Bros Ltd. (LGBBROSLTD) Share Price near 52-week low as stock trades at Rs 1,470",
+        "provider": "Univest",
+        "companyName": "L.G. Balakrishnan & Bros Limited",
+        "publishedAt": "2026-12-22T05:27:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": false,
+        "ageDays": 9,
+        "stale": true,
+        "freshnessStatus": "STALE",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Univest"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "233476917a4570f7f02be28fd6fa14b64a2785d9d1c48fa6aaa2d1c9de4f3e63",
+      "dedupeKey": "STOCK_NEWS:BLACKBUCK:google-537c51403f2eeeb7",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "BLACKBUCK:google-537c51403f2eeeb7",
+      "eventTimeUtc": "2026-12-24T09:34:00.000Z",
+      "observedAtUtc": "2026-12-31T03:43:25.029Z",
+      "ingestedAtUtc": "2026-12-31T03:43:47.613Z",
+      "symbols": [
+        "BLACKBUCK"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxPR2M5UDg1NXRScUZHWGdGcHJwVk16UklYenVGZUhqaGIwcWxUQTB2Y25fOWdJckZXUDloMFNZaHJaUDNMRkFwVS0tTjEzc1lPU2kzMTQ5NXFKQXdKcENpV1VyTTU0Qll1ckNYVzNjcktIMUZsQ1d3ZTRHQXJIV01SVTEzdEl3NnVkR2N6SlYxMFVGSG4xMXNKR3ZYaWhJcEpuczUxd3lYamk2djBWWkc1cUFMc1RTUXRVZTBEV05LNDI?oc=5",
+      "payload": {
+        "headline": "BlackBuck (NSE:BLACKBUCK): Why Did It Invest Rs 99.99 Cr in Its Subsidiary BTSPL?",
+        "provider": "Kalkine India",
+        "companyName": "BlackBuck Limited",
+        "publishedAt": "2026-12-24T09:34:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 7,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kalkine India"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "0d7213da3cf35a9c6e9c77348dd5d2a610ed0586fc5540f2b608e6d27a8984c4",
+      "dedupeKey": "STOCK_NEWS:JPL:google-c6b4328edfb99ec5",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-c6b4328edfb99ec5",
+      "eventTimeUtc": "2026-12-30T22:00:03.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:43:53.067Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiYkFVX3lxTE4zTkFaaXgySXdfWkdtVEZGdDR6MnlveXpsdmt0TUp6emFuZWE5OEhMYkt2ckUxUmp3RnQ3Q1hPZ0hLckNQTjlFTWMyNFcwZDF0TUVqT2xHUU81MFZPQVJDNU5R?oc=5",
+      "payload": {
+        "headline": "Jio Platforms Share Price",
+        "provider": "Upstox",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-30T22:00:03.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 0,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Upstox"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "ee86ee8e70cc3ddc84b3fcc13a17b7b01c95d09d743ce72169d4a64b8bf6ac37",
+      "dedupeKey": "STOCK_NEWS:JPL:google-6ade72317a0d8cd7",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-6ade72317a0d8cd7",
+      "eventTimeUtc": "2026-12-29T06:41:23.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:44:06.428Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi_AFBVV95cUxNN2lUcVFucXpBNmZCQWQxUWRKV05WbE1weHRkcW5MZDdTSTNSMlFHc2pXX1hBb1hZUkhBNVZ6YmYwTUF0TS04TFduU1R6MWV3c0liMzBnMENJcnMzNDN5ZmFlOUx0UVRpREFFbzIteFVGeTFFQi1RSU5oLVotMlI4V0Npd3FFWGVlQlBqOVZVdzRiektIUmF0NzI1NzVkUlZRT3pxb0s2TW16RjlLQlhtRVk2YmNGRHppYmh4ZUlDcExLaThXUi1KYk9iRGNHVVRiUVdSWHpQOWJMTERMdVN3YUtfeWNqcVpNVW5OcWJ1b3dFZF91QmRHNVNHX0M?oc=5",
+      "payload": {
+        "headline": "NSE, Jio Platforms among 50 stocks to see lock-in expiries in January. Do you own any?",
+        "provider": "The Economic Times",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-29T06:41:23.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 2,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "The Economic Times"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "6fd8f2c538ab2658b09cde0d05b22d6ac0e60c6c2ded33b552b0a7b665f5ff11",
+      "dedupeKey": "STOCK_NEWS:JPL:google-83e149a110bbfc1c",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-83e149a110bbfc1c",
+      "eventTimeUtc": "2026-12-28T18:01:45.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:44:28.223Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMizwFBVV95cUxPSnUwTzktZVVsckFuSFpnTGFiZlVZaUNlQjRQWXNUdEVZdjFiN2hJMUJlMHFzeWdxR0VkQ0c4UVdudldVRjVwS2dzdlFpTUZ2ZVFZMEkxcFZIeUt3ZmlIbENQZDg5dFhyR1lZS3B3VlR2TFZQallQVFhYQ0tTLVJMY0VxcFJoVHJLQzA2bWFhSGRLX2xwTG44SFJ3QThpeWxMVGpHZ1FuMm1vVDJDWktDSkJoMHRKejh0N0hQMXFhdXVXQXliM3dMX2NfMUprTnPSAdQBQVVfeXFMTWo1TWROY283bUN4SmpWaG1vdXJHWlBsemg0aHpGbHJfOTJRTzR4TTFHYk5tbzZydUNrR0d6Q0JCbThtNnA0UkVfME0xaTNFVzVSWWZLOHd0UWk5QUJwRUx3eUtUdk9RTDVDLUxVVF8zRUc4NmdfUlZTTDlNeFliQjNtX1hhbzBiTDExb3lWdWsxSHBMR0dpTDdXbzBTTmZhVDNKRy1ielh5eEd4U19mOHk1YWtPeUpTQzZqejRiQ1ZqMktwRVYxVzFabVZwcEFkYkFBOXY?oc=5",
+      "payload": {
+        "headline": "IPO mopup hits record ₹1.98 trillion in 2026, led by Jio Platforms, NSE",
+        "provider": "Business Standard",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-28T18:01:45.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 3,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Business Standard"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "4ca3adabcc193dde85ec2362bc400fd831f394b98f53f8c5b802697c6c4e59cc",
+      "dedupeKey": "STOCK_NEWS:JPL:google-4fd140df6a7f7301",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-4fd140df6a7f7301",
+      "eventTimeUtc": "2026-12-26T08:13:44.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:44:35.505Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi2gFBVV95cUxPajJSczh0SkVlZFAzNnRyMG1jU2VPUHlWeERRc25FcDY5cUtRUEw5bnJ1ajczVHpxdmVlUUpmWlNVbHhrSjNWUXBjQWZfa1dCMjhKWkZEZDJldWVlODd6VUdpV1c5ZTVycWhBWWFjTmxJQy1FbTBHNFRHc0lQc1hDVnBsNkRjYkdwNTNDQ09xVlNvb1pVcGtfY214TmM5SkNobkFiaTk4WDdEcU1KdHc0ajk3Mm1mWE1lR2pOSXBUeTNZVTBVWWVfdFVBRUZyX0tTV2RCU0wtRjlFUdIB3wFBVV95cUxPa0t2VzczQ3NOUzRmb05OZVBiYzhSRHg4Wko5UDlVTmdmc2FvQS1pWkNnbkI5Wkc3YmpVNExNX0ZDemJZTWc2QXZzQnVTQ3huNnU5QUVtdDluVXR1WVlsSFJCRkNCSGdRSUFvTDU2WVRVelYwMjdZOEIxRUJEenRqTGtiR1dRUWxLcE5TSndmRnEwRWRrWjNxdDRCUDVpYnVyS19tS2Z3XzZiUDltOUo0YjB0REFsVmlRdURFbG5IeHlEN21SakhFUFRTVmgyUjhoMDJuN1dTQXBnYVMzU09n?oc=5",
+      "payload": {
+        "headline": "Top 10 IPOs of 2026: Jio Platforms, NSE dominate India's primary market",
+        "provider": "cfo.economictimes.indiatimes.com",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-26T08:13:44.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": true,
+        "ageDays": 5,
+        "stale": false,
+        "freshnessStatus": "FRESH",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "cfo.economictimes.indiatimes.com"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "cdf4a82cebf5a5ce7857dc6e9be317a6f36cb470e631479930f793e51a310df8",
+      "dedupeKey": "STOCK_NEWS:JPL:google-ea9b72ec3d252225",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-ea9b72ec3d252225",
+      "eventTimeUtc": "2026-12-23T05:26:56.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:44:46.172Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMipAJBVV95cUxObGtpcWdIYkJVYlFXYWFLSVFZZHhPWmVJRDJOZ3lUYjhUVjBnb2pKQzdESWFrMmdEay1Pejl1Zko3ZGZTUC1RVzlUR1ZyS2REQ2ZpVUt0cE5WVUVpWlJpLXdsdTk4eUNKMG1rNFo0VjlXY0VJdlFEdVVOd0hNS2drNzlnT0FVdzd5azFWZG84RWhMYnRpQ0VaaU01NWRtY3V1SFQ3bXFPd3NQbS1odURmbThlSEpia20zd200VWJETVNBeE9RY0xoTl9tUk8wRjlucVBJWmR0U0lkdGVzVW5fSkZPSUEyR1VsLXVhbF9Gc0Q0LVZCdmNZN05rZUNYZ2lDc1ZYOHdYNWNOclozOXZVQTI0R3cxYlVVLUZRRjVzajBscmpS?oc=5",
+      "payload": {
+        "headline": "2026 IPO performance: 336 issues raise a record ₹1.93 lakh crore, but nearly half trade below their issue price; Jio Platforms was the biggest IPO",
+        "provider": "Upstox",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-23T05:26:56.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": false,
+        "ageDays": 8,
+        "stale": true,
+        "freshnessStatus": "STALE",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Upstox"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "0e2518dec7ec92204378dff5f488c2069c37388746b26e8d59872bdad57a959d",
+      "dedupeKey": "STOCK_NEWS:JPL:google-1b877a5bf85c82ea",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-1b877a5bf85c82ea",
+      "eventTimeUtc": "2026-12-21T08:00:00.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:44:51.568Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi9wFBVV95cUxOaUtEVG1XV1BKLWlGcGxtdm9oLXlXNFJ1VEEzVExyRVV1RTRnOHk3TG80U0ltTGVzcUFJZVY3d2RqODNQcDZIYTE3SW40dHRXbk5ZNm9YVEVXc3NtLVcyY1BZRmJjX0ExaHNWbEZudjQ4YTNxZlNlT0ZIUEp4T3hpb252MlktZ0tsa1BUTEJyb2tOZmNRTVBMZmR6TW5yRVVPVi1nSXEwSmxOc3BIY3ZaMGdYaGN4SV9EU3pVdko3cUpNMUZQaW92SndpQkRhTzBrM1RxTmdsOE5QUUxRODNmRVVwLU15d3ZaT3JpU0dJUmpuQXpZdU1r0gH8AUFVX3lxTFBuYkVxRnhkaG5YNHBDWnVTQk16RmNuNnU2Skp6UlRiTTJ5RjZ5YmpXeTJRVWV4a2xJZ2F5VExQTVZKNFhXNG5hbWNzRGJrVl9wNFY2cXJGclJraEg5aG5jZ3RvaU1xMEpYVmhkM0EySUxIZURxcmFCSGY3TGc0eFF4a1hVdWhIbkJqaUkxLVR2VmlubEpRVVBjWXZnZEY3aXJrUktzNkgwQ2NSTEVCNFFqVndkYTBac1d1UV9uZElyTGVDLWV6c3RuYkJMWjREN2I0eHBxVC05X2dpTlYtQXk2Z3JDT0I5NjJrS0NiNTF1VlgxdkhtVURFODlSTg?oc=5",
+      "payload": {
+        "headline": "NSE, Jio Platforms, LG Electronics could enter large-cap club in AMFI rejig 2027; check full list",
+        "provider": "Livemint",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-21T08:00:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": false,
+        "ageDays": 10,
+        "stale": true,
+        "freshnessStatus": "STALE",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Livemint"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "39eec9399783df25704f05f54a2ce3bbdfcbc212bfce52442f45c2e371e2814d",
+      "dedupeKey": "STOCK_NEWS:JPL:google-22a37d2259203719",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-22a37d2259203719",
+      "eventTimeUtc": "2026-12-21T00:05:44.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:44:54.702Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi0gFBVV95cUxPQVpSdWt6dkdQWVBWU2UxZEtLakNPRnFfc1VpeUZ2a0lsZGRZTFF4c2pYN0RIcXNONWpqWnAtM1VWVHRNZF90M2k2RHpXWXBLU3REbEktMWtUUzZJQmZmbGhzOG1EejNmSlRHcENaaUZIekFJYkpnTVNzc2kyS1JDVlZZZ0kyU0tWTmRHRi1FVWxta2xUR1J4V2ZySUtZdzR2ZlNOcHB0U0xrZVRxb2NkNEZ6RG9Lby1vWWV3ZFBpZXRZUkRucnVBQ250WjVOd3ZMN3fSAdcBQVVfeXFMTU5OXy1NdlpiUmtOVG5XU2hvZlpmRU1JOVMweWZmZndnOFp6ZHdGQ00xYTEwczItNzR0QlhhTDVyQ2NNS1d5Zi13U2RrQUtYaFZxZk5CcWdFZFpIazJkaXp3QUc3YVRQMjgwWDAtVGF1d3JnLWZ5eFV1YmhDcl90R29salEwdDlYb1ZnMzlWbUlZR1FCTXNDUUFsV2hfUzFsY2pIdlFEMXhOXzVoMHhkRGdCb3I0NEZWWWdXN1lkbmJIN2kyRmF2d25oMWNnbTViOUhmVmc5V3M?oc=5",
+      "payload": {
+        "headline": "Jio Platforms, NSE likely to enter largecap club for first time",
+        "provider": "The Economic Times",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-21T00:05:44.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": false,
+        "ageDays": 10,
+        "stale": true,
+        "freshnessStatus": "STALE",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "UNVERIFIED",
+        "verificationStatus": "UNVERIFIED",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "The Economic Times"
+        ],
+        "unsafeOrMissingSourceUrl": false
+      },
+      "status": "PENDING",
+      "attemptCount": 0,
+      "lastError": null,
+      "processedAtUtc": null,
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
+      "nextAttemptAtUtc": null
+    },
+    {
+      "schemaVersion": 1,
+      "eventId": "6b106888b93fe1127419f14becd81f48a158d6e0a67561652395af7fc4673e2a",
+      "dedupeKey": "STOCK_NEWS:JPL:google-564b79a0c054332e",
+      "eventType": "NEWS_ITEM",
+      "source": "STOCK_NEWS",
+      "sourceEventId": "JPL:google-564b79a0c054332e",
+      "eventTimeUtc": "2026-12-21T08:00:00.000Z",
+      "observedAtUtc": "2026-12-31T03:43:24.817Z",
+      "ingestedAtUtc": "2026-12-31T03:45:05.634Z",
+      "symbols": [
+        "JPL"
+      ],
+      "sectors": [],
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi4wFBVV95cUxNZUdUNHVqazk4NklIbkR0MkpoTEF6SHZ2cHdsZFdMTTR3ZC1qdkFsb1ZLOTlXZ3VnMDJFNEV1MmVmOGk0M3I5VVp3bGdtSmlURkRFMjJzVDBCQlkyVWhuSWRsUkFORTdydC1ic2tSb2FxRVVwcVpVNl9xckVIWXRwNkVWcTcwand3S1lqeFFXb2NnTXhrU2dCVC0xRktnQ0oxZW1pMHBDSUtRMEM5ZnBqSU9NWVk5WE1DUngzekhfd3h1aUJ2VXpGeThHc01kRGFYdW9pR2NIbHp6a3l2czNrWGRCOA?oc=5",
+      "payload": {
+        "headline": "AMFI Rejig 2027: NSE and Jio Platforms Eye Large-Cap Status While Vedanta, IRFC and HDFC AMC May Slip to Mid-Cap",
+        "provider": "Kotak Neo",
+        "companyName": "Jio Platforms Ltd",
+        "publishedAt": "2026-12-21T08:00:00.000Z",
+        "dateStatus": "VERIFIED",
+        "isFresh": false,
+        "ageDays": 10,
+        "stale": true,
+        "freshnessStatus": "STALE",
+        "kind": "NEWS",
+        "announcementTag": null,
+        "isRiskAlert": false,
+        "classification": "NEUTRAL",
+        "verificationStatus": "SECONDARY_MEDIA",
+        "sourceVerification": "UNVERIFIED",
+        "verificationReason": "No explicit official-filing status with a matching HTTPS NSE/BSE source URL.",
+        "impactDirection": "UNKNOWN",
+        "impactDirectionBasis": "UNAVAILABLE",
+        "impactDirectionReason": "Unverified stock-news source cannot establish an authoritative company-impact direction.",
+        "negatedRiskCleared": false,
+        "deduplicatedSources": [
+          "Kotak Neo"
         ],
         "unsafeOrMissingSourceUrl": false
       },
