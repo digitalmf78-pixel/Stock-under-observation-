@@ -23,35 +23,47 @@ export function createGracefulShutdown(options: GracefulShutdownOptions): {
   let installed = false;
   const shutdown = (): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
-    options.cancelPendingStartup();
-    options.stopSchedulers();
-    let hardTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => options.exit(0), hardTimeoutMs);
+    let hardDeadlineExpired = false;
+    let hardTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      hardDeadlineExpired = true;
+      options.exit(1);
+    }, hardTimeoutMs);
     hardTimer.unref?.();
     shutdownPromise = (async () => {
-      try {
-        const startupQueue = options.getStartupQueue();
-        if (startupQueue) {
-          let drainTimer: ReturnType<typeof setTimeout> | null = null;
-          try {
-            await Promise.race([
-              startupQueue.then(() => undefined, () => undefined),
-              new Promise<void>((resolve) => { drainTimer = setTimeout(resolve, startupDrainTimeoutMs); }),
-            ]);
-          } finally {
-            if (drainTimer) clearTimeout(drainTimer);
-          }
+      const errors: unknown[] = [];
+      const attempt = async (operation: () => void | Promise<void>) => {
+        try {
+          await operation();
+        } catch (error) {
+          errors.push(error);
+          options.onError?.(error);
         }
-        await options.closeVite().catch(() => undefined);
-        await options.closeHttpServer();
-        if (hardTimer) clearTimeout(hardTimer);
-        hardTimer = null;
-        options.exit(0);
-      } catch (error) {
-        options.onError?.(error);
-        if (hardTimer) clearTimeout(hardTimer);
-        hardTimer = null;
-        options.exit(1);
+      };
+
+      await attempt(options.cancelPendingStartup);
+      await attempt(options.stopSchedulers);
+
+      const startupQueue = options.getStartupQueue();
+      if (startupQueue) {
+        let drainTimer: ReturnType<typeof setTimeout> | null = null;
+        try {
+          await Promise.race([
+            startupQueue.then(() => undefined, (error) => {
+              errors.push(error);
+              options.onError?.(error);
+            }),
+            new Promise<void>((resolve) => { drainTimer = setTimeout(resolve, startupDrainTimeoutMs); }),
+          ]);
+        } finally {
+          if (drainTimer) clearTimeout(drainTimer);
+        }
       }
+
+      await attempt(options.closeVite);
+      await attempt(options.closeHttpServer);
+      if (hardTimer) clearTimeout(hardTimer);
+      hardTimer = null;
+      if (!hardDeadlineExpired) options.exit(errors.length === 0 ? 0 : 1);
     })();
     return shutdownPromise;
   };
