@@ -944,6 +944,12 @@ function getCurrentIstDateIso(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+export function normalizeBrainForecastSymbols(symbols: ReadonlyArray<string>): string[] {
+  return Array.from(new Set(
+    symbols.map((symbol) => symbol.trim().toUpperCase()).filter((symbol) => /^[A-Z0-9&.-]{1,30}$/.test(symbol)),
+  ));
+}
+
 function collectGeminiNumericEvidence(
   value: unknown,
   key: string,
@@ -1152,7 +1158,7 @@ async function runSilentBrainCoordinatorUnlocked(
             ? previousBrief.forecastContext?.requestedSymbols ?? null
             : await loadCurrentBrainForecastSymbols(lightweightSessionDate);
         const currentSymbols = liveSymbols
-          ? Array.from(new Set(liveSymbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))).sort()
+          ? normalizeBrainForecastSymbols(liveSymbols).sort()
           : [];
         const cachedSymbols = [...(previousBrief.forecastContext?.requestedSymbols ?? [])].sort();
         const sameScannerSymbols = currentSymbols.length > 0 &&
@@ -1186,11 +1192,9 @@ async function runSilentBrainCoordinatorUnlocked(
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
-  const forecastSymbols = Array.from(new Set(
-    (inputs.logbook?.rows ?? [])
-      .map((row) => (row?.symbol || '').trim().toUpperCase())
-      .filter(Boolean),
-  ));
+  const forecastSymbols = normalizeBrainForecastSymbols(
+    (inputs.logbook?.rows ?? []).map((row) => row?.symbol || ''),
+  );
   const forecastContext = (deps?.forecastContextBuilder ?? buildAgentBrainForecastContext)(
     forecastSymbols,
     { asOfCutoffUtc: new Date().toISOString() },
