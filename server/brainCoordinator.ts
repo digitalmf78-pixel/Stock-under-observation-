@@ -19,6 +19,7 @@ import {
 } from './services/liveSectorFeedService.ts';
 import {
   getMarketAnnouncementsDashboard,
+  isMarketAnnouncementsSnapshotFresh,
   loadCachedMarketAnnouncementsSnapshot,
 } from './services/marketAnnouncementFeed.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
@@ -1050,9 +1051,12 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   const riskWatchAsOfDate = options?.refreshRiskWatch ? getCurrentIstDateIso() : sessionDate;
 
   let liveSectorSnapshot = getFreshCachedLiveSectorRotationSnapshot();
-  let announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
+  const cachedAnnouncementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
     asOfDate: riskWatchAsOfDate || undefined,
   });
+  let announcementsSnapshot = isMarketAnnouncementsSnapshotFresh(cachedAnnouncementsSnapshot)
+    ? cachedAnnouncementsSnapshot
+    : null;
   if (options?.refreshRiskWatch) {
     const [sectorResult, announcementsResult] = await Promise.allSettled([
       getLiveSectorRotationDashboard({
