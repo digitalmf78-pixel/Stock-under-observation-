@@ -26,6 +26,7 @@ import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersisten
 import { isSqlDatabaseConfigured } from '../src/db/index.ts';
 import { readBrainBriefRecord, upsertBrainBriefRecord } from '../src/db/aimiStore.ts';
 import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
+import { sanitizeOpsAlertText } from './agentOpsAlert.ts';
 import {
   selectTopBrokerCallShadowNoteForSymbol,
   type BrokerCallCandidateInput,
@@ -244,7 +245,7 @@ const BRAIN_DESK_FILENAMES: ReadonlyArray<{
 ];
 
 function safeSqlErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 220);
 }
 
 function resolveDefaultBrainBriefSqlPort(
