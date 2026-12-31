@@ -293,9 +293,10 @@ export function computeSignedBulkDealValueCr(deal: BulkBlockDealItem): number | 
   if (deal.verificationStatus !== 'VERIFIED' || (exchange !== 'NSE' && exchange !== 'BSE') || !isValidIsoCalendarDateFast(deal.date)) return null;
   const qty = finiteOrNull(deal.quantity);
   const price = finiteOrNull(deal.tradePrice);
-  const computedCr = qty !== null && price !== null ? (qty * price) / 1e7 : null;
-  const rawCr = computedCr ?? finiteOrNull(deal.valueCr);
-  if (rawCr === null) return null;
+  const computedCr = qty !== null && qty > 0 && price !== null && price > 0 ? (qty * price) / 1e7 : null;
+  const suppliedCr = finiteOrNull(deal.valueCr);
+  const rawCr = computedCr ?? (suppliedCr !== null && suppliedCr > 0 ? suppliedCr : null);
+  if (rawCr === null || rawCr <= 0) return null;
   const side = String(deal.buySell || '').trim().toUpperCase();
   if (side === 'BUY') return rawCr;
   if (side === 'SELL') return -rawCr;
