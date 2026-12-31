@@ -21,7 +21,7 @@ import {
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { loadCachedBrainBrief, normalizeBrainForecastSymbols, runSilentBrainCoordinator, validateGeminiBriefNumericClaims } from './brainCoordinator.ts';
+import { isBrainMacroCacheFresh, loadCachedBrainBrief, normalizeBrainForecastSymbols, runSilentBrainCoordinator, validateGeminiBriefNumericClaims } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -2644,4 +2644,15 @@ test('Sector Watch does not duplicate leading sectors into the lagging list when
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+
+test('Brain does not present stale, future-dated, or invalid macro/FII-DII cache as fresh', () => {
+  const now = Date.parse('2026-12-31T05:00:00.000Z');
+  assert.equal(isBrainMacroCacheFresh(now - 9 * 60_000, now), true);
+  assert.equal(isBrainMacroCacheFresh(now - 10 * 60_000, now), false);
+  assert.equal(isBrainMacroCacheFresh(now - 24 * 60 * 60_000, now), false);
+  assert.equal(isBrainMacroCacheFresh(now + 60_000, now), false);
+  assert.equal(isBrainMacroCacheFresh(0, now), false);
+  assert.equal(isBrainMacroCacheFresh(Number.NaN, now), false);
 });
