@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createAgentBrainForecastContextBuilder,
+  resolveBrainEvidenceProvenance,
 } from './agentBrainForecastContext.ts';
 import type {
   AgentForecastCalibrationSummary,
@@ -319,4 +320,31 @@ test('Brain context marks symbol truncation as PARTIAL instead of silently omitt
   assert.equal(result.status, 'PARTIAL');
   assert.equal(result.truncated, true);
   assert.ok(result.limitations.some((item) => item.includes('61 valid symbols')));
+});
+
+
+test('Brain evidence provenance rejects malformed, credential-bearing, and non-HTTPS source URLs', () => {
+  const base = {
+    refType: 'CORPORATE_FILING' as const,
+    refId: 'filing-url-check',
+    source: 'NSE_FILING',
+    sourceEventTimeUtc: '2026-12-28T08:00:00.000Z',
+    observedAtUtc: '2026-12-28T08:05:00.000Z',
+    contentHash: null,
+    verification: 'OFFICIAL_PRIMARY' as const,
+    freshness: 'FRESH' as const,
+    impactDirection: 'POSITIVE' as const,
+  };
+  for (const sourceUrl of [
+    'not-a-url',
+    'http://www.nseindia.com/filing',
+    'https://user:secret@nseindia.com/filing',
+    'https://',
+    `https://nseindia.com/${'x'.repeat(2050)}`,
+  ]) {
+    const result = resolveBrainEvidenceProvenance({ ...base, sourceUrl });
+    assert.equal(result.sourceUrl, null);
+    assert.equal(result.sourceVerification, 'UNVERIFIED');
+    assert.equal(result.impactDirection, 'UNKNOWN');
+  }
 });
