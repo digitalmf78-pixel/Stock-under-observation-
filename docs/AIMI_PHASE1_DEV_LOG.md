@@ -528,3 +528,14 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Added regression tests for EOD-then-Morning same-session recovery, same-cycle retry idempotency, independent Telegram digest delivery, and refresh isolation/state preservation.
 - Source commits: `ef7563b29325b42eadfaa16db506f1c6d9702446`, `e2e83d7c47218785f41d1db1901584e27368d3f5`, `1f8988a3326050e41c6b4a2fdc0a2ee4f4e1356a`, `fbe21356b0964fd4baee48199ff5dd8e2f89acab`, `48c27f68be02a5ab4e403a457c106ecba72c6fd8`, `b348e2cd0167aae9164754bcbc44fe36d866e575`.
 - Verification: latest exact-head CI is pending; no claim of test pass until the final head completes. No merge, deploy, AI Studio sync, or publish.
+
+
+## AIMI consolidated remediation — exact-head verification (2026-12-31)
+
+- Final verified source head: `3a804c6a92d23e127c2d7caa57578a418e486d58` on PR #236.
+- CI run `52911809291` completed SUCCESS: **1,317 tests passed, 0 failed, 1 skipped** (1,318 total). Typecheck, Lint, Build, and production server-runner verification passed.
+- AIMI-BRAIN-20 same-session Morning/EOD integration tests both passed in both run orders. The six-hour risk-refresh cycle-isolation test passed.
+- Module12 Frozen Replay passed; evidence artifact uploaded as `module12-frozen-replay-evidence` (artifact ID `18308246466`). Focused Dashboard refresh integrity and EMA21 RSI14 audits also passed on this head.
+- AIMI-BRAIN-01 through -21 source remediation is verified at this PR head. This is not a merge or production verification.
+- AIMI-BRAIN-22 through -24 remain explicitly approval-gated and unimplemented. Durable 08:00/16:00 scheduling, true 24/7 execution/recovery, and persistent multi-host locking remain open operational blockers.
+- PR #236 remains open/unmerged. No merge, deploy, AI Studio sync, or publish was performed.
