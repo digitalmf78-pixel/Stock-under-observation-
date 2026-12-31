@@ -1538,6 +1538,19 @@ async function runSilentBrainCoordinatorUnlocked(
     forecastContext,
   });
 
+  // A lightweight risk refresh updates desk data, not the published daily report.
+  // Preserve an existing same-session Gemini brief rather than downgrading it to fallback prose.
+  if (
+    refreshRiskWatch &&
+    previousBrief.lastProcessedSessionDate === sessionDate &&
+    previousBrief.synthesisMode === 'GEMINI_AI' &&
+    typeof previousBrief.executiveBrief === 'string' &&
+    previousBrief.executiveBrief.trim().length > 0
+  ) {
+    executiveBrief = previousBrief.executiveBrief;
+    synthesisMode = 'GEMINI_AI';
+  }
+
   const apiKey = (deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim();
   const hasGeminiKey = Boolean(apiKey);
   if (apiKey && !refreshRiskWatch) {
