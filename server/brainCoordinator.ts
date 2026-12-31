@@ -138,6 +138,17 @@ export interface BrainAnomaly {
 
 export type BrainCycleType = 'MORNING' | 'EOD' | 'MANUAL';
 
+export interface BrainCycleReportSnapshot {
+  sessionDate: string;
+  cycleType: BrainCycleType;
+  lastUpdatedUtc: string;
+  marketRegime: string;
+  synthesisMode: 'GEMINI_AI' | 'DETERMINISTIC_FALLBACK';
+  executiveBrief: string;
+  anomalyCount: number;
+  telegramDigestSent: boolean;
+}
+
 export interface BrainBriefSnapshot {
   schemaVersion: 1;
   lastProcessedSessionDate: string | null;
@@ -153,6 +164,10 @@ export interface BrainBriefSnapshot {
   /** Cycle-scoped completion and delivery markers, bounded to 60 recent cycles. */
   completedCycleKeys?: string[];
   telegramDigestCycleKeys?: string[];
+  /** Independently retained morning/EOD/manual report snapshots. */
+  cycleReports?: BrainCycleReportSnapshot[];
+  lastProcessedCycleKey?: string | null;
+  lastTelegramDigestCycleKey?: string | null;
   anomalies: BrainAnomaly[];
   shortlistDebate?: ShortlistDebateResult | null;
   slPostMortem?: SlPostMortemReport | null;
@@ -652,6 +667,9 @@ function isValidBrainBriefSqlPayload(value: unknown): value is BrainBriefSnapsho
   const validCycleKey = (key: unknown) => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(key);
   if (value.completedCycleKeys !== undefined && (!Array.isArray(value.completedCycleKeys) || !value.completedCycleKeys.every(validCycleKey))) return false;
   if (value.telegramDigestCycleKeys !== undefined && (!Array.isArray(value.telegramDigestCycleKeys) || !value.telegramDigestCycleKeys.every(validCycleKey))) return false;
+  if (value.lastProcessedCycleKey !== undefined && value.lastProcessedCycleKey !== null && !validCycleKey(value.lastProcessedCycleKey)) return false;
+  if (value.lastTelegramDigestCycleKey !== undefined && value.lastTelegramDigestCycleKey !== null && !validCycleKey(value.lastTelegramDigestCycleKey)) return false;
+  if (value.cycleReports !== undefined && (!Array.isArray(value.cycleReports) || !value.cycleReports.every((r) => isBrainRecord(r) && typeof r.sessionDate === 'string' && isValidIsoCalendarDateFast(r.sessionDate) && ['MORNING','EOD','MANUAL'].includes(String(r.cycleType)) && typeof r.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(r.lastUpdatedUtc)) && typeof r.marketRegime === 'string' && ['GEMINI_AI','DETERMINISTIC_FALLBACK'].includes(String(r.synthesisMode)) && typeof r.executiveBrief === 'string' && typeof r.anomalyCount === 'number' && Number.isFinite(r.anomalyCount) && typeof r.telegramDigestSent === 'boolean'))) return false;
   if (!Array.isArray(value.anomalies) || !value.anomalies.every(isValidCachedBrainAnomaly)) {
     return false;
   }
@@ -715,6 +733,9 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
       lastTelegramDigestSessionDate: null,
       completedCycleKeys: [],
       telegramDigestCycleKeys: [],
+      cycleReports: [],
+      lastProcessedCycleKey: null,
+      lastTelegramDigestCycleKey: null,
       anomalies: [],
       shortlistDebate: null,
       slPostMortem: null,
@@ -772,6 +793,9 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
       telegramDigestCycleKeys: Array.isArray(parsed.telegramDigestCycleKeys)
         ? parsed.telegramDigestCycleKeys.filter((key): key is string => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(key)).slice(-60)
         : [],
+      cycleReports: Array.isArray(parsed.cycleReports) ? parsed.cycleReports.filter((r): r is BrainCycleReportSnapshot => isBrainRecord(r) && typeof r.sessionDate === 'string' && isValidIsoCalendarDateFast(r.sessionDate) && ['MORNING','EOD','MANUAL'].includes(String(r.cycleType)) && typeof r.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(r.lastUpdatedUtc)) && typeof r.marketRegime === 'string' && ['GEMINI_AI','DETERMINISTIC_FALLBACK'].includes(String(r.synthesisMode)) && typeof r.executiveBrief === 'string' && typeof r.anomalyCount === 'number' && Number.isFinite(r.anomalyCount) && typeof r.telegramDigestSent === 'boolean').slice(-60) : [],
+      lastProcessedCycleKey: typeof parsed.lastProcessedCycleKey === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(parsed.lastProcessedCycleKey) ? parsed.lastProcessedCycleKey : null,
+      lastTelegramDigestCycleKey: typeof parsed.lastTelegramDigestCycleKey === 'string' && /^\d{4}-\d{2}-\d{2}\|(MORNING|EOD|MANUAL)$/.test(parsed.lastTelegramDigestCycleKey) ? parsed.lastTelegramDigestCycleKey : null,
       anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies.filter(isValidCachedBrainAnomaly) : [],
       shortlistDebate: isValidCachedShortlistDebate(parsed.shortlistDebate) ? parsed.shortlistDebate : null,
       slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
@@ -1866,6 +1890,7 @@ async function runSilentBrainCoordinatorUnlocked(
   }
 
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
+  let lastTelegramDigestCycleKey = previousBrief.lastTelegramDigestCycleKey ?? null;
   const legacyEodDigestAlreadySent = cycleType === 'EOD' && telegramDigestCycleKeys.length === 0 &&
     lastTelegramDigestSessionDate === sessionDate && previousBrief.telegramDigestSent;
   let telegramDigestSent = Boolean(cycleKey && (telegramDigestCycleKeys.includes(cycleKey) || legacyEodDigestAlreadySent));
@@ -1920,6 +1945,7 @@ async function runSilentBrainCoordinatorUnlocked(
       telegramDigestSent = true;
       lastTelegramDigestSessionDate = sessionDate;
       if (!telegramDigestCycleKeys.includes(cycleKey)) telegramDigestCycleKeys.push(cycleKey);
+      lastTelegramDigestCycleKey = cycleKey;
     }
   }
 
@@ -1938,6 +1964,9 @@ async function runSilentBrainCoordinatorUnlocked(
     lastTelegramDigestSessionDate,
     completedCycleKeys: completedCycleKeys.slice(-60),
     telegramDigestCycleKeys: telegramDigestCycleKeys.slice(-60),
+    cycleReports: [...(previousBrief.cycleReports ?? []).filter((report) => `${report.sessionDate}|${report.cycleType}` !== cycleKey), ...(cycleKey ? [{ sessionDate, cycleType, lastUpdatedUtc: new Date().toISOString(), marketRegime: inputs.marketRegime, synthesisMode, executiveBrief, anomalyCount: anomalies.length, telegramDigestSent }] : [])].slice(-60),
+    lastProcessedCycleKey: cycleKey || previousBrief.lastProcessedCycleKey || null,
+    lastTelegramDigestCycleKey,
     anomalies,
     ...(shortlistDebate ? { shortlistDebate } : {}),
     ...(slPostMortem ? { slPostMortem } : {}),

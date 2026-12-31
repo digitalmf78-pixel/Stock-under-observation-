@@ -437,6 +437,28 @@ test('morning and EOD Brain cycles are independently processed and Telegram-dedu
   }
 });
 
+test('EOD then morning on the same session retain independent persisted cycle reports', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-cycle-order-'));
+  try {
+    const sent: string[] = [];
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      loadInputs: async () => makeSampleInputs('2026-12-18'),
+      telegramSender: async (payload: { cycleType?: string }) => { sent.push(payload.cycleType ?? 'EOD'); return true; },
+    };
+    const eod = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    const morning = await runSilentBrainCoordinator({ cycleType: 'MORNING', sendTelegram: true }, deps);
+    const duplicateMorning = await runSilentBrainCoordinator({ cycleType: 'MORNING', sendTelegram: true }, deps);
+    assert.deepEqual(sent, ['EOD', 'MORNING']);
+    assert.ok(eod.cycleReports?.some((r) => r.sessionDate === '2026-12-18' && r.cycleType === 'EOD'));
+    assert.ok(morning.cycleReports?.some((r) => r.sessionDate === '2026-12-18' && r.cycleType === 'MORNING'));
+    assert.equal(morning.cycleReports?.filter((r) => r.sessionDate === '2026-12-18').length, 2);
+    assert.equal(duplicateMorning.cycleReports?.filter((r) => r.sessionDate === '2026-12-18').length, 2);
+    assert.equal(morning.departments.radarLogbookDesk?.sessionsProcessed, 1);
+  } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+});
+
 test('server.ts has live runtime callers wired for brainCoordinator (zero dead code)', () => {
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
