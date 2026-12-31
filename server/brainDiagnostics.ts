@@ -226,8 +226,9 @@ function filterPitOhlcBars(
     .filter(
       (b) =>
         b &&
+        b.series === 'EQ' &&
         typeof b.date === 'string' &&
-        b.date.length > 0 &&
+        /^\d{4}-\d{2}-\d{2}$/.test(b.date) &&
         (!asOfDate || asOfDate === 'UNAVAILABLE' || b.date <= asOfDate) &&
         typeof b.close === 'number' &&
         Number.isFinite(b.close) &&
