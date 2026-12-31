@@ -6129,3 +6129,10 @@ This section supersedes older status statements where they conflict with the cur
 - Confirmed: `buildRadarLogbook()` passes an explicit `windowEndDate`, but `evaluateCampaign()` uses the complete per-symbol bar array. Its latest close, elapsed-session counts, entry/exit simulation, and shadow EMA exits can consume bars later than the requested as-of date. In historical replay or when symbol histories are ahead of the chosen end date, later bars can change earlier campaign outcomes and P&L.
 - Required consolidated fix: cap each symbol's usable bars at the validated as-of date and use that bounded series consistently for lifecycle, returns, fixed exits, and shadow exits. Add post-end-date future-bar regression tests and compare against physically truncated history.
 - No source code or trading/scanner rules changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Radar Logbook missing market-session accounting (2026-12-31)
+- Added **AIMI-BRAIN-54 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed: `buildRadarLogbook()` receives authoritative `sessionDates`, but `evaluateCampaign()` computes wait/holding-session counts and loops from available per-symbol bar indexes and `bars.length`. A missing symbol bar on a real market session therefore disappears from the campaign clock and can make wait/holding offsets inaccurate; outcome coverage for the missing session is not represented.
+- Required consolidated fix: use validated market session dates for lifecycle clocks, separately track per-symbol bar coverage, and avoid fabricating or silently assuming outcomes across missing bars. Add wait-window and post-entry gap regressions.
+- No source code or trading/scanner rules changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
