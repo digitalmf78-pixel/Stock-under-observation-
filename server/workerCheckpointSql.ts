@@ -26,7 +26,7 @@ export interface WorkerHydrationResult {
 }
 
 export function safeSqlErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 220);
 }
 
 export function resolveDefaultWorkerCheckpointSqlPort<T extends object>(
