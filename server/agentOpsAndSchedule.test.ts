@@ -689,7 +689,31 @@ describe('Graceful server shutdown lifecycle', () => {
     assert.deepEqual(calls, ['cancel', 'stop', 'vite', 'http', 'exit']);
   });
 
-  it('uses the hard deadline if HTTP close never settles', async () => {
+  it('reports cleanup failures but still attempts every shutdown stage', async () => {
+    const signals = new EventEmitter();
+    const calls: string[] = [];
+    const errors: string[] = [];
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => { calls.push('cancel'); },
+      stopSchedulers: () => { calls.push('stop'); throw new Error('scheduler stop failed'); },
+      getStartupQueue: () => null,
+      closeVite: async () => { calls.push('vite'); throw new Error('vite close failed'); },
+      closeHttpServer: async () => { calls.push('http'); throw new Error('http close failed'); },
+      onError: (error) => errors.push((error as Error).message),
+      exit: (code) => { calls.push('exit'); exitCode = code; },
+      hardTimeoutMs: 250,
+    });
+    controller.install();
+    signals.emit('SIGTERM');
+    await controller.shutdown();
+    assert.equal(exitCode, 1);
+    assert.deepEqual(calls, ['cancel', 'stop', 'vite', 'http', 'exit']);
+    assert.deepEqual(errors, ['scheduler stop failed', 'vite close failed', 'http close failed']);
+  });
+
+  it('uses a non-zero hard deadline if HTTP close never settles', async () => {
     const signals = new EventEmitter();
     let exitCode: number | null = null;
     const controller = createGracefulShutdown({
@@ -705,6 +729,6 @@ describe('Graceful server shutdown lifecycle', () => {
     controller.install();
     signals.emit('SIGTERM');
     await new Promise((resolve) => setTimeout(resolve, 15));
-    assert.equal(exitCode, 0);
+    assert.equal(exitCode, 1);
   });
 });
