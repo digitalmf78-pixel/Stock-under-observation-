@@ -495,3 +495,11 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
   - 82 regression tests passed across 8 focused test suites (`agentEventImpactDirection.test.ts`, `agentEventIngestion.test.ts`, `agentEventCasebook.test.ts`, `agentPriceContext.test.ts`, `agentPriceContextRefresh.test.ts`, `agentCauseAssessmentService.test.ts`, `stockNewsFetcherReliability.test.ts`, `filePersistence.test.ts`).
   - TypeScript typecheck (`npm run typecheck`) and lint (`npm run lint`) pass with 0 errors.
 
+## AI Brain Consolidated Audit / Remediation Branch (2026-12-31)
+
+- Completed one consolidated read-only audit against main `b71e1e29455baf183ff0219ca332b7b7ba9464e2`.
+- Added the detailed finding register at `docs/AI_BRAIN_AUDIT_REGISTER.md` (AIMI-BRAIN-01 through AIMI-BRAIN-10), including root causes, impacts, fixes, regression tests, and operational blockers.
+- A fresh remediation branch `audit/ai-brain-consolidated-fixes` contains code-level fixes and regression coverage for latest-ledger selection/snapshot reads, explicit symbol truncation, fail-closed evidence provenance, EQ-only Advisor Brain history, lightweight risk refresh without Gemini, numeric grounding of Gemini prose, SQL brief hydration cadence, and EOD dispatch error visibility.
+- The same-session scheduled 08:00/16:00 cycle issue remains operationally pending because the existing GitHub workflow executes runtime work and commits state to main, conflicting with the current source-only GitHub policy. No schedule or workflow was changed.
+- No scanner/trading rules, Deep View behavior, portfolio constraints, or automatic order behavior changed.
+- No merge, deployment, AI Studio sync, or publish performed. Exact-head CI and focused regression results are pending.
