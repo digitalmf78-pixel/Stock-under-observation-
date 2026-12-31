@@ -51,6 +51,50 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+
+  it('deduplicates Brain digests independently for MORNING and EOD cycles', async () => {
+    process.env.TELEGRAM_BOT_TOKEN = 'test_token';
+    process.env.TELEGRAM_CHAT_ID = 'test_chat';
+    const sentTexts: string[] = [];
+    globalThis.fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { text?: string };
+      sentTexts.push(body.text ?? '');
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+    const base = { sessionDate: '2026-12-18', marketRegime: 'BULLISH', summaryText: 'Grounded report', anomalyCount: 0 };
+    assert.equal(await sendBrainDailyDigestTelegramAlert({ ...base, cycleType: 'MORNING' }), true);
+    assert.equal(await sendBrainDailyDigestTelegramAlert({ ...base, cycleType: 'EOD' }), true);
+    assert.equal(await sendBrainDailyDigestTelegramAlert({ ...base, cycleType: 'MORNING' }), false);
+    assert.equal(sentTexts.length, 2);
+    assert.ok(sentTexts[0]?.includes('MORNING AI'));
+    assert.ok(sentTexts[1]?.includes('EOD AI'));
+  });
+
+  it('documents Telegram digest delivery when dedup-state persistence fails across send and restart', async () => {
+    process.env.TELEGRAM_BOT_TOKEN = 'test_token';
+    process.env.TELEGRAM_CHAT_ID = 'test_chat';
+    const sentTexts: string[] = [];
+    globalThis.fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { text?: string };
+      sentTexts.push(body.text ?? '');
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    };
+
+    // A directory at the state-file path forces atomic rename persistence to fail.
+    fs.mkdirSync(stateFile);
+    const payload = {
+      sessionDate: '2026-12-31',
+      cycleType: 'MORNING' as const,
+      marketRegime: 'BULLISH',
+      summaryText: 'Persistence failure test',
+      anomalyCount: 0,
+    };
+    assert.equal(await sendBrainDailyDigestTelegramAlert(payload), true);
+    reloadTelegramAlertsStateFromDiskForTesting();
+    assert.equal(await sendBrainDailyDigestTelegramAlert(payload), true);
+    assert.equal(sentTexts.length, 2, 'without durable dedup state a restart can resend an accepted digest');
+  });
+
   it('skips safely when TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID are unset', async () => {
     const sent = await sendEntryTriggeredTelegramAlert({
       symbol: 'TIMKEN',

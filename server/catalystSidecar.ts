@@ -152,9 +152,35 @@ export function clearCatalystSidecarCacheForTests(): void {
   inMemoryCache = null;
 }
 
-export function getCachedCatalystSidecar(): CatalystSidecarSnapshot {
+export function getCachedCatalystSidecar(nowMs = Date.now()): CatalystSidecarSnapshot {
   if (inMemoryCache) {
-    return inMemoryCache.snapshot;
+    const ageMs = nowMs - inMemoryCache.fetchedAtMs;
+    if (
+      Number.isFinite(nowMs) &&
+      Number.isFinite(ageMs) &&
+      ageMs >= 0 &&
+      ageMs < DEFAULT_CACHE_TTL_MS &&
+      inMemoryCache.snapshot.freshness === 'LIVE'
+    ) {
+      return inMemoryCache.snapshot;
+    }
+    const staleItems = inMemoryCache.snapshot.items.map((item) => ({ ...item, freshness: 'CACHED_STALE' as const }));
+    const staleBySymbol = Object.fromEntries(
+      Object.entries(inMemoryCache.snapshot.bySymbol).map(([symbol, items]) => [
+        symbol,
+        items.map((item) => ({ ...item, freshness: 'CACHED_STALE' as const })),
+      ]),
+    );
+    const expiryNote = 'Cached catalyst sidecar is expired or has an invalid/future fetch timestamp';
+    return {
+      ...inMemoryCache.snapshot,
+      freshness: 'CACHED_STALE',
+      feedErrors: inMemoryCache.snapshot.feedErrors.includes(expiryNote)
+        ? inMemoryCache.snapshot.feedErrors
+        : [...inMemoryCache.snapshot.feedErrors, expiryNote],
+      items: staleItems,
+      bySymbol: staleBySymbol,
+    };
   }
   const hasConfig = Boolean(
     (process.env.CATALYST_BRIDGE_URL || process.env.CATALYST_BRIDGE_JSON_URL)?.trim()
@@ -438,7 +464,9 @@ export async function fetchCatalystSidecar(
   const isCacheFresh =
     inMemoryCache &&
     inMemoryCache.bridgeUrl === rawUrl &&
-    nowMs - inMemoryCache.fetchedAtMs < DEFAULT_CACHE_TTL_MS;
+    nowMs >= inMemoryCache.fetchedAtMs &&
+    nowMs - inMemoryCache.fetchedAtMs < DEFAULT_CACHE_TTL_MS &&
+    inMemoryCache.snapshot.freshness === 'LIVE';
 
   if (!options.forceRefresh && isCacheFresh && inMemoryCache) {
     return inMemoryCache.snapshot;

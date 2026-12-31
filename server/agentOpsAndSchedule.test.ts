@@ -18,7 +18,24 @@ import {
   getIstDateParts,
   type AgentScheduleCatchupState,
 } from './agentScheduleCatchup.ts';
-import type { WorkerCheckpointSqlPort } from './workerCheckpointSql.ts';
+import {
+  reconcileWorkerCheckpointSqlFirst,
+  safeSqlErrorMessage,
+  writeWorkerStateSqlFirst,
+  type WorkerCheckpointSqlPort,
+} from './workerCheckpointSql.ts';
+import { EventEmitter } from 'node:events';
+import { createGracefulShutdown, stopAllSchedulers } from './shutdownLifecycle.ts';
+
+it('SQL checkpoint error messages redact connection credentials before logs and status surfaces', () => {
+  const raw = 'postgresql://user:TopSecretPass@10.0.0.9/db password=hunter2 token=abc123';
+  const safe = safeSqlErrorMessage(new Error(raw));
+  assert.equal(safe.includes('TopSecretPass'), false);
+  assert.equal(safe.includes('10.0.0.9'), false);
+  assert.equal(safe.includes('hunter2'), false);
+  assert.equal(safe.includes('abc123'), false);
+  assert.match(safe, /SQL_URI_REDACTED/);
+});
 
 function makeMemoryCheckpointPort<T extends object>() {
   let stored: T | null = null;
@@ -384,6 +401,161 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     }
   });
 
+  it('routes the default MORNING catch-up through a persisted MORNING Brain cycle, not risk-refresh-only mode', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-morning-default-'));
+    const calls: Array<{ cycleType?: string; refreshRiskWatch?: boolean }> = [];
+    const catchup = createAgentScheduleCatchup({
+      statePath: path.join(tmpDir, 'state.json'),
+      now: () => new Date('2026-12-30T02:35:00.000Z'),
+      runCoordinator: async (options) => {
+        calls.push(options ?? {});
+        return {} as Awaited<ReturnType<typeof import('./brainCoordinator.ts').runSilentBrainCoordinator>>;
+      },
+    });
+    try {
+      const result = await catchup.runCatchup({ window: 'MORNING', trigger: 'STARTUP' });
+      assert.equal(result.outcomes[0]?.status, 'RAN');
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.cycleType, 'MORNING');
+      assert.equal(calls[0]?.refreshRiskWatch, false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes overlapping MORNING and EOD requests without dropping either window', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-catchup-queue-'));
+    const executed: string[] = [];
+    let releaseMorning!: () => void;
+    let morningStarted!: () => void;
+    const started = new Promise<void>((resolve) => { morningStarted = resolve; });
+    const gate = new Promise<void>((resolve) => { releaseMorning = resolve; });
+    const catchup = createAgentScheduleCatchup({
+      statePath: path.join(tmpDir, 'state.json'),
+      now: () => new Date('2026-12-30T10:35:00.000Z'),
+      runWindow: async ({ window }) => {
+        executed.push(window);
+        if (window === 'MORNING') {
+          morningStarted();
+          await gate;
+        }
+      },
+    });
+    try {
+      const morning = catchup.runCatchup({ window: 'MORNING', force: true });
+      await started;
+      const eod = catchup.runCatchup({ window: 'EOD', force: true });
+      releaseMorning();
+      const [morningResult, eodResult] = await Promise.all([morning, eod]);
+      assert.equal(morningResult.outcomes[0]?.window, 'MORNING');
+      assert.equal(eodResult.outcomes[0]?.window, 'EOD');
+      assert.deepEqual(executed, ['MORNING', 'EOD']);
+
+      const reverseExecuted: string[] = [];
+      let releaseEod!: () => void;
+      let eodStarted!: () => void;
+      const reverseStarted = new Promise<void>((resolve) => { eodStarted = resolve; });
+      const reverseGate = new Promise<void>((resolve) => { releaseEod = resolve; });
+      const reverse = createAgentScheduleCatchup({
+        statePath: path.join(tmpDir, 'reverse-state.json'),
+        now: () => new Date('2026-12-30T10:35:00.000Z'),
+        runWindow: async ({ window }) => {
+          reverseExecuted.push(window);
+          if (window === 'EOD') {
+            eodStarted();
+            await reverseGate;
+          }
+        },
+      });
+      const eodFirst = reverse.runCatchup({ window: 'EOD', force: true });
+      await reverseStarted;
+      const morningSecond = reverse.runCatchup({ window: 'MORNING', force: true });
+      releaseEod();
+      const [eodFirstResult, morningSecondResult] = await Promise.all([eodFirst, morningSecond]);
+      assert.equal(eodFirstResult.outcomes[0]?.window, 'EOD');
+      assert.equal(morningSecondResult.outcomes[0]?.window, 'MORNING');
+      assert.deepEqual(reverseExecuted, ['EOD', 'MORNING']);
+    } finally {
+      releaseMorning();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('surfaces dual checkpoint failure and blocks an unsafe same-process replay', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-checkpoint-fail-'));
+    const blocker = path.join(tmpDir, 'not-a-directory');
+    fs.writeFileSync(blocker, 'block');
+    const statePath = path.join(blocker, 'state.json');
+    let executions = 0;
+    const alerts: string[] = [];
+    const sqlStore: WorkerCheckpointSqlPort<AgentScheduleCatchupState> = {
+      async read() { return null; },
+      async write() { throw new Error('SQL checkpoint unavailable'); },
+    };
+    const catchup = createAgentScheduleCatchup({
+      statePath,
+      sqlStore,
+      now: () => new Date('2026-12-30T02:35:00.000Z'),
+      runWindow: async () => { executions += 1; },
+      alertEmitter: {
+        async emitAlert(payload) {
+          alerts.push(payload.reasonCode);
+          return { sent: false, throttled: false };
+        },
+      },
+    });
+    try {
+      await assert.rejects(catchup.runCatchup({ window: 'MORNING' }), /checkpoint persistence failed after execution/i);
+      assert.equal(executions, 1);
+      const retry = await catchup.runCatchup({ window: 'MORNING' });
+      assert.equal(retry.outcomes[0]?.status, 'ERROR');
+      assert.equal(executions, 1);
+      assert.deepEqual(alerts, ['MORNING_CHECKPOINT_FAILED']);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('restores SQL checkpoint state on restart after SQL succeeds but local JSON persistence fails', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-sql-hydrate-'));
+    const blocker = path.join(tmpDir, 'not-a-directory');
+    fs.writeFileSync(blocker, 'block');
+    const state = { value: 7 };
+    let sqlState: typeof state | null = null;
+    const sqlStore: WorkerCheckpointSqlPort<typeof state> = {
+      async read() { return sqlState ? structuredClone(sqlState) : null; },
+      async write(next) { sqlState = structuredClone(next); },
+    };
+    const valid = (value: unknown): value is typeof state =>
+      Boolean(value && typeof value === 'object' && Number.isInteger((value as { value?: unknown }).value));
+    try {
+      await assert.rejects(writeWorkerStateSqlFirst({
+        workerLabel: 'test_worker',
+        statePath: path.join(blocker, 'state.json'),
+        state,
+        meta: { lastSessionDate: null, lastStatus: 'SUCCESS', lastError: null, lastStartedAt: null, lastCompletedAt: null },
+        validate: valid,
+        sqlStore,
+      }));
+      assert.deepEqual(sqlState, state);
+      const restoredPath = path.join(tmpDir, 'restored.json');
+      const hydrated = await reconcileWorkerCheckpointSqlFirst({
+        workerLabel: 'test_worker',
+        statePath: restoredPath,
+        emptyState: () => ({ value: 0 }),
+        validate: valid,
+        sqlStore,
+        extractMeta: () => ({ lastSessionDate: null, lastStatus: 'SUCCESS', lastError: null, lastStartedAt: null, lastCompletedAt: null }),
+        compareFreshness: (a, b) => a.value - b.value,
+        hasData: (value) => value.value > 0,
+      });
+      assert.equal(hydrated.hydration.status, 'SQL_HYDRATED');
+      assert.deepEqual(JSON.parse(fs.readFileSync(restoredPath, 'utf8')), state);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
   it('throttles Telegram ops alerts per worker/reason, tracks repeated UNAVAILABLE, fails silently when unconfigured, and redacts secrets', async () => {
     let clockMs = 1_000_000;
     const sent: AgentOpsAlertSenderInput[] = [];
@@ -477,5 +649,109 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     assert.equal(workflow.includes("cron: '30 2 * * 1-5'"), true);
     assert.equal(workflow.includes("cron: '20 3 * * 1-5'"), false);
     assert.equal(workflow.includes('08:00 IST = 02:30 UTC'), true);
+  });
+});
+
+ 
+describe('Graceful server shutdown lifecycle', () => {
+  it('attempts every scheduler stop even when an earlier scheduler throws', () => {
+    const calls: string[] = [];
+    const errors = stopAllSchedulers([
+      () => { calls.push('feed'); throw new Error('feed stop failed'); },
+      () => { calls.push('event'); },
+      () => { calls.push('forecast'); throw new Error('forecast stop failed'); },
+      () => { calls.push('price'); },
+    ]);
+    assert.deepEqual(calls, ['feed', 'event', 'forecast', 'price']);
+    assert.deepEqual(errors.map((error) => (error as Error).message), ['feed stop failed', 'forecast stop failed']);
+  });
+
+  it('handles SIGTERM and SIGINT idempotently, drains startup, stops schedulers, and closes resources', async () => {
+    const signals = new EventEmitter();
+    const calls: string[] = [];
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => { calls.push('cancel-startup'); },
+      stopSchedulers: () => { calls.push('stop-schedulers'); },
+      getStartupQueue: () => Promise.resolve(),
+      closeVite: async () => { calls.push('close-vite'); },
+      closeHttpServer: async () => { calls.push('close-http'); },
+      exit: (code) => { calls.push('exit'); exitCode = code; },
+      startupDrainTimeoutMs: 25,
+      hardTimeoutMs: 250,
+    });
+    controller.install();
+    controller.install();
+    signals.emit('SIGTERM');
+    signals.emit('SIGINT');
+    await controller.shutdown();
+    assert.equal(exitCode, 0);
+    assert.deepEqual(calls, ['cancel-startup', 'stop-schedulers', 'close-vite', 'close-http', 'exit']);
+  });
+
+  it('continues bounded shutdown when startup queue never settles', async () => {
+    const signals = new EventEmitter();
+    const calls: string[] = [];
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => { calls.push('cancel'); },
+      stopSchedulers: () => { calls.push('stop'); },
+      getStartupQueue: () => new Promise<void>(() => undefined),
+      closeVite: async () => { calls.push('vite'); },
+      closeHttpServer: async () => { calls.push('http'); },
+      exit: (code) => { calls.push('exit'); exitCode = code; },
+      startupDrainTimeoutMs: 5,
+      hardTimeoutMs: 250,
+    });
+    controller.install();
+    signals.emit('SIGTERM');
+    await controller.shutdown();
+    assert.equal(exitCode, 0);
+    assert.deepEqual(calls, ['cancel', 'stop', 'vite', 'http', 'exit']);
+  });
+
+  it('reports cleanup failures but still attempts every shutdown stage', async () => {
+    const signals = new EventEmitter();
+    const calls: string[] = [];
+    const errors: string[] = [];
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => { calls.push('cancel'); },
+      stopSchedulers: () => { calls.push('stop'); throw new Error('scheduler stop failed'); },
+      getStartupQueue: () => null,
+      closeVite: async () => { calls.push('vite'); throw new Error('vite close failed'); },
+      closeHttpServer: async () => { calls.push('http'); throw new Error('http close failed'); },
+      onError: (error) => errors.push((error as Error).message),
+      exit: (code) => { calls.push('exit'); exitCode = code; },
+      hardTimeoutMs: 250,
+    });
+    controller.install();
+    signals.emit('SIGTERM');
+    await controller.shutdown();
+    assert.equal(exitCode, 1);
+    assert.deepEqual(calls, ['cancel', 'stop', 'vite', 'http', 'exit']);
+    assert.deepEqual(errors, ['scheduler stop failed', 'vite close failed', 'http close failed']);
+  });
+
+  it('uses a non-zero hard deadline if HTTP close never settles', async () => {
+    const signals = new EventEmitter();
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => undefined,
+      stopSchedulers: () => undefined,
+      getStartupQueue: () => null,
+      closeVite: async () => undefined,
+      closeHttpServer: () => new Promise<void>(() => undefined),
+      exit: (code) => { exitCode = code; },
+      hardTimeoutMs: 5,
+    });
+    controller.install();
+    signals.emit('SIGTERM');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(exitCode, 1);
   });
 });

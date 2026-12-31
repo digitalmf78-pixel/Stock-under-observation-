@@ -16,6 +16,7 @@ import { handleAdvisorChat } from './server/aiAdvisorAgent.ts';
 import { loadAgentMemory, updateMemoryFromLogbook } from './server/agentMemoryStore.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './server/brainCoordinator.ts';
 import { getBriefFilePath, hydrateBrainBriefFromSql } from './server/brainCoordinator.ts';
+import { shouldAttemptBrainBriefSqlHydration, BRAIN_BRIEF_SQL_HYDRATION_INTERVAL_MS } from './server/brainBriefSqlHydration.ts';
 import { hydrateAllAimiStoresFromSql } from './server/aimiSqlHydration.ts';
 import { checkSqlHealth, isSqlDatabaseConfigured, type SqlHealthStatus } from './src/db/index.ts';
 import { requireAdminRole, requireAuth } from './src/middleware/auth.ts';
@@ -26,6 +27,7 @@ import {
   runMissedScheduleCatchup,
 } from './server/agentScheduleCatchup.ts';
 import { withFileLock } from './server/filePersistence.ts';
+import { createGracefulShutdown, stopAllSchedulers } from './server/shutdownLifecycle.ts';
 import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
@@ -376,7 +378,9 @@ async function dispatchLatestEodLogbookAlerts(): Promise<void> {
           niftyBars: loadNiftyBenchmarkCache()?.bars,
         });
         await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
-        await runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
+        await runSilentBrainCoordinator({ force: true, sendTelegram: true }).catch((error) => {
+          console.error('[EOD Dispatch] Silent Brain coordinator failed:', error instanceof Error ? error.message : String(error));
+        });
       } while (eodDispatchDirty);
     } finally {
       eodDispatchInFlight = null;
@@ -956,6 +960,8 @@ export interface CreateExpressAppOptions {
   getForecastGenerationStatus?: () => Promise<{ lastCycleStatus?: string; lastStatus?: string; lastCycleCompletedAtUtc?: string | null; lastAttemptAt?: string | null }>;
   /** Test seam. Defaults preserve production loadCachedBrainBrief metadata lookup. */
   getBrainBriefMeta?: () => { lastUpdatedUtc?: string | null; lastProcessedSessionDate?: string | null; synthesisMode?: string | null } | null;
+  /** Test seam. Defaults to the durable SQL-backed Brain brief hydrator. */
+  hydrateBrainBrief?: () => Promise<unknown>;
   /** Test seam. Defaults preserve production [requireAuth, requireAdminRole] middleware. */
   runMorningEodAuth?: express.RequestHandler[];
   /** Test seam. Defaults preserve production runMissedScheduleCatchup. */
@@ -989,6 +995,34 @@ export async function createExpressApp(
   options: CreateExpressAppOptions = {}
 ): Promise<express.Express> {
   const app = express();
+  let brainBriefSqlHydrationLastAttemptAt = 0;
+  let brainBriefSqlHydrationInFlight: Promise<void> | null = null;
+  const ensureBrainBriefSqlHydrated = async (localLastUpdatedUtc: string): Promise<void> => {
+    if (brainBriefSqlHydrationInFlight) {
+      await brainBriefSqlHydrationInFlight;
+      return;
+    }
+    const now = Date.now();
+    if (!shouldAttemptBrainBriefSqlHydration({
+      sqlConfigured: isSqlDatabaseConfigured(),
+      localLastUpdatedUtc,
+      lastAttemptAt: brainBriefSqlHydrationLastAttemptAt,
+      now,
+      intervalMs: BRAIN_BRIEF_SQL_HYDRATION_INTERVAL_MS,
+    })) return;
+    brainBriefSqlHydrationLastAttemptAt = now;
+    const hydrate = options.hydrateBrainBrief ?? hydrateBrainBriefFromSql;
+    brainBriefSqlHydrationInFlight = Promise.resolve()
+      .then(() => hydrate())
+      .then(() => undefined)
+      .catch((error) => {
+        console.warn(`[brainBrief] SQL hydration failed; retaining local brief: ${error instanceof Error ? error.message : String(error)}`);
+      })
+      .finally(() => {
+        brainBriefSqlHydrationInFlight = null;
+      });
+    await brainBriefSqlHydrationInFlight;
+  };
   const reloadDependencies: ScannerReloadDependencies = {
     syncGitHubBhavcopyArchiveToLocal,
     auditBhavcopyArchiveContinuity,
@@ -2759,10 +2793,8 @@ export async function createExpressApp(
   app.get('/api/brain/brief', async (_req, res) => {
     try {
       let brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
-      if (brief.lastProcessedSessionDate === null && isSqlDatabaseConfigured()) {
-        await hydrateBrainBriefFromSql().catch(() => undefined);
-        brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
-      }
+      await ensureBrainBriefSqlHydrated(brief.lastUpdatedUtc);
+      brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
       if (!brief.shortlistDebate && nsePipeline.isLoaded()) {
         try {
           const overview = nsePipeline.getOverview();
@@ -4649,12 +4681,17 @@ export async function startServer() {
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
+  let startupTimer: ReturnType<typeof setTimeout> | null = null;
+  let startupQueuePromise: Promise<void> | null = null;
+  let startupShutdownRequested = false;
+  let pendingStartupFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
     // Single sequential background queue after port 3000 binds so heavy tasks never overlap and spike VmHWM
-    setTimeout(() => {
-      void (async () => {
+    startupTimer = setTimeout(() => {
+      startupTimer = null;
+      startupQueuePromise = (async () => {
         const rootDir = process.cwd();
         const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
         let preLoadGithubSyncRan = false;
@@ -4668,8 +4705,10 @@ export async function startServer() {
         } catch (err) {
           console.error('Startup dataset warmup error:', (err as Error).message);
         }
+        if (startupShutdownRequested) return;
 
         await sleep(3000);
+        if (startupShutdownRequested) return;
 
         // Sequential startup catchup: GitHub archive + NSE Bhavcopy + 30D Bulk/Block + Quote Calendar + Deferred Fundamental Collector
         try {
@@ -4758,23 +4797,25 @@ export async function startServer() {
 
           const refIso = nsePipeline.getLatestSessionRefIso();
           await syncNseBulkBlockDeals(refIso);
+          if (startupShutdownRequested) return;
 
           let startupFundRefreshDirty = false;
-          let pendingFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
           const scheduleDeferredFundRefresh = () => {
+            if (startupShutdownRequested) return;
             startupFundRefreshDirty = true;
-            if (pendingFundRefreshTimer) return;
+            if (pendingStartupFundRefreshTimer) return;
             const pollAndRun = () => {
-              pendingFundRefreshTimer = null;
+              pendingStartupFundRefreshTimer = null;
+              if (startupShutdownRequested) return;
               if (getCollectionJobStatus().running) {
-                pendingFundRefreshTimer = setTimeout(pollAndRun, 15_000).unref();
+                pendingStartupFundRefreshTimer = setTimeout(pollAndRun, 15_000).unref();
                 return;
               }
               if (!startupFundRefreshDirty) return;
               startupFundRefreshDirty = false;
               void nsePipeline.refreshFundamentalsAndCatalystsAsync().catch(() => undefined);
             };
-            pendingFundRefreshTimer = setTimeout(pollAndRun, 5_000).unref();
+            pendingStartupFundRefreshTimer = setTimeout(pollAndRun, 5_000).unref();
           };
 
           const catalystCacheFile = path.join(
@@ -4806,6 +4847,7 @@ export async function startServer() {
               }
             );
           }
+          if (startupShutdownRequested) return;
 
           const pauseFundRaw = (process.env.PAUSE_FUNDAMENTALS_SYNC ?? '').trim().toLowerCase();
           const startupFundAutoEnabled =
@@ -4814,6 +4856,7 @@ export async function startServer() {
             process.env.ENABLE_STARTUP_FUNDAMENTALS_SYNC === 'true';
 
           let startedCollection = false;
+          if (startupShutdownRequested) return;
           if (startupFundAutoEnabled && !getCollectionJobStatus().running) {
             const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 20);
             if (missingTargets.length > 0) {
@@ -4829,6 +4872,7 @@ export async function startServer() {
           }
 
           // Only run a single fundamentals/catalysts refresh after the startup batch settles
+          if (startupShutdownRequested) return;
           if (startupFundRefreshDirty && !startedCollection && !getCollectionJobStatus().running) {
             startupFundRefreshDirty = false;
             await nsePipeline.refreshFundamentalsAndCatalystsAsync();
@@ -4836,6 +4880,7 @@ export async function startServer() {
         } catch (err) {
           console.error('Startup background sync warning:', (err as Error).message);
         }
+        if (startupShutdownRequested) return;
 
         try {
           const hydration = await hydrateAllAimiStoresFromSql();
@@ -4874,6 +4919,7 @@ export async function startServer() {
             summary: `Startup SQL hydration fell back to local stores (${safeErr}).`,
           });
         }
+        if (startupShutdownRequested) return;
 
         try {
           await hydrateScheduleCatchupFromSql();
@@ -4890,6 +4936,7 @@ export async function startServer() {
             summary: `Startup schedule catch-up failed (${safeErr}).`,
           });
         }
+        if (startupShutdownRequested) return;
 
         const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (schedulerEnabled && !agentFeedScheduler) {
@@ -5034,6 +5081,9 @@ export async function startServer() {
           }
         }
       })();
+      void startupQueuePromise.catch((error) => {
+        console.error('Startup queue escaped its guarded stages:', error instanceof Error ? error.message : error);
+      });
     }, 150);
   });
 
@@ -5041,27 +5091,48 @@ export async function startServer() {
     console.error('HTTP server bind/runtime error:', err);
   });
 
-  const shutdown = () => {
-    agentFeedScheduler?.stop();
-    agentFeedScheduler = null;
-    agentEventConsumerScheduler?.stop();
-    agentEventConsumerScheduler = null;
-    agentForecastLifecycleScheduler?.stop();
-    agentForecastLifecycleScheduler = null;
-    agentForecastGenerationScheduler?.stop();
-    agentForecastGenerationScheduler = null;
-    agentPriceContextRefreshScheduler?.stop();
-    agentPriceContextRefreshScheduler = null;
-    const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
-    void Promise.resolve(vite ? vite.close() : undefined)
-      .catch(() => undefined)
-      .finally(() => {
-        httpServer.close(() => process.exit(0));
-        setTimeout(() => process.exit(0), 1500).unref();
-      });
-  };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+  const shutdownController = createGracefulShutdown({
+    signalSource: process,
+    cancelPendingStartup: () => {
+      startupShutdownRequested = true;
+      if (pendingStartupFundRefreshTimer) {
+        clearTimeout(pendingStartupFundRefreshTimer);
+        pendingStartupFundRefreshTimer = null;
+      }
+      if (startupTimer) {
+        clearTimeout(startupTimer);
+        startupTimer = null;
+      }
+    },
+    stopSchedulers: () => {
+      const stopErrors = stopAllSchedulers([
+        agentFeedScheduler ? () => agentFeedScheduler?.stop() : null,
+        agentEventConsumerScheduler ? () => agentEventConsumerScheduler?.stop() : null,
+        agentForecastLifecycleScheduler ? () => agentForecastLifecycleScheduler?.stop() : null,
+        agentForecastGenerationScheduler ? () => agentForecastGenerationScheduler?.stop() : null,
+        agentPriceContextRefreshScheduler ? () => agentPriceContextRefreshScheduler?.stop() : null,
+      ]);
+      agentFeedScheduler = null;
+      agentEventConsumerScheduler = null;
+      agentForecastLifecycleScheduler = null;
+      agentForecastGenerationScheduler = null;
+      agentPriceContextRefreshScheduler = null;
+      if (stopErrors.length > 0) {
+        throw new Error(`Scheduler shutdown failures: ${stopErrors.map((error) => error instanceof Error ? error.message : String(error)).join('; ')}`);
+      }
+    },
+    getStartupQueue: () => startupQueuePromise,
+    closeVite: async () => {
+      const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
+      if (vite) await vite.close();
+    },
+    closeHttpServer: () => new Promise<void>((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve())),
+    exit: (code) => process.exit(code),
+    onError: (error) => console.error('Graceful shutdown error:', error instanceof Error ? error.message : error),
+    startupDrainTimeoutMs: 8_000,
+    hardTimeoutMs: 10_000,
+  });
+  shutdownController.install();
 }
 
 const isDirectExecution =

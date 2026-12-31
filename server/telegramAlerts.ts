@@ -587,6 +587,7 @@ export interface TelegramIpoSummary {
 
 export interface TelegramBrainDigestPayload {
   sessionDate: string;
+  cycleType?: 'MORNING' | 'EOD' | 'MANUAL';
   marketRegime: string;
   summaryText: string;
   anomalyCount: number;
@@ -654,7 +655,8 @@ export async function sendBrainDailyDigestTelegramAlert(
 
   ensureStateLoaded();
 
-  const dedupKey = `BRAIN_DIGEST|${sessionDate}`;
+  const cycleType = payload.cycleType ?? 'EOD';
+  const dedupKey = `BRAIN_DIGEST|${sessionDate}|${cycleType}`;
   if (sentAlertKeys.has(dedupKey) || inFlightKeys.has(dedupKey)) {
     return false;
   }
@@ -742,7 +744,7 @@ export async function sendBrainDailyDigestTelegramAlert(
     : [];
 
   const text = [
-    htmlBold(`🧠 EOD AI ब्रेन ब्रीफ़ | ${sessionDate}`),
+    htmlBold(`🧠 ${cycleType === 'MORNING' ? 'MORNING' : cycleType === 'MANUAL' ? 'MANUAL' : 'EOD'} AI ब्रेन ब्रीफ़ | ${sessionDate}`),
     escapeTelegramHtml(`• बाज़ार का मूड: ${formatRegimeHinglish(payload.marketRegime)}`),
     escapeTelegramHtml(`• मुख्य अलर्ट: ${payload.anomalyCount}`),
     ...(summaryLines.length > 0 ? ['', ...summaryLines] : []),

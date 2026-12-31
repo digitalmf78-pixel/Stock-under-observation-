@@ -86,6 +86,7 @@ export interface AgentBrainForecastContext {
 export interface AgentBrainForecastContextDependencies {
   ledger?: {
     list(options?: { limit?: number; offset?: number }): AgentForecastLedgerEvent[];
+    read?: () => { events: AgentForecastLedgerEvent[] };
     calibrationSummaries(options?: { asOfCutoffUtc?: string }): AgentForecastCalibrationSummary[];
   };
   now?: () => Date;
@@ -104,12 +105,24 @@ function isValidSymbol(value: string): boolean {
 export function resolveBrainEvidenceProvenance(
   ref: AgentForecastEvidenceRef & { sourceVerification?: unknown; impactDirection?: unknown },
 ): AgentBrainForecastEvidenceRef {
+  let sourceUrl: string | null = null;
+  if (typeof ref.sourceUrl === 'string' && ref.sourceUrl.trim().length <= 2048) {
+    try {
+      const parsed = new URL(ref.sourceUrl.trim());
+      if (parsed.protocol === 'https:' && parsed.hostname && !parsed.username && !parsed.password) {
+        sourceUrl = ref.sourceUrl.trim();
+      }
+    } catch {
+      sourceUrl = null;
+    }
+  }
   const rawVerification =
     typeof ref.sourceVerification === 'string' && ref.sourceVerification.trim()
       ? ref.sourceVerification.trim()
       : ref.verification;
   const sourceVerification: AgentBrainEvidenceVerification =
-    rawVerification === 'OFFICIAL_PRIMARY' || rawVerification === 'INDEPENDENT_CORROBORATED'
+    sourceUrl && rawVerification === ref.verification &&
+    (rawVerification === 'OFFICIAL_PRIMARY' || rawVerification === 'INDEPENDENT_CORROBORATED')
       ? rawVerification
       : 'UNVERIFIED';
   const rawDirection =
@@ -122,7 +135,7 @@ export function resolveBrainEvidenceProvenance(
 
   return {
     ...ref,
-    sourceUrl: typeof ref.sourceUrl === 'string' && ref.sourceUrl.trim() ? ref.sourceUrl.trim() : null,
+    sourceUrl,
     sourceVerification,
     impactDirection,
   };
@@ -181,9 +194,11 @@ export function createAgentBrainForecastContextBuilder(
   ): AgentBrainForecastContext {
     const generatedAtUtc = now().toISOString();
     const cutoff = options.asOfCutoffUtc ?? generatedAtUtc;
-    const requestedSymbols = Array.from(new Set(
+    const normalizedSymbols = Array.from(new Set(
       symbolInputs.map((value) => value.trim().toUpperCase()).filter(isValidSymbol),
-    )).slice(0, AGENT_BRAIN_FORECAST_CONTEXT_MAX_SYMBOLS);
+    ));
+    const symbolsTruncated = normalizedSymbols.length > AGENT_BRAIN_FORECAST_CONTEXT_MAX_SYMBOLS;
+    const requestedSymbols = normalizedSymbols.slice(0, AGENT_BRAIN_FORECAST_CONTEXT_MAX_SYMBOLS);
 
     if (!Number.isFinite(Date.parse(cutoff)) || !cutoff.endsWith('Z')) {
       return {
@@ -207,14 +222,24 @@ export function createAgentBrainForecastContextBuilder(
     try {
       const wanted = new Set(requestedSymbols);
       const events: AgentForecastLedgerEvent[] = [];
-      let offset = 0;
-      while (offset < maxLedgerEvents) {
-        const page = ledger.list({ limit: Math.min(500, maxLedgerEvents - offset), offset });
-        events.push(...page);
-        offset += page.length;
-        if (page.length < Math.min(500, maxLedgerEvents - (offset - page.length))) break;
+      let ledgerTruncated = false;
+      const ledgerSnapshot = ledger.read?.();
+      if (ledgerSnapshot && Array.isArray(ledgerSnapshot.events)) {
+        ledgerTruncated = ledgerSnapshot.events.length > maxLedgerEvents;
+        const start = Math.max(0, ledgerSnapshot.events.length - maxLedgerEvents);
+        events.push(...ledgerSnapshot.events.slice(start));
+      } else {
+        // Compatibility fallback for injected adapters without a snapshot-read method.
+        let offset = 0;
+        while (offset < maxLedgerEvents) {
+          const page = ledger.list({ limit: Math.min(500, maxLedgerEvents - offset), offset });
+          events.push(...page);
+          offset += page.length;
+          if (page.length < Math.min(500, maxLedgerEvents - (offset - page.length))) break;
+        }
+        ledgerTruncated = offset >= maxLedgerEvents && ledger.list({ limit: 1, offset: maxLedgerEvents }).length > 0;
       }
-      const truncated = offset >= maxLedgerEvents && ledger.list({ limit: 1, offset: maxLedgerEvents }).length > 0;
+      const truncated = ledgerTruncated || symbolsTruncated;
       const issues = new Map<string, AgentForecastIssue>();
       const latestLifecycle = new Map<string, AgentForecastLedgerEvent>();
       for (const event of events) {
@@ -250,7 +275,8 @@ export function createAgentBrainForecastContextBuilder(
         'Calibration diagnostics are strictly point-in-time descriptive metrics; they do not prove empirical calibration or remove cross-symbol/common-shock dependence.',
         'Linked event evidence is point-in-time association only; it does not establish causation or issuer exposure beyond the exact-symbol linkage.',
       ];
-      if (truncated) limitations.push('Forecast ledger scan reached its configured event cap; older records may be absent.');
+      if (ledgerTruncated) limitations.push(`Forecast ledger scan is limited to the latest ${maxLedgerEvents.toLocaleString('en-IN')} events; older records may be absent.`);
+      if (symbolsTruncated) limitations.push(`Scanner supplied ${normalizedSymbols.length} valid symbols; Brain context includes only the first ${AGENT_BRAIN_FORECAST_CONTEXT_MAX_SYMBOLS} and is PARTIAL.`);
       if (forecasts.some((item) => item.sampleQuality === 'LOW_SAMPLE')) {
         limitations.push('At least one displayed forecast is LOW_SAMPLE; its probability should be treated as provisional research evidence.');
       }

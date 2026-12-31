@@ -18,10 +18,11 @@ import {
   runStrategyDiscoveryDesk,
   runVolatilityBreakoutDesk,
   loadRadarLogbookDesk,
+  loadSectorWatchDesk,
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import { isBrainMacroCacheFresh, loadCachedBrainBrief, normalizeBrainForecastSymbols, runSilentBrainCoordinator, validateGeminiBriefNumericClaims } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -407,12 +408,98 @@ test('brainCoordinator falls back safely when GEMINI_API_KEY and Telegram env va
   }
 });
 
+
+test('morning and EOD Brain cycles are independently processed and Telegram-deduplicated for the same session', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-cycle-id-'));
+  try {
+    const sentCycles: string[] = [];
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      loadInputs: async () => makeSampleInputs('2026-12-18'),
+      telegramSender: async (payload: { cycleType?: string }) => {
+        sentCycles.push(payload.cycleType ?? 'EOD');
+        return true;
+      },
+    };
+    const morning = await runSilentBrainCoordinator({ cycleType: 'MORNING', sendTelegram: true }, deps);
+    const eod = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    const duplicateEod = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    assert.deepEqual(sentCycles, ['MORNING', 'EOD']);
+    assert.ok(morning.completedCycleKeys?.includes('2026-12-18|MORNING'));
+    assert.ok(eod.completedCycleKeys?.includes('2026-12-18|EOD'));
+    assert.ok(eod.telegramDigestCycleKeys?.includes('2026-12-18|MORNING'));
+    assert.ok(eod.telegramDigestCycleKeys?.includes('2026-12-18|EOD'));
+    assert.deepEqual(duplicateEod.telegramDigestCycleKeys, eod.telegramDigestCycleKeys);
+    assert.equal(eod.departments.radarLogbookDesk?.sessionsProcessed, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('EOD then morning on the same session retain independent persisted cycle reports', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-cycle-order-'));
+  try {
+    const sent: string[] = [];
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      loadInputs: async () => makeSampleInputs('2026-12-18'),
+      telegramSender: async (payload: { cycleType?: string }) => { sent.push(payload.cycleType ?? 'EOD'); return true; },
+    };
+    const eod = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    const morning = await runSilentBrainCoordinator({ cycleType: 'MORNING', sendTelegram: true }, deps);
+    const duplicateMorning = await runSilentBrainCoordinator({ cycleType: 'MORNING', sendTelegram: true }, deps);
+    assert.deepEqual(sent, ['EOD', 'MORNING']);
+    assert.ok(eod.cycleReports?.some((r) => r.sessionDate === '2026-12-18' && r.cycleType === 'EOD'));
+    assert.ok(morning.cycleReports?.some((r) => r.sessionDate === '2026-12-18' && r.cycleType === 'MORNING'));
+    assert.equal(morning.cycleReports?.filter((r) => r.sessionDate === '2026-12-18').length, 2);
+    assert.equal(duplicateMorning.cycleReports?.filter((r) => r.sessionDate === '2026-12-18').length, 2);
+    assert.equal(morning.departments.radarLogbookDesk?.sessionsProcessed, 1);
+  } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+});
+
+
+test('six-hour risk refresh does not claim or persist a MORNING/EOD report cycle', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-cycle-'));
+  try {
+    const refreshed = await runSilentBrainCoordinator(
+      { refreshRiskWatch: true, sendTelegram: false },
+      { brainDir: tmpDir, apiKey: '', loadInputs: async () => makeSampleInputs('2026-12-18') },
+    );
+    assert.deepEqual(refreshed.completedCycleKeys, []);
+    assert.deepEqual(refreshed.telegramDigestCycleKeys, []);
+    assert.deepEqual(refreshed.cycleReports, []);
+    assert.equal(refreshed.lastProcessedCycleKey, null);
+  } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+});
+
+
+test('six-hour refresh preserves the existing daily digest delivery marker', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-digest-'));
+  try {
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      loadInputs: async () => makeSampleInputs('2026-12-18'),
+      telegramSender: async () => true,
+    };
+    const daily = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    const refreshed = await runSilentBrainCoordinator({ refreshRiskWatch: true, sendTelegram: false }, deps);
+    assert.equal(daily.telegramDigestSent, true);
+    assert.equal(refreshed.telegramDigestSent, true);
+    assert.deepEqual(refreshed.telegramDigestCycleKeys, daily.telegramDigestCycleKeys);
+    assert.deepEqual(refreshed.cycleReports, daily.cycleReports);
+  } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+});
+
 test('server.ts has live runtime callers wired for brainCoordinator (zero dead code)', () => {
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
   assert.match(serverSrc, /app\.get\('\/api\/brain\/brief'/);
   assert.match(serverSrc, /app\.post\(\s*'\/api\/brain\/run'/);
-  assert.match(serverSrc, /runSilentBrainCoordinator\(\{/);
+  assert.match(serverSrc, /runSilentBrainCoordinator\(\{\s*force:\s*true,\s*sendTelegram:\s*true/);
+  assert.match(serverSrc, /Silent Brain coordinator failed/);
 });
 
 test('volatilityBreakoutDesk uses hard-resolved denominator matching setupPatterns and tracks openMtmLossCount separately', () => {
@@ -552,6 +639,59 @@ test('sectorWatchDesk excludes announcements when the PIT as-of date is unavaila
     assert.equal(res.snapshot.announcementRedFlags.length, 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('sectorWatchDesk distinguishes unavailable announcement coverage from a verified zero', () => {
+  const unavailableDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-unavailable-'));
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-empty-'));
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-legacy-'));
+  try {
+    const unavailable = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      announcementsSnapshot: null,
+      brainDir: unavailableDir,
+    });
+    assert.equal(unavailable.snapshot.announcementCoverageStatus, 'UNAVAILABLE');
+    assert.equal(unavailable.snapshot.announcementRiskCount, 0);
+    assert.match(unavailable.snapshot.findings[2], /UNAVAILABLE/);
+    assert.doesNotMatch(unavailable.snapshot.findings[2], /0 item\(s\) tracked/);
+
+    const empty = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      announcementsSnapshot: { items: [] } as unknown as BrainDeskInputs['announcementsSnapshot'],
+      brainDir: emptyDir,
+    });
+    assert.equal(empty.snapshot.announcementCoverageStatus, 'AVAILABLE');
+    assert.match(empty.snapshot.findings[2], /0 item\(s\) tracked/);
+
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, 'sector_watch_desk.json'), JSON.stringify({
+      department: 'sectorWatchDesk',
+      lastProcessedSessionDate: '2026-12-18',
+      lastUpdatedUtc: '2026-12-18T12:00:00.000Z',
+      sessionsProcessed: 1,
+      feedSource: 'UNAVAILABLE',
+      feedAsOf: null,
+      heavyweightDampedCount: 0,
+      dampedSectors: [],
+      topSectors: [],
+      laggingSectors: [],
+      announcementRiskCount: 0,
+      announcementRedFlags: [],
+      findings: [],
+      rollingHistory: [],
+    }));
+    assert.equal(loadSectorWatchDesk(legacyDir)?.announcementCoverageStatus, 'UNKNOWN');
+  } finally {
+    fs.rmSync(unavailableDir, { recursive: true, force: true });
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+    fs.rmSync(legacyDir, { recursive: true, force: true });
   }
 });
 
@@ -899,7 +1039,7 @@ test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt 
           interactions: {
             create: async (params: Record<string, unknown>) => {
               capturedInput = String(params.input || '');
-              return { output_text: 'Compact 5-department brief verified.' };
+              return { output_text: 'Compact department brief verified.' };
             },
           },
         }),
@@ -1348,6 +1488,38 @@ test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent nor
       verificationStatus: 'VERIFIED',
     }),
     -42.5
+  );
+  assert.equal(
+    computeSignedBulkDealValueCr({
+      exchange: 'BSE',
+      dealType: 'BLOCK',
+      date: '2026-12-18',
+      symbol: 'INFY',
+      clientName: 'FUND',
+      buySell: 'BUY' as 'BUY',
+      quantity: 0,
+      tradePrice: 1500,
+      valueCr: 4.5,
+      verificationStatus: 'VERIFIED',
+    }),
+    4.5,
+    'invalid zero quantity must fall back to the valid supplied deal value'
+  );
+  assert.equal(
+    computeSignedBulkDealValueCr({
+      exchange: 'NSE',
+      dealType: 'BULK',
+      date: '2026-12-18',
+      symbol: 'INFY',
+      clientName: 'FUND',
+      buySell: 'BUY' as 'BUY',
+      quantity: -100000,
+      tradePrice: 1500,
+      valueCr: null as unknown as number,
+      verificationStatus: 'VERIFIED',
+    }),
+    null,
+    'negative quantity must not invert a buy deal into a negative value'
   );
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-norm-'));
@@ -1976,10 +2148,11 @@ test('telegramDigestSent resets for a new session when that session digest is no
   }
 });
 
-test('refreshRiskWatch bypasses same-session cache and refreshes only the risk desk without double-counting sessions', async () => {
+test('refreshRiskWatch bypasses same-session cache, refreshes the risk desk, and skips Gemini synthesis', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-'));
   try {
     let loadCalls = 0;
+    let geminiCalls = 0;
     const first = await runSilentBrainCoordinator(
       { force: false, sendTelegram: false },
       {
@@ -2017,16 +2190,26 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
       { force: false, sendTelegram: false, refreshRiskWatch: true },
       {
         brainDir: tmpDir,
-        apiKey: '',
+        apiKey: 'mock-risk-refresh-key',
         getSessionDate: () => '2026-12-18',
         loadInputs: async () => {
           loadCalls += 1;
           return refreshedInputs;
         },
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => {
+              geminiCalls += 1;
+              return { output_text: 'This must not run.' };
+            },
+          },
+        }),
       }
     );
 
     assert.equal(loadCalls, 2, 'risk refresh must bypass the same-session fast cache');
+    assert.equal(geminiCalls, 0, 'the lightweight risk watch must not invoke Gemini');
+    assert.equal(second.synthesisMode, 'DETERMINISTIC_FALLBACK');
     assert.equal(second.departments.sectorWatchDesk?.announcementRiskCount, 1);
     assert.equal(second.departments.sectorWatchDesk?.announcementRedFlags[0]?.symbol, 'RISKCO');
     assert.equal(second.departments.sectorWatchDesk?.sessionsProcessed, 1);
@@ -2040,6 +2223,54 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
   }
 });
 
+
+
+test('risk refresh preserves the same-session published Gemini daily brief', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-preserve-'));
+  try {
+    const dailyBriefText = 'Daily EOD report: market structure remains mixed.';
+    const first = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-daily-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => ({ output_text: dailyBriefText }),
+          },
+        }),
+      },
+    );
+    assert.equal(first.synthesisMode, 'GEMINI_AI');
+    assert.equal(first.executiveBrief, dailyBriefText);
+
+    let refreshGeminiCalls = 0;
+    const refreshed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false, refreshRiskWatch: true },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-risk-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => {
+              refreshGeminiCalls += 1;
+              return { output_text: 'This must not run.' };
+            },
+          },
+        }),
+      },
+    );
+
+    assert.equal(refreshGeminiCalls, 0);
+    assert.equal(refreshed.synthesisMode, 'GEMINI_AI');
+    assert.equal(refreshed.executiveBrief, dailyBriefText);
+    assert.equal(refreshed.lastProcessedSessionDate, '2026-12-18');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
 
 test('Brain Brief and desk snapshot readers recover valid atomic backups when primary JSON is corrupt', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-backup-recovery-'));
@@ -2475,7 +2706,7 @@ test('Wave 4 evidence lineage: Gemini prompt preserves multiple counterEvidence,
             create: async (params: Record<string, unknown>) => {
               capturedPrompt = String(params.input || '');
               capturedSystem = String(params.system_instruction || '');
-              return { output_text: 'Wave 4 grounded brief.' };
+              return { output_text: 'Grounded brief with source evidence.' };
             },
           },
         }),
@@ -2524,4 +2755,131 @@ test('Wave 4 evidence lineage: Gemini prompt preserves multiple counterEvidence,
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+
+test('Gemini numeric claims absent from the compact evidence are rejected to deterministic fallback', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-gemini-unsupported-number-'));
+  try {
+    const brief = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-unsupported-number-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => ({
+              output_text: 'This setup has 987.65% success and delivers a 98765x return.',
+            }),
+          },
+        }),
+      },
+    );
+    assert.equal(brief.synthesisMode, 'DETERMINISTIC_FALLBACK');
+    assert.equal(/987\.65%|98765x/.test(brief.executiveBrief), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Gemini numeric grounding ignores numeric-looking dates, URLs, and identifiers', () => {
+  const evidence = {
+    sessionDate: '2026-12-31',
+    sourceUrl: 'https://example.com/98765/filing-42',
+    forecastId: '98765',
+    symbol: 'ABC123',
+    sampleCount: 12,
+    winRatePct: 60,
+  };
+  assert.equal(validateGeminiBriefNumericClaims('The win rate is 98765%.', evidence), null);
+  assert.equal(validateGeminiBriefNumericClaims('The sample count is 98765.', evidence), null);
+  assert.equal(validateGeminiBriefNumericClaims('The sample count is 12.', evidence), 'The sample count is 12.');
+  assert.equal(validateGeminiBriefNumericClaims('The win rate is 60%.', evidence), 'The win rate is 60%.');
+  assert.equal(validateGeminiBriefNumericClaims('The return was -3.3%.', { returnPct: -3.3 }), 'The return was -3.3%.');
+  assert.equal(validateGeminiBriefNumericClaims('The return was 3.3%.', { returnPct: -3.3 }), null);
+});
+
+
+
+test('Gemini receives dated signed FII/DII flow values and can ground negative numeric claims', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-fii-dii-context-'));
+  let capturedPrompt = '';
+  try {
+    const inputs = makeSampleInputs('2026-12-18');
+    inputs.fiiDiiFetchedAtUtc = '2026-12-18T09:30:00.000Z';
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-fii-dii-context-key',
+        loadInputs: async () => inputs,
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              return { output_text: 'FII net flow was -1200 Cr and DII net flow was -350 Cr.' };
+            },
+          },
+        }),
+      },
+    );
+    const jsonStart = capturedPrompt.indexOf('{');
+    assert.ok(jsonStart >= 0);
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+    assert.equal(payload.institutional.fiiNetCr, -1200);
+    assert.equal(payload.institutional.diiNetCr, -350);
+    assert.equal(payload.institutional.fiiDiiFetchedAtUtc, '2026-12-18T09:30:00.000Z');
+    assert.equal(validateGeminiBriefNumericClaims(
+      'FII net flow was -1200 Cr and DII net flow was -350 Cr.',
+      payload,
+    ), 'FII net flow was -1200 Cr and DII net flow was -350 Cr.');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Brain symbol normalization preserves the full deduplicated Scanner universe before the context cap', () => {
+  const symbols = Array.from({ length: 61 }, (_, index) => `SYM${String(index + 1).padStart(2, '0')}`);
+  const normalized = normalizeBrainForecastSymbols([...symbols, ' sym01 ', 'bad symbol']);
+  assert.equal(normalized.length, 61);
+  assert.equal(normalized[0], 'SYM01');
+  assert.equal(normalized[60], 'SYM61');
+});
+
+
+test('Sector Watch does not duplicate leading sectors into the lagging list when coverage is small', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sector-disjoint-'));
+  try {
+    const result = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [
+        { sector: 'Strong', stockCount: 5, breadthPct: 80, avgDeliveryPct: 65, avgChangePct: 2, regime: 'BULLISH' },
+        { sector: 'Flat', stockCount: 5, breadthPct: 50, avgDeliveryPct: 50, avgChangePct: 0, regime: 'NEUTRAL' },
+        { sector: 'Weak', stockCount: 5, breadthPct: 20, avgDeliveryPct: 40, avgChangePct: -2, regime: 'BEARISH' },
+      ] as unknown as BrainDeskInputs['eodSectorSentiment'],
+      announcementsSnapshot: null,
+      brainDir: tmpDir,
+    });
+    const leaders = result.snapshot.topSectors.map((item) => item.sector);
+    const laggards = result.snapshot.laggingSectors.map((item) => item.sector);
+    assert.deepEqual(leaders, ['Strong', 'Flat', 'Weak']);
+    assert.deepEqual(laggards, []);
+    assert.equal(laggards.some((sector) => leaders.includes(sector)), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('Brain does not present stale, future-dated, or invalid macro/FII-DII cache as fresh', () => {
+  const now = Date.parse('2026-12-31T05:00:00.000Z');
+  assert.equal(isBrainMacroCacheFresh(now - 9 * 60_000, now), true);
+  assert.equal(isBrainMacroCacheFresh(now - 10 * 60_000, now), false);
+  assert.equal(isBrainMacroCacheFresh(now - 24 * 60 * 60_000, now), false);
+  assert.equal(isBrainMacroCacheFresh(now + 60_000, now), false);
+  assert.equal(isBrainMacroCacheFresh(0, now), false);
+  assert.equal(isBrainMacroCacheFresh(Number.NaN, now), false);
 });

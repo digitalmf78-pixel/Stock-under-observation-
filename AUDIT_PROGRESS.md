@@ -5962,3 +5962,177 @@ This section supersedes older status statements where they conflict with the cur
 - Commit SHA: `PENDING (NO_GIT_REPO)`. Draft PR / GitHub Actions CI: `PENDING (NO_GIT_REPO)`.
 - Remaining external verification: isolated real-PostgreSQL integration tests (`jsonb` round-trip key reordering, transactional `.for('update')` conflict/terminal rejection, duplicate `recordId` conflict, `drizzle-kit` migration replay on fresh PostgreSQL), full CI `npm test` + Module 12 frozen replay, and explicit operator-approved live SQL reconciliation/hydration window.
 
+## AI Brain / Silent Brain Coordinator audit (2026-12-31)
+- Consolidated audit register: `docs/AI_BRAIN_AUDIT_REGISTER.md` (15 findings; source fixes and regression tests staged in PR #236).
+- Exact-head CI for the latest PR commit is pending; do not mark verified, merge, deploy, sync, or publish until it passes.
+- Daily 08:00/16:00 scheduling and durable 24/7 runtime remain operational blockers.
+
+
+### AI Brain follow-up remediation — 2026-12-31 (PR #236)
+- Follow-up findings AIMI-BRAIN-25 to -31 reconciled in `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Source changes on branch `audit/ai-brain-consolidated-fixes`, commit `8bf781fb09398a6d83fa6d6376f28e8aafa32cf4`: MORNING default catch-up now invokes a full MORNING coordinator cycle; catch-up requests serialize instead of coalescing unrelated windows; startup queue is tracked and shutdown waits up to 8 seconds; dual checkpoint failure is surfaced/alerted and blocks same-process replay; regression tests added for these paths and SQL-success/local-write-failure hydration.
+- AIMI-BRAIN-28 distributed cross-instance locking remains an operational architecture limitation. AIMI-BRAIN-29 Telegram delivery remains open pending explicit at-most-once vs at-least-once policy; Telegram and DB cannot share an atomic transaction. AIMI-BRAIN-31 cannot guarantee duplicate prevention across process restart if both durable stores fail.
+- Exact-head CI is queued/pending; no verification claim until CI completes. PR remains open/unmerged. No deploy, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — graceful shutdown hardening (2026-12-31)
+- AIMI-BRAIN-27 now uses a testable idempotent SIGTERM/SIGINT shutdown controller. It cancels pending startup, stops schedulers, waits at most 8 seconds for startup work, closes Vite/HTTP, and retains a 10-second hard deadline.
+- Added tests for dual-signal idempotency, unresolved startup work, and HTTP close timeout. Exact-head CI pending.
+
+
+### AI Brain follow-up — shutdown cleanup error propagation (2026-12-31)
+- Added **AIMI-BRAIN-32** after review found graceful shutdown could report success despite Vite/HTTP close failures, and scheduler-stop exceptions could skip remaining cleanup.
+- `server/shutdownLifecycle.ts` now attempts each cleanup stage, reports each failure, and returns a non-zero exit code for cleanup failure or hard deadline. `server.ts` propagates the HTTP close callback error.
+- Added regression coverage for scheduler-stop, Vite-close, HTTP-close failures and hard-deadline exit status.
+- Exact-head CI has not yet run on these newest changes; finding remains verification-pending. PR #236 remains open/unmerged. No deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — active startup cancellation (2026-12-31)
+- Added **AIMI-BRAIN-33**: bounded shutdown waiting alone did not stop an already-running startup queue; it could continue after server closure and later start schedulers or deferred refresh work.
+- `server.ts` now marks startup cancellation, checks the flag between major startup phases and before scheduler creation, and clears the deferred fundamentals refresh timer during shutdown.
+- Exact-head CI is pending for this change and the preceding shutdown cleanup hardening. No merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — SQL error credential redaction (2026-12-31)
+- Added **AIMI-BRAIN-34**: worker checkpoint and Brain Brief SQL errors were passed raw into console warnings and hydration error fields; database driver messages may contain connection URLs, hostnames, usernames, or credential-like values.
+- Reused `sanitizeOpsAlertText()` in worker checkpoint and Brain Brief SQL error helpers, with bounded output. Added regression coverage for PostgreSQL URI, host, password, and token redaction.
+- Exact-head CI pending; no finding is marked fixed until the latest head passes. PR #236 remains open/unmerged; no deploy, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Telegram dedup persistence failure (2026-12-31)
+- Added **AIMI-BRAIN-35**: `telegramAlerts.ts` `persistState()` suppresses dedup-state write exceptions. Digest sender can still return `true` after Telegram accepted the message even though the durable `sentKeys` marker was not saved; a restart can then resend.
+- This is distinct from AIMI-BRAIN-29's Telegram-success / Brain Brief-persistence crash window. Both are delivery semantics risks; no behavior was changed because at-most-once vs at-least-once requires the user's explicit choice.
+
+
+### AI Brain follow-up — independent scheduler stop failures (2026-12-31)
+- Added **AIMI-BRAIN-36**: shutdown's scheduler cleanup callback could stop at the first throwing scheduler, leaving later schedulers unstopped even though Vite/HTTP cleanup continued.
+- Added `stopAllSchedulers()` to attempt every registered scheduler stop independently, clear scheduler references, and report aggregated failure after all attempts. Added regression coverage for multiple failing stoppers.
+- Exact-head CI pending; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Telegram dedup persistence failure regression (2026-12-31)
+- Added a focused test that forces Telegram dedup-state persistence to fail, accepts a digest, simulates process restart, and reproduces the resend. This confirms AIMI-BRAIN-35 rather than relying only on source inspection.
+- No delivery behavior was changed; the at-most-once vs at-least-once trade-off still requires explicit user direction. Exact-head CI pending.
+
+
+### AI Brain follow-up — runtime boundary and multi-instance locking (2026-12-31)
+- Exact-head CI on `afc486f1aa6292e84851ad670c73b8a384cee3b4` completed successfully: **1,332 passed, 0 failed, 1 skipped**; Typecheck, Lint, Build, production server-runner verification, Module 12 Frozen Replay, Dashboard Refresh and EMA21 RSI14 focused workflows all PASS.
+- Added **AIMI-BRAIN-37**: `.github/workflows/brain-watch.yml` runs the Brain CLI on GitHub Actions and commits `data/research/brain/*.json` snapshots back to the default branch with `contents: write`. This violates the stated source-only GitHub / AI Studio runtime boundary. No workflow changes made.
+- Added **AIMI-BRAIN-38**: `withFileLock()` is a process-local promise map, not a cross-process lock. Schedule catch-up hydrates/checks state before taking that local lock; separate processes/hosts can potentially execute the same window and race writes. Production impact depends on actual replica topology, which remains unverified.
+- Both findings are recorded in `docs/AI_BRAIN_AUDIT_REGISTER.md`; remediation is deferred to the consolidated fix after the audit. Do not add a distributed lock until runtime topology and an approved durable store are established.
+- PR #236 remains open/unmerged. No merge, deployment, AI Studio sync, or publish. Telegram delivery semantics remain unchanged pending explicit at-most-once vs at-least-once direction.
+
+
+### AI Brain follow-up — daily scheduler trigger audit (2026-12-31)
+- Added **AIMI-BRAIN-39** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: the AI Studio/server path calls daily MORNING/EOD catch-up only once during startup, plus an authenticated/admin manual endpoint. There is no recurring 08:00/16:00 Brain trigger in `server.ts` or `server/agentScheduleCatchup.ts`.
+- Confirmed impact: a server process that starts before a window and stays alive across 08:00/16:00 will not invoke that daily window on time. A later restart can catch up, but this is not an on-time schedule. The GitHub Actions cron currently supplies timed invocations but conflicts with the user's GitHub source-only / Google AI Studio runtime boundary (AIMI-BRAIN-37).
+- No timer, workflow, runtime, or scheduling behavior was changed. A runtime-native durable scheduler requires separate approval and validation against AI Studio lifecycle and multi-instance topology.
+- Exact-head CI on PR #236 commit `1e39c71e907eafee75fa215d2686e7dea38a0868`: run `52937697661` SUCCESS; 1,332 passed, 0 failed, 1 skipped; Typecheck, Lint, Build, production server-runner and Module12 Frozen Replay PASS. Focused Dashboard Refresh `52937697567` and EMA21 RSI14 `52937697505` also SUCCESS.
+- PR #236 remains open/unmerged. No merge, deploy, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Telegram failure vs cycle checkpoint (2026-12-31)
+- Added **AIMI-BRAIN-40** to the consolidated register.
+- Confirmed: Telegram sender returning `false` does not fail the Brain coordinator cycle. The coordinator persists the report with `telegramDigestSent: false`; catch-up sees a normal return, records the EOD window as `SUCCESS`, and advances its session-date checkpoint. Subsequent automatic startup catch-up therefore skips that window rather than retrying the missing digest.
+- This is a distinct boundary between research-cycle success and notification-delivery success. Resolution depends on the user's explicit at-most-once vs at-least-once choice; no code or delivery semantics changed.
+- Current documentation head before this note: `c68d48bae7ee22597ea841ba91d0c47220c8cad1`. Exact-head CI run `52939201535` was still in progress at last check; focused Dashboard Refresh `52939201619` and EMA21 RSI14 `52939201548` were SUCCESS.
+- PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Admin catch-up API status integrity (2026-12-31)
+- Added **AIMI-BRAIN-41** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: `POST /api/agent/run-morning-eod` returns top-level HTTP success / `status: "OK"` even when catch-up captures a MORNING/EOD execution failure in the returned `outcomes` array. The route's catch block does not run because catch-up resolves normally with an `ERROR` outcome.
+- Required consolidated fix: derive the HTTP/top-level status from per-window outcomes and add route-level tests for all-success, partial-error, and all-error results. Preserve the detailed outcome list.
+- Confirmed by source trace on PR head `58699b9`; no source behavior changed. Finding is recorded for the consolidated remediation.
+- Latest exact-head CI for `58699b9`: CI, Typecheck, Lint, tests, Build, production runner and Module 12 Frozen Replay PASS; focused Dashboard Refresh and EMA21 RSI14 workflows PASS. Documentation-only follow-up commit `921e5bb` requires its own exact-head CI check.
+- PR #236 remains open/unmerged. No merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — department snapshot structural validation (2026-12-31)
+- Added **AIMI-BRAIN-42 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: `readDeskJson()` accepts any non-array object and does not validate the five department-specific snapshot schemas. Several runners can treat a malformed object with the current `lastProcessedSessionDate` as a duplicate and skip recomputation. Strategy Discovery checks rulesVersion/expected IDs but not the complete shape.
+- Required consolidated remediation: strict per-department validators, safe backup recovery/rebuild, and malformed-current-date regression tests for all five departments.
+- Confirmed by source inspection of `server/brainDepartments.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — department snapshot recovery fail-closed bypass (2026-12-31)
+- Added **AIMI-BRAIN-43 (HIGH)**: `readJsonSafe()` throws `RECOVERY_REQUIRED` when both primary and backup are invalid, but `readDeskJson()` catches all errors and returns `null`. Department runners can then treat the damaged store as absent and overwrite the primary with a newly generated snapshot, losing previous rolling history instead of surfacing recovery-required.
+- Required consolidated remediation: propagate recovery-required errors, preserve no-overwrite behavior, and test both-corrupt primary/backup for all department loaders/runners while retaining missing-file initialization and valid-backup recovery.
+- Confirmed by tracing `server/brainDepartments.ts` and `server/filePersistence.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — rolling history and session continuity (2026-12-31)
+- Added **AIMI-BRAIN-44 (MEDIUM)**: Department runners accept older session dates without monotonic cursor protection; `appendRolling()` retains insertion order rather than chronological order, so stale/backfilled inputs can regress the cursor and evict newer history. Sector Watch can also write a recomputed snapshot with an empty session date while retaining its previous processed-date marker, causing a later same-date call to be treated as duplicate.
+- Required consolidated remediation: strict ISO date validation, reject/explicitly isolate backward historical replay, chronological deduplicated 30-session history, and no Sector Watch write when session date is absent. Add regression coverage for all scenarios.
+- Confirmed by source inspection of `server/brainDepartments.ts` and `server/brainCoordinator.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — FII/DII source as-of provenance (2026-12-31)
+- Added **AIMI-BRAIN-45 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed source trace: `fetchNseFiiDiiAggregate()` reads NSE `tradeDate`, but exposes it only inside `source`/`note` strings. The typed FII/DII object contains status and signed values without a structured effective date. `defaultLoadBrainInputs()` then supplies `fiiDiiFetchedAtUtc` from the macro cache's fetch timestamp, and `runInstitutionalDesk()` persists that timestamp without the NSE trade date. Thus fetch freshness is not proof of underlying FII/DII data-date alignment with the Brain session.
+- Required consolidated fix: carry a validated structured source `asOfDate` separately from `fetchedAtUtc`, retain both through department/Gemini projections, and explicitly handle legitimate prior-session dates on holidays/weekends versus genuinely stale or invalid dates. Add regression tests for date alignment and provenance separation.
+- Audit/documentation only; no source code, FII/DII values, scanner rules, trading logic, runtime, or delivery behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — stale quote accepted by live sector aggregation (2026-12-31)
+- Added **AIMI-BRAIN-46 (HIGH)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed source trace: `fetchBatchLiveYahooQuotes()` returns `LiveStockQuote` values with freshness fields populated by `applyLiveQuoteFreshness()`. In `liveSectorFeedService.ts`, the aggregation loop checks only `q.available` and non-null `q.livePrice`; it does not check `q.isStale` or require `q.isLive`. Consequently an available-but-stale quote can still contribute to sector breadth, average change, pace, top movers and availability. The separate Yahoo index fallback converts `regularMarketTime` to a date but has no age/freshness rejection before using its values.
+- Required consolidated fix: exclude stale stock quotes from live-derived aggregates; validate Yahoo index timestamp freshness against the market session; retain explicit last-close/EOD semantics when the market is closed and fail closed when no fresh live source exists. Add stale/fresh/future timestamp regression tests.
+- Audit/documentation only; no source code, scanner rules, trading logic, live data, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — stale preserved filings counted as current risks (2026-12-31)
+- Added **AIMI-BRAIN-47 (HIGH)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed source trace: `preservePriorVerifiedFilings()` intentionally retains verified NSE/BSE filings during source outages and marks each retained item `stale: true`. `runSectorWatchDesk()` filters only by publication date and risk category/sentiment; it does not exclude or preserve the stale marker when calculating `announcementRiskCount` and projecting `announcementRedFlags`. The department therefore counts outage-preserved stale filings as current risks and loses their stale provenance. Its coverage state is only AVAILABLE/UNAVAILABLE, not degraded/stale.
+- Required consolidated fix: keep historical filings visible but separate them from current-risk counts, preserve stale labels and degraded coverage through the department and Gemini projection, and test fresh vs preserved-stale filing behavior.
+- Audit/documentation only; no source code, announcements, scanner rules, trading logic, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — bulk/block archive freshness and coverage (2026-12-31)
+- Added **AIMI-BRAIN-48 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed source trace: `defaultLoadBrainInputs()` calls `getAllBulkBlockDeals30D()` but passes only `.deals` and `.total` to Institutional Desk, dropping `.lastSyncedUtc` and archive coverage metadata. `runInstitutionalDesk()` then describes the returned records as a 30D bulk/block snapshot without indicating archive refresh age. In `syncNseBulkBlockDeals()`, `lastSyncedUtc` advances only when `fetched.length > 0`; a successful zero-row response leaves the old timestamp, indistinguishable from an unsuccessful refresh.
+- Required consolidated fix: record successful refresh time independently of record count and track source outcomes; pass freshness/coverage into Brain so stale/incomplete archive data is never represented as verified zero or complete 30D coverage. Add successful-empty, failed-fetch, stale-cache, and Gemini-projection regressions.
+- Audit/documentation only; no source code, bulk/block archive, scanner rules, trading logic, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — partial source coverage propagation (2026-12-31)
+- Added **AIMI-BRAIN-49 (MEDIUM)**: Market Announcements `PARTIAL` status and per-source coverage are reduced to `AVAILABLE` whenever an items array exists; Sector Watch/Gemini lose NSE/BSE/RSS source completeness. A degraded RSS-only or BSE-only feed can therefore appear as complete announcement coverage.
+- Added **AIMI-BRAIN-50 (MEDIUM)**: Live Sector computes `OK`/`PARTIAL`/`DATA NOT AVAILABLE`, but Sector Watch uses only `available && items.length > 0` to label it `LIVE_DAMPED`. It drops per-sector index source/availability coverage and passes only the coarse feedSource/top sector names/damping count to Gemini, so partial live index coverage is not visible.
+- Required consolidated fixes: preserve response status, per-source/index coverage, and verified-empty semantics through department snapshots and Gemini; distinguish complete, partial/degraded, EOD fallback and unavailable states. Add regression tests for all coverage states.
+- Audit/documentation only; no source code, scanner rules, trading logic, feeds, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — fundamentals freshness provenance (2026-12-31)
+- Added **AIMI-BRAIN-51 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed source trace: `FundamentalProfile` includes `asOfDate`, `financialPeriodEnd`, and `publicationDate`, but `runInstitutionalDesk()` counts official/secondary profiles solely by source label. It does not check their dates against the Brain session date or pass freshness/age into the Gemini institutional summary. Stale profiles can therefore remain included in current official/secondary provenance counts without a stale qualifier.
+- Required consolidated fix: validate snapshot dates against session date; distinguish fetched/as-of date from financial period/publication date; classify stale, future, undated, fresh official and fresh secondary evidence separately; preserve stale evidence historically without counting it as current fresh coverage. Add fresh/stale/future/missing-date and Gemini projection regressions.
+- EOD Sector Sentiment and Radar Logbook were also traced in this pass. No additional independent defect is being registered yet: their upstream freshness/coverage contracts need a deeper source-level trace before calling missing metadata a confirmed defect.
+- Audit/documentation only; no source code, scanner rules, trading logic, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — EOD Sector Sentiment institutional-flow freshness (2026-12-31)
+- Added **AIMI-BRAIN-52 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed source trace: `buildSectorSentimentItem()` derives per-stock `fiiDiiRising` from the last two `shareholdingQuarters` and adds it to sector `fiiDiiRisingStocksCount` and top-inflow scoring. Quarter parsing is permissive (unrecognized labels map to zero), and the calculation does not check quarter age against the sector as-of date, `fundamentalFreshness`, or source verification. Stale/unknown retained holdings can therefore influence current sector institutional-flow signals.
+- Required consolidated fix: validate reporting-period labels/order and recency; require eligible verified provenance for current institutional-flow counts; retain stale holdings only as historical/unavailable context. Add fresh/stale/malformed/future/unverified regression cases for both sector summary and top-inflow ranking.
+- EOD Sector Sentiment price/breadth inputs were also traced: screener rows are admitted only when the latest bar exactly matches `latestSessionDate`; this pass did not confirm a stale-price inclusion defect. Radar Logbook explicitly uses a 21-calendar-day cutoff (with tests), so it is intentional rather than a defect; its history/session-date continuity checks remain covered by AIMI-BRAIN-44.
+- Audit/documentation only; no source code, scanner rules, trading logic, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Radar Logbook snapshot coverage (2026-12-31)
+- Added **AIMI-BRAIN-53 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed: `syncT1T2DailySnapshots()` materializes only `sessionDates.slice(-10)`; production Radar Logbook call-sites use a 21-calendar-day window. With a fresh/partially populated snapshot store, the report can claim the full window while using only the most recent ten materialized trading sessions, omitting earlier campaign appearances without a coverage warning.
+- Required consolidated fix: backfill all trading sessions needed for the configured Logbook window, preserve fail-closed behavior on incomplete archives, and surface expected/stored/missing-session coverage in Logbook/Gemini. Add fresh-store, sparse-key, verified-empty-session and incomplete-archive tests.
+- Campaign lifecycle code and existing tests were traced for trigger, expiry, SL/T1/T2 and shadow-exit paths. No additional independent defect is registered in this pass. PIT historical date clipping of all symbol histories remains an additional edge-case test requirement before final audit closure; no production defect claim is made from that edge case yet.
+- Audit/documentation only; no source code, scanner rules, trading logic, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Radar Logbook historical as-of leakage (2026-12-31)
+- Added **AIMI-BRAIN-53 (HIGH)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed: `buildRadarLogbook()` passes an explicit `windowEndDate`, but `evaluateCampaign()` uses the complete per-symbol bar array. Its latest close, elapsed-session counts, entry/exit simulation, and shadow EMA exits can consume bars later than the requested as-of date. In historical replay or when symbol histories are ahead of the chosen end date, later bars can change earlier campaign outcomes and P&L.
+- Required consolidated fix: cap each symbol's usable bars at the validated as-of date and use that bounded series consistently for lifecycle, returns, fixed exits, and shadow exits. Add post-end-date future-bar regression tests and compare against physically truncated history.
+- No source code or trading/scanner rules changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Radar Logbook missing market-session accounting (2026-12-31)
+- Added **AIMI-BRAIN-54 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed: `buildRadarLogbook()` receives authoritative `sessionDates`, but `evaluateCampaign()` computes wait/holding-session counts and loops from available per-symbol bar indexes and `bars.length`. A missing symbol bar on a real market session therefore disappears from the campaign clock and can make wait/holding offsets inaccurate; outcome coverage for the missing session is not represented.
+- Required consolidated fix: use validated market session dates for lifecycle clocks, separately track per-symbol bar coverage, and avoid fabricating or silently assuming outcomes across missing bars. Add wait-window and post-entry gap regressions.
+- No source code or trading/scanner rules changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.

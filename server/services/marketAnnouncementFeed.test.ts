@@ -8,12 +8,13 @@ import {
   evaluatePricedInStatus,
   fetchBseMarketAnnouncements,
   isTimestampWeekendOrOffMarketIst,
+  isMarketAnnouncementsSnapshotFresh,
   parseBseOfficialAnnouncementsRssXml,
   normalizeBseAttachmentReference,
   resolveMarketAnnouncementClassificationBasis,
 } from './marketAnnouncementFeed.ts';
 import { AnnouncementCircuitBreaker } from '../shortlistCatalystNormalizer.ts';
-import type { MarketAnnouncementItem, ScreenerRow } from '../../src/types/trading.ts';
+import type { MarketAnnouncementItem, MarketAnnouncementsResponse, ScreenerRow } from '../../src/types/trading.ts';
 
 function makeStock(overrides: Partial<ScreenerRow>): ScreenerRow {
   return {
@@ -460,4 +461,42 @@ test('announcement classifier provenance is retained only for verified NSE/BSE n
   assert.equal(resolveMarketAnnouncementClassificationBasis({
     verified: true, sourceTier: 'NSE_ANNOUNCEMENTS', catalystType: 'BULK_BLOCK_DEAL',
   }), 'UNAVAILABLE');
+});
+
+
+test('Brain announcement snapshot freshness mirrors healthy and degraded market-feed TTLs', () => {
+  const openNow = new Date('2026-12-31T04:30:00.000Z'); // 10:00 IST
+  const healthyOpen = (ageMs: number) => ({
+    status: 'OK',
+    fetchedAtUtc: new Date(openNow.getTime() - ageMs).toISOString(),
+    sourceMeta: { nseAnnouncementsStatus: 'OK' },
+    sources: [{ name: 'BSE Corporate Filings', status: 'OK' }],
+    items: [],
+  }) as unknown as MarketAnnouncementsResponse;
+  assert.equal(isMarketAnnouncementsSnapshotFresh(healthyOpen(9 * 60_000), openNow), true);
+  assert.equal(isMarketAnnouncementsSnapshotFresh(healthyOpen(10 * 60_000), openNow), false);
+  assert.equal(isMarketAnnouncementsSnapshotFresh(healthyOpen(-1_000), openNow), false);
+
+  const degraded = {
+    status: 'UNAVAILABLE',
+    fetchedAtUtc: new Date(openNow.getTime() - 60_000).toISOString(),
+    sourceMeta: { nseAnnouncementsStatus: 'UNAVAILABLE' },
+    sources: [],
+    items: [],
+  } as unknown as MarketAnnouncementsResponse;
+  assert.equal(isMarketAnnouncementsSnapshotFresh(degraded, openNow), true);
+  assert.equal(isMarketAnnouncementsSnapshotFresh({
+    ...degraded,
+    fetchedAtUtc: new Date(openNow.getTime() - 2 * 60_000).toISOString(),
+  }, openNow), false);
+
+  const closedNow = new Date('2026-12-31T14:00:00.000Z'); // 19:30 IST
+  assert.equal(isMarketAnnouncementsSnapshotFresh({
+    ...healthyOpen(0),
+    fetchedAtUtc: new Date(closedNow.getTime() - 19 * 60_000).toISOString(),
+  } as unknown as MarketAnnouncementsResponse, closedNow), true);
+  assert.equal(isMarketAnnouncementsSnapshotFresh({
+    ...healthyOpen(0),
+    fetchedAtUtc: new Date(closedNow.getTime() - 20 * 60_000).toISOString(),
+  } as unknown as MarketAnnouncementsResponse, closedNow), false);
 });

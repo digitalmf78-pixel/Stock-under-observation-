@@ -495,3 +495,47 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
   - 82 regression tests passed across 8 focused test suites (`agentEventImpactDirection.test.ts`, `agentEventIngestion.test.ts`, `agentEventCasebook.test.ts`, `agentPriceContext.test.ts`, `agentPriceContextRefresh.test.ts`, `agentCauseAssessmentService.test.ts`, `stockNewsFetcherReliability.test.ts`, `filePersistence.test.ts`).
   - TypeScript typecheck (`npm run typecheck`) and lint (`npm run lint`) pass with 0 errors.
 
+## AI Brain Consolidated Audit / Remediation Branch (2026-12-31)
+
+- Completed one consolidated read-only audit against main `b71e1e29455baf183ff0219ca332b7b7ba9464e2`.
+- Added the detailed finding register at `docs/AI_BRAIN_AUDIT_REGISTER.md` (AIMI-BRAIN-01 through AIMI-BRAIN-10), including root causes, impacts, fixes, regression tests, and operational blockers.
+- A fresh remediation branch `audit/ai-brain-consolidated-fixes` contains code-level fixes and regression coverage for latest-ledger selection/snapshot reads, explicit symbol truncation, fail-closed evidence provenance, EQ-only Advisor Brain history, lightweight risk refresh without Gemini, numeric grounding of Gemini prose, SQL brief hydration cadence, and EOD dispatch error visibility.
+- The same-session scheduled 08:00/16:00 cycle issue remains operationally pending because the existing GitHub workflow executes runtime work and commits state to main, conflicting with the current source-only GitHub policy. No schedule or workflow was changed.
+- No scanner/trading rules, Deep View behavior, portfolio constraints, or automatic order behavior changed.
+- No merge, deployment, AI Studio sync, or publish performed. Exact-head CI and focused regression results are pending.
+
+- Post-CI source review found and corrected two edge cases before considering the branch verified: (1) Gemini numeric grounding now reads only typed numeric quantitative fields and ignores date/URL/symbol/ID strings; (2) the cached coordinator path now preserves all valid Scanner symbols until the Forecast Context builder applies its explicit 60-symbol cap and PARTIAL status. Regression tests cover both. These follow-up commits require a new exact-head CI run; the earlier passing CI is not evidence for the new head.
+
+
+## AI Brain Continued Integration Audit (2026-12-31, PR #236)
+
+- Extended the consolidated defect register from AIMI-BRAIN-15 to AIMI-BRAIN-21. All findings are recorded with affected paths, root cause, impact, remediation, and regression-test expectations in `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- `AIMI-BRAIN-16`: lightweight six-hour risk refresh now preserves the same-session Gemini daily brief instead of replacing it with deterministic fallback prose; added regression coverage.
+- `AIMI-BRAIN-17`: Sector Watch now distinguishes a valid empty announcements snapshot from missing/unavailable coverage. Legacy snapshots without coverage metadata normalize to `UNKNOWN`; coverage status is projected to Gemini.
+- `AIMI-BRAIN-18`: Gemini institutional context now includes signed FII/DII net-flow values and their fetch timestamp, not only the aggregate regime status.
+- `AIMI-BRAIN-19`: Gemini numeric-claim validation preserves leading minus signs, so negative returns and signed flow values are matched against signed quantitative evidence.
+- `AIMI-BRAIN-20`: confirmed pending scheduling defect. The scheduled morning and EOD runs share session-date idempotency and Telegram digest keys; explicit MORNING/EOD cycle identity is required before both cycles can be delivered independently. No workflow or scheduler behavior was changed.
+- `AIMI-BRAIN-21`: Catalyst Sidecar cache reads now enforce the existing five-minute TTL, reject future/invalid timestamps as fresh, and propagate `CACHED_STALE` to item and by-symbol views; added regression coverage.
+- Exact-head CI and Frozen Replay for the latest source/docs head are pending at the time of this entry. Previous exact-head commit `3f16f079bb1573da0be3df36d339c547f2cca1f9` passed CI and focused audits, but that result does not verify later changes.
+- Remaining operational blockers: MORNING/EOD cycle identity, durable scheduled execution/recovery, and persistent multi-host runtime. The current coordinator also does not yet provide full global macro/geopolitical narrative and broad Casebook evidence to Gemini; these are capability gaps to review separately and not implemented as unapproved feature expansion.
+- No Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or auto-order behavior changed. No merge, deploy, AI Studio sync, or publish performed.
+
+
+## AIMI-BRAIN-20 cycle identity remediation (verification pending)
+- Added explicit `MORNING`, `EOD`, and `MANUAL` cycle identity from scheduled workflow through CLI, coordinator, persisted Brain Brief, and Telegram digest.
+- Persisted bounded per-cycle report snapshots (`cycleReports`) and independent completion/delivery keys, so a late/missed Morning run does not overwrite or suppress the EOD report for the same session. Telegram keys now include cycle type and headings identify the report cycle.
+- Kept six-hour risk refresh outside report-cycle completion and preserved the current-session Telegram delivery marker during refresh. Legacy digest compatibility is scoped to the current session only, so an earlier-format digest cannot suppress a different cycle when newer cycle markers exist for other dates.
+- Added regression tests for EOD-then-Morning same-session recovery, same-cycle retry idempotency, independent Telegram digest delivery, and refresh isolation/state preservation.
+- Source commits: `ef7563b29325b42eadfaa16db506f1c6d9702446`, `e2e83d7c47218785f41d1db1901584e27368d3f5`, `1f8988a3326050e41c6b4a2fdc0a2ee4f4e1356a`, `fbe21356b0964fd4baee48199ff5dd8e2f89acab`, `48c27f68be02a5ab4e403a457c106ecba72c6fd8`, `b348e2cd0167aae9164754bcbc44fe36d866e575`.
+- Verification: latest exact-head CI is pending; no claim of test pass until the final head completes. No merge, deploy, AI Studio sync, or publish.
+
+
+## AIMI consolidated remediation — exact-head verification (2026-12-31)
+
+- Final verified source head: `3a804c6a92d23e127c2d7caa57578a418e486d58` on PR #236.
+- CI run `52911809291` completed SUCCESS: **1,317 tests passed, 0 failed, 1 skipped** (1,318 total). Typecheck, Lint, Build, and production server-runner verification passed.
+- AIMI-BRAIN-20 same-session Morning/EOD integration tests both passed in both run orders. The six-hour risk-refresh cycle-isolation test passed.
+- Module12 Frozen Replay passed; evidence artifact uploaded as `module12-frozen-replay-evidence` (artifact ID `18308246466`). Focused Dashboard refresh integrity and EMA21 RSI14 audits also passed on this head.
+- AIMI-BRAIN-01 through -21 source remediation is verified at this PR head. This is not a merge or production verification.
+- AIMI-BRAIN-22 through -24 remain explicitly approval-gated and unimplemented. Durable 08:00/16:00 scheduling, true 24/7 execution/recovery, and persistent multi-host locking remain open operational blockers.
+- PR #236 remains open/unmerged. No merge, deploy, AI Studio sync, or publish was performed.
