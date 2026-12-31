@@ -71,6 +71,12 @@ test('fetchCatalystSidecar enforces read-only guardrails, ?refresh=1, PIT date g
   assert.ok(seenUrls[0].includes('refresh=1'));
   assert.equal(getTopCatalystSidecarForSymbol('RELIANCE')?.isBearishWarning, true);
   assert.equal(getTopCatalystSidecarForSymbol('FUTURECO'), null);
+  assert.equal(getCachedCatalystSidecar(nowMs + 4 * 60_000).freshness, 'LIVE');
+  const expiredCache = getCachedCatalystSidecar(nowMs + 5 * 60_000);
+  assert.equal(expiredCache.freshness, 'CACHED_STALE');
+  assert.equal(expiredCache.items[0]?.freshness, 'CACHED_STALE');
+  assert.equal(expiredCache.bySymbol.RELIANCE?.[0]?.freshness, 'CACHED_STALE');
+  assert.equal(getCachedCatalystSidecar(nowMs - 1).freshness, 'CACHED_STALE', 'future-dated cache timestamps fail closed');
 
   // When subsequent refresh fails with 502, fall back to CACHED_STALE with feedErrors
   const failFetch: typeof fetch = async () => new Response('Bad Gateway', { status: 502 });
