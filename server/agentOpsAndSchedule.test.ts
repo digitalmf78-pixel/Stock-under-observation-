@@ -27,7 +27,7 @@ import {
 import { EventEmitter } from 'node:events';
 import { createGracefulShutdown } from './shutdownLifecycle.ts';
 
-test('SQL checkpoint error messages redact connection credentials before logs and status surfaces', () => {
+it('SQL checkpoint error messages redact connection credentials before logs and status surfaces', () => {
   const raw = 'postgresql://user:TopSecretPass@10.0.0.9/db password=hunter2 token=abc123';
   const safe = safeSqlErrorMessage(new Error(raw));
   assert.equal(safe.includes('TopSecretPass'), false);
