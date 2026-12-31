@@ -2,11 +2,22 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   classifyLiveCandlePattern,
+  priorEmaVolumeWindow,
   evaluateLiveCandleEmaSignal,
 } from './liveEmaCandleTracker.ts';
+import { getLastNseTradingSessionDate } from '../src/utils/quoteFreshness.ts';
 import type { LiveStockQuote } from '../src/types/trading.ts';
 
 describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
+  it('ends the volume window before the quote session on both live and archived data', () => {
+    const sessions = ['2026-12-11'];
+    while (sessions.length < 20) sessions.unshift(getLastNseTradingSessionDate(sessions[0]));
+    const before = priorEmaVolumeWindow(sessions, '2026-12-14');
+    assert.deepEqual([...before], sessions);
+    assert.deepEqual(priorEmaVolumeWindow([...sessions, '2026-12-14'], '2026-12-14'), before);
+    assert.equal(priorEmaVolumeWindow(sessions.slice(0, -1), '2026-12-14').size, 0);
+  });
+
   it('Classifies candlestick patterns accurately', () => {
     // Bullish hammer / support wick rejection
     const hammer = classifyLiveCandlePattern({
@@ -57,7 +68,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '11:45:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T11:45:00Z',
-      marketTimestampSec: 1776000000,
+      marketTimestampSec: Date.parse('2026-12-14T11:45:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -116,7 +127,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '10:15:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T10:15:00Z',
-      marketTimestampSec: 1776000000,
+      marketTimestampSec: Date.parse('2026-12-14T10:15:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -168,6 +179,30 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       eodClose: 196, prevClose: 196, ema21: 200, ema44: 198,
       isLiveMarket: true, dateOverride: new Date('2026-12-14T06:00:00Z'),
     };
+    const observed = { ...quote, marketDateIst: '2026-12-14', lastUpdated: '2026-12-14T05:55:00Z' };
+    const volumeInputs = { ...base, eodRvol: 4, avg20dVolume: 1_000_000 };
+    for (const invalidVolume of [null, -1, NaN, Infinity]) {
+      const missing = evaluateLiveCandleEmaSignal({
+        ...volumeInputs, quote: { ...observed, volume: invalidVolume },
+      });
+      assert.equal(missing?.rvolConfirmationStatus, 'WAIT_VOLUME');
+      assert.equal(missing.liveVolumePace.projectedRvol, null);
+      assert.equal(missing.liveQuote.volume, null);
+      assert.notEqual(missing.antiTrapVerdict, 'VERIFIED_SAFE');
+    }
+    const noBaseline = evaluateLiveCandleEmaSignal({ ...volumeInputs, avg20dVolume: null, quote: observed });
+    assert.equal(noBaseline?.rvolConfirmationStatus, 'WAIT_VOLUME');
+    const zero = evaluateLiveCandleEmaSignal({ ...volumeInputs, quote: { ...observed, volume: 0 } });
+    assert.equal(zero?.liveVolumePace.projectedRvol, 0);
+    const expired = evaluateLiveCandleEmaSignal({
+      ...volumeInputs, quote: { ...observed, lastUpdated: '2026-12-14T05:40:00Z' },
+    });
+    assert.equal(expired?.liveVolumePace.projectedRvol, null);
+    const partialClose = evaluateLiveCandleEmaSignal({
+      ...volumeInputs, isLiveMarket: false, dateOverride: new Date('2026-12-14T11:00:00Z'),
+      quote: { ...observed, isLive: false, isMarketClosed: true, marketState: 'CLOSED' },
+    });
+    assert.equal(partialClose?.rvolConfirmationStatus, 'WAIT_VOLUME');
     const valid = evaluateLiveCandleEmaSignal({ ...base, quote });
     assert.ok(valid?.livePriceCrossEma21);
     assert.ok(valid?.livePriceCrossEma44);
@@ -210,7 +245,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '13:30:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T13:30:00Z',
-      marketTimestampSec: 1776000000,
+      marketTimestampSec: Date.parse('2026-12-14T13:30:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -262,7 +297,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '11:30:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T06:00:00Z',
-      marketTimestampSec: 1797228000,
+      marketTimestampSec: Date.parse('2026-12-14T06:00:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -285,8 +320,8 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       avgTurnover20DCr: 30,
       delivPer: 61,
       deliveryCategory: 'A_AND_B',
-      eodVolume: 1_000_000,
-      eodRvol: 1.0, // avg20dVolume = 1,000,000
+      avg20dVolume: 1_000_000,
+      eodRvol: 1.0,
       eodClose: 304,
       prevClose: 304,
       ema21: 300,
@@ -320,7 +355,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '15:30:00',
       marketState: 'CLOSED',
       lastUpdated: '2026-12-14T10:00:00Z',
-      marketTimestampSec: 1797242400,
+      marketTimestampSec: Date.parse('2026-12-14T10:00:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: false,
@@ -342,7 +377,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       operatingCashFlowInr: 1000e7,
       avgTurnover20DCr: 20,
       delivPer: 42,
-      eodVolume: 1_000_000,
+      avg20dVolume: 1_000_000,
       eodRvol: 1.0,
       eodClose: 197,
       prevClose: 197,
@@ -376,7 +411,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '15:30:00',
       marketState: 'CLOSED',
       lastUpdated: '2026-12-14T10:00:00Z',
-      marketTimestampSec: 1797242400,
+      marketTimestampSec: Date.parse('2026-12-14T10:00:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: false,
@@ -398,7 +433,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       operatingCashFlowInr: 1000e7,
       avgTurnover20DCr: 30,
       delivPer: 38,
-      eodVolume: 1_000_000,
+      avg20dVolume: 1_000_000,
       eodRvol: 1.0,
       eodClose: 308,
       prevClose: 308,
@@ -432,7 +467,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '09:25:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T03:55:00Z',
-      marketTimestampSec: 1797220500,
+      marketTimestampSec: Date.parse('2026-12-14T03:55:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -455,7 +490,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       avgTurnover20DCr: 30,
       delivPer: 61,
       deliveryCategory: 'A_AND_B',
-      eodVolume: 1_000_000,
+      avg20dVolume: 1_000_000,
       eodRvol: 1.0,
       eodClose: 304,
       prevClose: 304,
@@ -489,7 +524,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '11:30:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T06:00:00Z',
-      marketTimestampSec: 1797228000,
+      marketTimestampSec: Date.parse('2026-12-14T06:00:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -512,7 +547,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       avgTurnover20DCr: 850,
       delivPer: 62,
       deliveryCategory: 'A_AND_B',
-      eodVolume: 1_000_000,
+      avg20dVolume: 1_000_000,
       eodRvol: 1.0,
       eodClose: 505,
       prevClose: 505,
@@ -551,7 +586,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '11:30:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T06:00:00Z',
-      marketTimestampSec: 1797228000,
+      marketTimestampSec: Date.parse('2026-12-14T06:00:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,
@@ -574,7 +609,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       avgTurnover20DCr: 150,
       delivPer: 60,
       deliveryCategory: 'A_AND_B',
-      eodVolume: 1_000_000,
+      avg20dVolume: 1_000_000,
       eodRvol: 1.0,
       eodClose: 303,
       prevClose: 303,
@@ -607,7 +642,7 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
       marketTimeIst: '11:30:00',
       marketState: 'REGULAR',
       lastUpdated: '2026-12-14T06:00:00Z',
-      marketTimestampSec: 1797228000,
+      marketTimestampSec: Date.parse('2026-12-14T06:00:00Z') / 1000,
       marketDateIst: '2026-12-14',
       systemDateIst: '2026-12-14',
       isLive: true,

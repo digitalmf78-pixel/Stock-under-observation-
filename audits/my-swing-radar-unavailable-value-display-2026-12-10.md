@@ -31,3 +31,11 @@ The shortlist accepted any available price, including cached or expired quotes, 
 - The Radar cards and local price alerts now validate the symbol, exchange observation time, provider freshness flag and current session. The open page rechecks stored observations every 30 seconds and on visibility changes. Only current pre-open indications are eligible for the pre-open display. An expired quote falls back to the displayed EOD price.
 - The projected RVOL uses observed share volume and the time of the quote. The denominator is the mean of all 20 completed NSE sessions through the immediately preceding EOD for the same series. A missing session, conflicting volume or stale archive makes the baseline unavailable. A genuine zero volume remains a measured value.
 - Focused tests cover expiry, the pre-open boundary, missing volume, zero volume, missing baseline, duplicate-date conflicts and series isolation. Scope is the My Swing Radar shortlist. Published UI verification after Studio sync remains open.
+
+## 31 December 2026 — Live EMA Candle Tracker volume confirmation
+
+The Live EMA tracker and its panel had independent EOD fallbacks. Missing quote volume could be replaced by the previous Bhavcopy volume, and a missing projection could be replaced by the previous EOD RVOL in both scoring and display. The denominator could also be inferred from rounded RVOL or rupee turnover.
+
+The tracker now uses measured share volume for the same series over the 20 market sessions immediately before the quote date. A session already archived for the quote date is excluded. Open-session pacing uses the observation time. A closing snapshot needs a timestamp at or after the regular close for full-session volume confirmation. Missing evidence leaves the volume check at WAIT_VOLUME. A reported zero remains measurable.
+
+Regression coverage includes missing, invalid and zero volume, missing baseline, an expired tick, an incomplete closing snapshot, and the prior-session window. The local dependency set lacked drizzle-orm, so the exact-head GitHub CI is the verification source. Published Studio behaviour remains unverified.

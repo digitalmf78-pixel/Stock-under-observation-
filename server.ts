@@ -1801,6 +1801,8 @@ export async function createExpressApp(
       const sectorName = typeof req.query.sector === 'string' && req.query.sector.trim() ? req.query.sector.trim() : null;
 
       const result = await scanLiveSwingRadarEmaSignals({
+        marketSessionDates: nsePipeline.getTradingSessionDates(),
+        historyForSymbol: symbol => nsePipeline.getHistoryForSymbol(symbol),
         screenerRows: nsePipeline.getAllScreenerRows(),
         fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
         sectorSentiment: nsePipeline.getOverview().sectorSentiment,

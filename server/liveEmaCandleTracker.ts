@@ -1,4 +1,5 @@
 import type {
+  DailyBhavRow,
   DeliveryCategory,
   FundamentalProfile,
   LiveBullishSectorSummary,
@@ -15,15 +16,17 @@ import {
   getMetricOrSecondary,
   selectLiquidSwingUniverse,
 } from './fundamentalVault.ts';
+import { radarVolumeBaseline } from './swingRadarEngine.ts';
 import { isDeliveryABCategory } from './funnelClassifier.ts';
 import { applyLiveQuoteFreshness } from './paperTradeStore.ts';
 import {
   computeTimeAdjustedVolumePace,
   getIndianMarketSessionInfo,
+  radarQuoteTime,
   type MarketSessionInfo,
   type VolumePaceResult,
 } from '../src/utils/swingRadarLivePace.ts';
-import { evaluateQuoteFreshness } from '../src/utils/quoteFreshness.ts';
+import { evaluateQuoteFreshness, getLastNseTradingSessionDate } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { getTelegramAlertsMode, sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
 
@@ -201,6 +204,12 @@ export function classifyLiveCandlePattern(params: {
   return 'NORMAL';
 }
 
+export function priorEmaVolumeWindow(sessions: readonly string[], quoteDate: string): Set<string> {
+  const prior = getLastNseTradingSessionDate(quoteDate);
+  const end = sessions.indexOf(prior);
+  return new Set(sessions.slice(Math.max(0, end - 19), end + 1));
+}
+
 export function evaluateLiveCandleEmaSignal(params: {
   symbol: string;
   companyName: string;
@@ -215,7 +224,7 @@ export function evaluateLiveCandleEmaSignal(params: {
   deliveryCategory?: DeliveryCategory | null;
   delivQtyRatio?: number | null;
   upDownVolRatio10d?: number | null;
-  eodVolume?: number | null;
+  avg20dVolume?: number | null;
   eodRvol?: number | null;
   eodClose: number;
   prevClose: number;
@@ -247,7 +256,7 @@ export function evaluateLiveCandleEmaSignal(params: {
     deliveryCategory = null,
     delivQtyRatio = null,
     upDownVolRatio10d = null,
-    eodVolume = null,
+    avg20dVolume = null,
     eodRvol = null,
     eodClose,
     prevClose,
@@ -311,7 +320,8 @@ export function evaluateLiveCandleEmaSignal(params: {
   const dayOpen = quote.dayOpen;
   const dayHigh = quote.dayHigh;
   const dayLow = quote.dayLow;
-  const volume = available && typeof quote?.volume === 'number' ? quote.volume : null;
+  const volume = typeof quote.volume === 'number' && Number.isFinite(quote.volume) && quote.volume >= 0
+    ? quote.volume : null;
   const changePct = available && typeof quote?.changePct === 'number' ? quote.changePct : 0;
   const marketTimeIst = quote?.marketTimeIst || '';
   const isStale = Boolean(quote?.isStale);
@@ -443,30 +453,26 @@ export function evaluateLiveCandleEmaSignal(params: {
   const rewardRiskRatio = round2((suggestedTarget1 - suggestedEntry) / riskAmount);
 
   // --- LIVE RVOL VOLUME CONFIRMATION & 6-POINT ANTI-FAKE-TRAP VERIFICATION ---
-  const avg20dVolume =
-    typeof eodVolume === 'number' &&
-    Number.isFinite(eodVolume) &&
-    eodVolume > 0 &&
-    typeof eodRvol === 'number' &&
-    Number.isFinite(eodRvol) &&
-    eodRvol > 0
-      ? Math.round(eodVolume / eodRvol)
-      : typeof avgTurnover20DCr === 'number' && Number.isFinite(avgTurnover20DCr) && avgTurnover20DCr > 0 && eodClose > 0
-        ? Math.round((avgTurnover20DCr * 1e7) / eodClose)
-        : null;
-
-  const effectiveLiveVolume = available && volume !== null ? volume : eodVolume;
+  const now = dateOverride ?? new Date();
+  let paceTime = radarQuoteTime(quote, symbol, now);
+  if (!isLiveMarket && quote.isMarketClosed) {
+    const freshness = evaluateQuoteFreshness({ ...quote, marketTimeUnixSec: quote.marketTimestampSec, now });
+    const observed = freshness.quoteTimestampIso ? new Date(freshness.quoteTimestampIso) : null;
+    // A partial-session snapshot must not become a full-day total after the market closes.
+    if (observed && !freshness.isStale && freshness.quoteDateIst === quote.marketDateIst &&
+        getIndianMarketSessionInfo(observed).timeIst >= '15:30') paceTime = observed;
+  }
   const liveVolumePace = computeTimeAdjustedVolumePace({
-    liveVolume: effectiveLiveVolume,
+    liveVolume: paceTime ? volume : null,
     avg20dVolume,
-    dateOverride,
+    dateOverride: paceTime ?? now,
   });
 
   const candleRange = dayHigh - dayLow;
   const liveClv =
     candleRange > 0.01 ? round2(Math.max(0, Math.min(1, (livePrice - dayLow) / candleRange))) : null;
 
-  const effectiveRvol = liveVolumePace.projectedRvol ?? eodRvol ?? null;
+  const effectiveRvol = liveVolumePace.projectedRvol;
   const isCrossTrigger =
     primaryLiveTrigger === 'LIVE_21_EMA_CROSS' || primaryLiveTrigger === 'LIVE_44_EMA_CROSS';
   const isRetestOrPullbackTrigger =
@@ -937,6 +943,8 @@ function isSectorBullish(meta: { regime: SectorSentimentItem['regime']; rrgQuadr
 }
 
 export async function scanLiveSwingRadarEmaSignals(params: {
+  marketSessionDates: readonly string[];
+  historyForSymbol: (symbol: string) => readonly DailyBhavRow[];
   screenerRows: ReadonlyArray<ScreenerRow>;
   fundamentalsBySymbol: Map<string, FundamentalProfile>;
   sectorSentiment?: ReadonlyArray<SectorSentimentItem>;
@@ -1196,7 +1204,10 @@ export async function scanLiveSwingRadarEmaSignals(params: {
       deliveryCategory: row.deliveryCategory,
       delivQtyRatio: row.delivQtyRatio,
       upDownVolRatio10d: row.upDownVolRatio10d,
-      eodVolume: row.volume,
+      avg20dVolume: quote?.marketDateIst
+        ? radarVolumeBaseline(params.historyForSymbol(sym), row.series,
+            priorEmaVolumeWindow(params.marketSessionDates, quote.marketDateIst))
+        : null,
       eodRvol: row.rvol,
       eodClose: row.closePrice,
       prevClose: row.prevClose ?? row.closePrice,
