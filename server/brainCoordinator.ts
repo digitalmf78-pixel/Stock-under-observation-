@@ -973,7 +973,7 @@ function collectGeminiNumericEvidence(
   // Only typed numeric fields with quantitative semantics may ground prose.
   // Never mine arbitrary text, dates, URLs, symbols, or identifiers for numbers.
   const quantitativeKey =
-    /(?:count|pct|percent|rate|score|factor|probability|outcome|sampleSize|effectiveSampleSize|horizonSessions|sessions|days|return|price|volume|turnover|rvol|ratio|lowerPct|upperPct|brierScore|expectedCalibrationErrorPct)/i.test(key);
+    /(?:count|pct|percent|rate|score|factor|probability|outcome|sampleSize|effectiveSampleSize|horizonSessions|sessions|days|return|price|volume|turnover|rvol|ratio|lowerPct|upperPct|brierScore|expectedCalibrationErrorPct|fiiNetCr|diiNetCr)/i.test(key);
   if (typeof value === 'number' && Number.isFinite(value) && quantitativeKey) {
     const normalized = String(value);
     allValues.add(normalized);
@@ -1005,7 +1005,7 @@ export function validateGeminiBriefNumericClaims(raw: string, evidence: unknown)
   const allValues = new Set<string>();
   const percentageValues = new Set<string>();
   collectGeminiNumericEvidence(evidence, '', allValues, percentageValues);
-  const numericTokens = normalized.match(/\b\d[\d,]*(?:\.\d+)?(?:%|\s+percent\b)?/gi) ?? [];
+  const numericTokens = normalized.match(/-?\b\d[\d,]*(?:\.\d+)?(?:%|\s+percent\b)?/gi) ?? [];
   for (const token of numericTokens) {
     const isPercentage = /%|percent/i.test(token);
     const value = token.replace(/%|percent/gi, '').replace(/,/g, '').trim();
@@ -1685,6 +1685,9 @@ async function runSilentBrainCoordinatorUnlocked(
           bulkDealProvenance: instRes.snapshot.bulkDealProvenance,
           bulkDealIsTruncated: Boolean(instRes.snapshot.bulkDealIsTruncated),
           fiiDiiStatus: instRes.snapshot.fiiDiiStatus,
+          fiiNetCr: instRes.snapshot.fiiNetCr ?? 'UNAVAILABLE',
+          diiNetCr: instRes.snapshot.diiNetCr ?? 'UNAVAILABLE',
+          fiiDiiFetchedAtUtc: instRes.snapshot.fiiDiiFetchedAtUtc ?? 'UNAVAILABLE',
         },
         volatilityBreakout: {
           overallHoldRatePct: volRes.snapshot.overallHoldRatePct ?? 'UNAVAILABLE',
