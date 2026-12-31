@@ -4681,6 +4681,8 @@ export async function startServer() {
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
   let startupTimer: ReturnType<typeof setTimeout> | null = null;
   let startupQueuePromise: Promise<void> | null = null;
+  let startupShutdownRequested = false;
+  let pendingStartupFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4701,8 +4703,10 @@ export async function startServer() {
         } catch (err) {
           console.error('Startup dataset warmup error:', (err as Error).message);
         }
+        if (startupShutdownRequested) return;
 
         await sleep(3000);
+        if (startupShutdownRequested) return;
 
         // Sequential startup catchup: GitHub archive + NSE Bhavcopy + 30D Bulk/Block + Quote Calendar + Deferred Fundamental Collector
         try {
@@ -4793,10 +4797,9 @@ export async function startServer() {
           await syncNseBulkBlockDeals(refIso);
 
           let startupFundRefreshDirty = false;
-          let pendingFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
           const scheduleDeferredFundRefresh = () => {
             startupFundRefreshDirty = true;
-            if (pendingFundRefreshTimer) return;
+            if (pendingStartupFundRefreshTimer) return;
             const pollAndRun = () => {
               pendingFundRefreshTimer = null;
               if (getCollectionJobStatus().running) {
@@ -4869,6 +4872,7 @@ export async function startServer() {
         } catch (err) {
           console.error('Startup background sync warning:', (err as Error).message);
         }
+        if (startupShutdownRequested) return;
 
         try {
           const hydration = await hydrateAllAimiStoresFromSql();
@@ -4907,6 +4911,7 @@ export async function startServer() {
             summary: `Startup SQL hydration fell back to local stores (${safeErr}).`,
           });
         }
+        if (startupShutdownRequested) return;
 
         try {
           await hydrateScheduleCatchupFromSql();
@@ -4923,6 +4928,7 @@ export async function startServer() {
             summary: `Startup schedule catch-up failed (${safeErr}).`,
           });
         }
+        if (startupShutdownRequested) return;
 
         const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (schedulerEnabled && !agentFeedScheduler) {
@@ -5080,6 +5086,11 @@ export async function startServer() {
   const shutdownController = createGracefulShutdown({
     signalSource: process,
     cancelPendingStartup: () => {
+      startupShutdownRequested = true;
+      if (pendingStartupFundRefreshTimer) {
+        clearTimeout(pendingStartupFundRefreshTimer);
+        pendingStartupFundRefreshTimer = null;
+      }
       if (startupTimer) {
         clearTimeout(startupTimer);
         startupTimer = null;
