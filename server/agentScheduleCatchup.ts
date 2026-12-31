@@ -70,6 +70,7 @@ export interface AgentScheduleCatchupDeps {
     trigger: ScheduleCatchupTrigger;
   }) => Promise<unknown>;
   alertEmitter?: Pick<typeof agentOpsAlert, 'emitAlert'>;
+  runCoordinator?: typeof runSilentBrainCoordinator;
 }
 
 export const AGENT_SCHEDULE_CATCHUP_WORKER_NAME = 'agent_schedule_catchup';
@@ -220,13 +221,15 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
   const statePath = deps.statePath ?? DEFAULT_AGENT_SCHEDULE_CATCHUP_STATE_PATH;
   const now = deps.now ?? (() => new Date());
   const alertEmitter = deps.alertEmitter ?? agentOpsAlert;
+  const runCoordinator = deps.runCoordinator ?? runSilentBrainCoordinator;
   const runWindow =
     deps.runWindow ??
     (({ window, force }) =>
-      runSilentBrainCoordinator({
+      runCoordinator({
         force: Boolean(force),
+        cycleType: window,
         sendTelegram: window === 'EOD' || Boolean(force),
-        refreshRiskWatch: window === 'MORNING',
+        refreshRiskWatch: false,
       }));
 
   const getSqlStore = (): WorkerCheckpointSqlPort<AgentScheduleCatchupState> | null =>
@@ -237,7 +240,11 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
       deps.sqlStore,
     );
 
-  let inFlight: Promise<ScheduleCatchupResult> | null = null;
+  // Serialize, rather than coalesce, requests so another window cannot inherit this result.
+  let requestQueue: Promise<void> = Promise.resolve();
+  // Protect this process after execution succeeds but both checkpoint stores fail.
+  // This guard cannot survive restart; that residual risk is reported to operations.
+  const checkpointUncertainKeys = new Set<string>();
 
   function readLocalState(): AgentScheduleCatchupState {
     return readJsonSafe(statePath, emptyAgentScheduleCatchupState(), {
@@ -300,6 +307,14 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
             sessionDateIst: parts.dateIso,
             status: 'ALREADY_RAN',
           });
+          continue;
+        }
+
+        const executionKey = `${parts.dateIso}|${win}`;
+        if (checkpointUncertainKeys.has(executionKey)) {
+          const safeErr = 'Prior execution completed but checkpoint persistence failed; automatic replay is blocked in this process.';
+          errCount += 1;
+          outcomes.push({ window: win, sessionDateIst: parts.dateIso, status: 'ERROR', error: safeErr });
           continue;
         }
 
@@ -377,14 +392,29 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
           });
         }
 
-        await writeWorkerStateSqlFirst({
-          workerLabel: AGENT_SCHEDULE_CATCHUP_WORKER_NAME,
-          statePath,
-          state: currentState,
-          meta: extractMeta(currentState),
-          validate: isValidAgentScheduleCatchupState,
-          sqlStore,
-        });
+        try {
+          await writeWorkerStateSqlFirst({
+            workerLabel: AGENT_SCHEDULE_CATCHUP_WORKER_NAME,
+            statePath,
+            state: currentState,
+            meta: extractMeta(currentState),
+            validate: isValidAgentScheduleCatchupState,
+            sqlStore,
+          });
+        } catch (error) {
+          const latestOutcome = outcomes[outcomes.length - 1];
+          const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+          if (latestOutcome?.window === win && latestOutcome.status === 'RAN') {
+            checkpointUncertainKeys.add(`${parts.dateIso}|${win}`);
+          }
+          await alertEmitter.emitAlert({
+            worker: AGENT_SCHEDULE_CATCHUP_WORKER_NAME,
+            kind: 'CHECKPOINT_WRITE_FAILURE',
+            reasonCode: `${win}_CHECKPOINT_FAILED`,
+            summary: `${win} execution/checkpoint state is uncertain after persistence failure (${safeErr}).`,
+          });
+          throw new Error(`${win} checkpoint persistence failed after execution: ${safeErr}`);
+        }
       }
 
       if (!dirty) {
@@ -416,13 +446,9 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
       trigger?: ScheduleCatchupTrigger;
     } = {},
   ): Promise<ScheduleCatchupResult> {
-    if (inFlight) {
-      return inFlight;
-    }
-    inFlight = runCatchupInternal(options).finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    const scheduled = requestQueue.then(() => runCatchupInternal(options));
+    requestQueue = scheduled.then(() => undefined, () => undefined);
+    return scheduled;
   }
 
   function getStatus(): AgentScheduleCatchupState {

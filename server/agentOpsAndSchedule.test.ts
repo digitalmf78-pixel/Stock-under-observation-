@@ -18,7 +18,11 @@ import {
   getIstDateParts,
   type AgentScheduleCatchupState,
 } from './agentScheduleCatchup.ts';
-import type { WorkerCheckpointSqlPort } from './workerCheckpointSql.ts';
+import {
+  reconcileWorkerCheckpointSqlFirst,
+  writeWorkerStateSqlFirst,
+  type WorkerCheckpointSqlPort,
+} from './workerCheckpointSql.ts';
 
 function makeMemoryCheckpointPort<T extends object>() {
   let stored: T | null = null;
@@ -379,6 +383,136 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
       assert.equal(failRes.outcomes[0]?.status, 'ERROR');
       assert.equal(failRes.state.lastMorningSessionDate, null);
       assert.deepEqual(alerts, ['agent_schedule_catchup:MORNING_FAILED']);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('routes the default MORNING catch-up through a persisted MORNING Brain cycle, not risk-refresh-only mode', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-morning-default-'));
+    const calls: Array<{ cycleType?: string; refreshRiskWatch?: boolean }> = [];
+    const catchup = createAgentScheduleCatchup({
+      statePath: path.join(tmpDir, 'state.json'),
+      now: () => new Date('2026-12-30T02:35:00.000Z'),
+      runCoordinator: async (options) => {
+        calls.push(options ?? {});
+        return {} as Awaited<ReturnType<typeof import('./brainCoordinator.ts').runSilentBrainCoordinator>>;
+      },
+    });
+    try {
+      const result = await catchup.runCatchup({ window: 'MORNING', trigger: 'STARTUP' });
+      assert.equal(result.outcomes[0]?.status, 'RAN');
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.cycleType, 'MORNING');
+      assert.equal(calls[0]?.refreshRiskWatch, false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('serializes overlapping MORNING and EOD requests without dropping either window', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-catchup-queue-'));
+    const executed: string[] = [];
+    let releaseMorning!: () => void;
+    let morningStarted!: () => void;
+    const started = new Promise<void>((resolve) => { morningStarted = resolve; });
+    const gate = new Promise<void>((resolve) => { releaseMorning = resolve; });
+    const catchup = createAgentScheduleCatchup({
+      statePath: path.join(tmpDir, 'state.json'),
+      now: () => new Date('2026-12-30T10:35:00.000Z'),
+      runWindow: async ({ window }) => {
+        executed.push(window);
+        if (window === 'MORNING') {
+          morningStarted();
+          await gate;
+        }
+      },
+    });
+    try {
+      const morning = catchup.runCatchup({ window: 'MORNING', force: true });
+      await started;
+      const eod = catchup.runCatchup({ window: 'EOD', force: true });
+      releaseMorning();
+      const [morningResult, eodResult] = await Promise.all([morning, eod]);
+      assert.equal(morningResult.outcomes[0]?.window, 'MORNING');
+      assert.equal(eodResult.outcomes[0]?.window, 'EOD');
+      assert.deepEqual(executed, ['MORNING', 'EOD']);
+    } finally {
+      releaseMorning();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('surfaces dual checkpoint failure and blocks an unsafe same-process replay', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-checkpoint-fail-'));
+    const blocker = path.join(tmpDir, 'not-a-directory');
+    fs.writeFileSync(blocker, 'block');
+    const statePath = path.join(blocker, 'state.json');
+    let executions = 0;
+    const alerts: string[] = [];
+    const sqlStore: WorkerCheckpointSqlPort<AgentScheduleCatchupState> = {
+      async read() { return null; },
+      async write() { throw new Error('SQL checkpoint unavailable'); },
+    };
+    const catchup = createAgentScheduleCatchup({
+      statePath,
+      sqlStore,
+      now: () => new Date('2026-12-30T02:35:00.000Z'),
+      runWindow: async () => { executions += 1; },
+      alertEmitter: {
+        async emitAlert(payload) {
+          alerts.push(payload.reasonCode);
+          return { sent: false, throttled: false };
+        },
+      },
+    });
+    try {
+      await assert.rejects(catchup.runCatchup({ window: 'MORNING' }), /checkpoint persistence failed after execution/i);
+      assert.equal(executions, 1);
+      const retry = await catchup.runCatchup({ window: 'MORNING' });
+      assert.equal(retry.outcomes[0]?.status, 'ERROR');
+      assert.equal(executions, 1);
+      assert.deepEqual(alerts, ['MORNING_CHECKPOINT_FAILED']);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('restores SQL checkpoint state on restart after SQL succeeds but local JSON persistence fails', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-sql-hydrate-'));
+    const blocker = path.join(tmpDir, 'not-a-directory');
+    fs.writeFileSync(blocker, 'block');
+    const state = { value: 7 };
+    let sqlState: typeof state | null = null;
+    const sqlStore: WorkerCheckpointSqlPort<typeof state> = {
+      async read() { return sqlState ? structuredClone(sqlState) : null; },
+      async write(next) { sqlState = structuredClone(next); },
+    };
+    const valid = (value: unknown): value is typeof state =>
+      Boolean(value && typeof value === 'object' && Number.isInteger((value as { value?: unknown }).value));
+    try {
+      await assert.rejects(writeWorkerStateSqlFirst({
+        workerLabel: 'test_worker',
+        statePath: path.join(blocker, 'state.json'),
+        state,
+        meta: { lastSessionDate: null, lastStatus: 'SUCCESS', lastError: null, lastStartedAt: null, lastCompletedAt: null },
+        validate: valid,
+        sqlStore,
+      }));
+      assert.deepEqual(sqlState, state);
+      const restoredPath = path.join(tmpDir, 'restored.json');
+      const hydrated = await reconcileWorkerCheckpointSqlFirst({
+        workerLabel: 'test_worker',
+        statePath: restoredPath,
+        emptyState: () => ({ value: 0 }),
+        validate: valid,
+        sqlStore,
+        extractMeta: () => ({ lastSessionDate: null, lastStatus: 'SUCCESS', lastError: null, lastStartedAt: null, lastCompletedAt: null }),
+        compareFreshness: (a, b) => a.value - b.value,
+        hasData: (value) => value.value > 0,
+      });
+      assert.equal(hydrated.hydration.status, 'SQL_HYDRATED');
+      assert.deepEqual(JSON.parse(fs.readFileSync(restoredPath, 'utf8')), state);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

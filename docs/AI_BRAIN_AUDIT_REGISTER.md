@@ -79,3 +79,18 @@ Guardrails: read-only research only; no Scanner selection/ranking, T1/T2/T3, Del
 - Findings AIMI-BRAIN-01 through -21 have source remediation on this PR branch and are covered by the successful exact-head suite. This is branch verification only, not merge/deployment verification.
 - AIMI-BRAIN-22 through -24 remain approval-gated and intentionally unimplemented. Durable 08:00/16:00 scheduling, true 24/7 execution/recovery, and multi-host durable locking remain operational blockers; this CI does not prove those runtime properties.
 - PR #236 remains open and unmerged. No deployment, AI Studio sync, or publish performed.
+
+
+## AI Brain — consolidated follow-up findings (2026-12-31)
+
+| ID | Severity | Finding / root cause | Required remediation | Regression evidence / status |
+|---|---|---|---|---|
+| AIMI-BRAIN-25 | HIGH | `server/agentScheduleCatchup.ts` default MORNING handler invoked risk-refresh-only mode without `cycleType: 'MORNING'`; catch-up could record completion without generating the Morning report. | Default handler now passes requested cycle type and runs the full coordinator cycle. | Added injectable coordinator seam and regression test asserting MORNING cycle invocation. Pending exact-head CI. |
+| AIMI-BRAIN-26 | HIGH | One global in-flight Promise caused a concurrent request for another window to receive the first window's result and never execute. | Requests are serialized in a queue instead of coalesced. | Added overlapping MORNING/EOD regression test. Pending exact-head CI. |
+| AIMI-BRAIN-27 | HIGH | Startup background queue Promise was discarded; shutdown did not wait for startup hydration/catch-up. | Retain startup timer/Promise; cancel not-yet-started work and allow active startup queue up to 8 seconds before bounded shutdown. | Source change; process-signal integration test remains pending. |
+| AIMI-BRAIN-28 | OPERATIONAL LIMITATION | `withFileLock()` is process-local and cannot serialize two independent server instances. | Requires a shared/distributed lock and deployment-level validation. | Not implemented; existing durable-runtime blocker remains open. |
+| AIMI-BRAIN-29 | HIGH / DELIVERY SEMANTICS | Telegram may accept a digest before Brain Brief SQL/local persistence completes. Crash in this interval creates ambiguous delivery; sender and DB do not share an atomic transaction/idempotency key. | Explicitly choose at-most-once (possible missed digest) or at-least-once (possible duplicate digest) outbox semantics. | Not silently changed; remains open pending delivery policy decision. |
+| AIMI-BRAIN-30 | TEST GAP | SQL-success/local-JSON-failure recovery lacked a direct restart hydration regression. | Verify SQL state hydrates a fresh local checkpoint after local write failure. | Added direct regression test. Pending exact-head CI. |
+| AIMI-BRAIN-31 | HIGH | If SQL and local checkpoint writes both fail after a window executes, catch-up previously lacked a clear durable-state boundary and could replay in-process. | Surface checkpoint failure, alert, and block automatic same-process replay for that uncertain window. | Added dual-write failure regression. Cross-restart duplicate risk remains without durable shared locking/checkpoint. |
+
+Implementation preserves scanner selection, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, and existing Deep View behavior. No new market-facing feature was added.

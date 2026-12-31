@@ -4678,12 +4678,16 @@ export async function startServer() {
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
+  let startupTimer: ReturnType<typeof setTimeout> | null = null;
+  let startupQueuePromise: Promise<void> | null = null;
+  let shutdownPromise: Promise<void> | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
     // Single sequential background queue after port 3000 binds so heavy tasks never overlap and spike VmHWM
-    setTimeout(() => {
-      void (async () => {
+    startupTimer = setTimeout(() => {
+      startupTimer = null;
+      startupQueuePromise = (async () => {
         const rootDir = process.cwd();
         const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
         let preLoadGithubSyncRan = false;
@@ -5063,6 +5067,9 @@ export async function startServer() {
           }
         }
       })();
+      void startupQueuePromise.catch((error) => {
+        console.error('Startup queue escaped its guarded stages:', error instanceof Error ? error.message : error);
+      });
     }, 150);
   });
 
@@ -5071,6 +5078,11 @@ export async function startServer() {
   });
 
   const shutdown = () => {
+    if (shutdownPromise) return;
+    if (startupTimer) {
+      clearTimeout(startupTimer);
+      startupTimer = null;
+    }
     agentFeedScheduler?.stop();
     agentFeedScheduler = null;
     agentEventConsumerScheduler?.stop();
@@ -5082,12 +5094,21 @@ export async function startServer() {
     agentPriceContextRefreshScheduler?.stop();
     agentPriceContextRefreshScheduler = null;
     const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
-    void Promise.resolve(vite ? vite.close() : undefined)
-      .catch(() => undefined)
-      .finally(() => {
-        httpServer.close(() => process.exit(0));
-        setTimeout(() => process.exit(0), 1500).unref();
-      });
+    shutdownPromise = (async () => {
+      if (startupQueuePromise) {
+        await Promise.race([
+          startupQueuePromise.catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
+        ]);
+      }
+      await Promise.resolve(vite ? vite.close() : undefined).catch(() => undefined);
+      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      process.exit(0);
+    })().catch((error) => {
+      console.error('Graceful shutdown error:', error instanceof Error ? error.message : error);
+      process.exit(1);
+    });
+    setTimeout(() => process.exit(0), 10_000).unref();
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
