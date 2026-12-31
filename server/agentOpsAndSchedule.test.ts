@@ -437,6 +437,31 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
       assert.equal(morningResult.outcomes[0]?.window, 'MORNING');
       assert.equal(eodResult.outcomes[0]?.window, 'EOD');
       assert.deepEqual(executed, ['MORNING', 'EOD']);
+
+      const reverseExecuted: string[] = [];
+      let releaseEod!: () => void;
+      let eodStarted!: () => void;
+      const reverseStarted = new Promise<void>((resolve) => { eodStarted = resolve; });
+      const reverseGate = new Promise<void>((resolve) => { releaseEod = resolve; });
+      const reverse = createAgentScheduleCatchup({
+        statePath: path.join(tmpDir, 'reverse-state.json'),
+        now: () => new Date('2026-12-30T10:35:00.000Z'),
+        runWindow: async ({ window }) => {
+          reverseExecuted.push(window);
+          if (window === 'EOD') {
+            eodStarted();
+            await reverseGate;
+          }
+        },
+      });
+      const eodFirst = reverse.runCatchup({ window: 'EOD', force: true });
+      await reverseStarted;
+      const morningSecond = reverse.runCatchup({ window: 'MORNING', force: true });
+      releaseEod();
+      const [eodFirstResult, morningSecondResult] = await Promise.all([eodFirst, morningSecond]);
+      assert.equal(eodFirstResult.outcomes[0]?.window, 'EOD');
+      assert.equal(morningSecondResult.outcomes[0]?.window, 'MORNING');
+      assert.deepEqual(reverseExecuted, ['EOD', 'MORNING']);
     } finally {
       releaseMorning();
       fs.rmSync(tmpDir, { recursive: true, force: true });
