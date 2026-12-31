@@ -21,7 +21,7 @@ import {
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiBriefNumericClaims } from './brainCoordinator.ts';
+import { loadCachedBrainBrief, normalizeBrainForecastSymbols, runSilentBrainCoordinator, validateGeminiBriefNumericClaims } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -2578,4 +2578,13 @@ test('Gemini numeric grounding ignores numeric-looking dates, URLs, and identifi
   assert.equal(validateGeminiBriefNumericClaims('The sample count is 98765.', evidence), null);
   assert.equal(validateGeminiBriefNumericClaims('The sample count is 12.', evidence), 'The sample count is 12.');
   assert.equal(validateGeminiBriefNumericClaims('The win rate is 60%.', evidence), 'The win rate is 60%.');
+});
+
+
+test('Brain symbol normalization preserves the full deduplicated Scanner universe before the context cap', () => {
+  const symbols = Array.from({ length: 61 }, (_, index) => `SYM${String(index + 1).padStart(2, '0')}`);
+  const normalized = normalizeBrainForecastSymbols([...symbols, ' sym01 ', 'bad symbol']);
+  assert.equal(normalized.length, 61);
+  assert.equal(normalized[0], 'SYM01');
+  assert.equal(normalized[60], 'SYM61');
 });
