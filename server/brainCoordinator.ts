@@ -1891,7 +1891,8 @@ async function runSilentBrainCoordinatorUnlocked(
 
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
   let lastTelegramDigestCycleKey = previousBrief.lastTelegramDigestCycleKey ?? null;
-  const legacyEodDigestAlreadySent = cycleType === 'EOD' && telegramDigestCycleKeys.length === 0 &&
+  const hasCycleDigestForSession = telegramDigestCycleKeys.some((key) => key.startsWith(`${sessionDate}|`));
+  const legacyEodDigestAlreadySent = cycleType === 'EOD' && !hasCycleDigestForSession &&
     lastTelegramDigestSessionDate === sessionDate && previousBrief.telegramDigestSent;
   let telegramDigestSent = refreshRiskWatch
     ? Boolean(sessionDate && lastTelegramDigestSessionDate === sessionDate && previousBrief.telegramDigestSent)
