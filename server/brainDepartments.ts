@@ -890,7 +890,7 @@ export function runSectorWatchDesk(params: {
     .slice()
     .sort((a, b) => compareNullableDesc(a.primaryChangePct, b.primaryChangePct));
   const topSectors = sorted.slice(0, 4);
-  const laggingSectors = sorted.slice(-4).reverse();
+  const laggingSectors = sorted.slice(topSectors.length).slice(-4).reverse();
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
   const announcementAsOfDate = (params.announcementAsOfDate || sessionDate).trim();
