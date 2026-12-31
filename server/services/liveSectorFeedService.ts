@@ -16,6 +16,7 @@ import {
   radarQuoteTime,
   getIndianMarketSessionInfo,
 } from '../../src/utils/swingRadarLivePace.ts';
+import { DEFAULT_MAX_QUOTE_AGE_MINUTES, extractQuoteTimestamp, getLastNseTradingSessionDate } from '../../src/utils/quoteFreshness.ts';
 import { sectorConstituentObservation, type SectorVolumeHistory } from './sectorConstituentQuote.ts';
 
 let sharedNseIndicesClient: NSEClient | null = null;
@@ -68,6 +69,8 @@ export function getCachedLiveSectorRotationSnapshot(now = new Date()): LiveSecto
 interface RawNseIndexRow {
   index?: string;
   indexSymbol?: string;
+  timestamp?: string;
+  lastUpdateTime?: string;
   last?: number | string;
   previousClose?: number | string;
   percentChange?: number | string;
@@ -87,42 +90,67 @@ function toFinite(val: unknown): number | null {
   return null;
 }
 
-async function fetchNseIndicesMap(): Promise<Map<string, RawNseIndexRow>> {
-  const out = new Map<string, RawNseIndexRow>();
-  try {
-    const client = getNseIndicesClient();
-    const raw = await Promise.race([
-      client.listIndices(),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
-    ]);
-    const list: RawNseIndexRow[] = Array.isArray(raw)
-      ? raw
-      : raw && Array.isArray((raw as { data?: unknown }).data)
-        ? ((raw as { data: RawNseIndexRow[] }).data)
-        : [];
-    for (const row of list) {
-      const name = String(row.index || row.indexSymbol || '').trim().toUpperCase();
-      if (name) {
-        out.set(name, row);
-      }
-    }
-  } catch {
-    // Graceful fallback handled by Yahoo index quotes
-  }
-  return out;
-}
-
-async function fetchYahooIndexSnapshot(
-  yahooSymbol: string
-): Promise<{
-  lastPrice: number | null;
+interface IndexSnapshot {
+  lastPrice: number;
   prevClose: number | null;
   changePct: number | null;
   openPrice: number | null;
   highPrice: number | null;
   lowPrice: number | null;
-  marketDateIst: string | null;
-} | null> {
+  marketDateIst: string;
+}
+
+function indexSessionDate(timestamp: string | number | undefined, now: Date): string | null {
+  const parsed = extractQuoteTimestamp({ lastUpdated: timestamp });
+  if (!parsed.hasTimeComponent || parsed.timestampMs === null || !Number.isFinite(parsed.timestampMs) ||
+      parsed.timestampMs > now.getTime()) return null;
+  const current = getIndianMarketSessionInfo(now);
+  const observed = getIndianMarketSessionInfo(new Date(parsed.timestampMs));
+  if (current.isOpen || current.isPreMarket) {
+    const age = now.getTime() - parsed.timestampMs;
+    return observed.sessionDateIst === current.sessionDateIst && observed.sessionWindow === current.sessionWindow &&
+      age <= DEFAULT_MAX_QUOTE_AGE_MINUTES * 60000 ? observed.sessionDateIst : null;
+  }
+  const expected = current.isPostMarket && !current.isWeekend && !current.isHoliday
+    ? current.sessionDateIst : getLastNseTradingSessionDate(current.sessionDateIst);
+  return observed.sessionDateIst === expected && observed.timeIst >= '15:30' ? expected : null;
+}
+
+function preferNseIndex(nse: IndexSnapshot | undefined, yahoo: IndexSnapshot | null | undefined) {
+  if (!nse || (nse.changePct === null && yahoo && yahoo.changePct !== null)) return yahoo;
+  return nse;
+}
+
+async function fetchNseIndicesMap(now: Date): Promise<Map<string, IndexSnapshot>> {
+  const out = new Map<string, IndexSnapshot>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const raw = await Promise.race([
+      getNseIndicesClient().listIndices(),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 6500); }),
+    ]);
+    const list: RawNseIndexRow[] = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+    for (const row of list) {
+      if (!row) continue;
+      const name = String(row.index || row.indexSymbol || '').trim().toUpperCase();
+      const lastPrice = toFinite(row.last);
+      const marketDateIst = indexSessionDate(row.timestamp ?? row.lastUpdateTime ?? raw.timestamp, now);
+      if (!name || lastPrice === null || lastPrice <= 0 || !marketDateIst) continue;
+      const prevClose = toFinite(row.previousClose);
+      const changePct = toFinite(row.percentChange) ?? (prevClose !== null && prevClose > 0
+        ? Number(((lastPrice / prevClose - 1) * 100).toFixed(2)) : null);
+      out.set(name, { marketDateIst, lastPrice, prevClose, changePct, openPrice: toFinite(row.open),
+        highPrice: toFinite(row.high), lowPrice: toFinite(row.low) });
+    }
+  } catch {
+    // Missing or unusable NSE indices fall back to independently dated Yahoo quotes.
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
+async function fetchYahooIndexSnapshot(yahooSymbol: string, now: Date): Promise<IndexSnapshot | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
@@ -140,6 +168,7 @@ async function fetchYahooIndexSnapshot(
         chart?: {
           result?: Array<{
             meta?: {
+              symbol?: string;
               regularMarketPrice?: number;
               chartPreviousClose?: number;
               previousClose?: number;
@@ -152,7 +181,8 @@ async function fetchYahooIndexSnapshot(
         };
       };
       const meta = json?.chart?.result?.[0]?.meta;
-      if (!meta || typeof meta.regularMarketPrice !== 'number' || !Number.isFinite(meta.regularMarketPrice)) {
+      if (!meta || (meta.symbol && meta.symbol !== yahooSymbol) || typeof meta.regularMarketPrice !== 'number' ||
+          !Number.isFinite(meta.regularMarketPrice) || meta.regularMarketPrice <= 0) {
         return null;
       }
       const lastPrice = Number(meta.regularMarketPrice.toFixed(2));
@@ -165,10 +195,8 @@ async function fetchYahooIndexSnapshot(
         prevClose !== null && prevClose > 0
           ? Number((((lastPrice - prevClose) / prevClose) * 100).toFixed(2))
           : null;
-      const marketDateIst =
-        typeof meta.regularMarketTime === 'number'
-          ? new Date(meta.regularMarketTime * 1000 + 5.5 * 3600_000).toISOString().slice(0, 10)
-          : null;
+      const marketDateIst = indexSessionDate(meta.regularMarketTime, now);
+      if (!marketDateIst) return null;
 
       return {
         lastPrice,
@@ -229,14 +257,15 @@ export async function getLiveSectorRotationDashboard(params: {
 
   const run = async (): Promise<LiveSectorRotationResponse> => {
     const [nseIndicesMap, niftyYahooFallback] = await Promise.all([
-      fetchNseIndicesMap(),
-      fetchYahooIndexSnapshot('^NSEI'),
+      fetchNseIndicesMap(now),
+      fetchYahooIndexSnapshot('^NSEI', now),
     ]);
 
     const nseNifty = nseIndicesMap.get('NIFTY 50');
-    const niftyLast = toFinite(nseNifty?.last) ?? niftyYahooFallback?.lastPrice ?? null;
-    const niftyChg = toFinite(nseNifty?.percentChange) ?? niftyYahooFallback?.changePct ?? null;
-    const niftySource = nseNifty ? 'NSE_ALL_INDICES' : niftyYahooFallback ? 'YAHOO_INDEX' : 'UNAVAILABLE';
+    const nifty = preferNseIndex(nseNifty, niftyYahooFallback);
+    const niftyLast = nifty?.lastPrice ?? null;
+    const niftyChg = nifty?.changePct ?? null;
+    const niftySource = !nifty ? 'UNAVAILABLE' : nifty === nseNifty ? 'NSE_ALL_INDICES' : 'YAHOO_INDEX';
 
     // Select top liquid stocks per sector (up to 48 total symbols for safe, fast batch live quote lookup)
     const rowsBySector = new Map<string, ScreenerRow[]>();
@@ -272,12 +301,12 @@ export async function getLiveSectorRotationDashboard(params: {
     const neededYahooIndices = new Map<string, string>();
     for (const secItem of maxSectorsToSample) {
       const mapping = mapSectorToNseIndex(secItem.sector);
-      if (mapping && !nseIndicesMap.has(mapping.indexName.toUpperCase())) {
+      if (mapping && nseIndicesMap.get(mapping.indexName.toUpperCase())?.changePct == null) {
         neededYahooIndices.set(mapping.indexName, mapping.yahooSymbol);
       }
     }
     for (const y of YAHOO_INDEX_TARGETS) {
-      if (!nseIndicesMap.has(y.indexName.toUpperCase()) && !neededYahooIndices.has(y.indexName)) {
+      if (nseIndicesMap.get(y.indexName.toUpperCase())?.changePct == null && !neededYahooIndices.has(y.indexName)) {
         neededYahooIndices.set(y.indexName, y.yahooSymbol);
       }
     }
@@ -288,7 +317,7 @@ export async function getLiveSectorRotationDashboard(params: {
         : Promise.resolve({} as Record<string, LiveStockQuote>),
       Promise.all(
         Array.from(neededYahooIndices.entries()).map(async ([idxName, ySym]) => {
-          const snap = await fetchYahooIndexSnapshot(ySym);
+          const snap = await fetchYahooIndexSnapshot(ySym, now);
           return [idxName.toUpperCase(), snap] as const;
         })
       ),
@@ -330,7 +359,7 @@ export async function getLiveSectorRotationDashboard(params: {
     }
 
     const yahooIdxMap = new Map(yahooIndicesEntries);
-    let lastMarketDateIst: string | null = niftyYahooFallback?.marketDateIst ?? null;
+    let lastMarketDateIst: string | null = nifty?.marketDateIst ?? null;
 
     const sessions = params.volumeHistory.getTradingSessionDates();
     const items: LiveSectorIndexItem[] = [];
@@ -340,15 +369,10 @@ export async function getLiveSectorRotationDashboard(params: {
       const nseIdx = nseIndicesMap.get(idxKey);
       const yIdx = yahooIdxMap.get(idxKey);
 
-      const indexLast = toFinite(nseIdx?.last) ?? yIdx?.lastPrice ?? null;
-      const indexPrev = toFinite(nseIdx?.previousClose) ?? yIdx?.prevClose ?? null;
-      const indexChg = toFinite(nseIdx?.percentChange) ?? yIdx?.changePct ?? null;
-      const indexOpen = toFinite(nseIdx?.open) ?? yIdx?.openPrice ?? null;
-      const indexHigh = toFinite(nseIdx?.high) ?? yIdx?.highPrice ?? null;
-      const indexLow = toFinite(nseIdx?.low) ?? yIdx?.lowPrice ?? null;
-      if (!lastMarketDateIst && yIdx?.marketDateIst) {
-        lastMarketDateIst = yIdx.marketDateIst;
-      }
+      const index = preferNseIndex(nseIdx, yIdx);
+      const indexLast = index?.lastPrice ?? null;
+      const indexChg = index?.changePct ?? null;
+      lastMarketDateIst ??= index?.marketDateIst ?? null;
 
       const pool = sectorStocksTarget.get(secItem.sector) ?? [];
       let chgSum = 0;
@@ -401,11 +425,8 @@ export async function getLiveSectorRotationDashboard(params: {
           ? Number((primaryChange - niftyChg).toFixed(2))
           : null;
 
-      const indexSource: LiveSectorIndexItem['source'] = nseIdx
-        ? 'NSE_ALL_INDICES'
-        : yIdx
-          ? 'YAHOO_SECTOR_INDEX'
-          : 'UNAVAILABLE';
+      const indexSource: LiveSectorIndexItem['source'] = !index
+        ? 'UNAVAILABLE' : index === nseIdx ? 'NSE_ALL_INDICES' : 'YAHOO_SECTOR_INDEX';
       const available = indexLast !== null || chgCount > 0;
 
       // Live Sector Leader Score combines live relative strength vs Nifty + breadth + pace RVOL + EOD score
@@ -430,11 +451,11 @@ export async function getLiveSectorRotationDashboard(params: {
         source: indexSource,
         available,
         lastPrice: indexLast,
-        prevClose: indexPrev,
+        prevClose: index?.prevClose ?? null,
         changePct: indexChg,
-        openPrice: indexOpen,
-        highPrice: indexHigh,
-        lowPrice: indexLow,
+        openPrice: index?.openPrice ?? null,
+        highPrice: index?.highPrice ?? null,
+        lowPrice: index?.lowPrice ?? null,
         relativeToNiftyPct,
         universeLiveAvgChangePct,
         universeLiveAdvancers: adv,
@@ -482,7 +503,7 @@ export async function getLiveSectorRotationDashboard(params: {
       sessionLabel,
       isMarketLive: session.isOpen || session.isPreMarket,
       fetchedAtUtc: now.toISOString(),
-      lastMarketDateIst: lastMarketDateIst ?? (session.sessionDateIst || null),
+      lastMarketDateIst,
       nifty50: {
         available: niftyLast !== null,
         lastPrice: niftyLast,
