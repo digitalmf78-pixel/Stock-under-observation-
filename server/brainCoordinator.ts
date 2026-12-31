@@ -985,6 +985,7 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   if (options?.refreshRiskWatch) {
     const [sectorResult, announcementsResult] = await Promise.allSettled([
       getLiveSectorRotationDashboard({
+        volumeHistory: nsePipeline,
         sectorSentiment: overview.sectorSentiment ?? [],
         screenerRows,
         forceRefresh: true,

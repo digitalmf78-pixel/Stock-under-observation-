@@ -1146,6 +1146,7 @@ export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['se
     const live: LiveSectorRotationResponse = await withTimeout(
       () =>
         getLiveSectorRotationDashboard({
+          volumeHistory: nsePipeline,
           sectorSentiment: overview.sectorSentiment,
           screenerRows,
           forceRefresh: false,
