@@ -1252,7 +1252,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
-  const cycleKey = sessionDate ? `${sessionDate}|${cycleType}` : '';
+  const cycleKey = sessionDate && !refreshRiskWatch ? `${sessionDate}|${cycleType}` : '';
   const completedCycleKeys = [...(previousBrief.completedCycleKeys ?? [])];
   const telegramDigestCycleKeys = [...(previousBrief.telegramDigestCycleKeys ?? [])];
   const forecastSymbols = normalizeBrainForecastSymbols(
@@ -1894,7 +1894,7 @@ async function runSilentBrainCoordinatorUnlocked(
   const legacyEodDigestAlreadySent = cycleType === 'EOD' && telegramDigestCycleKeys.length === 0 &&
     lastTelegramDigestSessionDate === sessionDate && previousBrief.telegramDigestSent;
   let telegramDigestSent = Boolean(cycleKey && (telegramDigestCycleKeys.includes(cycleKey) || legacyEodDigestAlreadySent));
-  const shouldSendTelegram = options?.sendTelegram !== false && Boolean(sessionDate) &&
+  const shouldSendTelegram = !refreshRiskWatch && options?.sendTelegram !== false && Boolean(sessionDate) &&
     !telegramDigestCycleKeys.includes(cycleKey) && !legacyEodDigestAlreadySent;
 
   if (shouldSendTelegram) {

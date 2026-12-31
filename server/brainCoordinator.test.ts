@@ -459,6 +459,21 @@ test('EOD then morning on the same session retain independent persisted cycle re
   } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
 });
 
+
+test('six-hour risk refresh does not claim or persist a MORNING/EOD report cycle', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-cycle-'));
+  try {
+    const refreshed = await runSilentBrainCoordinator(
+      { refreshRiskWatch: true, sendTelegram: false },
+      { brainDir: tmpDir, apiKey: '', loadInputs: async () => makeSampleInputs('2026-12-18') },
+    );
+    assert.deepEqual(refreshed.completedCycleKeys, []);
+    assert.deepEqual(refreshed.telegramDigestCycleKeys, []);
+    assert.deepEqual(refreshed.cycleReports, []);
+    assert.equal(refreshed.lastProcessedCycleKey, null);
+  } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+});
+
 test('server.ts has live runtime callers wired for brainCoordinator (zero dead code)', () => {
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
