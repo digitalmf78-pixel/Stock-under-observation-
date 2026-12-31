@@ -2588,3 +2588,28 @@ test('Brain symbol normalization preserves the full deduplicated Scanner univers
   assert.equal(normalized[0], 'SYM01');
   assert.equal(normalized[60], 'SYM61');
 });
+
+
+test('Sector Watch does not duplicate leading sectors into the lagging list when coverage is small', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sector-disjoint-'));
+  try {
+    const result = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [
+        { sector: 'Strong', stockCount: 5, breadthPct: 80, avgDeliveryPct: 65, avgChangePct: 2, regime: 'BULLISH' },
+        { sector: 'Flat', stockCount: 5, breadthPct: 50, avgDeliveryPct: 50, avgChangePct: 0, regime: 'NEUTRAL' },
+        { sector: 'Weak', stockCount: 5, breadthPct: 20, avgDeliveryPct: 40, avgChangePct: -2, regime: 'BEARISH' },
+      ] as unknown as BrainDeskInputs['eodSectorSentiment'],
+      announcementsSnapshot: null,
+      brainDir: tmpDir,
+    });
+    const leaders = result.snapshot.topSectors.map((item) => item.sector);
+    const laggards = result.snapshot.laggingSectors.map((item) => item.sector);
+    assert.deepEqual(leaders, ['Strong', 'Flat', 'Weak']);
+    assert.deepEqual(laggards, []);
+    assert.equal(laggards.some((sector) => leaders.includes(sector)), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
