@@ -1350,6 +1350,38 @@ test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent nor
     }),
     -42.5
   );
+  assert.equal(
+    computeSignedBulkDealValueCr({
+      exchange: 'BSE',
+      dealType: 'BLOCK',
+      date: '2026-12-18',
+      symbol: 'INFY',
+      clientName: 'FUND',
+      buySell: 'BUY' as 'BUY',
+      quantity: 0,
+      tradePrice: 1500,
+      valueCr: 4.5,
+      verificationStatus: 'VERIFIED',
+    }),
+    4.5,
+    'invalid zero quantity must fall back to the valid supplied deal value'
+  );
+  assert.equal(
+    computeSignedBulkDealValueCr({
+      exchange: 'NSE',
+      dealType: 'BULK',
+      date: '2026-12-18',
+      symbol: 'INFY',
+      clientName: 'FUND',
+      buySell: 'BUY' as 'BUY',
+      quantity: -100000,
+      tradePrice: 1500,
+      valueCr: null as unknown as number,
+      verificationStatus: 'VERIFIED',
+    }),
+    null,
+    'negative quantity must not invert a buy deal into a negative value'
+  );
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-norm-'));
   try {
