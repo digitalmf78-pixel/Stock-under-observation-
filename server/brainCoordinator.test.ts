@@ -474,6 +474,25 @@ test('six-hour risk refresh does not claim or persist a MORNING/EOD report cycle
   } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
 });
 
+
+test('six-hour refresh preserves the existing daily digest delivery marker', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-digest-'));
+  try {
+    const deps = {
+      brainDir: tmpDir,
+      apiKey: '',
+      loadInputs: async () => makeSampleInputs('2026-12-18'),
+      telegramSender: async () => true,
+    };
+    const daily = await runSilentBrainCoordinator({ cycleType: 'EOD', sendTelegram: true }, deps);
+    const refreshed = await runSilentBrainCoordinator({ refreshRiskWatch: true, sendTelegram: false }, deps);
+    assert.equal(daily.telegramDigestSent, true);
+    assert.equal(refreshed.telegramDigestSent, true);
+    assert.deepEqual(refreshed.telegramDigestCycleKeys, daily.telegramDigestCycleKeys);
+    assert.deepEqual(refreshed.cycleReports, daily.cycleReports);
+  } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
+});
+
 test('server.ts has live runtime callers wired for brainCoordinator (zero dead code)', () => {
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
