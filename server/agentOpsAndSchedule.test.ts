@@ -23,6 +23,8 @@ import {
   writeWorkerStateSqlFirst,
   type WorkerCheckpointSqlPort,
 } from './workerCheckpointSql.ts';
+import { EventEmitter } from 'node:events';
+import { createGracefulShutdown } from './shutdownLifecycle.ts';
 
 function makeMemoryCheckpointPort<T extends object>() {
   let stored: T | null = null;
@@ -636,5 +638,73 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     assert.equal(workflow.includes("cron: '30 2 * * 1-5'"), true);
     assert.equal(workflow.includes("cron: '20 3 * * 1-5'"), false);
     assert.equal(workflow.includes('08:00 IST = 02:30 UTC'), true);
+  });
+});
+
+ 
+describe('Graceful server shutdown lifecycle', () => {
+  it('handles SIGTERM and SIGINT idempotently, drains startup, stops schedulers, and closes resources', async () => {
+    const signals = new EventEmitter();
+    const calls: string[] = [];
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => { calls.push('cancel-startup'); },
+      stopSchedulers: () => { calls.push('stop-schedulers'); },
+      getStartupQueue: () => Promise.resolve(),
+      closeVite: async () => { calls.push('close-vite'); },
+      closeHttpServer: async () => { calls.push('close-http'); },
+      exit: (code) => { calls.push('exit'); exitCode = code; },
+      startupDrainTimeoutMs: 25,
+      hardTimeoutMs: 250,
+    });
+    controller.install();
+    controller.install();
+    signals.emit('SIGTERM');
+    signals.emit('SIGINT');
+    await controller.shutdown();
+    assert.equal(exitCode, 0);
+    assert.deepEqual(calls, ['cancel-startup', 'stop-schedulers', 'close-vite', 'close-http', 'exit']);
+  });
+
+  it('continues bounded shutdown when startup queue never settles', async () => {
+    const signals = new EventEmitter();
+    const calls: string[] = [];
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => { calls.push('cancel'); },
+      stopSchedulers: () => { calls.push('stop'); },
+      getStartupQueue: () => new Promise<void>(() => undefined),
+      closeVite: async () => { calls.push('vite'); },
+      closeHttpServer: async () => { calls.push('http'); },
+      exit: (code) => { calls.push('exit'); exitCode = code; },
+      startupDrainTimeoutMs: 5,
+      hardTimeoutMs: 250,
+    });
+    controller.install();
+    signals.emit('SIGTERM');
+    await controller.shutdown();
+    assert.equal(exitCode, 0);
+    assert.deepEqual(calls, ['cancel', 'stop', 'vite', 'http', 'exit']);
+  });
+
+  it('uses the hard deadline if HTTP close never settles', async () => {
+    const signals = new EventEmitter();
+    let exitCode: number | null = null;
+    const controller = createGracefulShutdown({
+      signalSource: signals,
+      cancelPendingStartup: () => undefined,
+      stopSchedulers: () => undefined,
+      getStartupQueue: () => null,
+      closeVite: async () => undefined,
+      closeHttpServer: () => new Promise<void>(() => undefined),
+      exit: (code) => { exitCode = code; },
+      hardTimeoutMs: 5,
+    });
+    controller.install();
+    signals.emit('SIGTERM');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    assert.equal(exitCode, 0);
   });
 });

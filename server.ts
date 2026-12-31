@@ -27,6 +27,7 @@ import {
   runMissedScheduleCatchup,
 } from './server/agentScheduleCatchup.ts';
 import { withFileLock } from './server/filePersistence.ts';
+import { createGracefulShutdown } from './server/shutdownLifecycle.ts';
 import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
@@ -4680,7 +4681,6 @@ export async function startServer() {
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
   let startupTimer: ReturnType<typeof setTimeout> | null = null;
   let startupQueuePromise: Promise<void> | null = null;
-  let shutdownPromise: Promise<void> | null = null;
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -5077,41 +5077,38 @@ export async function startServer() {
     console.error('HTTP server bind/runtime error:', err);
   });
 
-  const shutdown = () => {
-    if (shutdownPromise) return;
-    if (startupTimer) {
-      clearTimeout(startupTimer);
-      startupTimer = null;
-    }
-    agentFeedScheduler?.stop();
-    agentFeedScheduler = null;
-    agentEventConsumerScheduler?.stop();
-    agentEventConsumerScheduler = null;
-    agentForecastLifecycleScheduler?.stop();
-    agentForecastLifecycleScheduler = null;
-    agentForecastGenerationScheduler?.stop();
-    agentForecastGenerationScheduler = null;
-    agentPriceContextRefreshScheduler?.stop();
-    agentPriceContextRefreshScheduler = null;
-    const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
-    shutdownPromise = (async () => {
-      if (startupQueuePromise) {
-        await Promise.race([
-          startupQueuePromise.catch(() => undefined),
-          new Promise<void>((resolve) => setTimeout(resolve, 8_000)),
-        ]);
+  const shutdownController = createGracefulShutdown({
+    signalSource: process,
+    cancelPendingStartup: () => {
+      if (startupTimer) {
+        clearTimeout(startupTimer);
+        startupTimer = null;
       }
-      await Promise.resolve(vite ? vite.close() : undefined).catch(() => undefined);
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
-      process.exit(0);
-    })().catch((error) => {
-      console.error('Graceful shutdown error:', error instanceof Error ? error.message : error);
-      process.exit(1);
-    });
-    setTimeout(() => process.exit(0), 10_000).unref();
-  };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+    },
+    stopSchedulers: () => {
+      agentFeedScheduler?.stop();
+      agentFeedScheduler = null;
+      agentEventConsumerScheduler?.stop();
+      agentEventConsumerScheduler = null;
+      agentForecastLifecycleScheduler?.stop();
+      agentForecastLifecycleScheduler = null;
+      agentForecastGenerationScheduler?.stop();
+      agentForecastGenerationScheduler = null;
+      agentPriceContextRefreshScheduler?.stop();
+      agentPriceContextRefreshScheduler = null;
+    },
+    getStartupQueue: () => startupQueuePromise,
+    closeVite: async () => {
+      const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
+      if (vite) await vite.close();
+    },
+    closeHttpServer: () => new Promise<void>((resolve) => httpServer.close(() => resolve())),
+    exit: (code) => process.exit(code),
+    onError: (error) => console.error('Graceful shutdown error:', error instanceof Error ? error.message : error),
+    startupDrainTimeoutMs: 8_000,
+    hardTimeoutMs: 10_000,
+  });
+  shutdownController.install();
 }
 
 const isDirectExecution =

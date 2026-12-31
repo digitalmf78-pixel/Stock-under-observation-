@@ -5973,3 +5973,8 @@ This section supersedes older status statements where they conflict with the cur
 - Source changes on branch `audit/ai-brain-consolidated-fixes`, commit `8bf781fb09398a6d83fa6d6376f28e8aafa32cf4`: MORNING default catch-up now invokes a full MORNING coordinator cycle; catch-up requests serialize instead of coalescing unrelated windows; startup queue is tracked and shutdown waits up to 8 seconds; dual checkpoint failure is surfaced/alerted and blocks same-process replay; regression tests added for these paths and SQL-success/local-write-failure hydration.
 - AIMI-BRAIN-28 distributed cross-instance locking remains an operational architecture limitation. AIMI-BRAIN-29 Telegram delivery remains open pending explicit at-most-once vs at-least-once policy; Telegram and DB cannot share an atomic transaction. AIMI-BRAIN-31 cannot guarantee duplicate prevention across process restart if both durable stores fail.
 - Exact-head CI is queued/pending; no verification claim until CI completes. PR remains open/unmerged. No deploy, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — graceful shutdown hardening (2026-12-31)
+- AIMI-BRAIN-27 now uses a testable idempotent SIGTERM/SIGINT shutdown controller. It cancels pending startup, stops schedulers, waits at most 8 seconds for startup work, closes Vite/HTTP, and retains a 10-second hard deadline.
+- Added tests for dual-signal idempotency, unresolved startup work, and HTTP close timeout. Exact-head CI pending.

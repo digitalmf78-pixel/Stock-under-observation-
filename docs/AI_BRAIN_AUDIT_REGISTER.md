@@ -94,3 +94,10 @@ Guardrails: read-only research only; no Scanner selection/ranking, T1/T2/T3, Del
 | AIMI-BRAIN-31 | HIGH | If SQL and local checkpoint writes both fail after a window executes, catch-up previously lacked a clear durable-state boundary and could replay in-process. | Surface checkpoint failure, alert, and block automatic same-process replay for that uncertain window. | Added dual-write failure regression. Cross-restart duplicate risk remains without durable shared locking/checkpoint. |
 
 Implementation preserves scanner selection, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, and existing Deep View behavior. No new market-facing feature was added.
+
+
+### AIMI-BRAIN-27 remediation update — 2026-12-31
+- Extracted signal-driven shutdown into `server/shutdownLifecycle.ts`; SIGTERM/SIGINT share one idempotent controller.
+- Controller cancels a pending startup timer, stops registered schedulers, waits up to 8 seconds for active startup work, clears the drain timer, closes Vite and HTTP, and retains a 10-second hard-exit deadline.
+- Added tests simulating both signals, duplicate installation, startup work that never settles, and an HTTP close that never settles.
+- Exact-head CI pending. This validates shutdown orchestration, not external platform guarantees or multi-host worker recovery.
