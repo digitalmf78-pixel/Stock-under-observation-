@@ -6051,3 +6051,9 @@ This section supersedes older status statements where they conflict with the cur
 - Added **AIMI-BRAIN-42 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: `readDeskJson()` accepts any non-array object and does not validate the five department-specific snapshot schemas. Several runners can treat a malformed object with the current `lastProcessedSessionDate` as a duplicate and skip recomputation. Strategy Discovery checks rulesVersion/expected IDs but not the complete shape.
 - Required consolidated remediation: strict per-department validators, safe backup recovery/rebuild, and malformed-current-date regression tests for all five departments.
 - Confirmed by source inspection of `server/brainDepartments.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — department snapshot recovery fail-closed bypass (2026-12-31)
+- Added **AIMI-BRAIN-43 (HIGH)**: `readJsonSafe()` throws `RECOVERY_REQUIRED` when both primary and backup are invalid, but `readDeskJson()` catches all errors and returns `null`. Department runners can then treat the damaged store as absent and overwrite the primary with a newly generated snapshot, losing previous rolling history instead of surfacing recovery-required.
+- Required consolidated remediation: propagate recovery-required errors, preserve no-overwrite behavior, and test both-corrupt primary/backup for all department loaders/runners while retaining missing-file initialization and valid-backup recovery.
+- Confirmed by tracing `server/brainDepartments.ts` and `server/filePersistence.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
