@@ -5991,3 +5991,9 @@ This section supersedes older status statements where they conflict with the cur
 - Added **AIMI-BRAIN-33**: bounded shutdown waiting alone did not stop an already-running startup queue; it could continue after server closure and later start schedulers or deferred refresh work.
 - `server.ts` now marks startup cancellation, checks the flag between major startup phases and before scheduler creation, and clears the deferred fundamentals refresh timer during shutdown.
 - Exact-head CI is pending for this change and the preceding shutdown cleanup hardening. No merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — SQL error credential redaction (2026-12-31)
+- Added **AIMI-BRAIN-34**: worker checkpoint and Brain Brief SQL errors were passed raw into console warnings and hydration error fields; database driver messages may contain connection URLs, hostnames, usernames, or credential-like values.
+- Reused `sanitizeOpsAlertText()` in worker checkpoint and Brain Brief SQL error helpers, with bounded output. Added regression coverage for PostgreSQL URI, host, password, and token redaction.
+- Exact-head CI pending; no finding is marked fixed until the latest head passes. PR #236 remains open/unmerged; no deploy, Google AI Studio sync, or publish.
