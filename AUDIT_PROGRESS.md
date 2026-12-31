@@ -6122,3 +6122,10 @@ This section supersedes older status statements where they conflict with the cur
 - Required consolidated fix: backfill all trading sessions needed for the configured Logbook window, preserve fail-closed behavior on incomplete archives, and surface expected/stored/missing-session coverage in Logbook/Gemini. Add fresh-store, sparse-key, verified-empty-session and incomplete-archive tests.
 - Campaign lifecycle code and existing tests were traced for trigger, expiry, SL/T1/T2 and shadow-exit paths. No additional independent defect is registered in this pass. PIT historical date clipping of all symbol histories remains an additional edge-case test requirement before final audit closure; no production defect claim is made from that edge case yet.
 - Audit/documentation only; no source code, scanner rules, trading logic, runtime, or publication behavior changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Radar Logbook historical as-of leakage (2026-12-31)
+- Added **AIMI-BRAIN-53 (HIGH)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`.
+- Confirmed: `buildRadarLogbook()` passes an explicit `windowEndDate`, but `evaluateCampaign()` uses the complete per-symbol bar array. Its latest close, elapsed-session counts, entry/exit simulation, and shadow EMA exits can consume bars later than the requested as-of date. In historical replay or when symbol histories are ahead of the chosen end date, later bars can change earlier campaign outcomes and P&L.
+- Required consolidated fix: cap each symbol's usable bars at the validated as-of date and use that bounded series consistently for lifecycle, returns, fixed exits, and shadow exits. Add post-end-date future-bar regression tests and compare against physically truncated history.
+- No source code or trading/scanner rules changed. PR #236 remains open/unmerged; no merge, deployment, Google AI Studio sync, or publish.
