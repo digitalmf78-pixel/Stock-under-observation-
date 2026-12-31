@@ -572,6 +572,59 @@ async function tryEthosIndiaNewsPackage(
   }
 }
 
+export const GOOGLE_NEWS_FALLBACK_MAX_AGE_DAYS = 14;
+
+const EVERGREEN_STOCK_PAGE_PATTERNS: ReadonlyArray<RegExp> = [
+  /\b(?:stock|share)\s+price\s+(?:and|&)\s+chart\b/i,
+  /\bprice\s+(?:and|&)\s+chart\b/i,
+  /\b(?:stock|share)\s+price\s+today(?:\s+live)?\b/i,
+  /\blive\s+(?:stock|share)\s+price\b/i,
+  /\b(?:stock|share)\s+price\s+history\b/i,
+  /\b(?:stock|share)\s+price\s*[-–—|:]\s*(?:nse|bse)\b/i,
+  /\b(?:nse|bse)\s*:\s*[a-z0-9&.-]+(?:\s+stock|\s+share|\s+price|\s+chart|\s*$)/i,
+  /\b(?:stock|share)\s+quote\b/i,
+  /\bcompany\s+profile\b/i,
+  /\bfinancial\s+overview\b/i,
+  /\bmarket\s+cap(?:italization)?\s+and\s+p\/?e\b/i,
+];
+
+export function isEvergreenStockPageHeadline(headline: string, url = ''): boolean {
+  const normalized = headline.replace(/\s+/g, ' ').trim();
+  if (!normalized) return true;
+  if (EVERGREEN_STOCK_PAGE_PATTERNS.some((pattern) => pattern.test(normalized))) {
+    return true;
+  }
+  if (/^([A-Z0-9&.-]{1,20})\s+(?:stock|share)\s+price$/i.test(normalized)) {
+    return true;
+  }
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      if (/\/(?:quote|chart|stock-price|share-price)\/?$/i.test(parsed.pathname)) {
+        return true;
+      }
+    } catch {
+      // Ignore malformed URLs here; URL safety sanitizer handles them separately.
+    }
+  }
+  return false;
+}
+
+export function isGoogleNewsFallbackItemEligible(
+  input: {
+    headline: string;
+    url?: string;
+    dateStatus?: StockLiveNewsItem['dateStatus'];
+    ageDays?: number | null;
+  },
+  maxAgeDays = GOOGLE_NEWS_FALLBACK_MAX_AGE_DAYS
+): boolean {
+  if (isEvergreenStockPageHeadline(input.headline, input.url)) return false;
+  if (input.dateStatus !== 'VERIFIED') return false;
+  if (typeof input.ageDays !== 'number' || !Number.isFinite(input.ageDays)) return false;
+  return input.ageDays >= 0 && input.ageDays <= maxAgeDays;
+}
+
 export interface GoogleNewsFetchResult {
   items: StockLiveNewsItem[];
   status: StockNewsProviderStatus['status'];
@@ -607,6 +660,14 @@ async function fetchSymbolGoogleNewsRss(
       if (!matcher(headline)) continue;
 
       const norm = normalizeDateFields(item.isoDate || item.pubDate);
+      if (!isGoogleNewsFallbackItemEligible({
+        headline,
+        url: item.link || '',
+        dateStatus: norm.dateStatus,
+        ageDays: norm.ageDays,
+      })) {
+        continue;
+      }
       const sourceName = extractedSource || 'Google News India';
       const assessed = assessStockNewsHeadline(headline, {
         source: sourceName,
@@ -880,11 +941,22 @@ export async function fetchStockNews(
       } catch {
         googleRes = { items: [], status: 'FAILED' };
       }
-      const googleItems = googleRes.items;
+      const googleItems = googleRes.items.filter((item) =>
+        isGoogleNewsFallbackItemEligible({
+          headline: item.headline,
+          url: item.url,
+          dateStatus: item.dateStatus,
+          ageDays: item.ageDays,
+        })
+      );
       rawItems.push(...googleItems);
+      const filteredStatus: StockNewsProviderStatus['status'] =
+        googleRes.status === 'SUCCESS_WITH_ITEMS' && googleItems.length === 0
+          ? 'SUCCESS_EMPTY'
+          : googleRes.status;
       googleStatus = {
         provider: 'Google News RSS',
-        status: googleRes.status,
+        status: filteredStatus,
         itemCount: googleItems.length,
         required: true,
         fetchedAtUtc,

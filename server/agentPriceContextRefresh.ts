@@ -255,15 +255,21 @@ export function createAgentPriceContextRefresher(deps: AgentPriceContextRefreshe
           }
 
           const startIndex = Math.min(evidenceIndex, work.length);
+          const evaluatedCache = new Map<string, AgentEventPriceContext>();
           let index = startIndex;
           for (; index < work.length && evaluated < maxEvaluations; index += 1) {
             const current = work[index];
             if (!current) continue;
             try {
-              const context = provider.evaluateEventSymbol({
-                eventId: current.evidence.eventId,
-                eventTimeUtc: current.evidence.eventTimeUtc,
-              }, current.item.scopeKey);
+              const cacheKey = `${current.item.scopeType}:${current.item.scopeKey}:${current.evidence.eventId}`;
+              let context = evaluatedCache.get(cacheKey);
+              if (!context) {
+                context = provider.evaluateEventSymbol({
+                  eventId: current.evidence.eventId,
+                  eventTimeUtc: current.evidence.eventTimeUtc,
+                }, current.item.scopeKey);
+                evaluatedCache.set(cacheKey, context);
+              }
               if (await casebook.attachPriceContext(current.item.caseId, current.evidence.eventId, context)) attached += 1;
             } catch (error) {
               if (errors.length < 20) errors.push(

@@ -477,3 +477,21 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
   - All regression tests ran inside isolated `os.tmpdir()` directories: focused suites (`agentForecastLifecycleWorker.test.ts`, `agentForecastGenerationWorker.test.ts`, `securityAuth.test.ts`, `brainCoordinator.test.ts`), full suite (`npm test` -> `1255/1255` across `115` suites), `npm run typecheck`, `npm run lint`, and `npm run build` passed.
   - Container workspace contains no `.git` repository; workers use instance-local storage and locking (`withFileLock`), so cross-instance Cloud Run durability and 24/7 uninterrupted scheduling are explicitly NOT claimed.
 
+
+## Casebook Data-Integrity Remediation — One Pass (`CB-DATA-01` .. `CB-DATA-08`) (2026-12-30)
+- **Scope & Strict Boundaries:**
+  - Remediated 7 confirmed audit defects (`CB-DATA-01`, `CB-DATA-02`, `CB-DATA-03`, `CB-DATA-04`, `CB-DATA-05`, `CB-DATA-06`, `CB-DATA-08`) across Casebook ingestion, storage, price context, and file persistence.
+  - Strictly preserved all existing Casebook cases, historical event IDs, evidence links, and forecast records (no deletions, no overwriting historical files).
+  - All 4 protected ledgers verified unchanged by SHA-256 hash. Zero changes to Scanner selection/scoring, T1/T2/T3, Delivery A/B, trading formulas, or live databases.
+- **Root Causes & Solutions:**
+  - `CB-DATA-01`: Ingestion dropped upstream `isFresh` and `ageDays`. Implemented `resolveStockNewsFreshness` in `agentEventIngestion.ts`, preserved `isFresh` and `ageDays` on `AgentCaseEvidenceRef`, dynamically evaluated staleness for legacy news older than 7 days, and enforced `DATA_QUALITY` controls in `agentCauseAssessmentService.ts`.
+  - `CB-DATA-02`: Google News RSS fallback lacked recency/headline checks. Enforced `GOOGLE_NEWS_FALLBACK_MAX_AGE_DAYS = 14` and added `isEvergreenStockPageHeadline` in `stockNewsFetcher.ts` to discard ancient quote/chart aggregator pages.
+  - `CB-DATA-03`: Events occurring before the 220-session rolling Bhavcopy archive incorrectly mapped to index 0, causing session drift. Introduced `PRE_ARCHIVE` context status in `agentPriceContext.ts` with `null` session dates and returns.
+  - `CB-DATA-04`: Clustered sibling cases caused 16,717 raw evidence links across 3,126 unique pairs. Deduplicated candidate assessments by `(scopeType, scopeKey, eventId)` prioritizing anchor cases in `agentCauseAssessmentService.ts`, cached evaluations in `agentPriceContextRefresh.ts`, and extended `getStats()` in `agentEventCasebook.ts` to report deduplicated metrics.
+  - `CB-DATA-05`: RSS headlines received directional impact despite unverified source tier. Gated `resolveAgentEventImpactDirection` on source verification; unverified sources fail closed to `UNKNOWN` / `UNAVAILABLE`.
+  - `CB-DATA-06`: `attachEvidence` unconditionally updated `updatedAtUtc` on unchanged sibling cases. Guarded timestamp updates inside `if (evidenceChanged)`.
+  - `CB-DATA-08`: `atomicWriteViaTempRename` lacked byte-count loop verification and pre-rename readback, resulting in corrupted backup files from truncated or appended writes. Replaced with exact byte-count write loops, temporary-file size/readback validation, staged `.bak` promotion, existing `.bak` preservation on invalid primaries, and fail-closed `RECOVERY_REQUIRED` in `filePersistence.ts`.
+- **Verification Evidence:**
+  - 82 regression tests passed across 8 focused test suites (`agentEventImpactDirection.test.ts`, `agentEventIngestion.test.ts`, `agentEventCasebook.test.ts`, `agentPriceContext.test.ts`, `agentPriceContextRefresh.test.ts`, `agentCauseAssessmentService.test.ts`, `stockNewsFetcherReliability.test.ts`, `filePersistence.test.ts`).
+  - TypeScript typecheck (`npm run typecheck`) and lint (`npm run lint`) pass with 0 errors.
+

@@ -231,28 +231,83 @@ test('macro RSS sentiment is not promoted to verified event-impact direction', a
 });
 
 
-test('stock news ingestion records explicit impact classification and its rationale without using sentiment', async () => {
+test('stock news ingestion records explicit impact classification only for verified official sources and fails closed for unverified media (CB-DATA-05)', async () => {
   await withStore(async (store) => {
     const response = {
       symbol: 'ABC', companyName: 'ABC Limited', cacheDateIst: '2026-12-28',
       fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'GNews',
       hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
       items: [
-        { id: 'positive', headline: 'ABC order', source: 'Wire', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://example.com/1', kind: 'NEWS', isRiskAlert: false, classification: 'POSITIVE' },
-        { id: 'negated', headline: 'ABC risk cleared', source: 'Wire', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://example.com/2', kind: 'NEWS', isRiskAlert: false, classification: 'NEGATIVE', negatedRiskCleared: true },
-        { id: 'neutral', headline: 'ABC neutral', source: 'Wire', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://example.com/3', kind: 'NEWS', isRiskAlert: false, classification: 'NEUTRAL' },
+        { id: 'official-pos', headline: 'ABC order', source: 'NSE', publishedAt: '2026-12-28T09:00:00Z', dateIso: '2026-12-28', url: 'https://www.nseindia.com/filings/1', kind: 'ANNOUNCEMENT', isRiskAlert: false, classification: 'POSITIVE', verificationStatus: 'OFFICIAL_FILING', dateStatus: 'VERIFIED' },
+        { id: 'unverified-pos', headline: 'ABC media claim', source: 'Wire', publishedAt: '2026-12-28T09:00:30Z', dateIso: '2026-12-28', url: 'https://example.com/1', kind: 'NEWS', isRiskAlert: false, classification: 'POSITIVE', verificationStatus: 'SECONDARY_MEDIA', dateStatus: 'VERIFIED' },
+        { id: 'negated', headline: 'ABC risk cleared', source: 'NSE', publishedAt: '2026-12-28T09:01:00Z', dateIso: '2026-12-28', url: 'https://www.nseindia.com/filings/2', kind: 'ANNOUNCEMENT', isRiskAlert: false, classification: 'NEGATIVE', negatedRiskCleared: true, verificationStatus: 'OFFICIAL_FILING', dateStatus: 'VERIFIED' },
+        { id: 'neutral', headline: 'ABC neutral', source: 'NSE', publishedAt: '2026-12-28T09:02:00Z', dateIso: '2026-12-28', url: 'https://www.nseindia.com/filings/3', kind: 'ANNOUNCEMENT', isRiskAlert: false, classification: 'NEUTRAL', verificationStatus: 'OFFICIAL_FILING', dateStatus: 'VERIFIED' },
       ],
     } as unknown as StockLiveNewsResponse;
     await ingestStockNewsResponse(response, store);
     const events = await store.listPending();
-    const positive = events.find((event) => event.sourceEventId.endsWith(':positive'));
+    const officialPos = events.find((event) => event.sourceEventId.endsWith(':official-pos'));
+    const unverifiedPos = events.find((event) => event.sourceEventId.endsWith(':unverified-pos'));
     const negated = events.find((event) => event.sourceEventId.endsWith(':negated'));
     const neutral = events.find((event) => event.sourceEventId.endsWith(':neutral'));
-    assert.equal(positive?.payload.impactDirection, 'POSITIVE');
-    assert.equal(positive?.payload.impactDirectionBasis, 'EXPLICIT_STOCK_NEWS_CLASSIFICATION');
-    assert.match(String(positive?.payload.impactDirectionReason), /not inferred from provider sentiment/i);
+    assert.equal(officialPos?.payload.impactDirection, 'POSITIVE');
+    assert.equal(officialPos?.payload.impactDirectionBasis, 'EXPLICIT_STOCK_NEWS_CLASSIFICATION');
+    assert.match(String(officialPos?.payload.impactDirectionReason), /not inferred from provider sentiment/i);
+    assert.equal(unverifiedPos?.payload.sourceVerification, 'UNVERIFIED');
+    assert.equal(unverifiedPos?.payload.impactDirection, 'UNKNOWN');
+    assert.equal(unverifiedPos?.payload.impactDirectionBasis, 'UNAVAILABLE');
     assert.equal(negated?.payload.impactDirection, 'UNKNOWN');
     assert.equal(neutral?.payload.impactDirection, 'UNKNOWN');
+  });
+});
+
+test('stock news ingestion preserves isFresh, ageDays, stale and freshnessStatus end-to-end (CB-DATA-01)', async () => {
+  await withStore(async (store) => {
+    const response = {
+      symbol: 'ABC', companyName: 'ABC Limited', cacheDateIst: '2026-12-28',
+      fetchedAtUtc: '2026-12-28T10:00:00.000Z', providerUsed: 'Google News RSS',
+      hasRecentAnnouncement: false, recentAnnouncementLabel: '', hasRiskAlert: false,
+      items: [
+        {
+          id: 'fresh-item', headline: 'ABC reports fresh update', source: 'Media',
+          publishedAt: '2026-12-27T10:00:00.000Z', dateIso: '2026-12-27',
+          url: 'https://example.com/fresh', kind: 'NEWS', isRiskAlert: false,
+          dateStatus: 'VERIFIED', ageDays: 1, isFresh: true, verificationStatus: 'SECONDARY_MEDIA',
+        },
+        {
+          id: 'stale-item', headline: 'ABC old archive article', source: 'Media',
+          publishedAt: '2025-12-01T10:00:00.000Z', dateIso: '2025-12-01',
+          url: 'https://example.com/stale', kind: 'NEWS', isRiskAlert: false,
+          dateStatus: 'VERIFIED', ageDays: 392, isFresh: false, verificationStatus: 'SECONDARY_MEDIA',
+        },
+        {
+          id: 'missing-flags-old', headline: 'ABC article without explicit freshness flags', source: 'Media',
+          publishedAt: '2026-12-01T10:00:00.000Z', dateIso: '2026-12-01',
+          url: 'https://example.com/missing-flags', kind: 'NEWS', isRiskAlert: false,
+          dateStatus: 'VERIFIED', verificationStatus: 'SECONDARY_MEDIA',
+        },
+      ],
+    } as unknown as StockLiveNewsResponse;
+    await ingestStockNewsResponse(response, store);
+    const events = await store.listPending();
+    const fresh = events.find((e) => e.sourceEventId.endsWith(':fresh-item'));
+    const stale = events.find((e) => e.sourceEventId.endsWith(':stale-item'));
+    const missingOld = events.find((e) => e.sourceEventId.endsWith(':missing-flags-old'));
+
+    assert.equal(fresh?.payload.isFresh, true);
+    assert.equal(fresh?.payload.ageDays, 1);
+    assert.equal(fresh?.payload.stale, false);
+    assert.equal(fresh?.payload.freshnessStatus, 'FRESH');
+
+    assert.equal(stale?.payload.isFresh, false);
+    assert.equal(stale?.payload.ageDays, 392);
+    assert.equal(stale?.payload.stale, true);
+    assert.equal(stale?.payload.freshnessStatus, 'STALE');
+
+    assert.equal(missingOld?.payload.isFresh, false);
+    assert.equal(missingOld?.payload.ageDays, 27);
+    assert.equal(missingOld?.payload.stale, true);
+    assert.equal(missingOld?.payload.freshnessStatus, 'STALE');
   });
 });
 

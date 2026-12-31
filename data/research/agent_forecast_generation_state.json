@@ -1,18 +1,18 @@
 {
   "lastError": null,
   "retryable": false,
-  "lastStatus": "SUCCESS",
-  "lastSymbol": "AARVI",
+  "lastStatus": "RUNNING",
+  "lastSymbol": "AJANTPHARM",
   "retryQueue": [],
   "sessionDate": "2026-12-30",
-  "totalCycles": 25,
-  "lastAttemptAt": "2026-12-30T15:36:20.876Z",
+  "totalCycles": 31,
+  "lastAttemptAt": "2026-12-30T18:27:42.913Z",
   "schemaVersion": 1,
-  "lastCycleStatus": "SUCCESS",
+  "lastCycleStatus": "RUNNING",
   "unresolvedSymbols": [],
   "scannerUniverseHash": "090f0266aca9e2bb3829b71697344f17def5885f323904d79d3537405a6dcde2",
   "completedSessionDate": null,
-  "lastCycleStartedAtUtc": "2026-12-30T15:36:20.876Z",
-  "totalForecastsRecorded": 300,
-  "lastCycleCompletedAtUtc": "2026-12-30T15:40:37.523Z"
+  "lastCycleStartedAtUtc": "2026-12-30T18:27:42.913Z",
+  "totalForecastsRecorded": 473,
+  "lastCycleCompletedAtUtc": "2026-12-30T18:16:42.551Z"
 }

@@ -110,6 +110,40 @@ async function ingestBatch(
   return result;
 }
 
+const STOCK_NEWS_FRESHNESS_WINDOW_DAYS = 7;
+const STOCK_NEWS_FRESHNESS_WINDOW_MS = STOCK_NEWS_FRESHNESS_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+function resolveStockNewsFreshness(
+  item: StockLiveNewsResponse['items'][number],
+  eventTimeUtc: string,
+  observedAtUtc: string
+): { isFresh: boolean; ageDays: number | null; stale: boolean; freshnessStatus: 'FRESH' | 'STALE' } {
+  const rawAge = typeof item.ageDays === 'number' && Number.isFinite(item.ageDays) ? item.ageDays : null;
+  const computedAgeMs = Date.parse(observedAtUtc) - Date.parse(eventTimeUtc);
+  const computedAgeDays = Number.isFinite(computedAgeMs)
+    ? Math.max(-36500, Math.round(computedAgeMs / 86_400_000))
+    : null;
+  const ageDays = rawAge ?? computedAgeDays;
+
+  let isFresh: boolean;
+  if (typeof item.isFresh === 'boolean') {
+    isFresh = item.isFresh;
+  } else if (rawAge !== null) {
+    isFresh = rawAge >= 0 && rawAge <= STOCK_NEWS_FRESHNESS_WINDOW_DAYS;
+  } else {
+    isFresh = Number.isFinite(computedAgeMs) && computedAgeMs >= 0 && computedAgeMs <= STOCK_NEWS_FRESHNESS_WINDOW_MS;
+  }
+
+  const dateInvalid = item.dateStatus === 'UNDATED' || item.dateStatus === 'UNVERIFIED';
+  const stale = !isFresh || dateInvalid;
+  return {
+    isFresh: stale ? false : isFresh,
+    ageDays,
+    stale,
+    freshnessStatus: stale ? 'STALE' : 'FRESH',
+  };
+}
+
 export async function ingestStockNewsResponse(
   response: StockLiveNewsResponse,
   store: EventStorePort = agentEventStore
@@ -120,9 +154,11 @@ export async function ingestStockNewsResponse(
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);
     const verification = stockNewsVerification(item, url);
+    const freshness = resolveStockNewsFreshness(item, eventTimeUtc, observedAtUtc);
     const impact = resolveAgentEventImpactDirection({
       classification: item.classification,
       negatedRiskCleared: item.negatedRiskCleared,
+      sourceVerification: verification.sourceVerification,
     });
     return {
       eventType: item.kind === 'ANNOUNCEMENT' ? 'CORPORATE_ANNOUNCEMENT' : 'NEWS_ITEM',
@@ -138,6 +174,10 @@ export async function ingestStockNewsResponse(
         companyName: response.companyName,
         publishedAt: item.publishedAt,
         dateStatus: item.dateStatus ?? 'UNVERIFIED',
+        isFresh: freshness.isFresh,
+        ageDays: freshness.ageDays,
+        stale: freshness.stale,
+        freshnessStatus: freshness.freshnessStatus,
         kind: item.kind,
         announcementTag: item.announcementTag ?? null,
         isRiskAlert: item.isRiskAlert,

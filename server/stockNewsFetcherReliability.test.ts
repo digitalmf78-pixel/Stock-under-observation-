@@ -13,6 +13,9 @@ import {
   isStockNewsCacheCoolingDown,
   isStockNewsCacheCurrent,
   resetStockNewsFetcherCachesForTests,
+  GOOGLE_NEWS_FALLBACK_MAX_AGE_DAYS,
+  isEvergreenStockPageHeadline,
+  isGoogleNewsFallbackItemEligible,
   type EthosIndiaNewsResult,
   type GoogleNewsFetchResult,
   type SharedRssFetchResult,
@@ -480,6 +483,66 @@ test('forced stock-news refresh bypasses a normal in-flight request and wins the
     assert.ok(cached.items.some((item) => item.id === 'forced-fresh'));
   } finally {
     releaseNormal();
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Google News fallback rejects evergreen quote/chart pages and aged items while keeping legitimate recent secondary news (CB-DATA-02)', async () => {
+  assert.equal(isEvergreenStockPageHeadline('EDELWEISS Stock Price and Chart — NSE:EDELWEISS'), true);
+  assert.equal(isEvergreenStockPageHeadline('Sunil Industries Share Price Today Live NSE'), true);
+  assert.equal(isEvergreenStockPageHeadline('ABC Ltd Stock Quote'), true);
+  assert.equal(isEvergreenStockPageHeadline('ABC Ltd share price jumps 8% after Q3 profit surge'), false);
+  assert.equal(isEvergreenStockPageHeadline('Brigade Hotel mobilises Rs 325 crore from anchor investors'), false);
+  assert.equal(isEvergreenStockPageHeadline('ABC Corp', 'https://example.com/stocks/abc/quote'), true);
+
+  assert.equal(isGoogleNewsFallbackItemEligible({
+    headline: 'ABC wins Rs 400 crore railway order',
+    url: 'https://example.com/news/abc-order',
+    dateStatus: 'VERIFIED',
+    ageDays: 3,
+  }), true);
+  assert.equal(isGoogleNewsFallbackItemEligible({
+    headline: 'ABC wins Rs 400 crore railway order',
+    url: 'https://example.com/news/abc-old-order',
+    dateStatus: 'VERIFIED',
+    ageDays: GOOGLE_NEWS_FALLBACK_MAX_AGE_DAYS + 1,
+  }), false);
+  assert.equal(isGoogleNewsFallbackItemEligible({
+    headline: 'ABC undated report',
+    url: 'https://example.com/news/abc-undated',
+    dateStatus: 'UNDATED',
+    ageDays: null,
+  }), false);
+  assert.equal(isGoogleNewsFallbackItemEligible({
+    headline: 'ABC Stock Price and Chart — NSE:ABC',
+    url: 'https://example.com/news/abc-chart',
+    dateStatus: 'VERIFIED',
+    ageDays: 0,
+  }), false);
+
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  try {
+    const response = await fetchStockNews('EDELWEISS', 'Edelweiss Financial Services', true, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => ({
+        status: 'SUCCESS_WITH_ITEMS',
+        items: [
+          makeNewsItem('evergreen', 'EDELWEISS Stock Price and Chart — NSE:EDELWEISS'),
+          { ...makeNewsItem('too-old', 'Edelweiss Financial Services Q2 FY20 review'), ageDays: 45, dateIso: '2026-11-11' },
+          { ...makeNewsItem('recent-secondary', 'Edelweiss Financial Services share price climbs after debt reduction'), ageDays: 2 },
+        ],
+      }),
+    });
+    assert.deepEqual(response.items.map((i) => i.id), ['recent-secondary']);
+    const googleStatus = response.providerStatuses?.find((s) => s.provider === 'Google News RSS');
+    assert.equal(googleStatus?.itemCount, 1);
+  } finally {
     resetStockNewsFetcherCachesForTests();
     rmSync(root, { recursive: true, force: true });
   }

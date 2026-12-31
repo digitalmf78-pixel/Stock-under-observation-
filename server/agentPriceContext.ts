@@ -8,6 +8,7 @@ export type AgentPriceContextStatus =
   | 'PARTIAL'
   | 'AWAITING_PRICE_SESSION'
   | 'INSUFFICIENT_BASELINE'
+  | 'PRE_ARCHIVE'
   | 'NO_VALID_EQ_BARS'
   | 'AMBIGUOUS_EQ_BARS'
   | 'INVALID_EVENT_TIME'
@@ -95,7 +96,7 @@ export function isAgentEventPriceContext(value: unknown): value is AgentEventPri
     Number.isInteger(v.observedSessionCount) && Number(v.observedSessionCount) >= 0 && Number(v.observedSessionCount) <= 5 &&
     nullableDate(v.lastObservedSessionDate) &&
     nullableDate(v.quarantinedAtDate) &&
-    ['READY', 'PARTIAL', 'AWAITING_PRICE_SESSION', 'INSUFFICIENT_BASELINE', 'NO_VALID_EQ_BARS', 'AMBIGUOUS_EQ_BARS', 'INVALID_EVENT_TIME', 'PRICE_SOURCE_UNAVAILABLE', 'UNVERIFIED_PRICE_DISCONTINUITY'].includes(String(v.status)) &&
+    ['READY', 'PARTIAL', 'AWAITING_PRICE_SESSION', 'INSUFFICIENT_BASELINE', 'PRE_ARCHIVE', 'NO_VALID_EQ_BARS', 'AMBIGUOUS_EQ_BARS', 'INVALID_EVENT_TIME', 'PRICE_SOURCE_UNAVAILABLE', 'UNVERIFIED_PRICE_DISCONTINUITY'].includes(String(v.status)) &&
     v.timingPrecision === 'DAILY_CLOSE_ONLY_INTRADAY_CAUSALITY_UNRESOLVED' &&
     v.windowBasis === 'AVAILABLE_VALID_EQ_BHAVCOPY_BARS' &&
     v.causalStatus === 'NOT_ESTABLISHED';
@@ -214,6 +215,28 @@ export function buildAgentEventPriceContext(
   const bars = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
   if (bars.length === 0) {
     return { ...pointInTimeBase, eventLocalDate, eventLocalTime, status: 'NO_VALID_EQ_BARS' };
+  }
+
+  if (eventLocalDate < bars[0]!.date) {
+    return {
+      ...pointInTimeBase,
+      eventLocalDate,
+      eventLocalTime,
+      alignment: null,
+      eventSessionDate: null,
+      baselineSessionDate: null,
+      baselineClose: null,
+      eventSessionClose: null,
+      eventSessionReturnPct: null,
+      returnAfter1SessionPct: null,
+      returnAfter3SessionsPct: null,
+      returnAfter5SessionsPct: null,
+      maxFavorableExcursion5SessionsPct: null,
+      maxAdverseExcursion5SessionsPct: null,
+      observedSessionCount: 0,
+      lastObservedSessionDate: null,
+      status: 'PRE_ARCHIVE',
+    };
   }
 
   const eventIndex = bars.findIndex((bar) => afterClose ? bar.date > eventLocalDate : bar.date >= eventLocalDate);

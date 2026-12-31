@@ -340,3 +340,158 @@ test('event ingested before forecast but linked into Casebook afterwards is excl
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('casebook preserves stock-news freshness metadata and does not silently default aged records to fresh (CB-DATA-01)', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('stock-stale', {
+      source: 'STOCK_NEWS',
+      eventTimeUtc: '2025-01-01T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+      payload: {
+        headline: 'Aged stock news article',
+        isFresh: false,
+        ageDays: 726,
+        stale: true,
+      },
+    }));
+    await ctx.casebook.upsertEvent(event('stock-legacy-no-flags', {
+      source: 'STOCK_NEWS',
+      eventTimeUtc: '2025-06-01T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+      payload: { headline: 'Legacy stock news without freshness flags' },
+    }));
+    await ctx.casebook.upsertEvent(event('stock-fresh', {
+      source: 'STOCK_NEWS',
+      eventTimeUtc: '2026-12-27T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+      payload: {
+        headline: 'Fresh stock news article',
+        isFresh: true,
+        ageDays: 1,
+        stale: false,
+      },
+    }));
+    const symCases = (await ctx.casebook.listCases(20)).filter((c) => c.scopeType === 'SYMBOL');
+    const staleAnchor = symCases.find((c) => c.anchorEventId === 'stock-stale'.padEnd(64, '0'));
+    const legacyAnchor = symCases.find((c) => c.anchorEventId === 'stock-legacy-no-flags'.padEnd(64, '0'));
+    const freshAnchor = symCases.find((c) => c.anchorEventId === 'stock-fresh'.padEnd(64, '0'));
+
+    assert.equal(staleAnchor?.evidence[0]?.stale, true);
+    assert.equal(staleAnchor?.evidence[0]?.isFresh, false);
+    assert.equal(staleAnchor?.evidence[0]?.ageDays, 726);
+    assert.equal(legacyAnchor?.evidence[0]?.stale, true);
+    assert.equal(freshAnchor?.evidence[0]?.stale, false);
+    assert.equal(freshAnchor?.evidence[0]?.isFresh, true);
+    assert.equal(freshAnchor?.evidence[0]?.ageDays, 1);
+
+    // PIT 7-day forecast query still excludes aged items
+    const pit = await ctx.casebook.listSymbolEvidence('ABC', {
+      eventCutoffUtc: '2026-12-28T10:00:00.000Z',
+      observedCutoffUtc: '2026-12-28T10:00:00.000Z',
+      sinceEventUtc: '2026-12-21T10:00:00.000Z',
+      limit: 50,
+    });
+    assert.deepEqual(pit.map((e) => e.eventId), ['stock-fresh'.padEnd(64, '0')]);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('casebook getStats reconciles raw links against unique symbol-event pairs without altering anchor links (CB-DATA-04)', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('e1', {
+      source: 'STOCK_NEWS',
+      eventTimeUtc: '2026-12-25T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      payload: { headline: 'First event', stale: false, sourceVerification: 'UNVERIFIED' },
+    }));
+    await ctx.casebook.upsertEvent(event('e2', {
+      source: 'STOCK_NEWS',
+      eventTimeUtc: '2026-12-26T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      payload: { headline: 'Second event', stale: false, sourceVerification: 'OFFICIAL_PRIMARY' },
+    }));
+    const stats = await ctx.casebook.getStats();
+    assert.equal(stats.totalCases, 4); // 2 events x (SYMBOL + SECTOR)
+    assert.equal(stats.evidenceLinks, 8); // 4 cases x 2 linked refs
+    assert.equal(stats.uniqueScopeEventPairs, 4); // 2 scopes x 2 events
+    assert.equal(stats.symbolCases, 2);
+    assert.equal(stats.symbolEvidenceLinks, 4);
+    assert.equal(stats.uniqueSymbolEventPairs, 2);
+    assert.equal(stats.uniqueEventIds, 2);
+    assert.equal(stats.freshEvidenceLinks, 8);
+    assert.equal(stats.staleEvidenceLinks, 0);
+    assert.equal(stats.unverifiedEvidenceLinks, 4);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('casebook upsertEvent does not mutate updatedAtUtc on unchanged sibling cases (CB-DATA-06)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-casebook-ts-'));
+  let clock = '2026-12-28T10:00:00.000Z';
+  try {
+    const casebook = createAgentEventCasebook({
+      casebookPath: path.join(dir, 'cases.json'),
+      now: () => new Date(clock),
+    });
+    const ev1 = event('sib-1', { eventTimeUtc: '2026-12-20T09:00:00.000Z' });
+    const ev2 = event('sib-2', { eventTimeUtc: '2026-12-21T09:00:00.000Z' });
+    await casebook.upsertEvent(ev1);
+    clock = '2026-12-28T10:05:00.000Z';
+    await casebook.upsertEvent(ev2);
+
+    const beforeReplay = await casebook.listCases(20);
+    const sib1Before = beforeReplay.find((c) => c.scopeType === 'SYMBOL' && c.anchorEventId === ev1.eventId);
+    const sib2Before = beforeReplay.find((c) => c.scopeType === 'SYMBOL' && c.anchorEventId === ev2.eventId);
+    assert.equal(sib1Before?.updatedAtUtc, '2026-12-28T10:05:00.000Z');
+    assert.equal(sib2Before?.updatedAtUtc, '2026-12-28T10:05:00.000Z');
+
+    // Replaying ev2 at a later timestamp must not bump either case's updatedAtUtc or revision
+    clock = '2026-12-28T11:00:00.000Z';
+    const replayStatsBefore = await casebook.getStats();
+    await casebook.upsertEvent(ev2);
+    const afterReplay = await casebook.listCases(20);
+    const sib1After = afterReplay.find((c) => c.scopeType === 'SYMBOL' && c.anchorEventId === ev1.eventId);
+    const sib2After = afterReplay.find((c) => c.scopeType === 'SYMBOL' && c.anchorEventId === ev2.eventId);
+    assert.equal(sib1After?.updatedAtUtc, sib1Before?.updatedAtUtc);
+    assert.equal(sib2After?.updatedAtUtc, sib2Before?.updatedAtUtc);
+    assert.equal((await casebook.getStats()).revision, replayStatsBefore.revision);
+
+    // Adding a new event near sib-2 only (outside ±7d of ev1? let's make ev3 at 2026-12-28 so near sib-2 [12-21..12-28] = 7d, outside sib-1 [12-20..12-28] = 8d)
+    const ev3 = event('sib-3', { eventTimeUtc: '2026-12-28T09:00:00.000Z', observedAtUtc: '2026-12-28T09:01:00.000Z' });
+    clock = '2026-12-28T12:00:00.000Z';
+    await casebook.upsertEvent(ev3);
+    const afterEv3 = await casebook.listCases(20);
+    const sib1Final = afterEv3.find((c) => c.scopeType === 'SYMBOL' && c.anchorEventId === ev1.eventId);
+    const sib2Final = afterEv3.find((c) => c.scopeType === 'SYMBOL' && c.anchorEventId === ev2.eventId);
+    assert.equal(sib1Final?.updatedAtUtc, '2026-12-28T10:05:00.000Z');
+    assert.equal(sib2Final?.updatedAtUtc, '2026-12-28T12:00:00.000Z');
+
+    // Now test SQL/JSON consistency: adding a sibling already in ev2 via replay leaves SQL untouched
+    const sqlWrites: string[][] = [];
+    const sqlCasebook = createAgentEventCasebook({
+      casebookPath: path.join(dir, 'cases-sql.json'),
+      now: () => new Date(clock),
+      sqlStore: {
+        async listCases() { return []; },
+        async upsertCases(records) {
+          sqlWrites.push(records.map((r) => r.caseId));
+          return records.length;
+        },
+      },
+    });
+    await sqlCasebook.upsertEvent(ev1);
+    clock = '2026-12-28T12:30:00.000Z';
+    sqlWrites.length = 0;
+    await sqlCasebook.upsertEvent(ev1);
+    assert.deepEqual(sqlWrites, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

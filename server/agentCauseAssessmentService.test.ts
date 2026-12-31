@@ -467,3 +467,73 @@ test('duplicate same-session Scanner rows cannot select an arbitrary sector mapp
   assert.equal(sectorContext?.status, 'UNVERIFIED_SECTOR_MAPPING');
   assert.ok(assessment.confounders.some((item) => item.includes('UNVERIFIED_SECTOR_MAPPING')));
 });
+
+test('legacy STOCK_NEWS aged >7 days without stale=true still receives a DATA_QUALITY control (CB-DATA-01)', async () => {
+  const oldEventTime = '2025-07-22T03:00:00.000Z';
+  const legacyStaleStockNews: AgentEventCaseRecord = {
+    ...caseRecord,
+    evidence: [{
+      ...caseRecord.evidence[0]!,
+      source: 'STOCK_NEWS',
+      eventType: 'NEWS_ITEM',
+      eventTimeUtc: oldEventTime,
+      observedAtUtc: '2026-12-30T13:38:00.000Z',
+      sourceVerification: 'OFFICIAL_PRIMARY',
+      impactDirection: 'POSITIVE',
+      sourceUrl: 'https://www.nseindia.com/filing',
+      stale: false,
+      priceContext: {
+        ...price,
+        sourceEventTimeUtc: oldEventTime,
+        eventLocalDate: '2025-07-22',
+        eventLocalTime: '08:30',
+        eventSessionDate: '2025-07-22',
+        baselineSessionDate: '2025-07-21',
+        lastObservedSessionDate: '2025-07-29',
+        asOfSessionDate: '2025-07-30',
+      },
+    }],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [legacyStaleStockNews] },
+    loadMarketBenchmarkCache: () => null,
+  });
+  const [assessment] = await service.listAssessments();
+  assert.equal(assessment.assessmentStatus, 'UNKNOWN_CAUSE');
+  assert.ok(assessment.confounders.some((item) => item.includes('Primary event evidence is stale')));
+});
+
+test('deduplicates overlapping Casebook links by (scopeType, scopeKey, eventId) preferring the anchor case (CB-DATA-04)', async () => {
+  const evA = id('1');
+  const evB = id('2');
+  const priceA: AgentEventPriceContext = { ...price, eventId: evA };
+  const priceB: AgentEventPriceContext = { ...price, eventId: evB };
+  const caseA: AgentEventCaseRecord = {
+    ...caseRecord,
+    caseId: id('a'),
+    anchorEventId: evA,
+    evidence: [
+      { ...caseRecord.evidence[0]!, eventId: evA, priceContext: priceA },
+      { ...caseRecord.evidence[0]!, eventId: evB, priceContext: priceB },
+    ],
+  };
+  const caseB: AgentEventCaseRecord = {
+    ...caseRecord,
+    caseId: id('b'),
+    anchorEventId: evB,
+    evidence: [
+      { ...caseRecord.evidence[0]!, eventId: evA, priceContext: priceA },
+      { ...caseRecord.evidence[0]!, eventId: evB, priceContext: priceB },
+    ],
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [caseA, caseB] },
+    loadMarketBenchmarkCache: () => null,
+  });
+  const assessments = await service.listAssessments();
+  assert.equal(assessments.length, 2);
+  const forA = assessments.find((a) => a.primaryEventId === evA);
+  const forB = assessments.find((a) => a.primaryEventId === evB);
+  assert.equal(forA?.caseId, caseA.caseId);
+  assert.equal(forB?.caseId, caseB.caseId);
+});

@@ -43,11 +43,28 @@ export interface AgentCaseEvidenceRef {
   verificationReason?: string;
   eventCategory?: string | null;
   stale?: boolean;
+  isFresh?: boolean;
+  ageDays?: number;
   unsafeOrMissingSourceUrl?: boolean;
   macroClassificationProvenance?: AgentMacroClassificationProvenance;
   macroFreshnessStatus?: 'FRESH' | 'STALE' | 'UNDATED' | 'FUTURE' | 'UNAVAILABLE';
   companyExposureMappingStatus?: 'UNMAPPED';
   priceContext?: AgentEventPriceContext;
+}
+
+export interface AgentEventCasebookStats {
+  revision: number;
+  totalCases: number;
+  evidenceLinks: number;
+  scopes: number;
+  uniqueScopeEventPairs?: number;
+  uniqueEventIds?: number;
+  symbolCases?: number;
+  symbolEvidenceLinks?: number;
+  uniqueSymbolEventPairs?: number;
+  staleEvidenceLinks?: number;
+  freshEvidenceLinks?: number;
+  unverifiedEvidenceLinks?: number;
 }
 
 export interface AgentEventCaseRecord {
@@ -138,6 +155,8 @@ function isEvidenceRef(value: unknown): value is AgentCaseEvidenceRef {
     (value.verificationReason === undefined || (typeof value.verificationReason === 'string' && value.verificationReason.length <= 500)) &&
     (value.eventCategory === undefined || value.eventCategory === null || (typeof value.eventCategory === 'string' && value.eventCategory.length <= 100)) &&
     (value.stale === undefined || typeof value.stale === 'boolean') &&
+    (value.isFresh === undefined || typeof value.isFresh === 'boolean') &&
+    (value.ageDays === undefined || (typeof value.ageDays === 'number' && Number.isFinite(value.ageDays))) &&
     (value.unsafeOrMissingSourceUrl === undefined || typeof value.unsafeOrMissingSourceUrl === 'boolean') &&
     (value.macroClassificationProvenance === undefined || isMacroClassificationProvenance(value.macroClassificationProvenance)) &&
     (value.macroFreshnessStatus === undefined || ['FRESH', 'STALE', 'UNDATED', 'FUTURE', 'UNAVAILABLE'].includes(String(value.macroFreshnessStatus))) &&
@@ -190,7 +209,24 @@ function caseIdFor(scopeType: AgentEventCaseScopeType, scopeKey: string, eventId
   return crypto.createHash('sha256').update(scopeType + ':' + scopeKey + ':' + eventId).digest('hex');
 }
 
+function resolveEvidenceStale(event: AgentEventRecord): boolean {
+  if (typeof event.payload.stale === 'boolean') return event.payload.stale;
+  if (typeof event.payload.isFresh === 'boolean') return !event.payload.isFresh;
+  if (typeof event.payload.ageDays === 'number' && Number.isFinite(event.payload.ageDays)) {
+    return event.payload.ageDays < 0 || event.payload.ageDays > 7;
+  }
+  if (event.source === 'STOCK_NEWS') {
+    const ageMs = Date.parse(event.observedAtUtc) - Date.parse(event.eventTimeUtc);
+    return !Number.isFinite(ageMs) || ageMs < 0 || ageMs > AGENT_EVENT_CORRELATION_WINDOW_MS;
+  }
+  return false;
+}
+
 function toEvidence(event: AgentEventRecord, casebookLinkedAtUtc: string): AgentCaseEvidenceRef {
+  const isFresh = typeof event.payload.isFresh === 'boolean' ? event.payload.isFresh : undefined;
+  const ageDays = typeof event.payload.ageDays === 'number' && Number.isFinite(event.payload.ageDays)
+    ? event.payload.ageDays
+    : undefined;
   return {
     eventId: event.eventId,
     eventType: event.eventType,
@@ -213,7 +249,9 @@ function toEvidence(event: AgentEventRecord, casebookLinkedAtUtc: string): Agent
     eventCategory: typeof event.payload.category === 'string' ? event.payload.category
       : typeof event.payload.announcementTag === 'string' ? event.payload.announcementTag
         : typeof event.payload.kind === 'string' ? event.payload.kind : null,
-    stale: event.payload.stale === true,
+    stale: resolveEvidenceStale(event),
+    ...(isFresh !== undefined ? { isFresh } : {}),
+    ...(ageDays !== undefined ? { ageDays } : {}),
     unsafeOrMissingSourceUrl: event.payload.unsafeOrMissingSourceUrl === true,
     ...(isMacroClassificationProvenance(event.payload.classificationProvenance)
       ? { macroClassificationProvenance: event.payload.classificationProvenance } : {}),
@@ -314,6 +352,11 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
     return readJsonSafe(casebookPath, createEmptyDocument(now().toISOString()), {
       validate: isCasebookDocument,
       throwOnCorruptWithoutBackup: true,
+      onBackupRecovered: (primaryPath) => {
+        console.warn(
+          `[agentEventCasebook] Recovered validated Casebook from backup for ${path.basename(primaryPath)}.`
+        );
+      },
     });
   }
 
@@ -557,17 +600,24 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
             if (relatedRefs.length > AGENT_EVENT_CASE_MAX_EVIDENCE) {
               throw new Error('Correlated evidence exceeds the per-case evidence limit');
             }
-            item.evidence = relatedRefs.map((ref) => ({ ...ref }));
-            const times = item.evidence.map((ref) => Date.parse(ref.eventTimeUtc));
-            item.firstEventTimeUtc = new Date(Math.min(...times)).toISOString();
-            item.lastEventTimeUtc = new Date(Math.max(...times)).toISOString();
-            item.lastObservedAtUtc = item.evidence.reduce(
+            const nextEvidence = relatedRefs.map((ref) => ({ ...ref }));
+            const times = nextEvidence.map((ref) => Date.parse(ref.eventTimeUtc));
+            const nextFirstEventTimeUtc = new Date(Math.min(...times)).toISOString();
+            const nextLastEventTimeUtc = new Date(Math.max(...times)).toISOString();
+            const nextLastObservedAtUtc = nextEvidence.reduce(
               (latest, ref) => ref.observedAtUtc > latest ? ref.observedAtUtc : latest,
-              item.evidence[0]?.observedAtUtc ?? event.observedAtUtc
+              nextEvidence[0]?.observedAtUtc ?? event.observedAtUtc
             );
-            item.updatedAtUtc = observedNowUtc;
-            const evidenceChanged = prior !== JSON.stringify(item.evidence);
+            const evidenceChanged = prior !== JSON.stringify(nextEvidence) ||
+              item.firstEventTimeUtc !== nextFirstEventTimeUtc ||
+              item.lastEventTimeUtc !== nextLastEventTimeUtc ||
+              item.lastObservedAtUtc !== nextLastObservedAtUtc;
             if (evidenceChanged) {
+              item.evidence = nextEvidence;
+              item.firstEventTimeUtc = nextFirstEventTimeUtc;
+              item.lastEventTimeUtc = nextLastEventTimeUtc;
+              item.lastObservedAtUtc = nextLastObservedAtUtc;
+              item.updatedAtUtc = observedNowUtc;
               changed = true;
               modifiedCases.set(item.caseId, item);
               if (item.caseId !== current.caseId) linkedCases += 1;
@@ -627,16 +677,63 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
       });
     },
 
-    async getStats(): Promise<{ revision: number; totalCases: number; evidenceLinks: number; scopes: number }> {
+    async getStats(): Promise<AgentEventCasebookStats> {
       return withFileLock(casebookPath, async () => {
         await ensureHydratedLocked();
         const document = readDocument();
-        const scopes = new Set(document.cases.map((item) => item.scopeType + ':' + item.scopeKey));
+        const scopes = new Set<string>();
+        const uniqueScopeEventPairs = new Set<string>();
+        const uniqueEventIds = new Set<string>();
+        const uniqueSymbolEventPairs = new Set<string>();
+        let symbolCases = 0;
+        let symbolEvidenceLinks = 0;
+        let evidenceLinks = 0;
+        let staleEvidenceLinks = 0;
+        let freshEvidenceLinks = 0;
+        let unverifiedEvidenceLinks = 0;
+
+        for (const item of document.cases) {
+          const scopeId = item.scopeType + ':' + item.scopeKey;
+          scopes.add(scopeId);
+          if (item.scopeType === 'SYMBOL') {
+            symbolCases += 1;
+            symbolEvidenceLinks += item.evidence.length;
+          }
+          for (const ref of item.evidence) {
+            evidenceLinks += 1;
+            uniqueScopeEventPairs.add(scopeId + ':' + ref.eventId);
+            uniqueEventIds.add(ref.eventId);
+            if (item.scopeType === 'SYMBOL') {
+              uniqueSymbolEventPairs.add(item.scopeKey + ':' + ref.eventId);
+            }
+            const eventMs = Date.parse(ref.eventTimeUtc);
+            const observedMs = Date.parse(ref.observedAtUtc);
+            const legacyStockNewsStale = ref.source === 'STOCK_NEWS' &&
+              Number.isFinite(eventMs) && Number.isFinite(observedMs) &&
+              (observedMs - eventMs < 0 || observedMs - eventMs > AGENT_EVENT_CORRELATION_WINDOW_MS);
+            const refStale = ref.stale === true ||
+              ref.isFresh === false ||
+              (typeof ref.ageDays === 'number' && Number.isFinite(ref.ageDays) && (ref.ageDays < 0 || ref.ageDays > 7)) ||
+              (ref.macroFreshnessStatus !== undefined && ref.macroFreshnessStatus !== 'FRESH') ||
+              legacyStockNewsStale;
+            if (refStale) staleEvidenceLinks += 1;
+            else freshEvidenceLinks += 1;
+            if ((ref.sourceVerification ?? 'UNVERIFIED') === 'UNVERIFIED') unverifiedEvidenceLinks += 1;
+          }
+        }
         return {
           revision: document.revision,
           totalCases: document.cases.length,
-          evidenceLinks: document.cases.reduce((sum, item) => sum + item.evidence.length, 0),
+          evidenceLinks,
           scopes: scopes.size,
+          uniqueScopeEventPairs: uniqueScopeEventPairs.size,
+          uniqueEventIds: uniqueEventIds.size,
+          symbolCases,
+          symbolEvidenceLinks,
+          uniqueSymbolEventPairs: uniqueSymbolEventPairs.size,
+          staleEvidenceLinks,
+          freshEvidenceLinks,
+          unverifiedEvidenceLinks,
         };
       });
     },

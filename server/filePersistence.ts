@@ -57,23 +57,58 @@ function nextLocalTmpPath(filePath: string): string {
   return path.join(targetDir, `.${base}.tmp.${process.pid}.${Date.now()}.${tmpSeq}.${nonce}`);
 }
 
-function writeAndSyncFile(targetPath: string, content: string): void {
+function writeAndSyncFile(targetPath: string, content: string): number {
+  const buf = Buffer.from(content, 'utf-8');
   const fd = fs.openSync(targetPath, 'wx', 0o666);
   try {
-    fs.writeFileSync(fd, content, 'utf-8');
+    let offset = 0;
+    while (offset < buf.length) {
+      const written = fs.writeSync(fd, buf, offset, buf.length - offset);
+      if (written <= 0) {
+        throw new Error(`Short write while staging ${path.basename(targetPath)} (${offset}/${buf.length} bytes)`);
+      }
+      offset += written;
+    }
     fs.fsyncSync(fd);
+    return buf.length;
   } finally {
     fs.closeSync(fd);
   }
 }
 
-function atomicWriteViaTempRename(targetPath: string, content: string): void {
+function validateStagedTempFile(
+  tmpPath: string,
+  expectedContent: string,
+  expectedBytes: number,
+  validateContent?: (raw: string) => boolean
+): void {
+  const stat = fs.statSync(tmpPath);
+  if (stat.size !== expectedBytes) {
+    throw new Error(
+      `Staged temp file size mismatch for ${path.basename(tmpPath)}: expected ${expectedBytes} bytes, got ${stat.size}`
+    );
+  }
+  const readBack = fs.readFileSync(tmpPath, 'utf-8');
+  if (readBack !== expectedContent) {
+    throw new Error(`Staged temp file content verification failed for ${path.basename(tmpPath)}`);
+  }
+  if (validateContent && !validateContent(readBack)) {
+    throw new Error(`Staged temp file failed validation for ${path.basename(tmpPath)}`);
+  }
+}
+
+function atomicWriteViaTempRename(
+  targetPath: string,
+  content: string,
+  validateContent?: (raw: string) => boolean
+): void {
   const targetDir = path.dirname(targetPath);
   fs.mkdirSync(targetDir, { recursive: true });
   const tmp = nextLocalTmpPath(targetPath);
   let renamed = false;
   try {
-    writeAndSyncFile(tmp, content);
+    const expectedBytes = writeAndSyncFile(tmp, content);
+    validateStagedTempFile(tmp, content, expectedBytes, validateContent);
     fs.renameSync(tmp, targetPath);
     renamed = true;
     try {
@@ -112,9 +147,11 @@ function isValidJsonContent(raw: string): boolean {
 }
 
 /**
- * Persists text content safely using a same-directory temporary file, fsync, and atomic rename.
- * Preserves `.bak` only when the existing primary file passes validation (for `.json` files or
- * custom validator), so a corrupted primary file NEVER overwrites a valid `.bak` backup.
+ * Persists text content safely using a same-directory temporary file, fsync, on-disk
+ * readback/parse/structure validation, and atomic rename.
+ * Promotes `.bak` via its own validated temporary file ONLY when the existing primary file
+ * passes validation, so a corrupted primary file or interrupted write NEVER replaces the
+ * last known-good `.bak` backup.
  */
 export function atomicWriteFileSync(
   filePath: string,
@@ -140,14 +177,21 @@ export function atomicWriteFileSync(
         existingRaw.trim().length > 0 && (!validator || validator(existingRaw));
       if (existingIsValid) {
         const bakPath = `${filePath}.bak`;
-        atomicWriteViaTempRename(bakPath, existingRaw);
+        atomicWriteViaTempRename(bakPath, existingRaw, validator);
+      } else {
+        console.warn(
+          `[filePersistence] Preserving existing backup for ${path.basename(filePath)}; current primary failed validation.`
+        );
       }
-    } catch {
-      // Non-fatal backup read/copy failure; never overwrite valid .bak with unreadable/corrupt primary
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[filePersistence] Backup promotion skipped for ${path.basename(filePath)}; existing .bak preserved: ${detail}`
+      );
     }
   }
 
-  atomicWriteViaTempRename(filePath, content);
+  atomicWriteViaTempRename(filePath, content, validator);
 }
 
 export function atomicWriteJsonSync(
@@ -186,9 +230,9 @@ export function atomicWriteJsonSync(
 }
 
 /**
- * Reads and parses a JSON file safely, falling back to `.bak` if primary is corrupt.
- * When `throwOnCorruptWithoutBackup` is true, refuses to silently treat a corrupt
- * non-empty file as empty so callers do not accidentally overwrite existing data.
+ * Reads and parses a JSON file safely, falling back to `.bak` if primary is corrupt or missing.
+ * When `throwOnCorruptWithoutBackup` is true, fails closed with an explicit RECOVERY_REQUIRED
+ * error if recovery cannot succeed so callers never silently overwrite or reset historical data.
  */
 export function readJsonSafe<T>(
   filePath: string,
@@ -231,7 +275,8 @@ export function readJsonSafe<T>(
   const primary = tryParse(filePath);
   if (primary.ok) return primary.value;
 
-  const backup = tryParse(`${filePath}.bak`);
+  const backupPath = `${filePath}.bak`;
+  const backup = tryParse(backupPath);
   if (backup.ok) {
     try {
       options?.onBackupRecovered?.(filePath);
@@ -241,10 +286,25 @@ export function readJsonSafe<T>(
     return backup.value;
   }
 
-  if (primary.existsNonEmpty && options?.throwOnCorruptWithoutBackup) {
+  if (options?.throwOnCorruptWithoutBackup && (primary.existsNonEmpty || backup.existsNonEmpty)) {
+    const base = path.basename(filePath);
+    if (primary.existsNonEmpty && backup.existsNonEmpty) {
+      throw new Error(
+        `RECOVERY_REQUIRED: Both ${base} and ${base}.bak are invalid or corrupt (primary: ${
+          primary.err?.message || 'parse error'
+        }; backup: ${backup.err?.message || 'parse error'}). Refusing to overwrite corrupted JSON store ${base}.`
+      );
+    }
+    if (primary.existsNonEmpty) {
+      throw new Error(
+        `RECOVERY_REQUIRED: Refusing to overwrite corrupted JSON store ${base} (no valid backup available): ${
+          primary.err?.message || 'parse error'
+        }`
+      );
+    }
     throw new Error(
-      `Refusing to overwrite corrupted JSON store ${path.basename(filePath)}: ${
-        primary.err?.message || 'parse error'
+      `RECOVERY_REQUIRED: Primary JSON store ${base} is missing/empty and backup ${base}.bak is corrupt: ${
+        backup.err?.message || 'parse error'
       }`
     );
   }

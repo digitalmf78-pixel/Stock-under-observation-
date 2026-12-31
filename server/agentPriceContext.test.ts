@@ -235,3 +235,57 @@ test('provider reads existing NSE history and latest validated session without w
   assert.equal(result.status, 'PARTIAL');
   assert.equal(result.eventSessionDate, '2026-12-02');
 });
+
+test('marks events before the earliest available EQ bar as PRE_ARCHIVE without drifting across rolling archives (CB-DATA-03)', () => {
+  const archive1 = [
+    bar('2026-02-06', 100),
+    bar('2026-02-09', 102),
+    bar('2026-02-10', 104),
+  ];
+  const archive2Rolled = [
+    bar('2026-02-09', 102),
+    bar('2026-02-10', 104),
+    bar('2026-02-11', 106),
+  ];
+  const pre1 = buildAgentEventPriceContext(event('2023-07-22T14:28:18.000Z'), 'AJOONI', archive1.map((b) => ({ ...b, symbol: 'AJOONI' })), '2026-02-10');
+  const pre2 = buildAgentEventPriceContext(event('2023-07-22T14:28:18.000Z'), 'AJOONI', archive2Rolled.map((b) => ({ ...b, symbol: 'AJOONI' })), '2026-02-11');
+
+  for (const res of [pre1, pre2]) {
+    assert.equal(res.status, 'PRE_ARCHIVE');
+    assert.equal(res.alignment, null);
+    assert.equal(res.eventSessionDate, null);
+    assert.equal(res.baselineSessionDate, null);
+    assert.equal(res.baselineClose, null);
+    assert.equal(res.eventSessionClose, null);
+    assert.equal(res.eventSessionReturnPct, null);
+    assert.equal(res.returnAfter1SessionPct, null);
+    assert.equal(res.returnAfter3SessionsPct, null);
+    assert.equal(res.returnAfter5SessionsPct, null);
+    assert.equal(res.lastObservedSessionDate, null);
+    assert.equal(res.observedSessionCount, 0);
+    assert.equal(res.causalStatus, 'NOT_ESTABLISHED');
+  }
+});
+
+test('handles events on and after the earliest available EQ bar accurately (CB-DATA-03)', () => {
+  const history = [
+    bar('2026-02-06', 100),
+    bar('2026-02-09', 102),
+    bar('2026-02-10', 104),
+  ];
+  const onEarliestPreOpen = buildAgentEventPriceContext(event('2026-02-06T03:00:00.000Z'), 'ABC', history, '2026-02-10');
+  assert.equal(onEarliestPreOpen.status, 'INSUFFICIENT_BASELINE');
+  assert.equal(onEarliestPreOpen.eventSessionDate, '2026-02-06');
+
+  const onEarliestAfterClose = buildAgentEventPriceContext(event('2026-02-06T10:30:00.000Z'), 'ABC', history, '2026-02-10');
+  assert.equal(onEarliestAfterClose.status, 'PARTIAL');
+  assert.equal(onEarliestAfterClose.alignment, 'AFTER_CLOSE_NEXT_SESSION');
+  assert.equal(onEarliestAfterClose.baselineSessionDate, '2026-02-06');
+  assert.equal(onEarliestAfterClose.eventSessionDate, '2026-02-09');
+
+  const afterEarliest = buildAgentEventPriceContext(event('2026-02-09T03:00:00.000Z'), 'ABC', history, '2026-02-10');
+  assert.equal(afterEarliest.status, 'PARTIAL');
+  assert.equal(afterEarliest.baselineSessionDate, '2026-02-06');
+  assert.equal(afterEarliest.eventSessionDate, '2026-02-09');
+  assert.equal(afterEarliest.returnAfter1SessionPct, 4);
+});

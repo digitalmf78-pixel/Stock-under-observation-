@@ -86,3 +86,72 @@ test('refreshes symbol evidence in bounded batches and resumes its cursor after 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('deduplicates provider evaluations per unique (scopeType, scopeKey, eventId) within a cycle and preserves PRE_ARCHIVE status (CB-DATA-03, CB-DATA-04)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-price-refresh-dedup-'));
+  const statePath = path.join(dir, 'state.json');
+  const sharedEventId = 'd'.repeat(64);
+  const sharedEvidence = {
+    eventId: sharedEventId,
+    eventType: 'NEWS_ITEM',
+    source: 'STOCK_NEWS',
+    eventTimeUtc: '2023-07-22T14:28:18.000Z',
+    observedAtUtc: '2026-12-30T13:38:00.000Z',
+    sourceUrl: 'https://example.com/old',
+    headline: 'Pre-archive historical event',
+  };
+  const case1 = {
+    schemaVersion: 1,
+    caseId: '1'.repeat(64),
+    scopeType: 'SYMBOL',
+    scopeKey: 'AJOONI',
+    symbols: ['AJOONI'],
+    sectors: [],
+    anchorEventId: sharedEventId,
+    evidence: [sharedEvidence],
+    firstEventTimeUtc: sharedEvidence.eventTimeUtc,
+    lastEventTimeUtc: sharedEvidence.eventTimeUtc,
+    lastObservedAtUtc: sharedEvidence.observedAtUtc,
+    updatedAtUtc: sharedEvidence.observedAtUtc,
+    assessmentStatus: 'EVIDENCE_LINKED',
+    causalStatus: 'NOT_ESTABLISHED',
+  } as unknown as AgentEventCaseRecord;
+  const case2 = { ...case1, caseId: '2'.repeat(64), anchorEventId: 'e'.repeat(64) };
+
+  let providerCalls = 0;
+  const attached: Array<{ caseId: string; status: string; eventSessionDate: string | null }> = [];
+  const refresher = createAgentPriceContextRefresher({
+    casebook: {
+      async listCases() { return [case1, case2]; },
+      async attachPriceContext(caseId, _eventId, context) {
+        attached.push({ caseId, status: context.status, eventSessionDate: context.eventSessionDate });
+        return true;
+      },
+      async getStats() { return { revision: 0, totalCases: 2, evidenceLinks: 2, scopes: 1 }; },
+    },
+    provider: {
+      evaluateEventSymbol(input, symbol) {
+        providerCalls += 1;
+        return buildAgentEventPriceContext(
+          input,
+          symbol,
+          [{ date: '2026-10-26', symbol: 'AJOONI', series: 'EQ', prevClose: 10, open: 10, high: 11, low: 9, close: 10.5, avgPrice: 10.5, volume: 1000, turnoverLacs: 1, trades: 10, delivQty: null, delivPer: null }],
+          '2026-10-26'
+        );
+      },
+    },
+    statePath,
+    pageSize: 10,
+    maxEvaluations: 10,
+    now: () => new Date('2026-12-30T18:00:00.000Z'),
+  });
+  try {
+    const result = await refresher.runCycle();
+    assert.equal(result.status, 'SUCCESS');
+    assert.equal(providerCalls, 1, 'duplicate symbol-event link should evaluate provider only once per cycle');
+    assert.equal(attached.length, 2);
+    assert.ok(attached.every((item) => item.status === 'PRE_ARCHIVE' && item.eventSessionDate === null));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

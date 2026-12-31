@@ -16,7 +16,15 @@ export interface AgentEventImpactDirectionResult {
 export function resolveAgentEventImpactDirection(input: {
   classification?: NewsClassificationLabel | null;
   negatedRiskCleared?: boolean;
+  sourceVerification?: 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
 }): AgentEventImpactDirectionResult {
+  if (input.sourceVerification !== 'OFFICIAL_PRIMARY' && input.sourceVerification !== 'INDEPENDENT_CORROBORATED') {
+    return {
+      impactDirection: 'UNKNOWN',
+      basis: 'UNAVAILABLE',
+      reason: 'Unverified stock-news source cannot establish an authoritative company-impact direction.',
+    };
+  }
   const classification = input.classification;
   if (classification === 'POSITIVE' || classification === 'NEGATIVE' || classification === 'MIXED') {
     if (classification === 'NEGATIVE' && input.negatedRiskCleared === true) {
@@ -29,7 +37,7 @@ export function resolveAgentEventImpactDirection(input: {
     return {
       impactDirection: classification,
       basis: 'EXPLICIT_STOCK_NEWS_CLASSIFICATION',
-      reason: 'Direction is copied from the source adapter explicit stock-news classification; it is not inferred from provider sentiment or headline text.',
+      reason: 'Direction is copied from the verified source adapter explicit stock-news classification; it is not inferred from provider sentiment or headline text.',
     };
   }
   return {

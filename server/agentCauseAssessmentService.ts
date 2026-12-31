@@ -30,6 +30,26 @@ export interface AgentCauseAssessmentServiceOptions {
   loadScannerSnapshot?: () => Promise<AgentScannerSnapshot | null>;
 }
 
+function isEvidenceStale(item: AgentEventCaseRecord['evidence'][number]): boolean {
+  if (item.stale === true) return true;
+  if (item.isFresh === false) return true;
+  if (typeof item.ageDays === 'number' && Number.isFinite(item.ageDays) && (item.ageDays < 0 || item.ageDays > 7)) {
+    return true;
+  }
+  if (item.macroFreshnessStatus !== undefined && item.macroFreshnessStatus !== 'FRESH') {
+    return true;
+  }
+  if (item.source === 'STOCK_NEWS') {
+    const eventMs = Date.parse(item.eventTimeUtc);
+    const observedMs = Date.parse(item.observedAtUtc);
+    if (Number.isFinite(eventMs) && Number.isFinite(observedMs)) {
+      const ageMs = observedMs - eventMs;
+      if (ageMs < 0 || ageMs > 7 * 24 * 60 * 60 * 1000) return true;
+    }
+  }
+  return false;
+}
+
 function toEvidence(item: AgentEventCaseRecord['evidence'][number]): AgentCauseEventEvidence {
   // Source-specific verification and impact direction are deliberately not inferred
   // from headlines or provider labels. Until verified metadata is supplied, fail closed.
@@ -104,13 +124,27 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
       const sectorArchiveDatesRequested = new Set<string>();
       let sectorArchiveFetchBudget = 4;
 
+      // Deduplicate by (scopeType, scopeKey, eventId), preferring the event's canonical anchor case
+      // so overlapping ±7-day Casebook links do not emit duplicate cause assessments.
+      const selectedByScopeEvent = new Map<string, { item: AgentEventCaseRecord; evidence: AgentEventCaseRecord['evidence'][number]; isAnchor: boolean }>();
       for (const item of cases) {
         if (item.scopeType !== 'SYMBOL') continue;
         for (const evidence of item.evidence) {
           if (!evidence.priceContext) continue;
-          const relatedItems = item.evidence.filter((candidate) => candidate.eventId !== evidence.eventId);
-          const relatedEvidence = relatedItems.map(toEvidence);
-          const benchmarkContexts: AgentBenchmarkContext[] = [];
+          const key = `${item.scopeType}:${item.scopeKey}:${evidence.eventId}`;
+          const isAnchor = item.anchorEventId === evidence.eventId;
+          const existing = selectedByScopeEvent.get(key);
+          if (!existing || (!existing.isAnchor && isAnchor)) {
+            selectedByScopeEvent.set(key, { item, evidence, isAnchor });
+          }
+        }
+      }
+
+      for (const { item, evidence } of selectedByScopeEvent.values()) {
+        if (!evidence.priceContext) continue;
+        const relatedItems = item.evidence.filter((candidate) => candidate.eventId !== evidence.eventId);
+        const relatedEvidence = relatedItems.map(toEvidence);
+        const benchmarkContexts: AgentBenchmarkContext[] = [];
           if (marketCache) {
             benchmarkContexts.push(buildAgentBenchmarkContext(evidence.priceContext, {
               benchmarkKind: 'MARKET_MOVE',
@@ -192,7 +226,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
           }
           if (sectorContext) benchmarkContexts.push(sectorContext);
 
-          const primaryControls = evidence.stale || evidence.unsafeOrMissingSourceUrl || !evidence.sourceUrl || evidence.priceContext.quarantinedAtDate
+          const primaryControls = isEvidenceStale(evidence) || evidence.unsafeOrMissingSourceUrl || !evidence.sourceUrl || evidence.priceContext.quarantinedAtDate
             ? [{
                 kind: 'DATA_QUALITY' as const,
                 description: evidence.priceContext.quarantinedAtDate
@@ -224,7 +258,7 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
               if (category === 'CORPORATE_ACTION' || category === 'DIVIDEND_BUYBACK' || category === 'RIGHTS_ISSUE' || category === 'SPLIT' || category === 'BONUS') {
                 controlKinds.push('CORPORATE_ACTION');
               }
-              if (candidate.stale || candidate.unsafeOrMissingSourceUrl || !candidate.sourceUrl) {
+              if (isEvidenceStale(candidate) || candidate.unsafeOrMissingSourceUrl || !candidate.sourceUrl) {
                 controlKinds.push('DATA_QUALITY');
               }
               if (controlKinds.length === 0 && evidence.eventCategory && candidate.eventCategory &&
@@ -252,7 +286,6 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
             controls,
           });
           assessments.push({ ...assessment, benchmarkContexts });
-        }
       }
 
       return assessments.slice(0, 500);
