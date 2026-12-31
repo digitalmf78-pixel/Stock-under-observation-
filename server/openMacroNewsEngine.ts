@@ -36,7 +36,7 @@ interface YahooMacroSeries {
   error?: string;
 }
 
-const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
+export const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
 const NIFTY_BENCHMARK_SYNC_TTL_MS = 15 * 60 * 1000;
 
 type CachedMacroDashboard = {
