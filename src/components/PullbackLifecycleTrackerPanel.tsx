@@ -856,7 +856,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
 
                 const isTrapRisk = signal.antiTrapVerdict === 'HIGH_TRAP_RISK';
                 const isVerifiedSafe = signal.antiTrapVerdict === 'VERIFIED_SAFE';
-                const projRvol = signal.liveVolumePace?.projectedRvol ?? signal.eodRvol;
+                const projRvol = signal.liveVolumePace?.projectedRvol ?? null;
 
                 return (
                   <div
