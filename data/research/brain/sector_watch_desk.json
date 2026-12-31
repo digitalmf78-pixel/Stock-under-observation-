@@ -1,58 +1,58 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2026-12-31T13:59:54.484Z",
+  "lastUpdatedUtc": "2026-12-31T23:15:07.647Z",
   "sessionsProcessed": 9,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-31T13:59:51.353Z",
+  "feedAsOf": "2026-12-31T23:15:05.567Z",
   "heavyweightDampedCount": 6,
   "dampedSectors": [
-    "Healthcare Service Provider",
     "IT Enabled Services",
+    "Healthcare Service Provider",
     "Industrial Minerals",
-    "2/3 Wheelers",
     "Hospital",
+    "Auto Components & Equipments",
     "E-Retail/ E-Commerce"
   ],
   "topSectors": [
     {
       "sector": "IT Enabled Services",
-      "primaryChangePct": 3.31,
+      "primaryChangePct": 4.32,
       "indexChangePct": 1.09,
-      "universeAvgChangePct": 4.79,
+      "universeAvgChangePct": 6.47,
       "heavyweightDivergenceDamped": true,
       "breadthPct": 87.5,
       "avgDeliveryPct": 40.6,
       "rotationStatus": "WEAKENING"
     },
     {
-      "sector": "Residential, Commercial Projects",
-      "primaryChangePct": 2.01,
-      "indexChangePct": 2.01,
+      "sector": "Iron & Steel",
+      "primaryChangePct": 2.15,
+      "indexChangePct": 2.15,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 82.4,
-      "avgDeliveryPct": 51.4,
-      "rotationStatus": "LAGGING"
+      "breadthPct": 100,
+      "avgDeliveryPct": 48.9,
+      "rotationStatus": "IMPROVING"
     },
     {
-      "sector": "Realty",
-      "primaryChangePct": 2.01,
-      "indexChangePct": 2.01,
+      "sector": "Aluminium",
+      "primaryChangePct": 2.15,
+      "indexChangePct": 2.15,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 60,
-      "avgDeliveryPct": 75.3,
-      "rotationStatus": "LAGGING"
+      "breadthPct": 100,
+      "avgDeliveryPct": 48.5,
+      "rotationStatus": "IMPROVING"
     },
     {
-      "sector": "Real Estate",
-      "primaryChangePct": 2.01,
-      "indexChangePct": 2.01,
+      "sector": "Iron & Steel Products",
+      "primaryChangePct": 2.15,
+      "indexChangePct": 2.15,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 69,
-      "avgDeliveryPct": 63.9,
+      "breadthPct": 50,
+      "avgDeliveryPct": 51.2,
       "rotationStatus": "LAGGING"
     }
   ],
@@ -144,8 +144,8 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-31T13:59:51.353Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Healthcare Service Provider, IT Enabled Services, Industrial Minerals, 2/3 Wheelers, Hospital, E-Retail/ E-Commerce.",
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-31T23:15:05.567Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: IT Enabled Services, Healthcare Service Provider, Industrial Minerals, Hospital, Auto Components & Equipments, E-Retail/ E-Commerce.",
     "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
