@@ -52,6 +52,24 @@ const CACHE_CLOSED_TTL_MS = 15 * 60 * 1000;
 let liveSectorCache: { fetchedAtMs: number; data: LiveSectorRotationResponse } | null = null;
 let liveSectorInFlight: Promise<LiveSectorRotationResponse> | null = null;
 
+export function isLiveSectorRotationSnapshotFresh(
+  fetchedAtMs: number,
+  now: Date,
+): boolean {
+  if (!Number.isFinite(fetchedAtMs) || fetchedAtMs <= 0 || !Number.isFinite(now.getTime())) return false;
+  const session = getIndianMarketSessionInfo(now);
+  const ttlMs =
+    session.sessionWindow === 'OPEN' || session.sessionWindow === 'PRE_MARKET'
+      ? CACHE_OPEN_TTL_MS
+      : CACHE_CLOSED_TTL_MS;
+  return now.getTime() >= fetchedAtMs && now.getTime() - fetchedAtMs < ttlMs;
+}
+
+export function getFreshCachedLiveSectorRotationSnapshot(now = new Date()): LiveSectorRotationResponse | null {
+  if (!liveSectorCache || !isLiveSectorRotationSnapshotFresh(liveSectorCache.fetchedAtMs, now)) return null;
+  return liveSectorCache.data;
+}
+
 export function getCachedLiveSectorRotationSnapshot(): LiveSectorRotationResponse | null {
   return liveSectorCache?.data ?? null;
 }
