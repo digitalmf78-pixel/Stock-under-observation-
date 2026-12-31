@@ -1,60 +1,57 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-30",
-  "lastUpdatedUtc": "2026-12-30T23:20:31.605Z",
+  "lastUpdatedUtc": "2026-12-31T05:18:18.625Z",
   "sessionsProcessed": 8,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-30T23:20:29.913Z",
-  "heavyweightDampedCount": 8,
+  "feedAsOf": "2026-12-31T05:18:16.620Z",
+  "heavyweightDampedCount": 5,
   "dampedSectors": [
-    "Speciality Retail",
+    "Private Sector Bank",
+    "Life Insurance",
     "E-Retail/ E-Commerce",
-    "Auto Components & Equipments",
-    "Logistics Solution Provider",
-    "Stockbroking & Allied",
-    "Pharmaceuticals",
-    "Power Generation",
-    "Dairy Products"
+    "Hospital",
+    "Auto Components & Equipments"
   ],
   "topSectors": [
     {
-      "sector": "Speciality Retail",
-      "primaryChangePct": 0.57,
-      "indexChangePct": -1.81,
-      "universeAvgChangePct": 2.15,
-      "heavyweightDivergenceDamped": true,
-      "breadthPct": 57.1,
-      "avgDeliveryPct": 55.9,
+      "sector": "Iron & Steel Products",
+      "primaryChangePct": 2.06,
+      "indexChangePct": 2.06,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 16.7,
+      "avgDeliveryPct": 54.5,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "LPG/CNG/PNG/LNG Supplier",
-      "primaryChangePct": 0.26,
-      "indexChangePct": 0.26,
+      "sector": "Metals & Mining",
+      "primaryChangePct": 2.06,
+      "indexChangePct": 2.06,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 55.7,
+      "avgDeliveryPct": 55.5,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Aluminium",
+      "primaryChangePct": 2.06,
+      "indexChangePct": 2.06,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 0,
+      "avgDeliveryPct": 69.2,
       "rotationStatus": "IMPROVING"
     },
     {
-      "sector": "Hotels & Resorts",
-      "primaryChangePct": 0.11,
-      "indexChangePct": 0.11,
-      "universeAvgChangePct": -0.46,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 25,
-      "avgDeliveryPct": 57.9,
-      "rotationStatus": "WEAKENING"
-    },
-    {
-      "sector": "Residential, Commercial Projects",
-      "primaryChangePct": 0.04,
-      "indexChangePct": 0.04,
+      "sector": "Iron & Steel",
+      "primaryChangePct": 2.06,
+      "indexChangePct": 2.06,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 23.5,
-      "avgDeliveryPct": 53.4,
+      "breadthPct": 0,
+      "avgDeliveryPct": 58,
       "rotationStatus": "LAGGING"
     }
   ],
@@ -100,8 +97,15 @@
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 9,
+  "announcementRiskCount": 12,
   "announcementRedFlags": [
+    {
+      "symbol": "DIVISLAB",
+      "headline": "BLOCK SELL: MORGAN STANLEY ASIA SINGAPORE PTE ₹94.9 Cr",
+      "publishedAtUtc": "2026-12-30T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
     {
       "symbol": "DIVISLAB",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
@@ -124,31 +128,24 @@
       "verified": true
     },
     {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
+      "symbol": "ZIMLAB",
+      "headline": "BULK SELL: J4S FINANCIAL SOLUTIONS LLP ₹4.7 Cr",
+      "publishedAtUtc": "2026-12-23T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
     },
     {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹25.7 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "symbol": "AAREYDRUGS",
+      "headline": "BULK SELL: SHAH SANJAY JAYKANT ₹1.7 Cr",
+      "publishedAtUtc": "2026-12-23T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-30T23:20:29.913Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Speciality Retail, E-Retail/ E-Commerce, Auto Components & Equipments, Logistics Solution Provider, Stockbroking & Allied, Pharmaceuticals, Power Generation, Dairy Products.",
-    "Announcement/news risk watch: 9 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-31T05:18:16.620Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Private Sector Bank, Life Insurance, E-Retail/ E-Commerce, Hospital, Auto Components & Equipments.",
+    "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -203,9 +200,9 @@
     {
       "sessionDate": "2026-12-30",
       "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 8,
-      "announcementRiskCount": 9,
-      "topSector": "Speciality Retail"
+      "heavyweightDampedCount": 5,
+      "announcementRiskCount": 12,
+      "topSector": "Iron & Steel Products"
     }
   ]
 }
