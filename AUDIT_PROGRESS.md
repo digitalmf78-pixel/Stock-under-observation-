@@ -6002,3 +6002,9 @@ This section supersedes older status statements where they conflict with the cur
 ### AI Brain follow-up — Telegram dedup persistence failure (2026-12-31)
 - Added **AIMI-BRAIN-35**: `telegramAlerts.ts` `persistState()` suppresses dedup-state write exceptions. Digest sender can still return `true` after Telegram accepted the message even though the durable `sentKeys` marker was not saved; a restart can then resend.
 - This is distinct from AIMI-BRAIN-29's Telegram-success / Brain Brief-persistence crash window. Both are delivery semantics risks; no behavior was changed because at-most-once vs at-least-once requires the user's explicit choice.
+
+
+### AI Brain follow-up — independent scheduler stop failures (2026-12-31)
+- Added **AIMI-BRAIN-36**: shutdown's scheduler cleanup callback could stop at the first throwing scheduler, leaving later schedulers unstopped even though Vite/HTTP cleanup continued.
+- Added `stopAllSchedulers()` to attempt every registered scheduler stop independently, clear scheduler references, and report aggregated failure after all attempts. Added regression coverage for multiple failing stoppers.
+- Exact-head CI pending; no merge, deployment, Google AI Studio sync, or publish.
