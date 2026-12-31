@@ -41,6 +41,29 @@ const CACHE_TTL_OPEN_MS = 10 * 60 * 1000;
 const CACHE_TTL_CLOSED_MS = 20 * 60 * 1000;
 const DEGRADED_CACHE_TTL_MS = 2 * 60 * 1000;
 
+export function isMarketAnnouncementsSnapshotFresh(
+  snapshot: MarketAnnouncementsResponse | null | undefined,
+  now = new Date(),
+): boolean {
+  if (!snapshot || !Number.isFinite(now.getTime())) return false;
+  const fetchedAtMs = Date.parse(snapshot.fetchedAtUtc || '');
+  if (!Number.isFinite(fetchedAtMs) || fetchedAtMs <= 0 || now.getTime() < fetchedAtMs) return false;
+  const sessionInfo = getIndianMarketSessionInfo(now);
+  const ttlMs =
+    sessionInfo.sessionWindow === 'OPEN' || sessionInfo.sessionWindow === 'PRE_MARKET'
+      ? CACHE_TTL_OPEN_MS
+      : CACHE_TTL_CLOSED_MS;
+  const bseSrc = Array.isArray(snapshot.sources)
+    ? snapshot.sources.find((source) => source.name === 'BSE Corporate Filings')
+    : undefined;
+  const healthy =
+    snapshot.status === 'OK' &&
+    snapshot.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
+    bseSrc?.status === 'OK';
+  const effectiveTtl = healthy ? ttlMs : Math.min(ttlMs, DEGRADED_CACHE_TTL_MS);
+  return now.getTime() - fetchedAtMs < effectiveTtl;
+}
+
 const RSS_NEWS_FEEDS = [
   {
     name: 'Economic Times Markets',
