@@ -1,79 +1,70 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-30",
-  "lastUpdatedUtc": "2026-12-31T05:18:18.625Z",
-  "sessionsProcessed": 8,
+  "lastProcessedSessionDate": "2026-12-31",
+  "lastUpdatedUtc": "2026-12-31T13:59:54.484Z",
+  "sessionsProcessed": 9,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-31T05:18:16.620Z",
-  "heavyweightDampedCount": 5,
+  "feedAsOf": "2026-12-31T13:59:51.353Z",
+  "heavyweightDampedCount": 6,
   "dampedSectors": [
-    "Private Sector Bank",
-    "Life Insurance",
-    "E-Retail/ E-Commerce",
+    "Healthcare Service Provider",
+    "IT Enabled Services",
+    "Industrial Minerals",
+    "2/3 Wheelers",
     "Hospital",
-    "Auto Components & Equipments"
+    "E-Retail/ E-Commerce"
   ],
   "topSectors": [
     {
-      "sector": "Iron & Steel Products",
-      "primaryChangePct": 2.06,
-      "indexChangePct": 2.06,
+      "sector": "IT Enabled Services",
+      "primaryChangePct": 3.31,
+      "indexChangePct": 1.09,
+      "universeAvgChangePct": 4.79,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 87.5,
+      "avgDeliveryPct": 40.6,
+      "rotationStatus": "WEAKENING"
+    },
+    {
+      "sector": "Residential, Commercial Projects",
+      "primaryChangePct": 2.01,
+      "indexChangePct": 2.01,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 16.7,
-      "avgDeliveryPct": 54.5,
+      "breadthPct": 82.4,
+      "avgDeliveryPct": 51.4,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Metals & Mining",
-      "primaryChangePct": 2.06,
-      "indexChangePct": 2.06,
+      "sector": "Realty",
+      "primaryChangePct": 2.01,
+      "indexChangePct": 2.01,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 55.5,
+      "breadthPct": 60,
+      "avgDeliveryPct": 75.3,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Aluminium",
-      "primaryChangePct": 2.06,
-      "indexChangePct": 2.06,
+      "sector": "Real Estate",
+      "primaryChangePct": 2.01,
+      "indexChangePct": 2.01,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 69.2,
-      "rotationStatus": "IMPROVING"
-    },
-    {
-      "sector": "Iron & Steel",
-      "primaryChangePct": 2.06,
-      "indexChangePct": 2.06,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 58,
+      "breadthPct": 69,
+      "avgDeliveryPct": 63.9,
       "rotationStatus": "LAGGING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Diversified Commercial Services",
+      "sector": "Other Electrical Equipment",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 49.1,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
-      "primaryChangePct": null,
-      "indexChangePct": null,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 58.5,
+      "breadthPct": 42.9,
+      "avgDeliveryPct": 45.4,
       "rotationStatus": "LAGGING"
     },
     {
@@ -82,37 +73,33 @@
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 57.3,
+      "breadthPct": 44.4,
+      "avgDeliveryPct": 65,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Other Electrical Equipment",
+      "sector": "Holding Company",
       "primaryChangePct": null,
       "indexChangePct": null,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 45.2,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 57.7,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Textiles",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 43.8,
+      "avgDeliveryPct": 72.3,
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 12,
+  "announcementRiskCount": 10,
   "announcementRedFlags": [
-    {
-      "symbol": "DIVISLAB",
-      "headline": "BLOCK SELL: MORGAN STANLEY ASIA SINGAPORE PTE ₹94.9 Cr",
-      "publishedAtUtc": "2026-12-30T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "DIVISLAB",
-      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
-      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
     {
       "symbol": "ZOTA",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
@@ -140,12 +127,26 @@
       "publishedAtUtc": "2026-12-23T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-31T05:18:16.620Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Private Sector Bank, Life Insurance, E-Retail/ E-Commerce, Hospital, Auto Components & Equipments.",
-    "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-31T13:59:51.353Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Healthcare Service Provider, IT Enabled Services, Industrial Minerals, 2/3 Wheelers, Hospital, E-Retail/ E-Commerce.",
+    "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -203,6 +204,13 @@
       "heavyweightDampedCount": 5,
       "announcementRiskCount": 12,
       "topSector": "Iron & Steel Products"
+    },
+    {
+      "sessionDate": "2026-12-31",
+      "feedSource": "LIVE_DAMPED",
+      "heavyweightDampedCount": 6,
+      "announcementRiskCount": 10,
+      "topSector": "IT Enabled Services"
     }
   ]
 }
