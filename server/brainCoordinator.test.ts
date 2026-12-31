@@ -2712,8 +2712,48 @@ test('Gemini numeric grounding ignores numeric-looking dates, URLs, and identifi
   assert.equal(validateGeminiBriefNumericClaims('The sample count is 98765.', evidence), null);
   assert.equal(validateGeminiBriefNumericClaims('The sample count is 12.', evidence), 'The sample count is 12.');
   assert.equal(validateGeminiBriefNumericClaims('The win rate is 60%.', evidence), 'The win rate is 60%.');
+  assert.equal(validateGeminiBriefNumericClaims('The return was -3.3%.', { returnPct: -3.3 }), 'The return was -3.3%.');
+  assert.equal(validateGeminiBriefNumericClaims('The return was 3.3%.', { returnPct: -3.3 }), null);
 });
 
+
+
+test('Gemini receives dated signed FII/DII flow values and can ground negative numeric claims', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-fii-dii-context-'));
+  let capturedPrompt = '';
+  try {
+    const inputs = makeSampleInputs('2026-12-18');
+    inputs.fiiDiiFetchedAtUtc = '2026-12-18T09:30:00.000Z';
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-fii-dii-context-key',
+        loadInputs: async () => inputs,
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedPrompt = String(params.input || '');
+              return { output_text: 'FII net flow was -1200 Cr and DII net flow was -350 Cr.' };
+            },
+          },
+        }),
+      },
+    );
+    const jsonStart = capturedPrompt.indexOf('{');
+    assert.ok(jsonStart >= 0);
+    const payload = JSON.parse(capturedPrompt.slice(jsonStart));
+    assert.equal(payload.institutional.fiiNetCr, -1200);
+    assert.equal(payload.institutional.diiNetCr, -350);
+    assert.equal(payload.institutional.fiiDiiFetchedAtUtc, '2026-12-18T09:30:00.000Z');
+    assert.equal(validateGeminiBriefNumericClaims(
+      'FII net flow was -1200 Cr and DII net flow was -350 Cr.',
+      payload,
+    ), 'FII net flow was -1200 Cr and DII net flow was -350 Cr.');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
 
 test('Brain symbol normalization preserves the full deduplicated Scanner universe before the context cap', () => {
   const symbols = Array.from({ length: 61 }, (_, index) => `SYM${String(index + 1).padStart(2, '0')}`);
