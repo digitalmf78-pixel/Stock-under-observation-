@@ -6029,3 +6029,11 @@ This section supersedes older status statements where they conflict with the cur
 - No timer, workflow, runtime, or scheduling behavior was changed. A runtime-native durable scheduler requires separate approval and validation against AI Studio lifecycle and multi-instance topology.
 - Exact-head CI on PR #236 commit `1e39c71e907eafee75fa215d2686e7dea38a0868`: run `52937697661` SUCCESS; 1,332 passed, 0 failed, 1 skipped; Typecheck, Lint, Build, production server-runner and Module12 Frozen Replay PASS. Focused Dashboard Refresh `52937697567` and EMA21 RSI14 `52937697505` also SUCCESS.
 - PR #236 remains open/unmerged. No merge, deploy, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Telegram failure vs cycle checkpoint (2026-12-31)
+- Added **AIMI-BRAIN-40** to the consolidated register.
+- Confirmed: Telegram sender returning `false` does not fail the Brain coordinator cycle. The coordinator persists the report with `telegramDigestSent: false`; catch-up sees a normal return, records the EOD window as `SUCCESS`, and advances its session-date checkpoint. Subsequent automatic startup catch-up therefore skips that window rather than retrying the missing digest.
+- This is a distinct boundary between research-cycle success and notification-delivery success. Resolution depends on the user's explicit at-most-once vs at-least-once choice; no code or delivery semantics changed.
+- Current documentation head before this note: `c68d48bae7ee22597ea841ba91d0c47220c8cad1`. Exact-head CI run `52939201535` was still in progress at last check; focused Dashboard Refresh `52939201619` and EMA21 RSI14 `52939201548` were SUCCESS.
+- PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
