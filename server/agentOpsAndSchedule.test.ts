@@ -25,7 +25,7 @@ import {
   type WorkerCheckpointSqlPort,
 } from './workerCheckpointSql.ts';
 import { EventEmitter } from 'node:events';
-import { createGracefulShutdown } from './shutdownLifecycle.ts';
+import { createGracefulShutdown, stopAllSchedulers } from './shutdownLifecycle.ts';
 
 it('SQL checkpoint error messages redact connection credentials before logs and status surfaces', () => {
   const raw = 'postgresql://user:TopSecretPass@10.0.0.9/db password=hunter2 token=abc123';
@@ -654,6 +654,18 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
 
  
 describe('Graceful server shutdown lifecycle', () => {
+  it('attempts every scheduler stop even when an earlier scheduler throws', () => {
+    const calls: string[] = [];
+    const errors = stopAllSchedulers([
+      () => { calls.push('feed'); throw new Error('feed stop failed'); },
+      () => { calls.push('event'); },
+      () => { calls.push('forecast'); throw new Error('forecast stop failed'); },
+      () => { calls.push('price'); },
+    ]);
+    assert.deepEqual(calls, ['feed', 'event', 'forecast', 'price']);
+    assert.deepEqual(errors.map((error) => (error as Error).message), ['feed stop failed', 'forecast stop failed']);
+  });
+
   it('handles SIGTERM and SIGINT idempotently, drains startup, stops schedulers, and closes resources', async () => {
     const signals = new EventEmitter();
     const calls: string[] = [];
