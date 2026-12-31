@@ -5985,3 +5985,9 @@ This section supersedes older status statements where they conflict with the cur
 - `server/shutdownLifecycle.ts` now attempts each cleanup stage, reports each failure, and returns a non-zero exit code for cleanup failure or hard deadline. `server.ts` propagates the HTTP close callback error.
 - Added regression coverage for scheduler-stop, Vite-close, HTTP-close failures and hard-deadline exit status.
 - Exact-head CI has not yet run on these newest changes; finding remains verification-pending. PR #236 remains open/unmerged. No deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — active startup cancellation (2026-12-31)
+- Added **AIMI-BRAIN-33**: bounded shutdown waiting alone did not stop an already-running startup queue; it could continue after server closure and later start schedulers or deferred refresh work.
+- `server.ts` now marks startup cancellation, checks the flag between major startup phases and before scheduler creation, and clears the deferred fundamentals refresh timer during shutdown.
+- Exact-head CI is pending for this change and the preceding shutdown cleanup hardening. No merge, deployment, AI Studio sync, or publish.
