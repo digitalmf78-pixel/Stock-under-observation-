@@ -5962,3 +5962,7 @@ This section supersedes older status statements where they conflict with the cur
 - Commit SHA: `PENDING (NO_GIT_REPO)`. Draft PR / GitHub Actions CI: `PENDING (NO_GIT_REPO)`.
 - Remaining external verification: isolated real-PostgreSQL integration tests (`jsonb` round-trip key reordering, transactional `.for('update')` conflict/terminal rejection, duplicate `recordId` conflict, `drizzle-kit` migration replay on fresh PostgreSQL), full CI `npm test` + Module 12 frozen replay, and explicit operator-approved live SQL reconciliation/hydration window.
 
+## AI Brain / Silent Brain Coordinator audit (2026-12-31)
+- Consolidated audit register: `docs/AI_BRAIN_AUDIT_REGISTER.md` (15 findings; source fixes and regression tests staged in PR #236).
+- Exact-head CI for the latest PR commit is pending; do not mark verified, merge, deploy, sync, or publish until it passes.
+- Daily 08:00/16:00 scheduling and durable 24/7 runtime remain operational blockers.
