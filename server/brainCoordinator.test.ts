@@ -21,7 +21,7 @@ import {
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
-import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import { loadCachedBrainBrief, runSilentBrainCoordinator, validateGeminiBriefNumericClaims } from './brainCoordinator.ts';
 import type { AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { isBrainWatchSuccessful } from './brainWatchStatus.ts';
 import {
@@ -2562,4 +2562,20 @@ test('Gemini numeric claims absent from the compact evidence are rejected to det
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+
+test('Gemini numeric grounding ignores numeric-looking dates, URLs, and identifiers', () => {
+  const evidence = {
+    sessionDate: '2026-12-31',
+    sourceUrl: 'https://example.com/98765/filing-42',
+    forecastId: '98765',
+    symbol: 'ABC123',
+    sampleCount: 12,
+    winRatePct: 60,
+  };
+  assert.equal(validateGeminiBriefNumericClaims('The win rate is 98765%.', evidence), null);
+  assert.equal(validateGeminiBriefNumericClaims('The sample count is 98765.', evidence), null);
+  assert.equal(validateGeminiBriefNumericClaims('The sample count is 12.', evidence), 'The sample count is 12.');
+  assert.equal(validateGeminiBriefNumericClaims('The win rate is 60%.', evidence), 'The win rate is 60%.');
 });
