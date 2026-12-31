@@ -1324,6 +1324,7 @@ async function runSilentBrainCoordinatorUnlocked(
   if (
     !force &&
     sessionDate &&
+    (previousBrief.completedCycleKeys ?? []).includes(`${sessionDate}|${cycleType}`) &&
     rawBriefMatchesDesks &&
     radarRes.skippedAsDuplicate &&
     instRes.skippedAsDuplicate &&
