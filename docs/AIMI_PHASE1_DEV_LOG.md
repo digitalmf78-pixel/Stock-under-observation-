@@ -503,3 +503,5 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - The same-session scheduled 08:00/16:00 cycle issue remains operationally pending because the existing GitHub workflow executes runtime work and commits state to main, conflicting with the current source-only GitHub policy. No schedule or workflow was changed.
 - No scanner/trading rules, Deep View behavior, portfolio constraints, or automatic order behavior changed.
 - No merge, deployment, AI Studio sync, or publish performed. Exact-head CI and focused regression results are pending.
+
+- Post-CI source review found and corrected two edge cases before considering the branch verified: (1) Gemini numeric grounding now reads only typed numeric quantitative fields and ignores date/URL/symbol/ID strings; (2) the cached coordinator path now preserves all valid Scanner symbols until the Forecast Context builder applies its explicit 60-symbol cap and PARTIAL status. Regression tests cover both. These follow-up commits require a new exact-head CI run; the earlier passing CI is not evidence for the new head.
