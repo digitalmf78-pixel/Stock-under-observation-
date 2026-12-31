@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { RadarLogbookEntry, RadarLogbookResponse } from '../src/types/trading.ts';
+import type { LiveSectorIndexItem, LiveSectorRotationResponse, SectorSentimentItem, RadarLogbookEntry, RadarLogbookResponse } from '../src/types/trading.ts';
 import {
   aggregateMemoryFromLogbook,
   loadAgentMemory,
@@ -20,6 +20,7 @@ import {
   handleAdvisorChat,
   numOrUnavailable,
   resolveNseFilingsStatus,
+  resolveAdvisorSectorRotation,
   valOrUnavailable,
   type AdvisorScannerContext,
 } from './aiAdvisorAgent.ts';
@@ -1169,4 +1170,25 @@ test('agentMemoryStore reports when computed memory could not be persisted', () 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+
+test('advisor sector context uses observed session, constituent changes and dated EOD fallback', () => {
+  const overview = { latestSessionDate: '2026-12-24', sectorSentiment: [
+    { sector: 'Technology', avgChangePct: 1.7 } as SectorSentimentItem,
+  ] };
+  const quote = { sector: 'Technology', available: true, changePct: null, universeLiveAvgChangePct: 0 } as LiveSectorIndexItem;
+  const snapshot = {
+    available: true, status: 'PARTIAL', isMarketLive: false, items: [quote],
+    lastMarketDateIst: '2026-12-24', fetchedAtUtc: '2026-12-27T08:00:00Z',
+  } as LiveSectorRotationResponse;
+  const closed = resolveAdvisorSectorRotation(snapshot, overview);
+  assert.equal(closed.source, 'CLOSING_SNAPSHOT');
+  assert.equal(closed.asOf, '2026-12-24');
+  assert.equal(closed.sectors[0].primaryChangePct, 0);
+  assert.equal(closed.sectors[0].indexChangePct, 'UNAVAILABLE');
+  const empty = { ...snapshot, items: [{ ...quote, available: false }] };
+  assert.equal(resolveAdvisorSectorRotation(empty, overview).source, 'EOD_FALLBACK');
+  assert.equal(resolveAdvisorSectorRotation(empty, { ...overview, sectorSentiment: [] }).source, 'UNAVAILABLE');
+  assert.equal(resolveAdvisorSectorRotation({ ...snapshot, isMarketLive: true }, overview).source, 'LIVE_DAMPED');
 });

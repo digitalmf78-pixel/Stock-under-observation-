@@ -13,3 +13,11 @@ Live Google AI Studio verification remains pending owner sync. This check covers
 An isolated dashboard test reproduced a spurious +2 percentage point relative return with a 30 December sector quote (+3%) and a 31 December benchmark (+1%). The NSE response time had been discarded, Yahoo timestamps were used only for the display date, and unavailable feeds could still display the request date.
 
 The service checks the observation time on both feeds before selecting an index or calculating relative strength. An explicit row timestamp takes precedence over the batch timestamp. An eligible Yahoo snapshot can replace a missing, stale or incomplete NSE snapshot as a unit. A missing benchmark change leaves relative strength unavailable. The reference date comes from an accepted observation. The test also exercises delayed intraday data, incomplete closes and the 24 December close over the Christmas weekend. These checks use fixture feeds. Live Google AI Studio verification remains pending sync.
+
+## Overview and AI Advisor display of partial sector data
+
+The Overview previously mixed absolute sector returns and spreads against Nifty in the same ranking. Taking the first and last three rows also put positive returns among falling sectors when all returns were positive. The sector panel called partial intraday coverage an EOD fallback. The advisor accepted populated placeholder rows as a live result and used the HTTP fetch time as the reference date, including on weekends.
+
+The Overview now ranks by measured Nifty spreads when available or by sector returns when the benchmark is unavailable. Zero belongs to neither directional list. Rotation-score fallback has its own EOD labels. The sector panel identifies partial and closing snapshots. The advisor uses a dated sector observation, including a measured constituent change when the index is unavailable. With no usable sector observation it uses dated EOD evidence or reports unavailable.
+
+Regression fixtures cover positive-only returns, zero, mixed benchmark coverage, an empty sector feed and a 24 December close fetched on 27 December. Verification of the deployed Google AI Studio screens remains pending owner sync.

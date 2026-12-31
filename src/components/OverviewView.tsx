@@ -45,6 +45,7 @@ import { EmaTrendHeatmap } from './EmaTrendHeatmap';
 import { SectorDeliveryTrendChart } from './SectorDeliveryTrendChart';
 import { SectorDeliverySparklines } from './SectorDeliverySparklines';
 import { SectorRrgChart } from './SectorRrgChart';
+import { rankSectorSnapshot, sectorChange, sectorSnapshotLabel } from '../utils/sectorSnapshot';
 import { LiveSectorRotationPanel } from './LiveSectorRotationPanel';
 import { WeekendCatalystRadarPanel } from './WeekendCatalystRadarPanel';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
@@ -1704,85 +1705,39 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Live Sectoral Indices & Weekend/Live Catalyst Radar */}
       {(() => {
-        const liveItems = (liveSectorSnapshot?.items ?? []).filter(
-          (it) =>
-            it.available &&
-            (typeof it.effectiveBlendedChangePct === 'number' ||
-              typeof it.changePct === 'number' ||
-              typeof it.relativeToNiftyPct === 'number')
-        );
-        const isLiveFeed = Boolean(liveSectorSnapshot?.isMarketLive && liveSectorSnapshot?.status === 'OK' && liveItems.length > 0);
-        let badgeTime = '';
-        if (liveSectorSnapshot?.fetchedAtUtc) {
-          const ms = Date.parse(liveSectorSnapshot.fetchedAtUtc);
-          if (Number.isFinite(ms)) {
-            try {
-              badgeTime = new Intl.DateTimeFormat('en-IN', {
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-                timeZone: 'Asia/Kolkata',
-              }).format(new Date(ms));
-            } catch {
-              badgeTime = '';
-            }
-          }
-        }
-
-        const scoreKey = (it: typeof liveItems[number]) =>
-          it.relativeToNiftyPct ?? it.effectiveBlendedChangePct ?? it.changePct ?? null;
-
-        const rankedLive = liveItems
-          .filter((it) => scoreKey(it) !== null)
-          .sort((a, b) => (scoreKey(b) ?? -999) - (scoreKey(a) ?? -999));
-
-        // Deduplicate by mapped index/sector label so 3 distinct rising/falling sectors show cleanly
-        const pickDistinct = (list: typeof liveItems, count: number) => {
-          const out: typeof liveItems = [];
-          const seen = new Set<string>();
-          for (const item of list) {
-            const key = (item.indexName || item.sector).toLowerCase();
-            if (seen.has(key)) continue;
-            seen.add(key);
-            out.push(item);
-            if (out.length >= count) break;
-          }
-          return out;
-        };
-
-        const risingLive = pickDistinct(rankedLive, 3);
-        const fallingLive = pickDistinct([...rankedLive].reverse(), 3);
-
-        const eodSortedDesc = [...(data?.sectorSentiment ?? [])].sort(
-          (a, b) => (b.rotationScore ?? 0) - (a.rotationScore ?? 0)
-        );
+        const ranking = rankSectorSnapshot(liveSectorSnapshot);
+        const { rising: risingLive, falling: fallingLive, hasReturns: usingLive } = ranking;
+        const basis = ranking.relative ? 'Return vs Nifty 50' : 'Sector change';
+        const eodSortedDesc = (data.latestSessionDate ? data.sectorSentiment ?? [] : [])
+          .filter(item => Number.isFinite(item.rotationScore))
+          .sort((a, b) => b.rotationScore - a.rotationScore);
         const risingEod = eodSortedDesc.slice(0, 3);
         const fallingEod = [...eodSortedDesc].reverse().slice(0, 3);
 
-        const usingLive = risingLive.length > 0;
+        const source = usingLive && liveSectorSnapshot ? sectorSnapshotLabel(liveSectorSnapshot) :
+          eodSortedDesc.length ? 'EOD baseline' : 'Data unavailable';
+        const sourceDate = usingLive ? liveSectorSnapshot?.lastMarketDateIst : data.latestSessionDate;
 
         return (
           <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-3">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Aaj Konta Sector Rise Hotoy{' '}
+                  Sector performance{' '}
                   <span className="text-xs font-semibold text-slate-600">
-                    ({usingLive ? 'Live Sector Flow' : 'EOD Sector Baseline'})
+                    ({usingLive ? basis : 'EOD rotation score'})
                   </span>
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`px-2 py-0.5 text-[11px] font-mono tabular-nums font-bold rounded border ${
-                    isLiveFeed
+                    usingLive && liveSectorSnapshot?.isMarketLive
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                       : 'bg-amber-50 text-amber-800 border-amber-200'
                   }`}
                 >
-                  {isLiveFeed
-                    ? `[LIVE${badgeTime ? ` · ${badgeTime} IST` : ''}]`
-                    : '[EOD FALLBACK]'}
+                  {source}{sourceDate && (usingLive || eodSortedDesc.length > 0) ? ' · ' + sourceDate : ''}
                 </span>
               </div>
             </div>
@@ -1791,16 +1746,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {/* Left: Top 3 Rising Sectors */}
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-emerald-900 border-b border-emerald-200/60 pb-1.5">
-                  <span>Top 3 Rising Sectors (▲)</span>
+                  <span>{usingLive ? ranking.relative ? 'Outperforming Nifty 50' : 'Rising sectors' : 'Highest EOD scores'}</span>
                   <span className="font-mono text-[10px] tabular-nums">
-                    {usingLive ? 'Intraday vs NIFTY 50' : 'EOD Rotation Score'}
+                    {usingLive ? basis : 'EOD Rotation Score'}
                   </span>
                 </div>
                 {usingLive ? (
                   <div className="space-y-2">
+                    {risingLive.length === 0 && <p className="text-xs text-slate-500">No sectors above zero on this measure.</p>}
                     {risingLive.map((sec, idx) => {
-                      const mover = sec.topLiveMovers.find((m) => m.changePct > 0) ?? sec.topLiveMovers[0] ?? null;
-                      const chg = sec.effectiveBlendedChangePct ?? sec.changePct;
+                      const mover = sec.topLiveMovers.find((m) => m.changePct > 0) ?? null;
+                      const chg = sectorChange(sec);
                       const rel = sec.relativeToNiftyPct;
                       return (
                         <button
@@ -1820,7 +1776,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             </div>
                           </div>
                           <div className="text-right shrink-0 font-mono tabular-nums">
-                            <div className="font-bold text-emerald-700">
+                            <div className={chg === null || chg === 0 ? 'font-bold' : chg > 0 ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
                               {chg !== null ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : 'N/A'}
                             </div>
                             <div className="text-[10px] text-slate-500">
@@ -1867,7 +1823,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-slate-500 py-3 text-center">
-                    Loading sector constituent flow &amp; drivers...
+                    Sector scores unavailable.
                   </div>
                 )}
               </div>
@@ -1875,16 +1831,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {/* Right: Top 3 Falling Sectors */}
               <div className="rounded-lg border border-rose-200 bg-rose-50/40 p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-rose-900 border-b border-rose-200/60 pb-1.5">
-                  <span>Top 3 Falling Sectors (▼)</span>
+                  <span>{usingLive ? ranking.relative ? 'Underperforming Nifty 50' : 'Falling sectors' : 'Lowest EOD scores'}</span>
                   <span className="font-mono text-[10px] tabular-nums">
-                    {usingLive ? 'Intraday vs NIFTY 50' : 'EOD Rotation Score'}
+                    {usingLive ? basis : 'EOD Rotation Score'}
                   </span>
                 </div>
                 {usingLive ? (
                   <div className="space-y-2">
+                    {fallingLive.length === 0 && <p className="text-xs text-slate-500">No sectors below zero on this measure.</p>}
                     {fallingLive.map((sec, idx) => {
-                      const drag = sec.topLiveMovers.find((m) => m.changePct < 0) ?? sec.topLiveMovers[0] ?? null;
-                      const chg = sec.effectiveBlendedChangePct ?? sec.changePct;
+                      const drag = sec.topLiveMovers.find((m) => m.changePct < 0) ?? null;
+                      const chg = sectorChange(sec);
                       const rel = sec.relativeToNiftyPct;
                       return (
                         <button
@@ -1904,7 +1861,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             </div>
                           </div>
                           <div className="text-right shrink-0 font-mono tabular-nums">
-                            <div className="font-bold text-rose-700">
+                            <div className={chg === null || chg === 0 ? 'font-bold' : chg > 0 ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
                               {chg !== null ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : 'N/A'}
                             </div>
                             <div className="text-[10px] text-slate-500">
@@ -1951,7 +1908,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-slate-500 py-3 text-center">
-                    Loading sector drag &amp; constituent reasons...
+                    Sector scores unavailable.
                   </div>
                 )}
               </div>

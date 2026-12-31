@@ -1,3 +1,4 @@
+import { sectorChange } from '../src/utils/sectorSnapshot.ts';
 import { GoogleGenAI } from '@google/genai';
 import { buildAgentBrainForecastContext, type AgentBrainForecastContext } from './agentBrainForecastContext.ts';
 import { nsePipeline } from './nsePipeline.ts';
@@ -35,6 +36,7 @@ import type {
   AiGroundingSource,
   DailyBhavRow,
   LiveSectorRotationResponse,
+  OverviewData,
   MarketAnnouncementItem,
   MarketAnnouncementsResponse,
   SectorSentimentItem,
@@ -265,7 +267,7 @@ export interface AdvisorScannerContext {
   topRadarPicks: AdvisorToolRadarPick[];
   requestedStocks: AdvisorStockSnapshot[];
   sectorRotation: {
-    source: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
+    source: 'LIVE_DAMPED' | 'CLOSING_SNAPSHOT' | 'EOD_FALLBACK' | 'UNAVAILABLE';
     asOf: string;
     sectors: AdvisorSectorOverviewItem[];
   };
@@ -1105,13 +1107,17 @@ export function toolGetStockFundamentalsAndNews(
   };
 }
 
-export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['sectorRotation']> {
-  const overview = nsePipeline.getOverview();
+export function resolveAdvisorSectorRotation(
+  live: LiveSectorRotationResponse | null,
+  overview: Pick<OverviewData, 'sectorSentiment' | 'latestSessionDate'>
+): AdvisorScannerContext['sectorRotation'] {
   const eodBySector = new Map(
     (overview.sectorSentiment ?? []).map((s) => [s.sector, s] as const)
   );
-  const mapLiveSectors = (live: LiveSectorRotationResponse): AdvisorScannerContext['sectorRotation'] => {
-    const sectors: AdvisorSectorOverviewItem[] = (live.items ?? []).slice(0, 12).map((sec) => {
+  const available = live?.available && live.lastMarketDateIst && live.status !== 'DATA NOT AVAILABLE'
+    ? live.items.filter(item => sectorChange(item) !== null) : [];
+  if (live && available.length) {
+    const sectors: AdvisorSectorOverviewItem[] = available.slice(0, 12).map((sec) => {
       const eod = eodBySector.get(sec.sector);
       const effectiveLabel = eod?.regimeGuardrailFlag
         ? `${eod.regime} [${eod.regimeGuardrailFlag}]`
@@ -1119,7 +1125,7 @@ export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['se
       return {
         sector: sec.sector,
         indexName: sec.indexName || 'UNAVAILABLE',
-        primaryChangePct: numOrUnavailable(sec.effectiveBlendedChangePct ?? sec.changePct),
+        primaryChangePct: numOrUnavailable(sectorChange(sec)),
         indexChangePct: numOrUnavailable(sec.changePct),
         universeAvgChangePct: numOrUnavailable(sec.universeLiveAvgChangePct),
         heavyweightDivergenceDamped: Boolean(sec.heavyweightDivergenceDamped),
@@ -1129,17 +1135,40 @@ export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['se
       };
     });
     return {
-      source: 'LIVE_DAMPED',
-      asOf: live.fetchedAtUtc || overview.latestSessionDate || 'UNAVAILABLE',
+      source: live.isMarketLive ? 'LIVE_DAMPED' : 'CLOSING_SNAPSHOT',
+      asOf: live.lastMarketDateIst,
       sectors,
     };
-  };
+  }
+  const fallbackSectors: AdvisorSectorOverviewItem[] = (overview.latestSessionDate ? overview.sectorSentiment ?? [] : [])
+    .filter(sec => Number.isFinite(sec.avgChangePct))
+    .slice(0, 12)
+    .map((sec) => ({
+      sector: sec.sector,
+      indexName: 'UNAVAILABLE',
+      primaryChangePct: valOrUnavailable(sec.avgChangePct),
+      indexChangePct: 'UNAVAILABLE',
+      universeAvgChangePct: valOrUnavailable(sec.avgChangePct),
+      heavyweightDivergenceDamped: false,
+      breadthPct: valOrUnavailable(sec.breadthPct),
+      avgDeliveryPct: valOrUnavailable(sec.avgDeliveryPct),
+      rotationLabel: sec.regimeGuardrailFlag
+        ? `${sec.regime} [${sec.regimeGuardrailFlag}]`
+        : valOrUnavailable(sec.regime),
+    }));
 
+  return {
+    source: fallbackSectors.length > 0 ? 'EOD_FALLBACK' : 'UNAVAILABLE',
+    asOf: fallbackSectors.length ? overview.latestSessionDate : 'UNAVAILABLE',
+    sectors: fallbackSectors,
+  };
+}
+
+export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['sectorRotation']> {
+  const overview = nsePipeline.getOverview();
   // Serve warm in-memory snapshot immediately so advisor chat never blocks on NSE/Yahoo calls.
   const cached = getCachedLiveSectorRotationSnapshot();
-  if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
-    return mapLiveSectors(cached);
-  }
+  if (cached) return resolveAdvisorSectorRotation(cached, overview);
 
   const screenerRows = nsePipeline.getAllScreenerRows();
   try {
@@ -1154,30 +1183,10 @@ export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['se
       1500,
       'Sector rotation'
     );
-    return mapLiveSectors(live);
+    return resolveAdvisorSectorRotation(live, overview);
   } catch (err) {
     console.warn(`[aiAdvisorAgent] Sector rotation live fallback to EOD: ${(err as Error)?.message ?? err}`);
-    const fallbackSectors: AdvisorSectorOverviewItem[] = (overview.sectorSentiment ?? [])
-      .slice(0, 12)
-      .map((sec) => ({
-        sector: sec.sector,
-        indexName: 'UNAVAILABLE',
-        primaryChangePct: valOrUnavailable(sec.avgChangePct),
-        indexChangePct: 'UNAVAILABLE',
-        universeAvgChangePct: valOrUnavailable(sec.avgChangePct),
-        heavyweightDivergenceDamped: false,
-        breadthPct: valOrUnavailable(sec.breadthPct),
-        avgDeliveryPct: valOrUnavailable(sec.avgDeliveryPct),
-        rotationLabel: sec.regimeGuardrailFlag
-          ? `${sec.regime} [${sec.regimeGuardrailFlag}]`
-          : valOrUnavailable(sec.regime),
-      }));
-
-    return {
-      source: fallbackSectors.length > 0 ? 'EOD_FALLBACK' : 'UNAVAILABLE',
-      asOf: overview.latestSessionDate || 'UNAVAILABLE',
-      sectors: fallbackSectors,
-    };
+    return resolveAdvisorSectorRotation(null, overview);
   }
 }
 

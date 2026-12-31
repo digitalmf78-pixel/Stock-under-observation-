@@ -481,7 +481,7 @@ export async function getLiveSectorRotationDashboard(params: {
     const allSectorIndicesOk = items.filter((x) => x.source !== 'UNAVAILABLE').length >= 3;
     const status: LiveSectorRotationResponse['status'] = !anyAvailable
       ? 'DATA NOT AVAILABLE'
-      : allSectorIndicesOk
+      : allSectorIndicesOk && niftyChg !== null
         ? 'OK'
         : 'PARTIAL';
 
