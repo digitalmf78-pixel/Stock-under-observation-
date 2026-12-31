@@ -37,3 +37,7 @@ Guardrails: read-only research only; no Scanner selection/ranking, T1/T2/T3, Del
 
 - Source changes are isolated on `audit/ai-brain-consolidated-fixes`; no merge, deploy, AI Studio sync, or publish.
 - Exact-head CI and focused regressions must pass before any finding is marked fixed.
+
+### Follow-up hardening during post-CI review
+
+- The first passing CI exposed a weakness in the new Gemini numeric guard: recursively mining arbitrary strings could let dates, URLs, symbols, or IDs accidentally authorize unrelated numeric claims. The guard now accepts only typed numeric values under quantitative field names, and regression tests prove numeric-looking dates/URLs/identifiers cannot ground claims. A new exact-head CI run is required for this follow-up commit.
