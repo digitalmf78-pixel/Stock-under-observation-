@@ -198,19 +198,25 @@ test('Brain context fails closed when ledger read fails', () => {
 test('Brain context marks bounded ledger scan as partial', () => {
   const rows = Array.from({ length: 501 }, (_, i) => event('ISSUED', issue({
     forecastId: i.toString(16).padStart(64, '0'),
-    issuedAtUtc: '2026-12-28T10:00:00.000Z',
+    issuedAtUtc: new Date(Date.parse('2026-12-28T10:00:00.000Z') + i * 60_000).toISOString(),
   })));
+  let snapshotReads = 0;
+  let pagedReads = 0;
   const build = createAgentBrainForecastContextBuilder({
     maxLedgerEvents: 500,
     now: () => new Date('2026-12-29T11:00:00.000Z'),
     ledger: {
-      list: ({ limit = 500, offset = 0 } = {}) => rows.slice(offset, offset + limit),
+      read: () => { snapshotReads += 1; return { events: rows }; },
+      list: () => { pagedReads += 1; return []; },
       calibrationSummaries: () => [],
     },
   });
   const result = build(['INFY']);
   assert.equal(result.status, 'PARTIAL');
   assert.equal(result.truncated, true);
+  assert.equal(snapshotReads, 1);
+  assert.equal(pagedReads, 0);
+  assert.equal(result.forecasts[0]?.forecastId, rows[rows.length - 1]?.forecastId);
 });
 
 test('Brain context preserves full counterEvidence, invalidationConditions, sourceUrl, fail-closed UNKNOWN/UNVERIFIED provenance, and read-only guard', () => {
@@ -251,11 +257,23 @@ test('Brain context preserves full counterEvidence, invalidationConditions, sour
         verification: 'OFFICIAL_PRIMARY',
         freshness: 'FRESH',
       },
+      {
+        refType: 'CORPORATE_FILING',
+        refId: 'filing-no-url',
+        source: 'NSE_FILING',
+        sourceEventTimeUtc: '2026-12-28T08:10:00.000Z',
+        observedAtUtc: '2026-12-28T08:15:00.000Z',
+        sourceUrl: null,
+        contentHash: null,
+        verification: 'OFFICIAL_PRIMARY',
+        freshness: 'FRESH',
+      },
     ],
   });
   const build = createAgentBrainForecastContextBuilder({
     now: () => new Date('2026-12-29T11:00:00.000Z'),
     ledger: {
+      read: () => ({ events: [event('ISSUED', richIssue)] }),
       list: () => [event('ISSUED', richIssue)],
       calibrationSummaries: () => [calibration],
     },
@@ -272,6 +290,9 @@ test('Brain context preserves full counterEvidence, invalidationConditions, sour
   assert.equal(forecast.evidenceRefs[1]?.impactDirection, 'UNKNOWN');
   assert.equal(forecast.evidenceRefs[2]?.sourceVerification, 'OFFICIAL_PRIMARY');
   assert.equal(forecast.evidenceRefs[2]?.impactDirection, 'UNKNOWN');
+  assert.equal(forecast.evidenceRefs[3]?.sourceUrl, null);
+  assert.equal(forecast.evidenceRefs[3]?.sourceVerification, 'UNVERIFIED');
+  assert.equal(forecast.evidenceRefs[3]?.impactDirection, 'UNKNOWN');
   assert.deepEqual(result.evidenceGuard, {
     readOnly: true,
     affectsScannerScore: false,
@@ -281,3 +302,21 @@ test('Brain context preserves full counterEvidence, invalidationConditions, sour
   });
 });
 
+
+
+test('Brain context marks symbol truncation as PARTIAL instead of silently omitting Scanner symbols', () => {
+  const symbols = Array.from({ length: 61 }, (_, index) => `SYM${String(index + 1).padStart(2, '0')}`);
+  const build = createAgentBrainForecastContextBuilder({
+    now: () => new Date('2026-12-29T11:00:00.000Z'),
+    ledger: {
+      read: () => ({ events: [] }),
+      list: () => [],
+      calibrationSummaries: () => [],
+    },
+  });
+  const result = build(symbols);
+  assert.equal(result.requestedSymbols.length, 60);
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.truncated, true);
+  assert.ok(result.limitations.some((item) => item.includes('61 valid symbols')));
+});
