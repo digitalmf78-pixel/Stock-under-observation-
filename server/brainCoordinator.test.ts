@@ -2085,6 +2085,54 @@ test('refreshRiskWatch bypasses same-session cache, refreshes the risk desk, and
 });
 
 
+
+test('risk refresh preserves the same-session published Gemini daily brief', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-preserve-'));
+  try {
+    const dailyBriefText = 'Daily EOD report: market structure remains mixed.';
+    const first = await runSilentBrainCoordinator(
+      { force: true, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-daily-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => ({ output_text: dailyBriefText }),
+          },
+        }),
+      },
+    );
+    assert.equal(first.synthesisMode, 'GEMINI_AI');
+    assert.equal(first.executiveBrief, dailyBriefText);
+
+    let refreshGeminiCalls = 0;
+    const refreshed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false, refreshRiskWatch: true },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-risk-key',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async () => {
+              refreshGeminiCalls += 1;
+              return { output_text: 'This must not run.' };
+            },
+          },
+        }),
+      },
+    );
+
+    assert.equal(refreshGeminiCalls, 0);
+    assert.equal(refreshed.synthesisMode, 'GEMINI_AI');
+    assert.equal(refreshed.executiveBrief, dailyBriefText);
+    assert.equal(refreshed.lastProcessedSessionDate, '2026-12-18');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Brain Brief and desk snapshot readers recover valid atomic backups when primary JSON is corrupt', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-backup-recovery-'));
   const warnings: string[] = [];
