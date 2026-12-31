@@ -1152,7 +1152,7 @@ async function runSilentBrainCoordinatorUnlocked(
             ? previousBrief.forecastContext?.requestedSymbols ?? null
             : await loadCurrentBrainForecastSymbols(lightweightSessionDate);
         const currentSymbols = liveSymbols
-          ? Array.from(new Set(liveSymbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))).slice(0, 60).sort()
+          ? Array.from(new Set(liveSymbols.map((symbol) => symbol.trim().toUpperCase()).filter(Boolean))).sort()
           : [];
         const cachedSymbols = [...(previousBrief.forecastContext?.requestedSymbols ?? [])].sort();
         const sameScannerSymbols = currentSymbols.length > 0 &&
