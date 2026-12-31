@@ -801,6 +801,7 @@ export interface SwingRadarEngineOptions {
   macroDashboard?: MacroNewsDashboardResponse;
   securityMasterBySymbol?: Map<string, NseSecurityMasterRecord>;
   historyBySymbol?: Map<string, DailyBhavRow[]>;
+  marketSessionDates?: readonly string[];
   niftyBenchmarkBars?: NiftyBenchmarkBar[];
   shareholdingBySymbol?: Map<string, ShareholdingTrendEntry>;
   sectorSentiment?: ReadonlyArray<SectorSentimentItem>;
@@ -811,6 +812,26 @@ export interface SwingRadarEngineOptions {
   >;
   forceRefresh?: boolean;
   skipLiveNewsFetch?: boolean;
+}
+
+/** Mean traded shares for the exact completed sessions used by the live Radar card. */
+export function radarVolumeBaseline(
+  bars: ReadonlyArray<Pick<DailyBhavRow, 'date' | 'series' | 'volume'>> | undefined,
+  series: string,
+  window: ReadonlySet<string>
+): number | null {
+  if (window.size !== 20 || !bars?.length) return null;
+  const volumes = new Map<string, number>();
+  for (const bar of bars) {
+    if (bar.series !== series || !window.has(bar.date)) continue;
+    const v = bar.volume;
+    if (v === null || !Number.isFinite(v) || v < 0 ||
+        (volumes.has(bar.date) && volumes.get(bar.date) !== v)) return null;
+    volumes.set(bar.date, v);
+  }
+  if (volumes.size !== 20) return null;
+  const mean = [...volumes.values()].reduce((sum, v) => sum + v, 0) / 20;
+  return mean > 0 ? mean : null;
 }
 
 export function computeSwingRadarSummary(params: {
@@ -977,6 +998,9 @@ export function computeSwingRadarSummary(params: {
       : null);
   const nifty3mReturn = computeNiftyReturnClosest(niftyBars, params.refDateIso, 60, 125);
 
+  const sessions = params.options?.marketSessionDates ?? [];
+  const eodIndex = sessions.indexOf(params.refDateIso);
+  const volumeWindow = new Set(sessions.slice(Math.max(0, eodIndex - 19), eodIndex + 1));
   const histMap = params.options?.historyBySymbol;
   const stock1mBySym = new Map<string, number>();
   const stock3mBySym = new Map<string, number>();
@@ -1454,6 +1478,7 @@ export function computeSwingRadarSummary(params: {
       closePrice: close,
       changePct: row.changePct,
       avgTurnover20DCr: row.avgTurnover20DCr,
+      avg20dVolume: radarVolumeBaseline(bars, row.series, volumeWindow),
       marketCapCr: row.marketCapCr,
       marketCapCategory: row.marketCapCategory,
       providerSector: row.providerSector,

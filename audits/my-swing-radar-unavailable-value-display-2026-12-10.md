@@ -23,3 +23,11 @@ Read-only trace of the existing Swing Radar response fields into the UI, followe
 - Exact null/unavailable branches and localized VIX labels are covered by this source audit.
 - Full repository CI (typecheck, lint, regression tests, production build) must pass on the exact PR head before merge.
 - Google AI Studio runtime remains user-verified after the merge and sync.
+
+## 30 December 2026 — live shortlist quotes and projected RVOL
+
+The shortlist accepted any available price, including cached or expired quotes, and estimated the volume baseline by dividing 20-session turnover by the latest price. With volume but no baseline, the utility displayed “Normal Pace”.
+
+- The Radar cards and local price alerts now validate the symbol, exchange observation time, provider freshness flag and current session. The open page rechecks stored observations every 30 seconds and on visibility changes. Only current pre-open indications are eligible for the pre-open display. An expired quote falls back to the displayed EOD price.
+- The projected RVOL uses observed share volume and the time of the quote. The denominator is the mean of all 20 completed NSE sessions through the immediately preceding EOD for the same series. A missing session, conflicting volume or stale archive makes the baseline unavailable. A genuine zero volume remains a measured value.
+- Focused tests cover expiry, the pre-open boundary, missing volume, zero volume, missing baseline, duplicate-date conflicts and series isolation. Scope is the My Swing Radar shortlist. Published UI verification after Studio sync remains open.

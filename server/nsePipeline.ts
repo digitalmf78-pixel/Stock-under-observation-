@@ -8699,6 +8699,7 @@ export class NsePipelineEngine {
           maxItems: options.maxItems,
           forceRefresh: options.forceRefresh,
           historyBySymbol: this.historyBySymbol,
+          marketSessionDates: this.getExpectedMarketSessionDates(),
           niftyBenchmarkBars: this.niftyBenchmarkBars,
           catalystEventsMap: this.catalystEventsBySymbol,
           newsUrlBySymbol: loadCachedStockNewsUrlsBySymbol(rootDir),

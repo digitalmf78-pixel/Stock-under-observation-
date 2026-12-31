@@ -8,8 +8,8 @@
  * - Reminds traders that intraday tick data lacks authoritative Delivery % until NSE Bhavcopy arrives ~18:00 IST.
  */
 
-import { NSE_TRADING_CALENDAR_HOLIDAYS } from './quoteFreshness.ts';
-import type { MarketSessionWindow } from '../types/trading.ts';
+import { DEFAULT_MAX_QUOTE_AGE_MINUTES, evaluateQuoteFreshness, NSE_TRADING_CALENDAR_HOLIDAYS } from './quoteFreshness.ts';
+import type { LiveStockQuote, MarketSessionWindow } from '../types/trading.ts';
 
 const HOLIDAY_SET = new Set<string>(NSE_TRADING_CALENDAR_HOLIDAYS);
 
@@ -101,6 +101,21 @@ export function getIndianMarketSessionInfo(dateOverride?: Date): MarketSessionIn
   };
 }
 
+/** Exchange observation time for a usable active tick or current pre-open indication. */
+export function radarQuoteTime(quote: LiveStockQuote | undefined, symbol: string, now: Date): Date | null {
+  if (!quote?.available || quote.isStale !== false || quote.symbol !== symbol) return null;
+  const freshness = evaluateQuoteFreshness({ ...quote, marketTimeUnixSec: quote.marketTimestampSec, now });
+  if (freshness.isStale || !freshness.isSameTradingDay || !freshness.quoteTimestampIso ||
+      (quote.marketDateIst && quote.marketDateIst !== freshness.quoteDateIst)) return null;
+  const at = new Date(freshness.quoteTimestampIso);
+  const window = getIndianMarketSessionInfo(now).sessionWindow;
+  if (getIndianMarketSessionInfo(at).sessionWindow !== window) return null;
+  if (window === 'OPEN' && freshness.isLive && quote.isLive !== false) return at;
+  if (window === 'PRE_MARKET' && freshness.marketSessionStatus === 'PRE_MARKET' &&
+      freshness.quoteAgeMinutes !== null && freshness.quoteAgeMinutes <= DEFAULT_MAX_QUOTE_AGE_MINUTES) return at;
+  return null;
+}
+
 /**
  * Expected cumulative intraday volume fraction based on empirical Indian equity market curve:
  * - 09:15-10:15 (First 60 mins): ~24% of day volume
@@ -122,7 +137,7 @@ export interface VolumePaceResult {
   projectedDayVolume: number | null;
   projectedRvol: number | null;
   pacingFactor: number | null;
-  volumeStatus: 'SURGING' | 'ABOVE_AVERAGE' | 'NORMAL' | 'QUIET' | 'MARKET_CLOSED' | 'WAIT_FOR_MARKET';
+  volumeStatus: 'SURGING' | 'ABOVE_AVERAGE' | 'NORMAL' | 'QUIET' | 'BASELINE_UNAVAILABLE' | 'MARKET_CLOSED' | 'WAIT_FOR_MARKET';
   statusBadge: string;
   note: string;
 }
@@ -189,8 +204,8 @@ export function computeTimeAdjustedVolumePace(params: {
     ? Number((liveVol / expectedVolumeSoFar).toFixed(2))
     : null;
 
-  let volumeStatus: VolumePaceResult['volumeStatus'] = 'NORMAL';
-  let statusBadge = 'Normal Pace';
+  let volumeStatus: VolumePaceResult['volumeStatus'] = 'BASELINE_UNAVAILABLE';
+  let statusBadge = 'RVOL N/A · 20-session volume unavailable';
 
   if (projectedRvol !== null) {
     if (projectedRvol >= 2.0) {

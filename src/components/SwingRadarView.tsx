@@ -40,6 +40,7 @@ import type { ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import { executePaperBuy } from '../utils/paperTradeClient';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { fetchScannerRead, parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { getLastNseTradingSessionDate } from '../utils/quoteFreshness';
 import { evaluatePriceAlerts } from '../utils/priceAlerts';
 import { APP_LANGUAGE_OPTIONS, useAppLanguage } from '../utils/appLanguage';
 import {
@@ -49,6 +50,8 @@ import {
 } from '../utils/swingRadarLocalization';
 import {
   computeTimeAdjustedVolumePace,
+  getIndianMarketSessionInfo,
+  radarQuoteTime,
   evaluateLiveSwingRadarAction,
   evaluatePreMarketAndIntradaySetup,
 } from '../utils/swingRadarLivePace';
@@ -102,6 +105,20 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveStockQuote>>({});
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveCheckedAt, setLiveCheckedAt] = useState<string | null>(null);
+  const [, refreshQuoteClock] = React.useReducer(value => value + 1, 0);
+  const hasQuotes = Object.keys(liveQuotes).length > 0;
+  useEffect(() => {
+    if (!hasQuotes) return;
+    const timer = window.setInterval(refreshQuoteClock, 30_000);
+    document.addEventListener('visibilitychange', refreshQuoteClock);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshQuoteClock);
+    };
+  }, [hasQuotes]);
+  const renderTime = new Date();
+  const session = getIndianMarketSessionInfo(renderTime);
+  const baselineCurrent = data?.refDateIso === getLastNseTradingSessionDate(session.sessionDateIst);
   const [expandedNewsSymbols, setExpandedNewsSymbols] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -187,8 +204,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
         if (!quotes || symbols.some(symbol => !quotes[symbol])) throw new Error('Incomplete quote response');
         setLiveQuotes(prev => ({ ...prev, ...quotes }));
         const livePriceSnap: Record<string, number> = {};
-        for (const [qSym, qObj] of Object.entries(quotes)) {
-          if (qObj?.available && typeof qObj.livePrice === 'number' && qObj.livePrice > 0) {
+        const checkedAt = new Date();
+        const marketOpen = getIndianMarketSessionInfo(checkedAt).isOpen;
+        for (const qSym of symbols) {
+          const qObj = quotes[qSym];
+          if (marketOpen && radarQuoteTime(qObj, qSym, checkedAt) &&
+              typeof qObj.livePrice === 'number' && Number.isFinite(qObj.livePrice) && qObj.livePrice > 0) {
             livePriceSnap[qSym] = qObj.livePrice;
           }
         }
@@ -1103,42 +1124,45 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
             const isResultRisk = item.actionStance === 'AVOID_RESULT_RISK';
             const isRedFlag = item.actionStance === 'RED_FLAG_BLOCKED';
             const isWatched = Boolean(watchlistSymbols?.has(item.symbol));
-            const liveQ = liveQuotes[item.symbol];
-            const livePrice = liveQ?.available && liveQ.livePrice !== null ? liveQ.livePrice : null;
-            const avg20dVolumeEst =
-              item.avgTurnover20DCr && item.closePrice > 0
-                ? Math.round((item.avgTurnover20DCr * 1e7) / item.closePrice)
-                : null;
+            const received = liveQuotes[item.symbol];
+            const quoteTime = radarQuoteTime(received, item.symbol, renderTime);
+            const liveQ = quoteTime ? received : undefined;
+            const livePrice = session.isOpen && typeof liveQ?.livePrice === 'number' &&
+              Number.isFinite(liveQ.livePrice) && liveQ.livePrice > 0 ? liveQ.livePrice : null;
+            const avg20dVolume = baselineCurrent ? item.avg20dVolume ?? null : null;
             const liveEval =
               livePrice !== null && plan
                 ? evaluateLiveSwingRadarAction({
                     livePrice,
-                    prevClose: liveQ?.prevClose ?? item.closePrice,
+                    prevClose: liveQ?.prevClose ?? (baselineCurrent ? item.closePrice : null),
                     idealEntry: plan.idealEntry,
                     stopLoss: plan.stopLoss,
                     target1: plan.target1,
                     eodDeliveryPer: item.delivPer,
                     liveVolume: liveQ?.volume ?? null,
-                    avg20dVolume: avg20dVolumeEst,
+                    avg20dVolume,
+                    dateOverride: quoteTime ?? renderTime,
                   })
                 : null;
             const liveVolumePace =
-              liveQ?.available && liveQ.volume !== null
+              liveQ && session.isOpen
                 ? computeTimeAdjustedVolumePace({
                     liveVolume: liveQ.volume,
-                    avg20dVolume: avg20dVolumeEst,
+                    avg20dVolume,
+                    dateOverride: quoteTime ?? renderTime,
                   })
                 : null;
-            const sessionSetup = plan
+            const sessionSetup = plan && (livePrice !== null || session.isPreMarket || session.isWeekend || session.isHoliday)
               ? evaluatePreMarketAndIntradaySetup({
                   livePrice,
                   preOpenIep: liveQ?.preOpenIep ?? null,
                   dayOpen: liveQ?.dayOpen ?? null,
-                  prevClose: liveQ?.prevClose ?? item.closePrice,
+                  prevClose: liveQ?.prevClose ?? (baselineCurrent ? item.closePrice : null),
                   idealEntry: plan.idealEntry,
                   stopLoss: plan.stopLoss,
                   liveVolume: liveQ?.volume ?? null,
-                  avg20dVolume: avg20dVolumeEst,
+                  avg20dVolume,
+                  dateOverride: quoteTime ?? renderTime,
                   hasWeekendCatalyst: (item.weekendCatalystCount ?? 0) > 0,
                   weekendCatalystSentiment: item.weekendCatalystSentiment ?? null,
                   isSympathyPeer: Boolean(item.sympathyWatchReason),
@@ -1396,6 +1420,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           ? `${item.changePct >= 0 ? '+' : ''}${item.changePct.toFixed(2)}%`
                           : 'N/A'}
                       </div>
+                      {received && !quoteTime && (
+                        <div className="text-[11px] text-slate-500">Current quote unavailable · EOD shown</div>
+                      )}
                       {livePrice !== null && (
                         <div className="text-[11px] font-mono mt-1 space-y-0.5">
                           <div>

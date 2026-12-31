@@ -3192,6 +3192,7 @@ export interface SwingRadarItem {
   series: string;
   closePrice: number;
   changePct: number | null;
+  avg20dVolume?: number | null;
   avgTurnover20DCr: number | null;
   marketCapCr: number | null;
   marketCapCategory: MarketCapCategory;
@@ -3456,7 +3457,7 @@ export interface LiveEmaCandleSignal {
     projectedDayVolume: number | null;
     projectedRvol: number | null;
     pacingFactor: number | null;
-    volumeStatus: 'SURGING' | 'ABOVE_AVERAGE' | 'NORMAL' | 'QUIET' | 'MARKET_CLOSED' | 'WAIT_FOR_MARKET';
+    volumeStatus: 'SURGING' | 'ABOVE_AVERAGE' | 'NORMAL' | 'QUIET' | 'BASELINE_UNAVAILABLE' | 'MARKET_CLOSED' | 'WAIT_FOR_MARKET';
     statusBadge: string;
     note: string;
   };
