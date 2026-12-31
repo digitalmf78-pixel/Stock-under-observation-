@@ -18,6 +18,7 @@ import {
   runStrategyDiscoveryDesk,
   runVolatilityBreakoutDesk,
   loadRadarLogbookDesk,
+  loadSectorWatchDesk,
   STRATEGY_DISCOVERY_RULES_VERSION,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
@@ -553,6 +554,59 @@ test('sectorWatchDesk excludes announcements when the PIT as-of date is unavaila
     assert.equal(res.snapshot.announcementRedFlags.length, 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
+test('sectorWatchDesk distinguishes unavailable announcement coverage from a verified zero', () => {
+  const unavailableDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-unavailable-'));
+  const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-empty-'));
+  const legacyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-legacy-'));
+  try {
+    const unavailable = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      announcementsSnapshot: null,
+      brainDir: unavailableDir,
+    });
+    assert.equal(unavailable.snapshot.announcementCoverageStatus, 'UNAVAILABLE');
+    assert.equal(unavailable.snapshot.announcementRiskCount, 0);
+    assert.match(unavailable.snapshot.findings[2], /UNAVAILABLE/);
+    assert.doesNotMatch(unavailable.snapshot.findings[2], /0 item\(s\) tracked/);
+
+    const empty = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      announcementsSnapshot: { items: [] } as unknown as BrainDeskInputs['announcementsSnapshot'],
+      brainDir: emptyDir,
+    });
+    assert.equal(empty.snapshot.announcementCoverageStatus, 'AVAILABLE');
+    assert.match(empty.snapshot.findings[2], /0 item\(s\) tracked/);
+
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, 'sector_watch_desk.json'), JSON.stringify({
+      department: 'sectorWatchDesk',
+      lastProcessedSessionDate: '2026-12-18',
+      lastUpdatedUtc: '2026-12-18T12:00:00.000Z',
+      sessionsProcessed: 1,
+      feedSource: 'UNAVAILABLE',
+      feedAsOf: null,
+      heavyweightDampedCount: 0,
+      dampedSectors: [],
+      topSectors: [],
+      laggingSectors: [],
+      announcementRiskCount: 0,
+      announcementRedFlags: [],
+      findings: [],
+      rollingHistory: [],
+    }));
+    assert.equal(loadSectorWatchDesk(legacyDir)?.announcementCoverageStatus, 'UNKNOWN');
+  } finally {
+    fs.rmSync(unavailableDir, { recursive: true, force: true });
+    fs.rmSync(emptyDir, { recursive: true, force: true });
+    fs.rmSync(legacyDir, { recursive: true, force: true });
   }
 });
 
