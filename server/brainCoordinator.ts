@@ -14,7 +14,7 @@ import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadMacroDashboardDiskCache, loadNiftyBenchmarkCache, MACRO_CACHE_TTL_MS } from './openMacroNewsEngine.ts';
 import {
-  getCachedLiveSectorRotationSnapshot,
+  getFreshCachedLiveSectorRotationSnapshot,
   getLiveSectorRotationDashboard,
 } from './services/liveSectorFeedService.ts';
 import {
@@ -1049,7 +1049,7 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   const screenerRows = nsePipeline.getAllScreenerRows();
   const riskWatchAsOfDate = options?.refreshRiskWatch ? getCurrentIstDateIso() : sessionDate;
 
-  let liveSectorSnapshot = getCachedLiveSectorRotationSnapshot();
+  let liveSectorSnapshot = getFreshCachedLiveSectorRotationSnapshot();
   let announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
     asOfDate: riskWatchAsOfDate || undefined,
   });
