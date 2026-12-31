@@ -4801,16 +4801,16 @@ export async function startServer() {
             startupFundRefreshDirty = true;
             if (pendingStartupFundRefreshTimer) return;
             const pollAndRun = () => {
-              pendingFundRefreshTimer = null;
+              pendingStartupFundRefreshTimer = null;
               if (getCollectionJobStatus().running) {
-                pendingFundRefreshTimer = setTimeout(pollAndRun, 15_000).unref();
+                pendingStartupFundRefreshTimer = setTimeout(pollAndRun, 15_000).unref();
                 return;
               }
               if (!startupFundRefreshDirty) return;
               startupFundRefreshDirty = false;
               void nsePipeline.refreshFundamentalsAndCatalystsAsync().catch(() => undefined);
             };
-            pendingFundRefreshTimer = setTimeout(pollAndRun, 5_000).unref();
+            pendingStartupFundRefreshTimer = setTimeout(pollAndRun, 5_000).unref();
           };
 
           const catalystCacheFile = path.join(
