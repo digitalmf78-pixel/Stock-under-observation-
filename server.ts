@@ -16,6 +16,7 @@ import { handleAdvisorChat } from './server/aiAdvisorAgent.ts';
 import { loadAgentMemory, updateMemoryFromLogbook } from './server/agentMemoryStore.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './server/brainCoordinator.ts';
 import { getBriefFilePath, hydrateBrainBriefFromSql } from './server/brainCoordinator.ts';
+import { shouldAttemptBrainBriefSqlHydration, BRAIN_BRIEF_SQL_HYDRATION_INTERVAL_MS } from './server/brainBriefSqlHydration.ts';
 import { hydrateAllAimiStoresFromSql } from './server/aimiSqlHydration.ts';
 import { checkSqlHealth, isSqlDatabaseConfigured, type SqlHealthStatus } from './src/db/index.ts';
 import { requireAdminRole, requireAuth } from './src/middleware/auth.ts';
@@ -376,7 +377,9 @@ async function dispatchLatestEodLogbookAlerts(): Promise<void> {
           niftyBars: loadNiftyBenchmarkCache()?.bars,
         });
         await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
-        await runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
+        await runSilentBrainCoordinator({ force: true, sendTelegram: true }).catch((error) => {
+          console.error('[EOD Dispatch] Silent Brain coordinator failed:', error instanceof Error ? error.message : String(error));
+        });
       } while (eodDispatchDirty);
     } finally {
       eodDispatchInFlight = null;
@@ -956,6 +959,8 @@ export interface CreateExpressAppOptions {
   getForecastGenerationStatus?: () => Promise<{ lastCycleStatus?: string; lastStatus?: string; lastCycleCompletedAtUtc?: string | null; lastAttemptAt?: string | null }>;
   /** Test seam. Defaults preserve production loadCachedBrainBrief metadata lookup. */
   getBrainBriefMeta?: () => { lastUpdatedUtc?: string | null; lastProcessedSessionDate?: string | null; synthesisMode?: string | null } | null;
+  /** Test seam. Defaults to the durable SQL-backed Brain brief hydrator. */
+  hydrateBrainBrief?: () => Promise<unknown>;
   /** Test seam. Defaults preserve production [requireAuth, requireAdminRole] middleware. */
   runMorningEodAuth?: express.RequestHandler[];
   /** Test seam. Defaults preserve production runMissedScheduleCatchup. */
@@ -989,6 +994,34 @@ export async function createExpressApp(
   options: CreateExpressAppOptions = {}
 ): Promise<express.Express> {
   const app = express();
+  let brainBriefSqlHydrationLastAttemptAt = 0;
+  let brainBriefSqlHydrationInFlight: Promise<void> | null = null;
+  const ensureBrainBriefSqlHydrated = async (localLastUpdatedUtc: string): Promise<void> => {
+    if (brainBriefSqlHydrationInFlight) {
+      await brainBriefSqlHydrationInFlight;
+      return;
+    }
+    const now = Date.now();
+    if (!shouldAttemptBrainBriefSqlHydration({
+      sqlConfigured: isSqlDatabaseConfigured(),
+      localLastUpdatedUtc,
+      lastAttemptAt: brainBriefSqlHydrationLastAttemptAt,
+      now,
+      intervalMs: BRAIN_BRIEF_SQL_HYDRATION_INTERVAL_MS,
+    })) return;
+    brainBriefSqlHydrationLastAttemptAt = now;
+    const hydrate = options.hydrateBrainBrief ?? hydrateBrainBriefFromSql;
+    brainBriefSqlHydrationInFlight = Promise.resolve()
+      .then(() => hydrate())
+      .then(() => undefined)
+      .catch((error) => {
+        console.warn(`[brainBrief] SQL hydration failed; retaining local brief: ${error instanceof Error ? error.message : String(error)}`);
+      })
+      .finally(() => {
+        brainBriefSqlHydrationInFlight = null;
+      });
+    await brainBriefSqlHydrationInFlight;
+  };
   const reloadDependencies: ScannerReloadDependencies = {
     syncGitHubBhavcopyArchiveToLocal,
     auditBhavcopyArchiveContinuity,
@@ -2757,10 +2790,8 @@ export async function createExpressApp(
   app.get('/api/brain/brief', async (_req, res) => {
     try {
       let brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
-      if (brief.lastProcessedSessionDate === null && isSqlDatabaseConfigured()) {
-        await hydrateBrainBriefFromSql().catch(() => undefined);
-        brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
-      }
+      await ensureBrainBriefSqlHydrated(brief.lastUpdatedUtc);
+      brief = await withFileLock(getBriefFilePath(), () => loadCachedBrainBrief());
       if (!brief.shortlistDebate && nsePipeline.isLoaded()) {
         try {
           const overview = nsePipeline.getOverview();
