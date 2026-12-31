@@ -578,3 +578,16 @@ test('handleAdvisorChat forwards sectorQuadrant, catalystTag, and fomoExtendedAb
 });
 
 
+
+
+test('BrainDiagnostics excludes non-EQ history before EMA and market-structure calculations', () => {
+  const eqBars = makeBars(43, 100, 0.2).map((bar) => ({ ...bar, series: 'EQ' as const }));
+  const nonEqBars = makeBars(80, 150, 0.5).map((bar) => ({ ...bar, series: 'BE' as const }));
+  const diag = evaluateBrainDiagnostics({
+    symbol: 'MIXEDSERIES',
+    asOfDate: eqBars[eqBars.length - 1]!.date,
+    history: [...eqBars, ...nonEqBars],
+    closePrice: eqBars[eqBars.length - 1]!.close,
+  });
+  assert.equal(diag.structureState.ema44Relation, 'UNAVAILABLE');
+});
