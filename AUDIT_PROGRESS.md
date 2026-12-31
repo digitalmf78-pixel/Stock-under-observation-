@@ -6013,3 +6013,11 @@ This section supersedes older status statements where they conflict with the cur
 ### AI Brain follow-up — Telegram dedup persistence failure regression (2026-12-31)
 - Added a focused test that forces Telegram dedup-state persistence to fail, accepts a digest, simulates process restart, and reproduces the resend. This confirms AIMI-BRAIN-35 rather than relying only on source inspection.
 - No delivery behavior was changed; the at-most-once vs at-least-once trade-off still requires explicit user direction. Exact-head CI pending.
+
+
+### AI Brain follow-up — runtime boundary and multi-instance locking (2026-12-31)
+- Exact-head CI on `afc486f1aa6292e84851ad670c73b8a384cee3b4` completed successfully: **1,332 passed, 0 failed, 1 skipped**; Typecheck, Lint, Build, production server-runner verification, Module 12 Frozen Replay, Dashboard Refresh and EMA21 RSI14 focused workflows all PASS.
+- Added **AIMI-BRAIN-37**: `.github/workflows/brain-watch.yml` runs the Brain CLI on GitHub Actions and commits `data/research/brain/*.json` snapshots back to the default branch with `contents: write`. This violates the stated source-only GitHub / AI Studio runtime boundary. No workflow changes made.
+- Added **AIMI-BRAIN-38**: `withFileLock()` is a process-local promise map, not a cross-process lock. Schedule catch-up hydrates/checks state before taking that local lock; separate processes/hosts can potentially execute the same window and race writes. Production impact depends on actual replica topology, which remains unverified.
+- Both findings are recorded in `docs/AI_BRAIN_AUDIT_REGISTER.md`; remediation is deferred to the consolidated fix after the audit. Do not add a distributed lock until runtime topology and an approved durable store are established.
+- PR #236 remains open/unmerged. No merge, deployment, AI Studio sync, or publish. Telegram delivery semantics remain unchanged pending explicit at-most-once vs at-least-once direction.
