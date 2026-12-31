@@ -16,7 +16,8 @@ import {
   getMetricOrSecondary,
   selectLiquidSwingUniverse,
 } from './fundamentalVault.ts';
-import { radarVolumeBaseline } from './swingRadarEngine.ts';
+import { priorVolumeWindow, radarVolumeBaseline } from './shareVolumeBaseline.ts';
+export { priorVolumeWindow as priorEmaVolumeWindow } from './shareVolumeBaseline.ts';
 import { isDeliveryABCategory } from './funnelClassifier.ts';
 import { applyLiveQuoteFreshness } from './paperTradeStore.ts';
 import {
@@ -26,7 +27,7 @@ import {
   type MarketSessionInfo,
   type VolumePaceResult,
 } from '../src/utils/swingRadarLivePace.ts';
-import { evaluateQuoteFreshness, getLastNseTradingSessionDate } from '../src/utils/quoteFreshness.ts';
+import { evaluateQuoteFreshness } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { getTelegramAlertsMode, sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
 
@@ -202,12 +203,6 @@ export function classifyLiveCandlePattern(params: {
   }
 
   return 'NORMAL';
-}
-
-export function priorEmaVolumeWindow(sessions: readonly string[], quoteDate: string): Set<string> {
-  const prior = getLastNseTradingSessionDate(quoteDate);
-  const end = sessions.indexOf(prior);
-  return new Set(sessions.slice(Math.max(0, end - 19), end + 1));
 }
 
 export function evaluateLiveCandleEmaSignal(params: {
@@ -1206,7 +1201,7 @@ export async function scanLiveSwingRadarEmaSignals(params: {
       upDownVolRatio10d: row.upDownVolRatio10d,
       avg20dVolume: quote?.marketDateIst
         ? radarVolumeBaseline(params.historyForSymbol(sym), row.series,
-            priorEmaVolumeWindow(params.marketSessionDates, quote.marketDateIst))
+            priorVolumeWindow(params.marketSessionDates, quote.marketDateIst))
         : null,
       eodRvol: row.rvol,
       eodClose: row.closePrice,

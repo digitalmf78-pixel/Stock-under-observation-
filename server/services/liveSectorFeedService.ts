@@ -13,9 +13,10 @@ import { mapSectorToNseIndex } from '../sectorRotationAnalytics.ts';
 import { fetchBatchLiveYahooQuotes } from '../paperTradeStore.ts';
 import { defaultIndianStockDataService } from './indianStockDataService.ts';
 import {
-  computeTimeAdjustedVolumePace,
+  radarQuoteTime,
   getIndianMarketSessionInfo,
 } from '../../src/utils/swingRadarLivePace.ts';
+import { sectorConstituentObservation, type SectorVolumeHistory } from './sectorConstituentQuote.ts';
 
 let sharedNseIndicesClient: NSEClient | null = null;
 function getNseIndicesClient(): NSEClient {
@@ -49,11 +50,19 @@ const YAHOO_INDEX_TARGETS: Array<{ sector: string; indexName: string; yahooSymbo
 const CACHE_OPEN_TTL_MS = 90 * 1000;
 const CACHE_CLOSED_TTL_MS = 15 * 60 * 1000;
 
-let liveSectorCache: { fetchedAtMs: number; data: LiveSectorRotationResponse } | null = null;
-let liveSectorInFlight: Promise<LiveSectorRotationResponse> | null = null;
+let liveSectorCache: { key: string; fetchedAtMs: number; data: LiveSectorRotationResponse } | null = null;
+let liveSectorInFlight: { key: string; request: Promise<LiveSectorRotationResponse> } | null = null;
 
-export function getCachedLiveSectorRotationSnapshot(): LiveSectorRotationResponse | null {
-  return liveSectorCache?.data ?? null;
+function sectorSessionKey(now: Date): string {
+  const session = getIndianMarketSessionInfo(now);
+  return [session.sessionDateIst, session.sessionWindow, session.isPostMarket].join('/');
+}
+
+export function getCachedLiveSectorRotationSnapshot(now = new Date()): LiveSectorRotationResponse | null {
+  const session = getIndianMarketSessionInfo(now);
+  const ttl = session.isOpen || session.isPreMarket ? CACHE_OPEN_TTL_MS : CACHE_CLOSED_TTL_MS;
+  const age = liveSectorCache ? now.getTime() - liveSectorCache.fetchedAtMs : -1;
+  return liveSectorCache?.key === sectorSessionKey(now) && age >= 0 && age < ttl ? liveSectorCache.data : null;
 }
 
 interface RawNseIndexRow {
@@ -203,6 +212,7 @@ export function computeDampedSectorChange(
 }
 
 export async function getLiveSectorRotationDashboard(params: {
+  volumeHistory: SectorVolumeHistory;
   sectorSentiment: ReadonlyArray<SectorSentimentItem>;
   screenerRows: ReadonlyArray<ScreenerRow>;
   forceRefresh?: boolean;
@@ -210,17 +220,12 @@ export async function getLiveSectorRotationDashboard(params: {
 }): Promise<LiveSectorRotationResponse> {
   const now = params.nowOverride ?? new Date();
   const session = getIndianMarketSessionInfo(now);
-  const ttlMs =
-    session.sessionWindow === 'OPEN' || session.sessionWindow === 'PRE_MARKET'
-      ? CACHE_OPEN_TTL_MS
-      : CACHE_CLOSED_TTL_MS;
-
-  if (!params.forceRefresh && liveSectorCache && Date.now() - liveSectorCache.fetchedAtMs < ttlMs) {
-    return liveSectorCache.data;
+  const key = sectorSessionKey(now);
+  if (!params.forceRefresh) {
+    const cached = getCachedLiveSectorRotationSnapshot(now);
+    if (cached) return cached;
   }
-  if (!params.forceRefresh && liveSectorInFlight) {
-    return liveSectorInFlight;
-  }
+  if (liveSectorInFlight?.key === key) return liveSectorInFlight.request;
 
   const run = async (): Promise<LiveSectorRotationResponse> => {
     const [nseIndicesMap, niftyYahooFallback] = await Promise.all([
@@ -299,21 +304,25 @@ export async function getLiveSectorRotationDashboard(params: {
           });
           if (res.ok && res.data) {
             const iep = res.data.preOpenIep ?? null;
-            const prev = res.data.previousClose ?? batchQuotes[sym]?.prevClose ?? null;
-            if (iep !== null && batchQuotes[sym]) {
-              batchQuotes[sym] = {
-                ...batchQuotes[sym],
-                preOpenIep: iep,
-                preOpenChangePct: res.data.preOpenChangePct ?? batchQuotes[sym].preOpenChangePct ?? null,
-                preOpenVolume: res.data.preOpenVolume ?? batchQuotes[sym].preOpenVolume ?? null,
-                livePrice: iep > 0 ? iep : batchQuotes[sym].livePrice,
-                changePct:
-                  res.data.preOpenChangePct !== null && res.data.preOpenChangePct !== undefined
-                    ? res.data.preOpenChangePct
-                    : prev && prev > 0 && iep > 0
-                      ? Number((((iep - prev) / prev) * 100).toFixed(2))
-                      : batchQuotes[sym].changePct,
+            const data = res.data;
+            if (data.exchange === 'NSE' && data.symbol === sym && iep !== null && iep > 0) {
+              const indication: LiveStockQuote = {
+                available: true,
+                symbol: sym,
+                tickerUsed: sym + '.NS',
+                livePrice: iep,
+                prevClose: data.previousClose,
+                dayHigh: null,
+                dayLow: null,
+                note: 'NSE pre-open indicative equilibrium price',
+                changePct: data.preOpenChangePct ?? (data.previousClose && data.previousClose > 0
+                  ? Number(((iep / data.previousClose - 1) * 100).toFixed(2)) : null),
+                marketState: data.marketState ?? '', isStale: data.isStale,
+                marketDateIst: data.quoteDateIst, marketTimestampSec: null,
+                lastUpdated: data.lastUpdated ?? data.timestamp, marketTimeIst: '',
+                source: data.source, volume: null,
               };
+              if (radarQuoteTime(indication, sym, now)) batchQuotes[sym] = indication;
             }
           }
         })
@@ -323,6 +332,7 @@ export async function getLiveSectorRotationDashboard(params: {
     const yahooIdxMap = new Map(yahooIndicesEntries);
     let lastMarketDateIst: string | null = niftyYahooFallback?.marketDateIst ?? null;
 
+    const sessions = params.volumeHistory.getTradingSessionDates();
     const items: LiveSectorIndexItem[] = [];
     for (const secItem of params.sectorSentiment) {
       const mapping = mapSectorToNseIndex(secItem.sector);
@@ -351,36 +361,26 @@ export async function getLiveSectorRotationDashboard(params: {
 
       for (const stockRow of pool) {
         const q = batchQuotes[stockRow.symbol.trim().toUpperCase()];
-        if (!q || !q.available || q.livePrice === null) continue;
-        if (!lastMarketDateIst && q.marketDateIst) {
-          lastMarketDateIst = q.marketDateIst;
-        }
-        const chg = q.changePct ?? null;
+        const observation = sectorConstituentObservation(stockRow, q, now, sessions, params.volumeHistory);
+        if (!observation) continue;
+        lastMarketDateIst ??= observation.date;
+        const chg = observation.changePct;
         if (chg !== null) {
           chgSum += chg;
           chgCount += 1;
           if (chg > 0.1) adv += 1;
           else if (chg < -0.1) dec += 1;
         }
-        const avg20dVol =
-          stockRow.avgTurnover20DCr && stockRow.closePrice > 0
-            ? (stockRow.avgTurnover20DCr * 1e7) / stockRow.closePrice
-            : null;
-        const pace = computeTimeAdjustedVolumePace({
-          liveVolume: q.volume,
-          avg20dVolume: avg20dVol,
-          dateOverride: now,
-        });
-        if (pace.projectedRvol !== null) {
-          paceSum += pace.projectedRvol;
+        if (observation.paceRvol !== null) {
+          paceSum += observation.paceRvol;
           paceCount += 1;
         }
         if (chg !== null) {
           movers.push({
             symbol: stockRow.symbol,
-            livePrice: q.livePrice,
+            livePrice: observation.livePrice,
             changePct: chg,
-            paceRvol: pace.projectedRvol,
+            paceRvol: observation.paceRvol,
           });
         }
       }
@@ -499,13 +499,16 @@ export async function getLiveSectorRotationDashboard(params: {
             : 'Market closed — displaying latest verified sectoral close; live intraday pacing resumes 09:00 IST.',
     };
 
-    liveSectorCache = { fetchedAtMs: Date.now(), data: payload };
     return payload;
   };
 
-  liveSectorInFlight = run().finally(() => {
-    liveSectorInFlight = null;
-  });
-
-  return liveSectorInFlight;
+  const request = run();
+  liveSectorInFlight = { key, request };
+  try {
+    const data = await request;
+    if (liveSectorInFlight?.request === request) liveSectorCache = { key, fetchedAtMs: now.getTime(), data };
+    return data;
+  } finally {
+    if (liveSectorInFlight?.request === request) liveSectorInFlight = null;
+  }
 }

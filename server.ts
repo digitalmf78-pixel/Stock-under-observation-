@@ -1450,6 +1450,7 @@ export async function createExpressApp(
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const overview = nsePipeline.getOverview();
       const dashboard = await getLiveSectorRotationDashboard({
+        volumeHistory: nsePipeline,
         sectorSentiment: overview.sectorSentiment,
         screenerRows: nsePipeline.getAllScreenerRows(),
         forceRefresh,
