@@ -519,3 +519,12 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 - Exact-head CI and Frozen Replay for the latest source/docs head are pending at the time of this entry. Previous exact-head commit `3f16f079bb1573da0be3df36d339c547f2cca1f9` passed CI and focused audits, but that result does not verify later changes.
 - Remaining operational blockers: MORNING/EOD cycle identity, durable scheduled execution/recovery, and persistent multi-host runtime. The current coordinator also does not yet provide full global macro/geopolitical narrative and broad Casebook evidence to Gemini; these are capability gaps to review separately and not implemented as unapproved feature expansion.
 - No Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formulas, portfolio limits, Deep View, or auto-order behavior changed. No merge, deploy, AI Studio sync, or publish performed.
+
+
+## AIMI-BRAIN-20 cycle identity remediation (verification pending)
+- Added explicit `MORNING`, `EOD`, and `MANUAL` cycle identity from scheduled workflow through CLI, coordinator, persisted Brain Brief, and Telegram digest.
+- Persisted bounded per-cycle report snapshots (`cycleReports`) and independent completion/delivery keys, so a late/missed Morning run does not overwrite or suppress the EOD report for the same session. Telegram keys now include cycle type and headings identify the report cycle.
+- Kept six-hour risk refresh outside report-cycle completion and preserved the current-session Telegram delivery marker during refresh.
+- Added regression tests for EOD-then-Morning same-session recovery, same-cycle retry idempotency, independent Telegram digest delivery, and refresh isolation/state preservation.
+- Source commits: `ef7563b29325b42eadfaa16db506f1c6d9702446`, `e2e83d7c47218785f41d1db1901584e27368d3f5`, `1f8988a3326050e41c6b4a2fdc0a2ee4f4e1356a`, `fbe21356b0964fd4baee48199ff5dd8e2f89acab`, `48c27f68be02a5ab4e403a457c106ecba72c6fd8`.
+- Verification: latest exact-head CI is pending; no claim of test pass until the final head completes. No merge, deploy, AI Studio sync, or publish.
