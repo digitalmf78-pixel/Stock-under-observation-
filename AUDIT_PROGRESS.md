@@ -6045,3 +6045,9 @@ This section supersedes older status statements where they conflict with the cur
 - Confirmed by source trace on PR head `58699b9`; no source behavior changed. Finding is recorded for the consolidated remediation.
 - Latest exact-head CI for `58699b9`: CI, Typecheck, Lint, tests, Build, production runner and Module 12 Frozen Replay PASS; focused Dashboard Refresh and EMA21 RSI14 workflows PASS. Documentation-only follow-up commit `921e5bb` requires its own exact-head CI check.
 - PR #236 remains open/unmerged. No merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — department snapshot structural validation (2026-12-31)
+- Added **AIMI-BRAIN-42 (MEDIUM)** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: `readDeskJson()` accepts any non-array object and does not validate the five department-specific snapshot schemas. Several runners can treat a malformed object with the current `lastProcessedSessionDate` as a duplicate and skip recomputation. Strategy Discovery checks rulesVersion/expected IDs but not the complete shape.
+- Required consolidated remediation: strict per-department validators, safe backup recovery/rebuild, and malformed-current-date regression tests for all five departments.
+- Confirmed by source inspection of `server/brainDepartments.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
