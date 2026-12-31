@@ -20,11 +20,22 @@ import {
 } from './agentScheduleCatchup.ts';
 import {
   reconcileWorkerCheckpointSqlFirst,
+  safeSqlErrorMessage,
   writeWorkerStateSqlFirst,
   type WorkerCheckpointSqlPort,
 } from './workerCheckpointSql.ts';
 import { EventEmitter } from 'node:events';
 import { createGracefulShutdown } from './shutdownLifecycle.ts';
+
+test('SQL checkpoint error messages redact connection credentials before logs and status surfaces', () => {
+  const raw = 'postgresql://user:TopSecretPass@10.0.0.9/db password=hunter2 token=abc123';
+  const safe = safeSqlErrorMessage(new Error(raw));
+  assert.equal(safe.includes('TopSecretPass'), false);
+  assert.equal(safe.includes('10.0.0.9'), false);
+  assert.equal(safe.includes('hunter2'), false);
+  assert.equal(safe.includes('abc123'), false);
+  assert.match(safe, /SQL_URI_REDACTED/);
+});
 
 function makeMemoryCheckpointPort<T extends object>() {
   let stored: T | null = null;
