@@ -27,7 +27,7 @@ import {
   runMissedScheduleCatchup,
 } from './server/agentScheduleCatchup.ts';
 import { withFileLock } from './server/filePersistence.ts';
-import { createGracefulShutdown } from './server/shutdownLifecycle.ts';
+import { createGracefulShutdown, stopAllSchedulers } from './server/shutdownLifecycle.ts';
 import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
@@ -5103,16 +5103,21 @@ export async function startServer() {
       }
     },
     stopSchedulers: () => {
-      agentFeedScheduler?.stop();
+      const stopErrors = stopAllSchedulers([
+        agentFeedScheduler ? () => agentFeedScheduler?.stop() : null,
+        agentEventConsumerScheduler ? () => agentEventConsumerScheduler?.stop() : null,
+        agentForecastLifecycleScheduler ? () => agentForecastLifecycleScheduler?.stop() : null,
+        agentForecastGenerationScheduler ? () => agentForecastGenerationScheduler?.stop() : null,
+        agentPriceContextRefreshScheduler ? () => agentPriceContextRefreshScheduler?.stop() : null,
+      ]);
       agentFeedScheduler = null;
-      agentEventConsumerScheduler?.stop();
       agentEventConsumerScheduler = null;
-      agentForecastLifecycleScheduler?.stop();
       agentForecastLifecycleScheduler = null;
-      agentForecastGenerationScheduler?.stop();
       agentForecastGenerationScheduler = null;
-      agentPriceContextRefreshScheduler?.stop();
       agentPriceContextRefreshScheduler = null;
+      if (stopErrors.length > 0) {
+        throw new Error(`Scheduler shutdown failures: ${stopErrors.map((error) => error instanceof Error ? error.message : String(error)).join('; ')}`);
+      }
     },
     getStartupQueue: () => startupQueuePromise,
     closeVite: async () => {
