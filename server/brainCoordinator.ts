@@ -950,21 +950,14 @@ function collectGeminiNumericEvidence(
   allValues: Set<string>,
   percentageValues: Set<string>,
 ): void {
-  const addToken = (raw: string, isPercentage: boolean) => {
-    const normalized = raw.replace(/,/g, '').replace(/%/g, '').trim();
-    if (!normalized || !/^\d+(?:\.\d+)?$/.test(normalized)) return;
-    allValues.add(normalized);
-    if (isPercentage) percentageValues.add(normalized);
-  };
-  if (typeof value === 'number' && Number.isFinite(value)) {
+  // Only typed numeric fields with quantitative semantics may ground prose.
+  // Never mine arbitrary text, dates, URLs, symbols, or identifiers for numbers.
+  const quantitativeKey =
+    /(?:count|pct|percent|rate|score|factor|probability|outcome|sampleSize|effectiveSampleSize|horizonSessions|sessions|days|return|price|volume|turnover|rvol|ratio|lowerPct|upperPct|brierScore|expectedCalibrationErrorPct)/i.test(key);
+  if (typeof value === 'number' && Number.isFinite(value) && quantitativeKey) {
     const normalized = String(value);
     allValues.add(normalized);
-    if (/(?:pct|percent|rate)/i.test(key)) percentageValues.add(normalized);
-    return;
-  }
-  if (typeof value === 'string') {
-    const tokens = value.match(/\d[\d,]*(?:\.\d+)?%?/g) ?? [];
-    for (const token of tokens) addToken(token, token.includes('%') || /(?:pct|percent|rate)/i.test(key));
+    if (/(?:pct|percent|rate|probability)/i.test(key)) percentageValues.add(normalized);
     return;
   }
   if (Array.isArray(value)) {
