@@ -6021,3 +6021,11 @@ This section supersedes older status statements where they conflict with the cur
 - Added **AIMI-BRAIN-38**: `withFileLock()` is a process-local promise map, not a cross-process lock. Schedule catch-up hydrates/checks state before taking that local lock; separate processes/hosts can potentially execute the same window and race writes. Production impact depends on actual replica topology, which remains unverified.
 - Both findings are recorded in `docs/AI_BRAIN_AUDIT_REGISTER.md`; remediation is deferred to the consolidated fix after the audit. Do not add a distributed lock until runtime topology and an approved durable store are established.
 - PR #236 remains open/unmerged. No merge, deployment, AI Studio sync, or publish. Telegram delivery semantics remain unchanged pending explicit at-most-once vs at-least-once direction.
+
+
+### AI Brain follow-up — daily scheduler trigger audit (2026-12-31)
+- Added **AIMI-BRAIN-39** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: the AI Studio/server path calls daily MORNING/EOD catch-up only once during startup, plus an authenticated/admin manual endpoint. There is no recurring 08:00/16:00 Brain trigger in `server.ts` or `server/agentScheduleCatchup.ts`.
+- Confirmed impact: a server process that starts before a window and stays alive across 08:00/16:00 will not invoke that daily window on time. A later restart can catch up, but this is not an on-time schedule. The GitHub Actions cron currently supplies timed invocations but conflicts with the user's GitHub source-only / Google AI Studio runtime boundary (AIMI-BRAIN-37).
+- No timer, workflow, runtime, or scheduling behavior was changed. A runtime-native durable scheduler requires separate approval and validation against AI Studio lifecycle and multi-instance topology.
+- Exact-head CI on PR #236 commit `1e39c71e907eafee75fa215d2686e7dea38a0868`: run `52937697661` SUCCESS; 1,332 passed, 0 failed, 1 skipped; Typecheck, Lint, Build, production server-runner and Module12 Frozen Replay PASS. Focused Dashboard Refresh `52937697567` and EMA21 RSI14 `52937697505` also SUCCESS.
+- PR #236 remains open/unmerged. No merge, deploy, Google AI Studio sync, or publish.
