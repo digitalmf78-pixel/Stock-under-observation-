@@ -2558,7 +2558,7 @@ test('Gemini numeric claims absent from the compact evidence are rejected to det
       },
     );
     assert.equal(brief.synthesisMode, 'DETERMINISTIC_FALLBACK');
-    assert.notMatch(brief.executiveBrief, /987\.65%|98765x/);
+    assert.equal(/987\.65%|98765x/.test(brief.executiveBrief), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
