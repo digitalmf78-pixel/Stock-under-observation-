@@ -12,7 +12,7 @@ import { buildRadarLogbook } from './radarLogbook.ts';
 import { syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
-import { loadMacroDashboardDiskCache, loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
+import { loadMacroDashboardDiskCache, loadNiftyBenchmarkCache, MACRO_CACHE_TTL_MS } from './openMacroNewsEngine.ts';
 import {
   getCachedLiveSectorRotationSnapshot,
   getLiveSectorRotationDashboard,
@@ -944,6 +944,19 @@ function getCurrentIstDateIso(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+export function isBrainMacroCacheFresh(
+  fetchedAt: unknown,
+  now = Date.now(),
+  ttlMs = MACRO_CACHE_TTL_MS,
+): boolean {
+  return typeof fetchedAt === 'number' &&
+    Number.isFinite(fetchedAt) &&
+    fetchedAt > 0 &&
+    Number.isFinite(now) &&
+    now >= fetchedAt &&
+    now - fetchedAt < ttlMs;
+}
+
 export function normalizeBrainForecastSymbols(symbols: ReadonlyArray<string>): string[] {
   return Array.from(new Set(
     symbols.map((symbol) => symbol.trim().toUpperCase()).filter((symbol) => /^[A-Z0-9&.-]{1,30}$/.test(symbol)),
@@ -1030,6 +1043,7 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     refIso: sessionDate || undefined,
   });
   const macroCache = loadMacroDashboardDiskCache();
+  const macroCacheFresh = isBrainMacroCacheFresh(macroCache?.fetchedAt);
   const overview = nsePipeline.getOverview();
   const ipoOverview = nsePipeline.getIpoOverview();
   const screenerRows = nsePipeline.getAllScreenerRows();
@@ -1075,11 +1089,8 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     fundamentals,
     bulkDeals: bulkSnapshot.deals,
     bulkDealsTotal: bulkSnapshot.total,
-    fiiDiiDaily: macroCache?.data?.regime?.fiiDiiDaily ?? null,
-    fiiDiiFetchedAtUtc:
-      macroCache && macroCache.fetchedAt > 0 && macroCache.fetchedAt <= Date.now()
-        ? new Date(macroCache.fetchedAt).toISOString()
-        : null,
+    fiiDiiDaily: macroCacheFresh ? macroCache?.data?.regime?.fiiDiiDaily ?? null : null,
+    fiiDiiFetchedAtUtc: macroCacheFresh && macroCache ? new Date(macroCache.fetchedAt).toISOString() : null,
     liveSectorSnapshot,
     eodSectorSentiment: overview.sectorSentiment ?? [],
     announcementsSnapshot,
