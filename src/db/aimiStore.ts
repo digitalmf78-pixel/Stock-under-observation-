@@ -16,7 +16,30 @@ import type { AgentForecastLedgerEvent } from '../../server/agentForecastLedger.
 const DB_ERROR_MESSAGE = 'Database query failed. Please try again later.';
 
 function safeErrorSummary(error: unknown): string {
-  return error instanceof Error ? error.message : 'Unknown database error';
+  if (error instanceof Error) {
+    const cause = (error as { cause?: unknown })?.cause;
+    const causeMsg =
+      cause instanceof Error
+        ? cause.message
+        : cause && typeof cause === 'object' && 'message' in cause
+          ? String((cause as { message: unknown }).message)
+          : cause
+            ? String(cause)
+            : '';
+    if (causeMsg && causeMsg.trim().length > 0) {
+      return causeMsg.trim().slice(0, 300);
+    }
+    const firstLine = error.message.split('\n')[0]?.trim();
+    if (firstLine && !firstLine.startsWith('Failed query:')) {
+      return firstLine.slice(0, 200);
+    }
+    const code = (error as { code?: string }).code;
+    const detail = (error as { detail?: string }).detail;
+    if (detail) return `Query failed: ${detail}`.slice(0, 200);
+    if (code) return `Database error (code: ${code})`;
+    return 'Database query execution failed';
+  }
+  return 'Unknown database error';
 }
 
 function toIstDateFromUtc(utcIso: string | null | undefined): string {
@@ -118,12 +141,11 @@ export async function upsertAgentEventRecords(
     const CHUNK_SIZE = 100;
     let written = 0;
 
-    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-      const chunk = items.slice(i, i + CHUNK_SIZE);
+    const upsertBatch = async (batch: AgentEventRecord[]) => {
       await db
         .insert(aimiEvents)
         .values(
-          chunk.map((record) => ({
+          batch.map((record) => ({
             eventKey: record.dedupeKey,
             eventId: record.eventId,
             eventType: record.eventType,
@@ -196,7 +218,33 @@ export async function upsertAgentEventRecords(
             )
           )`,
         });
-      written += chunk.length;
+    };
+
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const chunk = items.slice(i, i + CHUNK_SIZE);
+      try {
+        await upsertBatch(chunk);
+        written += chunk.length;
+      } catch (chunkError) {
+        if (chunk.length === 1) {
+          throw chunkError;
+        }
+        let chunkItemSuccess = 0;
+        let lastItemError: unknown = chunkError;
+        for (const item of chunk) {
+          try {
+            await upsertBatch([item]);
+            chunkItemSuccess += 1;
+            written += 1;
+          } catch (itemErr) {
+            lastItemError = itemErr;
+            console.warn(`[agentEventStore] Row fallback skipped ${item.dedupeKey}: ${safeErrorSummary(itemErr)}`);
+          }
+        }
+        if (chunkItemSuccess === 0) {
+          throw lastItemError;
+        }
+      }
     }
     return written;
   } catch (error) {
@@ -326,12 +374,11 @@ export async function upsertAgentCaseRecords(
     const CHUNK_SIZE = 50;
     let written = 0;
 
-    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-      const chunk = items.slice(i, i + CHUNK_SIZE);
+    const upsertBatch = async (batch: AgentEventCaseRecord[]) => {
       await db
         .insert(casebookEntries)
         .values(
-          chunk.map((record) => ({
+          batch.map((record) => ({
             caseKey: record.caseId,
             caseId: record.caseId,
             scopeType: record.scopeType,
@@ -392,7 +439,33 @@ export async function upsertAgentCaseRecords(
             )
           )`,
         });
-      written += chunk.length;
+    };
+
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const chunk = items.slice(i, i + CHUNK_SIZE);
+      try {
+        await upsertBatch(chunk);
+        written += chunk.length;
+      } catch (chunkError) {
+        if (chunk.length === 1) {
+          throw chunkError;
+        }
+        let chunkItemSuccess = 0;
+        let lastItemError: unknown = chunkError;
+        for (const item of chunk) {
+          try {
+            await upsertBatch([item]);
+            chunkItemSuccess += 1;
+            written += 1;
+          } catch (itemErr) {
+            lastItemError = itemErr;
+            console.warn(`[agentEventCasebook] Row fallback skipped ${item.caseId}: ${safeErrorSummary(itemErr)}`);
+          }
+        }
+        if (chunkItemSuccess === 0) {
+          throw lastItemError;
+        }
+      }
     }
     return written;
   } catch (error) {
