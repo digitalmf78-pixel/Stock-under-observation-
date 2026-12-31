@@ -1695,6 +1695,7 @@ async function runSilentBrainCoordinatorUnlocked(
           feedSource: secRes.snapshot.feedSource,
           heavyweightDampedCount: secRes.snapshot.heavyweightDampedCount,
           topSectors: secRes.snapshot.topSectors.map((s) => s.sector),
+          announcementCoverageStatus: secRes.snapshot.announcementCoverageStatus,
           announcementRiskCount: secRes.snapshot.announcementRiskCount,
         },
         strategyDiscovery: {
