@@ -6057,3 +6057,9 @@ This section supersedes older status statements where they conflict with the cur
 - Added **AIMI-BRAIN-43 (HIGH)**: `readJsonSafe()` throws `RECOVERY_REQUIRED` when both primary and backup are invalid, but `readDeskJson()` catches all errors and returns `null`. Department runners can then treat the damaged store as absent and overwrite the primary with a newly generated snapshot, losing previous rolling history instead of surfacing recovery-required.
 - Required consolidated remediation: propagate recovery-required errors, preserve no-overwrite behavior, and test both-corrupt primary/backup for all department loaders/runners while retaining missing-file initialization and valid-backup recovery.
 - Confirmed by tracing `server/brainDepartments.ts` and `server/filePersistence.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — rolling history and session continuity (2026-12-31)
+- Added **AIMI-BRAIN-44 (MEDIUM)**: Department runners accept older session dates without monotonic cursor protection; `appendRolling()` retains insertion order rather than chronological order, so stale/backfilled inputs can regress the cursor and evict newer history. Sector Watch can also write a recomputed snapshot with an empty session date while retaining its previous processed-date marker, causing a later same-date call to be treated as duplicate.
+- Required consolidated remediation: strict ISO date validation, reject/explicitly isolate backward historical replay, chronological deduplicated 30-session history, and no Sector Watch write when session date is absent. Add regression coverage for all scenarios.
+- Confirmed by source inspection of `server/brainDepartments.ts` and `server/brainCoordinator.ts`; no source behavior changed. PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
