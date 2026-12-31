@@ -15,6 +15,25 @@ import type { AgentForecastLedgerEvent } from '../../server/agentForecastLedger.
 
 const DB_ERROR_MESSAGE = 'Database query failed. Please try again later.';
 
+export function isDatabaseConnectivityError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    if (typeof current === 'object') {
+      const candidate = current as { code?: unknown; message?: unknown; cause?: unknown };
+      const code = typeof candidate.code === 'string' ? candidate.code.toUpperCase() : '';
+      const message = typeof candidate.message === 'string' ? candidate.message.toLowerCase() : '';
+      if (['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', '57P01', '57P02', '57P03'].includes(code)) return true;
+      if (/cloud sql socket|connect enoent|connection terminated|connection timeout|socket hang up|could not connect|connection refused/.test(message)) return true;
+      current = candidate.cause;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
 function safeErrorSummary(error: unknown): string {
   if (error instanceof Error) {
     const cause = (error as { cause?: unknown })?.cause;
@@ -226,7 +245,9 @@ export async function upsertAgentEventRecords(
         await upsertBatch(chunk);
         written += chunk.length;
       } catch (chunkError) {
-        if (chunk.length === 1) {
+        // A connectivity failure is systemic; retrying each row individually
+        // only amplifies logs and load while the database remains unreachable.
+        if (isDatabaseConnectivityError(chunkError) || chunk.length === 1) {
           throw chunkError;
         }
         let chunkItemSuccess = 0;
