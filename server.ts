@@ -5102,7 +5102,7 @@ export async function startServer() {
       const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
       if (vite) await vite.close();
     },
-    closeHttpServer: () => new Promise<void>((resolve) => httpServer.close(() => resolve())),
+    closeHttpServer: () => new Promise<void>((resolve, reject) => httpServer.close((error) => error ? reject(error) : resolve())),
     exit: (code) => process.exit(code),
     onError: (error) => console.error('Graceful shutdown error:', error instanceof Error ? error.message : error),
     startupDrainTimeoutMs: 8_000,
