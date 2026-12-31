@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeDampedSectorChange } from './liveSectorFeedService.ts';
+import { computeDampedSectorChange, isLiveSectorRotationSnapshotFresh } from './liveSectorFeedService.ts';
 
 test('computeDampedSectorChange: damps single-heavyweight distortion when divergence exceeds threshold', () => {
   // Scenario: Mega-cap stock (e.g., Reliance +4.5%) causes market-cap Nifty Energy index to print +2.50%
@@ -47,4 +47,16 @@ test('computeDampedSectorChange: handles null inputs safely without zero-coercio
   const bothNull = computeDampedSectorChange(null, null);
   assert.equal(bothNull.primaryChange, null);
   assert.equal(bothNull.heavyweightDivergenceDamped, false);
+});
+
+
+test('live sector cache freshness enforces market-session TTL and rejects future timestamps', () => {
+  const openNow = new Date('2026-12-31T04:30:00.000Z'); // 10:00 IST, regular session
+  assert.equal(isLiveSectorRotationSnapshotFresh(openNow.getTime() - 89_000, openNow), true);
+  assert.equal(isLiveSectorRotationSnapshotFresh(openNow.getTime() - 90_000, openNow), false);
+  assert.equal(isLiveSectorRotationSnapshotFresh(openNow.getTime() + 1_000, openNow), false);
+
+  const closedNow = new Date('2026-12-31T14:00:00.000Z'); // 19:30 IST, market closed
+  assert.equal(isLiveSectorRotationSnapshotFresh(closedNow.getTime() - 14 * 60_000, closedNow), true);
+  assert.equal(isLiveSectorRotationSnapshotFresh(closedNow.getTime() - 15 * 60_000, closedNow), false);
 });
