@@ -524,7 +524,7 @@ Verification pending: exact-head typecheck, lint, unit/regression tests, product
 ## AIMI-BRAIN-20 cycle identity remediation (verification pending)
 - Added explicit `MORNING`, `EOD`, and `MANUAL` cycle identity from scheduled workflow through CLI, coordinator, persisted Brain Brief, and Telegram digest.
 - Persisted bounded per-cycle report snapshots (`cycleReports`) and independent completion/delivery keys, so a late/missed Morning run does not overwrite or suppress the EOD report for the same session. Telegram keys now include cycle type and headings identify the report cycle.
-- Kept six-hour risk refresh outside report-cycle completion and preserved the current-session Telegram delivery marker during refresh.
+- Kept six-hour risk refresh outside report-cycle completion and preserved the current-session Telegram delivery marker during refresh. Legacy digest compatibility is scoped to the current session only, so an earlier-format digest cannot suppress a different cycle when newer cycle markers exist for other dates.
 - Added regression tests for EOD-then-Morning same-session recovery, same-cycle retry idempotency, independent Telegram digest delivery, and refresh isolation/state preservation.
-- Source commits: `ef7563b29325b42eadfaa16db506f1c6d9702446`, `e2e83d7c47218785f41d1db1901584e27368d3f5`, `1f8988a3326050e41c6b4a2fdc0a2ee4f4e1356a`, `fbe21356b0964fd4baee48199ff5dd8e2f89acab`, `48c27f68be02a5ab4e403a457c106ecba72c6fd8`.
+- Source commits: `ef7563b29325b42eadfaa16db506f1c6d9702446`, `e2e83d7c47218785f41d1db1901584e27368d3f5`, `1f8988a3326050e41c6b4a2fdc0a2ee4f4e1356a`, `fbe21356b0964fd4baee48199ff5dd8e2f89acab`, `48c27f68be02a5ab4e403a457c106ecba72c6fd8`, `b348e2cd0167aae9164754bcbc44fe36d866e575`.
 - Verification: latest exact-head CI is pending; no claim of test pass until the final head completes. No merge, deploy, AI Studio sync, or publish.
