@@ -6008,3 +6008,8 @@ This section supersedes older status statements where they conflict with the cur
 - Added **AIMI-BRAIN-36**: shutdown's scheduler cleanup callback could stop at the first throwing scheduler, leaving later schedulers unstopped even though Vite/HTTP cleanup continued.
 - Added `stopAllSchedulers()` to attempt every registered scheduler stop independently, clear scheduler references, and report aggregated failure after all attempts. Added regression coverage for multiple failing stoppers.
 - Exact-head CI pending; no merge, deployment, Google AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Telegram dedup persistence failure regression (2026-12-31)
+- Added a focused test that forces Telegram dedup-state persistence to fail, accepts a digest, simulates process restart, and reproduces the resend. This confirms AIMI-BRAIN-35 rather than relying only on source inspection.
+- No delivery behavior was changed; the at-most-once vs at-least-once trade-off still requires explicit user direction. Exact-head CI pending.
