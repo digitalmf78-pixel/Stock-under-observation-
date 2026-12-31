@@ -5978,3 +5978,10 @@ This section supersedes older status statements where they conflict with the cur
 ### AI Brain follow-up — graceful shutdown hardening (2026-12-31)
 - AIMI-BRAIN-27 now uses a testable idempotent SIGTERM/SIGINT shutdown controller. It cancels pending startup, stops schedulers, waits at most 8 seconds for startup work, closes Vite/HTTP, and retains a 10-second hard deadline.
 - Added tests for dual-signal idempotency, unresolved startup work, and HTTP close timeout. Exact-head CI pending.
+
+
+### AI Brain follow-up — shutdown cleanup error propagation (2026-12-31)
+- Added **AIMI-BRAIN-32** after review found graceful shutdown could report success despite Vite/HTTP close failures, and scheduler-stop exceptions could skip remaining cleanup.
+- `server/shutdownLifecycle.ts` now attempts each cleanup stage, reports each failure, and returns a non-zero exit code for cleanup failure or hard deadline. `server.ts` propagates the HTTP close callback error.
+- Added regression coverage for scheduler-stop, Vite-close, HTTP-close failures and hard-deadline exit status.
+- Exact-head CI has not yet run on these newest changes; finding remains verification-pending. PR #236 remains open/unmerged. No deployment, AI Studio sync, or publish.
