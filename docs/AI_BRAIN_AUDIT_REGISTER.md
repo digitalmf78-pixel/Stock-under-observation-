@@ -1,0 +1,39 @@
+# AI Brain / Silent Brain Coordinator — Consolidated Audit Register
+
+Audit base: `main` at `b71e1e29455baf183ff0219ca332b7b7ba9464e2` (2026-12-31).
+Scope: Silent Brain Coordinator, immutable Forecast Context projection, Brain Departments, Advisor Brain Diagnostics, Brain API/cache persistence, and existing Brain Watch orchestration.
+Guardrails: read-only research only; no Scanner selection/ranking, T1/T2/T3, Delivery A/B, trading formula, portfolio, Deep View, or auto-order changes.
+
+## Confirmed code findings
+
+| ID | Severity | Location | Root cause / impact | Required remediation | Regression evidence |
+|---|---|---|---|---|---|
+| AIMI-BRAIN-01 | HIGH | `server/agentBrainForecastContext.ts`, `server/agentForecastLedger.ts` | The bounded 10,000-event scan started at offset 0 while ledger events are chronological, so recent forecasts/lifecycle events could be omitted. | Read one validated snapshot and scan the newest bounded tail; retain PARTIAL when older events are omitted. | Latest-event selection and bounded-snapshot test. |
+| AIMI-BRAIN-02 | MEDIUM | `server/agentBrainForecastContext.ts`, `server/brainCoordinator.ts` | The 60-symbol cap silently dropped additional Scanner Logbook symbols and could still report AVAILABLE. | Pass the complete symbol set to the builder; mark PARTIAL/truncated and state the exact bounded coverage. | 61-symbol PARTIAL/truncation test. |
+| AIMI-BRAIN-03 | HIGH | `server/agentBrainForecastContext.ts` | Evidence with `sourceUrl=null` could retain OFFICIAL_PRIMARY from its verification label, contradicting the fail-closed provenance contract. | Require a safe HTTPS source URL and non-conflicting canonical verification before any verified tier; otherwise UNVERIFIED/UNKNOWN. | Official-labelled evidence without URL test. |
+| AIMI-BRAIN-04 | MEDIUM | `server/agentBrainForecastContext.ts`, `server/agentForecastLedger.ts` | Each 500-event page called `ledger.list()`, which rereads and reparses the complete ledger; up to 20 page reads plus calibration read per context build. | Use one read-only ledger snapshot for the bounded event projection. | Snapshot-read count test; paged list must not be called. |
+| AIMI-BRAIN-05 | HIGH | `.github/workflows/brain-watch.yml`, `server/brainCoordinator.ts` | Scheduled 08:00/16:00 runs do not request a forced report; same-session cache can return the prior brief without refreshing current inputs or Gemini synthesis. | Use explicit report-cycle semantics or force each approved daily cycle. Do not enable GitHub runtime scheduling under the current source-only GitHub policy without user approval. | Schedule integration test remains pending. |
+| AIMI-BRAIN-06 | MEDIUM | `server/brainCoordinator.ts`, `scripts/run-brain-watch.mjs` | `--no-telegram` disabled only Telegram; the 6-hour risk refresh still invoked Gemini and was not a lightweight data-watch cycle. | Skip Gemini synthesis during `refreshRiskWatch`; keep deterministic research output. | Gemini mock must receive zero calls during risk refresh. |
+| AIMI-BRAIN-07 | HIGH | `server/brainCoordinator.ts` | Any non-empty Gemini `output_text` was persisted without post-generation validation; prompt instructions alone cannot prevent invented numbers. | Reject malformed/oversized prose and numeric claims absent from compact evidence; retain deterministic fallback. Semantic/qualitative truth still needs a stronger structured-claim design. | Unsupported numeric claim must fall back. |
+| AIMI-BRAIN-08 | HIGH | `server/brainDiagnostics.ts`, `server/aiAdvisorAgent.ts` | Advisor history can contain non-EQ series, but Brain Diagnostics filtered only date/close and could use BE/BZ/other rows in EMA/structure calculations. | Restrict PIT diagnostic history to validated EQ bars. | Mixed EQ/BE history regression test. |
+| AIMI-BRAIN-09 | HIGH | `server.ts`, `server/brainCoordinator.ts` | `GET /api/brain/brief` hydrated SQL only when local session date was null; an older but valid local brief prevented a newer durable SQL brief from being restored. | Compare SQL/local freshness on a bounded per-app cadence regardless of local session presence. | Hydration gate helper test with a non-null local brief. |
+| AIMI-BRAIN-10 | MEDIUM | `server.ts` EOD dispatch | Automatic EOD Brain dispatch swallowed failures with `.catch(() => undefined)`, hiding background failure from logs. | Log a bounded error and force refresh on the EOD data-change dispatch. | Static runtime-caller regression assertion. |
+
+## Operational blockers — not solved by source-only changes
+
+1. **24/7 durability:** Cloud Run scale-to-zero, process restarts, in-process intervals, and process-local file locks do not prove durable scheduling or multi-instance locking. No always-on claim is made.
+2. **GitHub runtime conflict:** The existing `brain-watch.yml` executes Brain runtime work and commits generated state JSON to the default branch. This conflicts with the user's current policy that GitHub is for source audit/fixes and Google AI Studio remains the app runtime. No workflow dispatch, schedule enablement, runtime commit, merge, or publish is authorized by this audit.
+3. **Daily-cycle scheduling:** The 08:00 and 16:00 cycles require an approved scheduler/report-cycle mechanism. The current workflow schedule is not changed in this remediation branch.
+4. **Broader autonomous intelligence:** Global/geopolitical evidence coverage and continuous causal investigation are capability gaps, not defects to silently expand here. Record proposals separately and seek approval before adding sources/features.
+
+## Related pending work
+
+- Casebook backup repair commit `82eceb01f542e25eac686fdbd2b341385b423dd9` remains local-only / remotely pending.
+- PR #231 is open, diverged from current main, and its recorded CI run failed; do not merge blindly.
+- PR #232 remains an old draft branch behind/diverged from current main; do not merge blindly.
+- `AUDIT_PROGRESS.md` remains historically out of date and needs a separate reconciled update.
+
+## Remediation verification
+
+- Source changes are isolated on `audit/ai-brain-consolidated-fixes`; no merge, deploy, AI Studio sync, or publish.
+- Exact-head CI and focused regressions must pass before any finding is marked fixed.
