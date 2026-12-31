@@ -944,6 +944,64 @@ function getCurrentIstDateIso(now = new Date()): string {
   return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+function collectGeminiNumericEvidence(
+  value: unknown,
+  key: string,
+  allValues: Set<string>,
+  percentageValues: Set<string>,
+): void {
+  const addToken = (raw: string, isPercentage: boolean) => {
+    const normalized = raw.replace(/,/g, '').replace(/%/g, '').trim();
+    if (!normalized || !/^\d+(?:\.\d+)?$/.test(normalized)) return;
+    allValues.add(normalized);
+    if (isPercentage) percentageValues.add(normalized);
+  };
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const normalized = String(value);
+    allValues.add(normalized);
+    if (/(?:pct|percent|rate)/i.test(key)) percentageValues.add(normalized);
+    return;
+  }
+  if (typeof value === 'string') {
+    const tokens = value.match(/\d[\d,]*(?:\.\d+)?%?/g) ?? [];
+    for (const token of tokens) addToken(token, token.includes('%') || /(?:pct|percent|rate)/i.test(key));
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectGeminiNumericEvidence(item, key, allValues, percentageValues);
+    return;
+  }
+  if (isBrainRecord(value)) {
+    for (const [childKey, childValue] of Object.entries(value)) {
+      collectGeminiNumericEvidence(childValue, childKey, allValues, percentageValues);
+    }
+  }
+}
+
+/**
+ * Gemini is an untrusted prose renderer. Reject unsupported numeric claims and
+ * malformed/oversized output; the deterministic brief remains the safe fallback.
+ * This is a numeric grounding guard, not a proof of qualitative claim truth.
+ */
+export function validateGeminiBriefNumericClaims(raw: string, evidence: unknown): string | null {
+  const normalized = raw.trim().replace(/\s+/g, ' ');
+  if (!normalized || normalized.length > 1_000) return null;
+  const sentenceCount = normalized.split(/[.!?]+/).filter((sentence) => sentence.trim()).length;
+  if (sentenceCount < 1 || sentenceCount > 5) return null;
+
+  const allValues = new Set<string>();
+  const percentageValues = new Set<string>();
+  collectGeminiNumericEvidence(evidence, '', allValues, percentageValues);
+  const numericTokens = normalized.match(/\b\d[\d,]*(?:\.\d+)?(?:%|\s+percent\b)?/gi) ?? [];
+  for (const token of numericTokens) {
+    const isPercentage = /%|percent/i.test(token);
+    const value = token.replace(/%|percent/gi, '').replace(/,/g, '').trim();
+    if (!value) continue;
+    if (isPercentage ? !percentageValues.has(value) : !allValues.has(value)) return null;
+  }
+  return normalized;
+}
+
 async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }): Promise<BrainDeskInputs & { marketRegime: string }> {
   const snapshotsStore = syncT1T2DailySnapshots();
   const swingRadar = await nsePipeline.getSwingRadarSummary({
@@ -1063,7 +1121,7 @@ async function loadCurrentBrainForecastSymbols(expectedSessionDate: string): Pro
     });
     return Array.from(new Set(
       (logbook.rows ?? []).map((row) => (row.symbol || '').trim().toUpperCase()).filter(Boolean),
-    )).slice(0, 60);
+    ));
   } catch {
     return null;
   }
@@ -1470,7 +1528,7 @@ async function runSilentBrainCoordinatorUnlocked(
 
   const apiKey = (deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim();
   const hasGeminiKey = Boolean(apiKey);
-  if (apiKey) {
+  if (apiKey && !refreshRiskWatch) {
     try {
       const ai = deps?.geminiClientFactory
         ? deps.geminiClientFactory(apiKey)
@@ -1740,10 +1798,13 @@ async function runSilentBrainCoordinatorUnlocked(
         'Gemini Brain synthesis'
       );
 
-      const generated = interaction.output_text?.trim();
-      if (generated) {
-        executiveBrief = generated;
+      const generated = interaction.output_text ?? '';
+      const grounded = validateGeminiBriefNumericClaims(generated, compactSummary);
+      if (grounded) {
+        executiveBrief = grounded;
         synthesisMode = 'GEMINI_AI';
+      } else if (generated.trim()) {
+        console.warn('[brainCoordinator] Gemini output rejected by numeric grounding/format validation; retaining deterministic brief.');
       }
     } catch (err) {
       console.warn(`[brainCoordinator] Gemini synthesis fallback: ${(err as Error)?.message ?? err}`);
