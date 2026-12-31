@@ -409,7 +409,7 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
           }
           await alertEmitter.emitAlert({
             worker: AGENT_SCHEDULE_CATCHUP_WORKER_NAME,
-            kind: 'CHECKPOINT_WRITE_FAILURE',
+            kind: 'CATCHUP_FAILURE',
             reasonCode: `${win}_CHECKPOINT_FAILED`,
             summary: `${win} execution/checkpoint state is uncertain after persistence failure (${safeErr}).`,
           });
