@@ -105,3 +105,6 @@ Implementation preserves scanner selection, T1/T2/T3, Delivery A/B, trading form
 - Controller cancels a pending startup timer, stops registered schedulers, waits up to 8 seconds for active startup work, clears the drain timer, closes Vite and HTTP, and retains a 10-second hard-exit deadline.
 - Added tests simulating both signals, duplicate installation, startup work that never settles, and an HTTP close that never settles.
 - Exact-head CI pending. This validates shutdown orchestration, not external platform guarantees or multi-host worker recovery.
+
+
+| AIMI-BRAIN-36 | HIGH | `server.ts` graceful shutdown `stopSchedulers` callback | The shutdown controller catches a failure from the scheduler-stop stage and continues to Vite/HTTP cleanup, but the server callback stopped schedulers sequentially without per-scheduler isolation. If the first scheduler's `.stop()` threw, all later schedulers remained running while their references were discarded during process shutdown. | Attempt every registered scheduler stop independently, collect failures, clear all references, then report an aggregate failure so shutdown exits non-zero without skipping remaining schedulers. | Added `stopAllSchedulers()` and regression coverage where the first and third stoppers throw but all five stoppers are attempted. Exact-head CI pending. |
