@@ -6037,3 +6037,11 @@ This section supersedes older status statements where they conflict with the cur
 - This is a distinct boundary between research-cycle success and notification-delivery success. Resolution depends on the user's explicit at-most-once vs at-least-once choice; no code or delivery semantics changed.
 - Current documentation head before this note: `c68d48bae7ee22597ea841ba91d0c47220c8cad1`. Exact-head CI run `52939201535` was still in progress at last check; focused Dashboard Refresh `52939201619` and EMA21 RSI14 `52939201548` were SUCCESS.
 - PR #236 remains open/unmerged; no merge, deployment, AI Studio sync, or publish.
+
+
+### AI Brain follow-up — Admin catch-up API status integrity (2026-12-31)
+- Added **AIMI-BRAIN-41** to `docs/AI_BRAIN_AUDIT_REGISTER.md`: `POST /api/agent/run-morning-eod` returns top-level HTTP success / `status: "OK"` even when catch-up captures a MORNING/EOD execution failure in the returned `outcomes` array. The route's catch block does not run because catch-up resolves normally with an `ERROR` outcome.
+- Required consolidated fix: derive the HTTP/top-level status from per-window outcomes and add route-level tests for all-success, partial-error, and all-error results. Preserve the detailed outcome list.
+- Confirmed by source trace on PR head `58699b9`; no source behavior changed. Finding is recorded for the consolidated remediation.
+- Latest exact-head CI for `58699b9`: CI, Typecheck, Lint, tests, Build, production runner and Module 12 Frozen Replay PASS; focused Dashboard Refresh and EMA21 RSI14 workflows PASS. Documentation-only follow-up commit `921e5bb` requires its own exact-head CI check.
+- PR #236 remains open/unmerged. No merge, deployment, Google AI Studio sync, or publish.
