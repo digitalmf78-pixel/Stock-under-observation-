@@ -38,7 +38,8 @@ export interface AgentOpsAlertDeps {
 
 export const DEFAULT_OPS_ALERT_THROTTLE_MS = 60 * 60_000;
 export const DEFAULT_UNAVAILABLE_ALERT_THRESHOLD = 2;
-const DEFAULT_SEND_TIMEOUT_MS = 5_000;
+const DEFAULT_SEND_TIMEOUT_MS = 8_000;
+const TELEGRAM_RETRY_DELAY_MS = 500;
 
 export function sanitizeOpsAlertText(input: string, maxLen = 220): string {
   const cleaned = String(input ?? '')
@@ -54,7 +55,16 @@ export function sanitizeOpsAlertText(input: string, maxLen = 220): string {
   return `${cleaned.slice(0, maxLen - 3)}...`;
 }
 
-async function defaultTelegramOpsSender(input: AgentOpsAlertSenderInput): Promise<boolean> {
+interface InternalSendOutcome {
+  ok: boolean;
+  detail?: string;
+}
+
+async function sendTelegramOnce(input: AgentOpsAlertSenderInput): Promise<{
+  ok: boolean;
+  retryable: boolean;
+  detail?: string;
+}> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs);
   try {
@@ -68,12 +78,32 @@ async function defaultTelegramOpsSender(input: AgentOpsAlertSenderInput): Promis
       }),
       signal: controller.signal,
     });
-    return res.ok;
-  } catch {
-    return false;
+    if (res.ok) return { ok: true, retryable: false };
+    const status = res.status;
+    const retryable = status === 429 || status >= 500;
+    return { ok: false, retryable, detail: `http_${status}` };
+  } catch (error) {
+    const isAbort = error instanceof Error && error.name === 'AbortError';
+    return {
+      ok: false,
+      retryable: true,
+      detail: isAbort ? 'timeout' : 'network_error',
+    };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function defaultTelegramOpsSenderWithDetail(
+  input: AgentOpsAlertSenderInput,
+): Promise<InternalSendOutcome> {
+  const first = await sendTelegramOnce(input);
+  if (first.ok || !first.retryable) {
+    return { ok: first.ok, detail: first.detail };
+  }
+  await new Promise((resolve) => setTimeout(resolve, TELEGRAM_RETRY_DELAY_MS));
+  const second = await sendTelegramOnce(input);
+  return { ok: second.ok, detail: second.detail };
 }
 
 export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
@@ -98,7 +128,7 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
       chatId: process.env.TELEGRAM_CHAT_ID?.trim(),
     }));
   const now = deps.now ?? (() => Date.now());
-  const sender = deps.sender ?? defaultTelegramOpsSender;
+  const customSender = deps.sender;
   const logger = deps.logger ?? console;
 
   const lastAlertAtMsByKey = new Map<string, number>();
@@ -147,22 +177,20 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
     inFlightKeys.add(key);
     lastAlertAtMsByKey.set(key, nowMs);
     try {
-      const ok = await sender({
-        token: cleanToken,
-        chatId: cleanChatId,
-        text,
-        timeoutMs,
-      });
-      if (!ok) {
+      const outcome: InternalSendOutcome = customSender
+        ? { ok: await customSender({ token: cleanToken, chatId: cleanChatId, text, timeoutMs }) }
+        : await defaultTelegramOpsSenderWithDetail({ token: cleanToken, chatId: cleanChatId, text, timeoutMs });
+      if (!outcome.ok) {
+        const detailSuffix = outcome.detail ? ` detail=${outcome.detail}` : '';
         logger.warn(
-          `[AIMI ops alert send failed] worker=${worker} kind=${payload.kind} reason=${reasonCode}`,
+          `[AIMI ops alert send failed] worker=${worker} kind=${payload.kind} reason=${reasonCode}${detailSuffix}`,
         );
         return { sent: false, throttled: false, skippedReason: 'SEND_FAILED' };
       }
       return { sent: true, throttled: false };
     } catch {
       logger.warn(
-        `[AIMI ops alert send failed] worker=${worker} kind=${payload.kind} reason=${reasonCode}`,
+        `[AIMI ops alert send failed] worker=${worker} kind=${payload.kind} reason=${reasonCode} detail=sender_exception`,
       );
       return { sent: false, throttled: false, skippedReason: 'SEND_FAILED' };
     } finally {

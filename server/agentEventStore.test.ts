@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createAgentEventStore, type AgentEventInput } from './agentEventStore.ts';
-import { isDatabaseConnectivityError } from '../src/db/aimiStore.ts';
 
 function event(overrides: Partial<AgentEventInput> = {}): AgentEventInput {
   return {
@@ -208,50 +207,4 @@ test('event store recovers expired worker leases after restart', async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-
-test('Cloud SQL socket failure falls back to local JSON and suppresses repeated retries during cooldown', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-sql-fallback-'));
-  let listCalls = 0;
-  let upsertCalls = 0;
-  let currentTime = new Date('2026-12-31T10:00:00.000Z');
-  try {
-    const store = createAgentEventStore({
-      storePath: path.join(dir, 'events.json'),
-      now: () => currentTime,
-      sqlStore: {
-        listEvents: async () => {
-          listCalls += 1;
-          const error = Object.assign(new Error('connect ENOENT /app/cloudsql/test/.s.PGSQL.5432'), { code: 'ENOENT' });
-          throw error;
-        },
-        upsertEvents: async () => {
-          upsertCalls += 1;
-          throw new Error('SQL should not be retried during cooldown');
-        },
-      },
-    });
-    const first = await store.ingest(event());
-    const second = await store.ingest(event({ sourceEventId: 'article-002' }));
-    assert.equal(first.duplicate, false);
-    assert.equal(second.duplicate, false);
-    assert.equal(listCalls, 1);
-    assert.equal(upsertCalls, 0);
-    assert.equal((await store.getStats()).total, 2);
-    currentTime = new Date('2026-12-31T10:01:01.000Z');
-    await store.ingest(event({ sourceEventId: 'article-003' }));
-    assert.equal(listCalls, 2);
-    assert.equal((await store.getStats()).total, 3);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('SQL connectivity errors are classified through nested causes, not data errors', () => {
-  const nested = new Error('query failed', {
-    cause: Object.assign(new Error('connect ENOENT /app/cloudsql/test/.s.PGSQL.5432'), { code: 'ENOENT' }),
-  });
-  assert.equal(isDatabaseConnectivityError(nested), true);
-  assert.equal(isDatabaseConnectivityError(Object.assign(new Error('duplicate key'), { code: '23505' })), false);
 });

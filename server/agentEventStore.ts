@@ -249,6 +249,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
   }
 
   function markSqlUnavailable(error: unknown): void {
+    hydratedOnce = false;
     sqlUnavailableUntilMs = now().getTime() + SQL_RETRY_COOLDOWN_MS;
     console.warn(`[agentEventStore] SQL unavailable; using durable local JSON fallback for up to ${SQL_RETRY_COOLDOWN_MS / 1000}s: ${safeSqlErrorMessage(error)}`);
   }
@@ -412,6 +413,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
 
     const verifiedComplete = !backfillError && corruptSqlCount === 0;
     hydratedOnce = verifiedComplete;
+    if (verifiedComplete) sqlUnavailableUntilMs = 0;
 
     if (!verifiedComplete) {
       return {

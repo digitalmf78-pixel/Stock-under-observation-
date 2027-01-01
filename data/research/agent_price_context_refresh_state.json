@@ -1,11 +1,11 @@
 {
-  "totalCycles": 113,
+  "totalCycles": 120,
   "schemaVersion": 1,
-  "totalAttached": 1997,
+  "totalAttached": 2160,
   "nextCaseOffset": 800,
-  "totalEvaluated": 2244,
+  "totalEvaluated": 2412,
   "lastCycleStatus": "RUNNING",
-  "nextEvidenceIndex": 7,
-  "lastCycleStartedAtUtc": "2026-12-31T08:34:45.009Z",
-  "lastCycleCompletedAtUtc": "2026-12-31T08:29:53.643Z"
+  "nextEvidenceIndex": 175,
+  "lastCycleStartedAtUtc": "2026-12-31T12:00:53.928Z",
+  "lastCycleCompletedAtUtc": "2026-12-31T12:00:15.875Z"
 }

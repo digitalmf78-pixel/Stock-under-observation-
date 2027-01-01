@@ -10,6 +10,7 @@ import {
   isTimestampWeekendOrOffMarketIst,
   parseBseOfficialAnnouncementsRssXml,
   normalizeBseAttachmentReference,
+  resetBseAnnouncementCacheForTest,
   resolveMarketAnnouncementClassificationBasis,
 } from './marketAnnouncementFeed.ts';
 import { AnnouncementCircuitBreaker } from '../shortlistCatalystNormalizer.ts';
@@ -331,6 +332,7 @@ test('fetchBseMarketAnnouncements retries official BSE RSS once on transient abo
 
   try {
     const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+    resetBseAnnouncementCacheForTest();
     const res = await fetchBseMarketAnnouncements(
       new Date('2026-12-21T00:00:00Z'),
       new Date('2026-12-24T00:00:00Z'),
@@ -347,6 +349,59 @@ test('fetchBseMarketAnnouncements retries official BSE RSS once on transient abo
     assert.equal(seenHeaders[0].referer, 'https://www.bseindia.com/');
     assert.ok(seenHeaders[0].acceptLanguage.includes('en-US'));
   } finally {
+    resetBseAnnouncementCacheForTest();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchBseMarketAnnouncements retries up to 3 times on timeouts, sends gzip Accept-Encoding, and coalesces concurrent RSS calls', async () => {
+  const originalFetch = globalThis.fetch;
+  let rssCalls = 0;
+  let seenAcceptEncoding = '';
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('bseindia.com/data/xml/announcements.xml')) {
+      rssCalls += 1;
+      const h = new Headers(init?.headers);
+      seenAcceptEncoding = h.get('accept-encoding') ?? '';
+      if (rssCalls <= 2) {
+        const err = new Error('The operation was aborted due to timeout');
+        err.name = 'TimeoutError';
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const xml = `<rss version="2.0"><channel><item><title>Hindustan Aeronautics Ltd (541154)</title><link>https://www.bseindia.com/xml-data/corpfiling/AttachLive/hal.pdf</link><description>Bags defence order</description><pubDate>Thu, 24 Dec 2026 10:00:00 +0530</pubDate></item></channel></rss>`;
+      return new Response(xml, { status: 200, headers: { 'Content-Type': 'application/xml' } });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    resetBseAnnouncementCacheForTest();
+    const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+    const [r1, r2] = await Promise.all([
+      fetchBseMarketAnnouncements(new Date('2026-12-21T00:00:00Z'), new Date('2026-12-24T00:00:00Z'), {
+        breaker,
+        fetchJsonPage: async () => {
+          throw new Error('JSON fallback should not be called');
+        },
+      }),
+      fetchBseMarketAnnouncements(new Date('2026-12-21T00:00:00Z'), new Date('2026-12-24T00:00:00Z'), {
+        breaker,
+        fetchJsonPage: async () => {
+          throw new Error('JSON fallback should not be called');
+        },
+      }),
+    ]);
+    assert.equal(rssCalls, 3);
+    assert.ok(seenAcceptEncoding.includes('gzip'));
+    assert.equal(r1.status, 'OK');
+    assert.equal(r2.status, 'OK');
+    assert.equal(r1.rawItems.length, 1);
+    assert.equal(r2.rawItems.length, 1);
+  } finally {
+    resetBseAnnouncementCacheForTest();
     globalThis.fetch = originalFetch;
   }
 });

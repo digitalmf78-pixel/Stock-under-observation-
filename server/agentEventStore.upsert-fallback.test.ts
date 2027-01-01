@@ -24,18 +24,23 @@ test('Cloud SQL upsert socket failure keeps local JSON durable and suppresses re
   const storePath = path.join(dir, 'events.json');
   let listCalls = 0;
   let upsertCalls = 0;
-  const now = () => new Date('2026-12-31T10:00:00.000Z');
+  let currentTime = new Date('2026-12-31T10:00:00.000Z');
+  const synced: string[] = [];
   try {
     const store = createAgentEventStore({
       storePath,
-      now,
+      now: () => currentTime,
       sqlStore: {
         listEvents: async () => {
           listCalls += 1;
           return [];
         },
-        upsertEvents: async () => {
+        upsertEvents: async records => {
           upsertCalls += 1;
+          if (upsertCalls > 1) {
+            synced.push(...records.map(record => record.sourceEventId));
+            return records.length;
+          }
           throw Object.assign(new Error('connect ENOENT /app/cloudsql/test/.s.PGSQL.5432'), { code: 'ENOENT' });
         },
       },
@@ -56,6 +61,10 @@ test('Cloud SQL upsert socket failure keeps local JSON durable and suppresses re
       persisted.events.map((record) => record.sourceEventId).sort(),
       ['article-upsert-001', 'article-upsert-002'],
     );
+    currentTime = new Date('2026-12-31T10:01:01.000Z');
+    await store.ingest(makeEvent('article-upsert-003'));
+    assert.equal(listCalls, 2);
+    assert.deepEqual(synced.sort(), ['article-upsert-001', 'article-upsert-002', 'article-upsert-003']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

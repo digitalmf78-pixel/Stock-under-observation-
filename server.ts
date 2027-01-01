@@ -4650,6 +4650,21 @@ export async function startServer() {
   let agentPriceContextRefreshScheduler: AgentPriceContextRefreshScheduler | null = null;
   let agentForecastLifecycleScheduler: AgentForecastLifecycleScheduler | null = null;
   let agentForecastGenerationScheduler: AgentForecastGenerationScheduler | null = null;
+  const schedulerStartTimers: Array<ReturnType<typeof setTimeout>> = [];
+  let shuttingDown = false;
+  const scheduleDeferredStart = (delayMs: number, startFn: () => void) => {
+    if (shuttingDown) return;
+    if (delayMs <= 0) {
+      startFn();
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (shuttingDown) return;
+      startFn();
+    }, delayMs);
+    timer.unref?.();
+    schedulerStartTimers.push(timer);
+  };
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
@@ -4892,147 +4907,163 @@ export async function startServer() {
           });
         }
 
-        const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
-        if (schedulerEnabled && !agentFeedScheduler) {
-          try {
-            const configuredInterval = Number(process.env.AIMI_FEED_POLL_INTERVAL_MS);
-            agentFeedScheduler = startAgentFeedScheduler({
-              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'feedPoller',
-                  status: result.status,
-                  reasonCode: 'CYCLE_UNAVAILABLE',
-                });
-              },
-              onError: (error) => {
-                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
-                console.error('[AIMI feed poll] cycle failed:', safeErr);
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'feedPoller',
-                  status: 'ERROR',
-                  reasonCode: 'CYCLE_ERROR',
-                  summary: `feedPoller cycle error (${safeErr}).`,
-                });
-              },
-            });
-            console.log('[AIMI feed poll] scheduler started.');
-          } catch (error) {
-            console.error('[AIMI feed poll] scheduler could not start:', error instanceof Error ? error.message : String(error));
-          }
-        }
-
+        // Stagger scheduler startup so workers do not stampede Cloud SQL simultaneously.
         const consumerEnabled = (process.env.AIMI_EVENT_CONSUMER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (consumerEnabled && !agentEventConsumerScheduler) {
-          try {
-            const configuredInterval = Number(process.env.AIMI_EVENT_CONSUMER_INTERVAL_MS);
-            agentEventConsumerScheduler = startAgentEventConsumerScheduler({
-              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onError: (error) => {
-                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
-                console.error('[AIMI event consumer] cycle failed:', safeErr);
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'eventConsumer',
-                  status: 'ERROR',
-                  reasonCode: 'CYCLE_ERROR',
-                  summary: `eventConsumer cycle error (${safeErr}).`,
-                });
-              },
-            });
-            console.log('[AIMI event consumer] scheduler started.');
-          } catch (error) {
-            console.error('[AIMI event consumer] scheduler could not start:', error instanceof Error ? error.message : String(error));
-          }
+          scheduleDeferredStart(0, () => {
+            if (agentEventConsumerScheduler) return;
+            try {
+              const configuredInterval = Number(process.env.AIMI_EVENT_CONSUMER_INTERVAL_MS);
+              agentEventConsumerScheduler = startAgentEventConsumerScheduler({
+                intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+                onError: (error) => {
+                  const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                  console.error('[AIMI event consumer] cycle failed:', safeErr);
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'eventConsumer',
+                    status: 'ERROR',
+                    reasonCode: 'CYCLE_ERROR',
+                    summary: `eventConsumer cycle error (${safeErr}).`,
+                  });
+                },
+              });
+              console.log('[AIMI event consumer] scheduler started.');
+            } catch (error) {
+              console.error('[AIMI event consumer] scheduler could not start:', error instanceof Error ? error.message : String(error));
+            }
+          });
+        }
+
+        const schedulerEnabled = (process.env.AIMI_FEED_SCHEDULER_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+        if (schedulerEnabled && !agentFeedScheduler) {
+          scheduleDeferredStart(2_000, () => {
+            if (agentFeedScheduler) return;
+            try {
+              const configuredInterval = Number(process.env.AIMI_FEED_POLL_INTERVAL_MS);
+              agentFeedScheduler = startAgentFeedScheduler({
+                intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+                onCycle: (result) => {
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'feedPoller',
+                    status: result.status,
+                    reasonCode: 'CYCLE_UNAVAILABLE',
+                  });
+                },
+                onError: (error) => {
+                  const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                  console.error('[AIMI feed poll] cycle failed:', safeErr);
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'feedPoller',
+                    status: 'ERROR',
+                    reasonCode: 'CYCLE_ERROR',
+                    summary: `feedPoller cycle error (${safeErr}).`,
+                  });
+                },
+              });
+              console.log('[AIMI feed poll] scheduler started.');
+            } catch (error) {
+              console.error('[AIMI feed poll] scheduler could not start:', error instanceof Error ? error.message : String(error));
+            }
+          });
         }
 
         const forecastLifecycleEnabled = (process.env.AIMI_FORECAST_LIFECYCLE_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (forecastLifecycleEnabled && !agentForecastLifecycleScheduler) {
-          try {
-            const configuredInterval = Number(process.env.AIMI_FORECAST_LIFECYCLE_INTERVAL_MS);
-            agentForecastLifecycleScheduler = startAgentForecastLifecycleScheduler({
-              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'forecastLifecycle',
-                  status: result.status,
-                  reasonCode: 'CYCLE_UNAVAILABLE',
-                });
-              },
-              onError: (error) => {
-                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
-                console.error('[AIMI forecast lifecycle] cycle failed:', safeErr);
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'forecastLifecycle',
-                  status: 'ERROR',
-                  reasonCode: 'CYCLE_ERROR',
-                  summary: `forecastLifecycle cycle error (${safeErr}).`,
-                });
-              },
-            });
-            console.log('[AIMI forecast lifecycle] scheduler started.');
-          } catch (error) {
-            console.error('[AIMI forecast lifecycle] scheduler could not start:', error instanceof Error ? error.message : String(error));
-          }
+          scheduleDeferredStart(4_000, () => {
+            if (agentForecastLifecycleScheduler) return;
+            try {
+              const configuredInterval = Number(process.env.AIMI_FORECAST_LIFECYCLE_INTERVAL_MS);
+              agentForecastLifecycleScheduler = startAgentForecastLifecycleScheduler({
+                intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+                onCycle: (result) => {
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'forecastLifecycle',
+                    status: result.status,
+                    reasonCode: 'CYCLE_UNAVAILABLE',
+                  });
+                },
+                onError: (error) => {
+                  const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                  console.error('[AIMI forecast lifecycle] cycle failed:', safeErr);
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'forecastLifecycle',
+                    status: 'ERROR',
+                    reasonCode: 'CYCLE_ERROR',
+                    summary: `forecastLifecycle cycle error (${safeErr}).`,
+                  });
+                },
+              });
+              console.log('[AIMI forecast lifecycle] scheduler started.');
+            } catch (error) {
+              console.error('[AIMI forecast lifecycle] scheduler could not start:', error instanceof Error ? error.message : String(error));
+            }
+          });
         }
 
         const forecastGenerationEnabled = (process.env.AIMI_FORECAST_GENERATION_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (forecastGenerationEnabled && !agentForecastGenerationScheduler) {
-          try {
-            const configuredInterval = Number(process.env.AIMI_FORECAST_GENERATION_INTERVAL_MS);
-            agentForecastGenerationScheduler = startAgentForecastGenerationScheduler({
-              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'forecastGeneration',
-                  status: result.status,
-                  reasonCode: 'CYCLE_UNAVAILABLE',
-                });
-              },
-              onError: (error) => {
-                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
-                console.error('[AIMI forecast generation] cycle failed:', safeErr);
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'forecastGeneration',
-                  status: 'ERROR',
-                  reasonCode: 'CYCLE_ERROR',
-                  summary: `forecastGeneration cycle error (${safeErr}).`,
-                });
-              },
-            });
-            console.log('[AIMI forecast generation] scheduler started.');
-          } catch (error) {
-            console.error('[AIMI forecast generation] scheduler could not start:', error instanceof Error ? error.message : String(error));
-          }
+          scheduleDeferredStart(6_000, () => {
+            if (agentForecastGenerationScheduler) return;
+            try {
+              const configuredInterval = Number(process.env.AIMI_FORECAST_GENERATION_INTERVAL_MS);
+              agentForecastGenerationScheduler = startAgentForecastGenerationScheduler({
+                intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+                onCycle: (result) => {
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'forecastGeneration',
+                    status: result.status,
+                    reasonCode: 'CYCLE_UNAVAILABLE',
+                  });
+                },
+                onError: (error) => {
+                  const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                  console.error('[AIMI forecast generation] cycle failed:', safeErr);
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'forecastGeneration',
+                    status: 'ERROR',
+                    reasonCode: 'CYCLE_ERROR',
+                    summary: `forecastGeneration cycle error (${safeErr}).`,
+                  });
+                },
+              });
+              console.log('[AIMI forecast generation] scheduler started.');
+            } catch (error) {
+              console.error('[AIMI forecast generation] scheduler could not start:', error instanceof Error ? error.message : String(error));
+            }
+          });
         }
 
         const priceContextEnabled = (process.env.AIMI_PRICE_CONTEXT_REFRESH_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
         if (priceContextEnabled && !agentPriceContextRefreshScheduler) {
-          try {
-            const configuredInterval = Number(process.env.AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS);
-            agentPriceContextRefreshScheduler = startAgentPriceContextRefreshScheduler({
-              intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
-              onCycle: (result) => {
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'priceContextRefresh',
-                  status: result.status,
-                  reasonCode: 'CYCLE_UNAVAILABLE',
-                });
-              },
-              onError: (error) => {
-                const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
-                console.error('[AIMI price context refresh] cycle failed:', safeErr);
-                void agentOpsAlert.recordWorkerOutcome({
-                  worker: 'priceContextRefresh',
-                  status: 'ERROR',
-                  reasonCode: 'CYCLE_ERROR',
-                  summary: `priceContextRefresh cycle error (${safeErr}).`,
-                });
-              },
-            });
-            console.log('[AIMI price context refresh] scheduler started.');
-          } catch (error) {
-            console.error('[AIMI price context refresh] scheduler could not start:', error instanceof Error ? error.message : String(error));
-          }
+          scheduleDeferredStart(8_000, () => {
+            if (agentPriceContextRefreshScheduler) return;
+            try {
+              const configuredInterval = Number(process.env.AIMI_PRICE_CONTEXT_REFRESH_INTERVAL_MS);
+              agentPriceContextRefreshScheduler = startAgentPriceContextRefreshScheduler({
+                intervalMs: Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : undefined,
+                onCycle: (result) => {
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'priceContextRefresh',
+                    status: result.status,
+                    reasonCode: 'CYCLE_UNAVAILABLE',
+                  });
+                },
+                onError: (error) => {
+                  const safeErr = sanitizeOpsAlertText(error instanceof Error ? error.message : String(error), 160);
+                  console.error('[AIMI price context refresh] cycle failed:', safeErr);
+                  void agentOpsAlert.recordWorkerOutcome({
+                    worker: 'priceContextRefresh',
+                    status: 'ERROR',
+                    reasonCode: 'CYCLE_ERROR',
+                    summary: `priceContextRefresh cycle error (${safeErr}).`,
+                  });
+                },
+              });
+              console.log('[AIMI price context refresh] scheduler started.');
+            } catch (error) {
+              console.error('[AIMI price context refresh] scheduler could not start:', error instanceof Error ? error.message : String(error));
+            }
+          });
         }
       })();
     }, 150);
@@ -5043,6 +5074,11 @@ export async function startServer() {
   });
 
   const shutdown = () => {
+    shuttingDown = true;
+    while (schedulerStartTimers.length > 0) {
+      const timer = schedulerStartTimers.pop();
+      if (timer) clearTimeout(timer);
+    }
     agentFeedScheduler?.stop();
     agentFeedScheduler = null;
     agentEventConsumerScheduler?.stop();

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-30T20:51:26.255Z",
+  "fetchedAtUtc": "2026-12-31T21:00:14.247Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2669,
+    "equity": 2670,
     "etf": 373,
     "reit": 3,
     "invit": 5
@@ -16320,7 +16320,7 @@
     {
       "symbol": "SAICAPI",
       "companyName": "Sai Capital Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE531X01018",
       "instrumentType": "EQUITY"
     },
@@ -19507,6 +19507,13 @@
       "companyName": "Titan Company Limited",
       "series": "EQ",
       "isin": "INE280A01028",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "TITANSEC",
+      "companyName": "Titan Securities Limited",
+      "series": "EQ",
+      "isin": "INE090D01017",
       "instrumentType": "EQUITY"
     },
     {

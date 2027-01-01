@@ -3,9 +3,9 @@
   "schemaVersion": 1,
   "totalAttached": 1997,
   "nextCaseOffset": 800,
-  "totalEvaluated": 2243,
+  "totalEvaluated": 2244,
   "lastCycleStatus": "RUNNING",
-  "nextEvidenceIndex": 6,
+  "nextEvidenceIndex": 7,
   "lastCycleStartedAtUtc": "2026-12-31T08:34:45.009Z",
   "lastCycleCompletedAtUtc": "2026-12-31T08:29:53.643Z"
 }

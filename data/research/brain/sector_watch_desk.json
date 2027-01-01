@@ -1,59 +1,55 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2026-12-31T13:59:54.484Z",
+  "lastUpdatedUtc": "2027-01-01T05:40:55.788Z",
   "sessionsProcessed": 9,
   "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2026-12-31T13:59:51.353Z",
-  "heavyweightDampedCount": 6,
+  "feedAsOf": "2027-01-01T05:40:44.981Z",
+  "heavyweightDampedCount": 2,
   "dampedSectors": [
     "Healthcare Service Provider",
-    "IT Enabled Services",
-    "Industrial Minerals",
-    "2/3 Wheelers",
-    "Hospital",
-    "E-Retail/ E-Commerce"
+    "Auto Components & Equipments"
   ],
   "topSectors": [
     {
-      "sector": "IT Enabled Services",
-      "primaryChangePct": 3.31,
-      "indexChangePct": 1.09,
-      "universeAvgChangePct": 4.79,
-      "heavyweightDivergenceDamped": true,
-      "breadthPct": 87.5,
-      "avgDeliveryPct": 40.6,
-      "rotationStatus": "WEAKENING"
-    },
-    {
-      "sector": "Residential, Commercial Projects",
-      "primaryChangePct": 2.01,
-      "indexChangePct": 2.01,
+      "sector": "Passenger Cars & Utility Vehicles",
+      "primaryChangePct": 0.25,
+      "indexChangePct": 0.25,
       "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 82.4,
-      "avgDeliveryPct": 51.4,
+      "breadthPct": 75,
+      "avgDeliveryPct": 39,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Realty",
-      "primaryChangePct": 2.01,
-      "indexChangePct": 2.01,
+      "sector": "Tyres & Rubber Products",
+      "primaryChangePct": 0.25,
+      "indexChangePct": 0.25,
       "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 75,
+      "avgDeliveryPct": 47,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Automobile and Auto Components",
+      "primaryChangePct": 0.25,
+      "indexChangePct": 0.25,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 66.7,
+      "avgDeliveryPct": 75.3,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "2/3 Wheelers",
+      "primaryChangePct": 0.25,
+      "indexChangePct": 0.25,
+      "universeAvgChangePct": -0.58,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 60,
-      "avgDeliveryPct": 75.3,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Real Estate",
-      "primaryChangePct": 2.01,
-      "indexChangePct": 2.01,
-      "universeAvgChangePct": null,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 69,
-      "avgDeliveryPct": 63.9,
-      "rotationStatus": "LAGGING"
+      "avgDeliveryPct": 45.3,
+      "rotationStatus": "IMPROVING"
     }
   ],
   "laggingSectors": [
@@ -144,8 +140,8 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-31T13:59:51.353Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Healthcare Service Provider, IT Enabled Services, Industrial Minerals, 2/3 Wheelers, Hospital, E-Retail/ E-Commerce.",
+    "Sector rotation feed: LIVE_DAMPED (as of 2027-01-01T05:40:44.981Z), covering 82 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Healthcare Service Provider, Auto Components & Equipments.",
     "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
@@ -208,9 +204,9 @@
     {
       "sessionDate": "2026-12-31",
       "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 6,
+      "heavyweightDampedCount": 2,
       "announcementRiskCount": 10,
-      "topSector": "IT Enabled Services"
+      "topSector": "Passenger Cars & Utility Vehicles"
     }
   ]
 }

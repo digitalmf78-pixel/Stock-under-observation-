@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 7068,
-  "updatedAtUtc": "2026-12-31T08:35:42.162Z",
+  "revision": 7069,
+  "updatedAtUtc": "2026-12-31T08:35:44.791Z",
   "events": [
     {
       "schemaVersion": 1,
@@ -216223,12 +216223,12 @@
         ],
         "unsafeOrMissingSourceUrl": false
       },
-      "status": "PROCESSING",
+      "status": "PROCESSED",
       "attemptCount": 2,
-      "lastError": "Worker lease expired; event recovered for retry",
-      "processedAtUtc": null,
-      "leaseOwner": "aimi-consumer-841",
-      "leaseExpiresAtUtc": "2026-12-31T08:35:49.603Z",
+      "lastError": null,
+      "processedAtUtc": "2026-12-31T08:35:44.791Z",
+      "leaseOwner": null,
+      "leaseExpiresAtUtc": null,
       "nextAttemptAtUtc": null
     },
     {
@@ -263120,4 +263120,6 @@
       "sectors": [],
       "sourceUrl": "https://news.google.com/rss/articles/CBMiigFBVV95cUxQenVfdWxHM1VybURhckJsTWdKRkpfN3RKVlNJUUN2Sk1wUkxGc3NDUWtMUFhMQmJGVGdIZFRpU2pNOWxGWkJ0Q1Ytc3Ffdmd3dUNhdG8xT3ZwN0ppS1YzR3VTUW5ZOEVwck1GeG93OHhfYmt4Rm13UUJOd0xoTjU3U0hqbDdVbkdDN3c?oc=5",
       "payload": {
-        "headline": "Tembo Global Industries Share Bul
+        "headline": "Tembo Global Industries Share Bull Case vs Bear Case 2026",
+        "provider": "Univest",
+   
