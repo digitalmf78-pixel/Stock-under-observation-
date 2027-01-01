@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { canonicalJsonHash } from './canonicalJson.ts';
 import { db, isTransientDbError, withTransientDbRetry } from './index.ts';
 import {
@@ -253,6 +253,103 @@ export async function upsertAgentEventRecords(
     return written;
   } catch (error) {
     console.error('Database agent_event_store upsert failed:', safeErrorSummary(error));
+    throw new Error(DB_ERROR_MESSAGE, { cause: error });
+  }
+}
+
+export async function claimAgentEventRecords(params: {
+  workerId: string;
+  nowUtc: string;
+  leaseMs: number;
+  limit: number;
+  maxAttempts: number;
+}): Promise<AgentEventRecord[]> {
+  if (!/^[A-Za-z0-9._-]{2,80}$/.test(params.workerId)) throw new Error('Invalid worker id');
+  const nowMs = Date.parse(params.nowUtc);
+  if (!Number.isFinite(nowMs) || !Number.isInteger(params.leaseMs) || params.leaseMs < 1_000 ||
+      !Number.isInteger(params.limit) || params.limit < 1 || params.limit > 100 ||
+      !Number.isInteger(params.maxAttempts) || params.maxAttempts < 1 || params.maxAttempts > 20) {
+    throw new Error('Invalid atomic event claim parameters');
+  }
+  const leaseExpiresAtUtc = new Date(nowMs + params.leaseMs).toISOString();
+  try {
+    return await db.transaction(async (tx) => {
+      // PostgreSQL row locks + SKIP LOCKED make the claim exclusive across
+      // independent application processes, not merely within one JS process.
+      const candidates = await tx
+        .select({ id: aimiEvents.id, recordJson: aimiEvents.recordJson })
+        .from(aimiEvents)
+        .where(or(
+          and(
+            eq(aimiEvents.status, 'PENDING'),
+            or(isNull(aimiEvents.nextAttemptAtUtc), lte(aimiEvents.nextAttemptAtUtc, params.nowUtc)),
+          ),
+          and(
+            eq(aimiEvents.status, 'PROCESSING'),
+            lte(aimiEvents.leaseExpiresAtUtc, params.nowUtc),
+          ),
+        ))
+        .orderBy(asc(aimiEvents.ingestedAtUtc), asc(aimiEvents.id))
+        .limit(1000)
+        .for('update', { skipLocked: true });
+
+      const claimed: AgentEventRecord[] = [];
+      for (const row of candidates) {
+        const raw = row.recordJson;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          throw new Error('Atomic event claim encountered a missing or malformed record snapshot');
+        }
+        const current = raw as unknown as AgentEventRecord;
+        if (current.status === 'PROCESSING' && current.leaseExpiresAtUtc &&
+            Date.parse(current.leaseExpiresAtUtc) <= nowMs && current.attemptCount >= params.maxAttempts) {
+          const failed: AgentEventRecord = {
+            ...current,
+            status: 'FAILED',
+            lastError: 'Worker lease expired; maximum attempts reached',
+            leaseOwner: null,
+            leaseExpiresAtUtc: null,
+            nextAttemptAtUtc: null,
+          };
+          await tx.update(aimiEvents).set({
+            status: failed.status,
+            lastError: failed.lastError,
+            leaseOwner: null,
+            leaseExpiresAtUtc: null,
+            nextAttemptAtUtc: null,
+            recordJson: failed as unknown as Record<string, unknown>,
+            updatedAt: new Date(nowMs),
+          }).where(eq(aimiEvents.id, row.id));
+          continue;
+        }
+        if (current.status !== 'PENDING' &&
+            !(current.status === 'PROCESSING' && current.leaseExpiresAtUtc &&
+              Date.parse(current.leaseExpiresAtUtc) <= nowMs)) continue;
+        if (claimed.length >= params.limit) break;
+        const next: AgentEventRecord = {
+          ...current,
+          status: 'PROCESSING',
+          attemptCount: current.attemptCount + 1,
+          leaseOwner: params.workerId,
+          leaseExpiresAtUtc,
+          nextAttemptAtUtc: null,
+          ...(current.status === 'PROCESSING' ? { lastError: 'Worker lease expired; event recovered for retry' } : {}),
+        };
+        await tx.update(aimiEvents).set({
+          status: next.status,
+          attemptCount: next.attemptCount,
+          lastError: next.lastError,
+          leaseOwner: next.leaseOwner,
+          leaseExpiresAtUtc: next.leaseExpiresAtUtc,
+          nextAttemptAtUtc: null,
+          recordJson: next as unknown as Record<string, unknown>,
+          updatedAt: new Date(nowMs),
+        }).where(eq(aimiEvents.id, row.id));
+        claimed.push(next);
+      }
+      return claimed;
+    });
+  } catch (error) {
+    console.error('Database atomic agent event claim failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
   }
 }
