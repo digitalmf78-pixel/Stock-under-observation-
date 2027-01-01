@@ -1,19 +1,19 @@
 {
-  "schemaVersion": 1,
-  "lastProcessedForecastId": "ce5bf9ab16eba16cad2f56ef7daec1912c355bd8b82e18376d2eac6e4350759a",
-  "totalCycles": 53,
-  "totalResolved": 0,
-  "lastCycleAt": "2026-12-30T18:28:08.519Z",
   "lastError": null,
   "lastResult": {
+    "errors": [],
     "status": "SUCCESS",
     "scanned": 100,
     "resolved": 0,
-    "waitingForMaturity": 100,
-    "dataQualityBlocked": 0,
+    "completedAtUtc": "2027-01-01T10:17:35.451Z",
     "alreadyTerminal": 0,
-    "errors": [],
-    "asOfSessionDate": "2026-12-30",
-    "completedAtUtc": "2026-12-30T18:28:08.519Z"
-  }
+    "asOfSessionDate": "2026-12-31",
+    "dataQualityBlocked": 0,
+    "waitingForMaturity": 100
+  },
+  "lastCycleAt": "2027-01-01T10:17:35.451Z",
+  "totalCycles": 250,
+  "schemaVersion": 1,
+  "totalResolved": 129,
+  "lastProcessedForecastId": "b4478521fe8627d97b004550ef4cf0eb551e80f7a57c536667e7d5218abe4d3c"
 }

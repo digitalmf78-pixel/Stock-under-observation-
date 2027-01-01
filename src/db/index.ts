@@ -24,7 +24,7 @@ export const createPool = (): Pool => {
       database: process.env['SQL_DB_NAME'],
       max: 10,
       connectionTimeoutMillis: 25_000,
-      idleTimeoutMillis: 15_000,
+      idleTimeoutMillis: 30_000,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10_000,
     });

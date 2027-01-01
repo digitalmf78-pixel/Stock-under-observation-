@@ -1,8 +1,8 @@
 {
   "symbol": "^NSEI",
   "source": "Yahoo Finance (^NSEI)",
-  "fetchedAtUtc": "2027-01-01T05:23:05.167Z",
-  "latestDate": "2026-12-31",
+  "fetchedAtUtc": "2027-01-01T12:35:28.166Z",
+  "latestDate": "2027-01-01",
   "bars": [
     {
       "date": "2026-06-03",
@@ -583,6 +583,10 @@
     {
       "date": "2026-12-31",
       "close": 25309.9
+    },
+    {
+      "date": "2027-01-01",
+      "close": 25275.5
     }
   ]
 }

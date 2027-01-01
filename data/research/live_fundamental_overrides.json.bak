@@ -41082,7 +41082,7 @@
   },
   "POLYCAB": {
     "symbol": "POLYCAB",
-    "asOfDate": "2026-12-13",
+    "asOfDate": "2027-01-01",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -41093,30 +41093,30 @@
     ],
     "providerSector": "Cables - Electricals",
     "revenueGrowthPct": 52.83,
-    "profitGrowthPct": 42.86,
-    "roePct": 23.6,
-    "rocePct": 33.2,
-    "debtToEquity": 0.02,
-    "interestCoverage": 13.95,
-    "operatingCashFlowInr": 38110000000,
+    "profitGrowthPct": 42.87,
+    "roePct": 30.24,
+    "rocePct": 30.82,
+    "debtToEquity": 0.020541217092174584,
+    "interestCoverage": 14.95,
+    "operatingCashFlowInr": 38106670000,
     "freeCashFlowInr": 23301530000,
-    "trailingPE": 35.5,
-    "priceToBook": 8.53,
-    "marketCapInr": 1119470000000,
-    "enterpriseValueInr": 1121830000000,
-    "dividendYieldPct": 0.63,
+    "trailingPE": 34.9,
+    "priceToBook": 8.39,
+    "marketCapInr": 1100180000000,
+    "enterpriseValueInr": 1102540000000,
+    "dividendYieldPct": 0.64,
     "promoterHoldingPct": 61.44,
     "epsPrev": 52.07,
-    "epsCurr": 64.86,
+    "epsCurr": 64.87,
     "epsPrevPeriod": "2026-06-30",
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 163.61,
     "epsTtmCurr": 209.56,
-    "fetchedAtUtc": "2026-12-12T21:16:17.921Z",
+    "fetchedAtUtc": "2026-12-31T21:08:18.943Z",
     "publicationDate": "2026-10-15",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738868_15102026035523_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
-    "companyName": "Polycab India Limited",
+    "companyName": "Polycab India Ltd",
     "firstTradeDateIso": "2019-04-16",
     "nextEarningsDate": "2027-01-14",
     "reportingBasis": "CONSOLIDATED",
@@ -41221,77 +41221,269 @@
       "revenueGrowthPct": {
         "period": "2026-09-30",
         "periodType": "QUARTERLY",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738868_15102026035523_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Un-Audited",
         "units": "%",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "YoY Quarterly Sales Growth (2026-09-30 vs 2025-09-30)"
+        "calculationBasis": "NSE XBRL YoY Quarterly Revenue Growth (2026-09-30) vs https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1552465_17102025061553_WEB.xml"
       },
       "profitGrowthPct": {
         "period": "2026-09-30",
         "periodType": "QUARTERLY",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738868_15102026035523_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Un-Audited",
         "units": "%",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "YoY Quarterly Net Profit Growth (2026-09-30 vs 2025-09-30)",
-        "statusDetail": "COMPARABLE_GROWTH"
+        "calculationBasis": "NSE XBRL YoY Quarterly Net Profit Growth (2026-09-30) vs https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1552465_17102025061553_WEB.xml"
       },
       "roePct": {
-        "period": "2026-03-31",
-        "periodType": "ANNUAL",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "period": "2026-09-30",
+        "periodType": "QUARTERLY",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738868_15102026035523_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Un-Audited",
         "units": "%",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "Screener ROE Ratio (FY 2026-03-31)"
+        "calculationBasis": "NSE XBRL Annualized Quarterly ROE (2026-09-30)"
       },
       "rocePct": {
         "period": "2026-03-31",
         "periodType": "ANNUAL",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1664066_06052026044749_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Audited",
         "units": "%",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "Screener ROCE Ratio (FY 2026-03-31)"
+        "calculationBasis": "Calculated annual ROCE = 100 × (PBT + finance costs) / (year-end assets − current liabilities)"
       },
       "debtToEquity": {
         "period": "2026-09-30",
         "periodType": "POINT_IN_TIME",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738868_15102026035523_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Un-Audited",
         "units": "Ratio",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "Balance Sheet Borrowings / Equity (2026-09-30)"
+        "calculationBasis": "NSE XBRL (current and noncurrent borrowings + separately disclosed lease liabilities) / total equity (2026-09-30)"
       },
       "interestCoverage": {
         "period": "2026-09-30",
         "periodType": "QUARTERLY",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738868_15102026035523_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Un-Audited",
         "units": "x",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "Latest Quarter EBIT (Operating Profit - Depreciation) / Finance Costs (2026-09-30)",
-        "statusDetail": "COMPUTED"
+        "calculationBasis": "NSE XBRL Interest Service Coverage (2026-09-30)"
       },
       "operatingCashFlowInr": {
         "period": "2026-03-31",
         "periodType": "ANNUAL",
-        "source": "Screener.in (Secondary)",
-        "sourceUrl": "https://www.screener.in/company/POLYCAB/consolidated/",
+        "source": "NSE XBRL",
+        "sourceUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1664066_06052026044749_WEB.xml",
+        "filingReference": "Polycab India Limited     Original   Consolidated Audited",
         "units": "INR",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "Annual Cash from Operating Activities (2026-03-31)"
+        "calculationBasis": "Reported annual net cash flow from operating activities (INR)"
       }
     },
-    "bookValuePerShare": null,
+    "bookValuePerShare": 869,
     "evToEbitda": null,
-    "sharesOutstanding": null,
-    "fiiHoldingPct": null,
-    "diiHoldingPct": null,
+    "sharesOutstanding": 150841834,
+    "fiiHoldingPct": 18.06,
+    "diiHoldingPct": 7.91,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": 12.6,
+    "bseResultStatus": "NO_DATED_EPS",
+    "bseAttemptedAtUtc": "2026-12-31T21:08:16.318Z",
+    "annualYears": [
+      {
+        "asOfDate": "2022-03-31",
+        "revenue": 122040000000,
+        "grossProfit": null,
+        "netIncome": 9170000000,
+        "ebit": 10620000000,
+        "ebitda": 12640000000,
+        "interestExpense": 350000000,
+        "totalAssets": 74120000000,
+        "currentAssets": null,
+        "currentLiabilities": null,
+        "equity": 55430000000,
+        "totalDebt": 1180000000,
+        "ocf": 5120000000,
+        "fcf": null,
+        "shares": null,
+        "dilutedEps": 60.8
+      },
+      {
+        "asOfDate": "2023-03-31",
+        "revenue": 141080000000,
+        "grossProfit": null,
+        "netIncome": 12820000000,
+        "ebit": 16340000000,
+        "ebitda": 18430000000,
+        "interestExpense": 600000000,
+        "totalAssets": 94240000000,
+        "currentAssets": null,
+        "currentLiabilities": null,
+        "equity": 66310000000,
+        "totalDebt": 1910000000,
+        "ocf": 14280000000,
+        "fcf": null,
+        "shares": null,
+        "dilutedEps": 84.8
+      },
+      {
+        "asOfDate": "2024-03-31",
+        "revenue": 180390000000,
+        "grossProfit": null,
+        "netIncome": 18030000000,
+        "ebit": 22470000000,
+        "ebitda": 24920000000,
+        "interestExpense": 1080000000,
+        "totalAssets": 120660000000,
+        "currentAssets": null,
+        "currentLiabilities": null,
+        "equity": 81870000000,
+        "totalDebt": 1610000000,
+        "ocf": 12960000000,
+        "fcf": null,
+        "shares": null,
+        "dilutedEps": 118.75
+      },
+      {
+        "asOfDate": "2025-03-31",
+        "revenue": 224080000000,
+        "grossProfit": null,
+        "netIncome": 20460000000,
+        "ebit": 26660000000,
+        "ebitda": 29640000000,
+        "interestExpense": 1690000000,
+        "totalAssets": 137490000000,
+        "currentAssets": null,
+        "currentLiabilities": null,
+        "equity": 98280000000,
+        "totalDebt": 2020000000,
+        "ocf": 18090000000,
+        "fcf": null,
+        "shares": null,
+        "dilutedEps": 134.28
+      },
+      {
+        "asOfDate": "2026-03-31",
+        "revenue": 288840000000,
+        "grossProfit": null,
+        "netIncome": 27080000000,
+        "ebit": 36270000000,
+        "ebitda": 40130000000,
+        "interestExpense": 2430000000,
+        "totalAssets": 204650000000,
+        "currentAssets": null,
+        "currentLiabilities": null,
+        "equity": 120090000000,
+        "totalDebt": 2360000000,
+        "ocf": 38110000000,
+        "fcf": null,
+        "shares": null,
+        "dilutedEps": 177.48
+      }
+    ],
+    "shareholdingQuarters": [
+      {
+        "period": "Dec 2023",
+        "promoterPct": 65.78,
+        "fiiPct": 13.41,
+        "diiPct": 7.61
+      },
+      {
+        "period": "Mar 2024",
+        "promoterPct": 65.24,
+        "fiiPct": 11.96,
+        "diiPct": 7.23
+      },
+      {
+        "period": "Jun 2024",
+        "promoterPct": 65.02,
+        "fiiPct": 13.63,
+        "diiPct": 6.93
+      },
+      {
+        "period": "Sep 2024",
+        "promoterPct": 63.06,
+        "fiiPct": 13.49,
+        "diiPct": 9.35
+      },
+      {
+        "period": "Dec 2024",
+        "promoterPct": 63.05,
+        "fiiPct": 12.76,
+        "diiPct": 10.66
+      },
+      {
+        "period": "Mar 2025",
+        "promoterPct": 63.04,
+        "fiiPct": 11.11,
+        "diiPct": 10.95
+      },
+      {
+        "period": "Jun 2025",
+        "promoterPct": 63.01,
+        "fiiPct": 11.45,
+        "diiPct": 11.61
+      },
+      {
+        "period": "Sep 2025",
+        "promoterPct": 61.53,
+        "fiiPct": 13.96,
+        "diiPct": 11.7
+      },
+      {
+        "period": "Dec 2025",
+        "promoterPct": 61.5,
+        "fiiPct": 14.82,
+        "diiPct": 11.13
+      },
+      {
+        "period": "Mar 2026",
+        "promoterPct": 61.5,
+        "fiiPct": 18.21,
+        "diiPct": 7.95
+      },
+      {
+        "period": "Jun 2026",
+        "promoterPct": 61.46,
+        "fiiPct": 19,
+        "diiPct": 7.62
+      },
+      {
+        "period": "Sep 2026",
+        "promoterPct": 61.44,
+        "fiiPct": 18.06,
+        "diiPct": 7.91
+      }
+    ],
+    "isFinancingFormat": false,
+    "epsCurrProvenance": {
+      "source": "NSE XBRL",
+      "reportingPeriod": "2026-09-30",
+      "fetchedAtUtc": "2026-12-31T21:08:18.943Z",
+      "status": "REFRESHED"
+    },
+    "epsTtmPrevProvenance": {
+      "source": "Screener.in",
+      "reportingPeriod": "",
+      "fetchedAtUtc": "2026-12-31T21:08:18.943Z",
+      "status": "REFRESHED"
+    },
+    "epsTtmCurrProvenance": {
+      "source": "Screener.in",
+      "reportingPeriod": "",
+      "fetchedAtUtc": "2026-12-31T21:08:18.943Z",
+      "status": "REFRESHED"
+    }
   },
   "KEI": {
     "symbol": "KEI",
@@ -214757,7 +214949,7 @@
   },
   "QUICKHEAL": {
     "symbol": "QUICKHEAL",
-    "asOfDate": "2026-12-17",
+    "asOfDate": "2027-01-01",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/QUICKHEAL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -214767,21 +214959,21 @@
       "BSE Live Quote"
     ],
     "providerSector": "Software Products",
-    "companyName": "Quick Heal Technologies Limited",
+    "companyName": "Quick Heal Technologies Ltd",
     "firstTradeDateIso": "2016-02-18",
     "nextEarningsDate": "2025-07-28",
     "revenueGrowthPct": -22.26,
     "profitGrowthPct": -26.68,
     "roePct": 5.32,
     "rocePct": -4.66,
-    "debtToEquity": 0,
+    "debtToEquity": 0.06815680880330124,
     "interestCoverage": 9.17,
     "operatingCashFlowInr": 153900000,
     "freeCashFlowInr": -300000,
     "trailingPE": null,
-    "priceToBook": 3.96,
-    "marketCapInr": 17230000000,
-    "enterpriseValueInr": 17230000000,
+    "priceToBook": 2.71,
+    "marketCapInr": 11800000000,
+    "enterpriseValueInr": 11800000000,
     "dividendYieldPct": 0,
     "promoterHoldingPct": 71.46,
     "epsPrev": -0.94,
@@ -214790,7 +214982,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": -0.14,
     "epsTtmCurr": -2.36,
-    "fetchedAtUtc": "2026-12-17T08:25:31.011Z",
+    "fetchedAtUtc": "2026-12-31T21:08:17.964Z",
     "publicationDate": "2026-10-27",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1747297_27102026102030_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -214941,7 +215133,7 @@
         "filingReference": "Quick Heal Technologies Limited     Original   Consolidated Un-Audited",
         "units": "Ratio",
         "basis": "CONSOLIDATED",
-        "calculationBasis": "NSE XBRL Debt / Equity Ratio (2026-09-30)"
+        "calculationBasis": "NSE XBRL (current and noncurrent borrowings + separately disclosed lease liabilities) / total equity (2026-09-30)"
       },
       "interestCoverage": {
         "period": "2026-09-30",
@@ -214966,14 +215158,14 @@
     },
     "bookValuePerShare": 80.4,
     "evToEbitda": null,
-    "sharesOutstanding": 54139827,
+    "sharesOutstanding": 54252874,
     "fiiHoldingPct": 0.4,
     "diiHoldingPct": 0,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": 28.16,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-17T08:25:29.912Z",
+    "bseAttemptedAtUtc": "2026-12-31T21:08:16.319Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -215140,7 +215332,25 @@
         "diiPct": 0
       }
     ],
-    "isFinancingFormat": false
+    "isFinancingFormat": false,
+    "epsCurrProvenance": {
+      "source": "NSE XBRL",
+      "reportingPeriod": "2026-09-30",
+      "fetchedAtUtc": "2026-12-31T21:08:17.964Z",
+      "status": "REFRESHED"
+    },
+    "epsTtmPrevProvenance": {
+      "source": "Screener.in",
+      "reportingPeriod": "",
+      "fetchedAtUtc": "2026-12-31T21:08:17.964Z",
+      "status": "REFRESHED"
+    },
+    "epsTtmCurrProvenance": {
+      "source": "Screener.in",
+      "reportingPeriod": "",
+      "fetchedAtUtc": "2026-12-31T21:08:17.964Z",
+      "status": "REFRESHED"
+    }
   },
   "SWARNSAR": {
     "symbol": "SWARNSAR",

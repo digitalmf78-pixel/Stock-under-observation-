@@ -18,7 +18,11 @@ import {
   getIstDateParts,
   type AgentScheduleCatchupState,
 } from './agentScheduleCatchup.ts';
-import type { WorkerCheckpointSqlPort } from './workerCheckpointSql.ts';
+import {
+  safeSqlErrorMessage,
+  writeWorkerStateSqlFirst,
+  type WorkerCheckpointSqlPort,
+} from './workerCheckpointSql.ts';
 
 function makeMemoryCheckpointPort<T extends object>() {
   let stored: T | null = null;
@@ -477,5 +481,76 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     assert.equal(workflow.includes("cron: '30 2 * * 1-5'"), true);
     assert.equal(workflow.includes("cron: '20 3 * * 1-5'"), false);
     assert.equal(workflow.includes('08:00 IST = 02:30 UTC'), true);
+  });
+
+  it('unwraps SQL error causes and alerts only after consecutive checkpoint write failures', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-checkpoint-alert-'));
+    try {
+      const drizzleWrappedErr = new Error('Database query failed. Please try again later.', {
+        cause: new Error(
+          'Failed query: insert into "worker_checkpoints" ("worker_name") values ($1)',
+          {
+            cause: new Error('Connection terminated due to connection timeout'),
+          },
+        ),
+      });
+      assert.equal(
+        safeSqlErrorMessage(drizzleWrappedErr),
+        'Connection terminated due to connection timeout',
+      );
+      const wrappedErr = drizzleWrappedErr;
+
+      const emitted: Array<{ worker: string; reasonCode: string; summary: string }> = [];
+      const alertEmitter = {
+        async emitAlert(payload: { worker: string; reasonCode: string; summary: string }) {
+          emitted.push(payload);
+          return { sent: true, throttled: false };
+        },
+      };
+
+      let shouldFail = true;
+      const sqlStore: WorkerCheckpointSqlPort<{ ok: boolean }> = {
+        async read() { return null; },
+        async write() {
+          if (shouldFail) throw wrappedErr;
+        },
+      };
+      const baseParams = {
+        workerLabel: 'checkpointAlertTestWorker',
+        statePath: path.join(tmpDir, 'state.json'),
+        state: { ok: true },
+        meta: {
+          lastSessionDate: '2027-01-01',
+          lastStatus: 'SUCCESS',
+          lastError: null,
+          lastStartedAt: null,
+          lastCompletedAt: new Date('2027-01-01T10:00:00.000Z'),
+        },
+        validate: (v: unknown): v is { ok: boolean } => Boolean(v && typeof v === 'object'),
+        sqlStore,
+        alertEmitter,
+      };
+
+      // Single transient failure falls back to JSON without alerting
+      await writeWorkerStateSqlFirst(baseParams);
+      assert.equal(emitted.length, 0);
+
+      // Success resets consecutive failure count
+      shouldFail = false;
+      await writeWorkerStateSqlFirst(baseParams);
+      assert.equal(emitted.length, 0);
+
+      // Two consecutive failures trigger one alert with the unwrapped cause
+      shouldFail = true;
+      await writeWorkerStateSqlFirst(baseParams);
+      assert.equal(emitted.length, 0);
+      await writeWorkerStateSqlFirst(baseParams);
+      assert.equal(emitted.length, 1);
+      assert.equal(emitted[0]?.worker, 'checkpointAlertTestWorker');
+      assert.equal(emitted[0]?.reasonCode, 'CHECKPOINT_WRITE');
+      assert.match(emitted[0]?.summary ?? '', /Connection terminated due to connection timeout/);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

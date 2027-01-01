@@ -38,8 +38,8 @@ export interface AgentOpsAlertDeps {
 
 export const DEFAULT_OPS_ALERT_THROTTLE_MS = 60 * 60_000;
 export const DEFAULT_UNAVAILABLE_ALERT_THRESHOLD = 2;
-const DEFAULT_SEND_TIMEOUT_MS = 8_000;
-const TELEGRAM_RETRY_DELAY_MS = 500;
+const DEFAULT_SEND_TIMEOUT_MS = 12_000;
+const TELEGRAM_RETRY_DELAY_MS = 1_000;
 
 export function sanitizeOpsAlertText(input: string, maxLen = 220): string {
   const cleaned = String(input ?? '')
@@ -83,7 +83,8 @@ async function sendTelegramOnce(input: AgentOpsAlertSenderInput): Promise<{
     const retryable = status === 429 || status >= 500;
     return { ok: false, retryable, detail: `http_${status}` };
   } catch (error) {
-    const isAbort = error instanceof Error && error.name === 'AbortError';
+    const isAbort =
+      error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
     return {
       ok: false,
       retryable: true,

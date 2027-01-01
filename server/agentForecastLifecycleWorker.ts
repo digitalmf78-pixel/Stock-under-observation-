@@ -217,10 +217,12 @@ export function createAgentForecastLifecycleWorker(
       const startedAtUtc = now().toISOString();
       const initialState = await withFileLock(statePath, async () => {
         const current = readState();
-        await writeStateSqlFirst({
-          ...current,
-          lastCycleAt: current.lastCycleAt ?? startedAtUtc,
-        });
+        if (current.lastCycleAt === null) {
+          await writeStateSqlFirst({
+            ...current,
+            lastCycleAt: startedAtUtc,
+          });
+        }
         return current;
       });
 

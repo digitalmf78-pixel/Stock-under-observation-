@@ -25,8 +25,32 @@ export interface WorkerHydrationResult {
   error?: string;
 }
 
+const DEFAULT_CHECKPOINT_WRITE_ALERT_THRESHOLD = 2;
+const consecutiveWriteFailuresByWorker = new Map<string, number>();
+
 export function safeSqlErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const candidates: string[] = [];
+  let current: unknown = error;
+  const visited = new Set<unknown>();
+  while (current && typeof current === 'object' && !visited.has(current) && visited.size < 8) {
+    visited.add(current);
+    const errObj = current as { message?: unknown; cause?: unknown };
+    if (typeof errObj.message === 'string') {
+      const trimmed = errObj.message.trim();
+      if (trimmed.length > 0) candidates.push(trimmed);
+    }
+    current = errObj.cause;
+  }
+
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    if (!candidates[i]!.startsWith('Failed query:')) {
+      return candidates[i]!;
+    }
+  }
+  if (candidates.length > 0) {
+    return candidates[candidates.length - 1]!.split('\n')[0]!.slice(0, 200);
+  }
+  return String(error);
 }
 
 export function resolveDefaultWorkerCheckpointSqlPort<T extends object>(
@@ -63,21 +87,36 @@ export async function writeWorkerStateSqlFirst<T>(params: {
   validate: (value: unknown) => value is T;
   sqlStore: WorkerCheckpointSqlPort<T> | null;
   writeLocal?: boolean;
+  alertThreshold?: number;
+  alertEmitter?: Pick<typeof agentOpsAlert, 'emitAlert'>;
 }): Promise<void> {
   if (params.sqlStore) {
+    const alertThreshold =
+      typeof params.alertThreshold === 'number' &&
+      Number.isInteger(params.alertThreshold) &&
+      params.alertThreshold >= 1
+        ? params.alertThreshold
+        : DEFAULT_CHECKPOINT_WRITE_ALERT_THRESHOLD;
+    const emitter = params.alertEmitter ?? agentOpsAlert;
+
     try {
       await params.sqlStore.write(params.state, params.meta);
+      consecutiveWriteFailuresByWorker.delete(params.workerLabel);
     } catch (error) {
+      const failures = (consecutiveWriteFailuresByWorker.get(params.workerLabel) ?? 0) + 1;
+      consecutiveWriteFailuresByWorker.set(params.workerLabel, failures);
       const safeErr = sanitizeOpsAlertText(safeSqlErrorMessage(error), 180);
       console.warn(
         `[${params.workerLabel}] SQL checkpoint write unavailable; using local JSON fallback: ${safeErr}`,
       );
-      void agentOpsAlert.emitAlert({
-        worker: params.workerLabel,
-        kind: 'SQL_WRITE_FAILURE',
-        reasonCode: 'CHECKPOINT_WRITE',
-        summary: `SQL checkpoint write fell back to local JSON (${safeErr}).`,
-      });
+      if (failures >= alertThreshold) {
+        void emitter.emitAlert({
+          worker: params.workerLabel,
+          kind: 'SQL_WRITE_FAILURE',
+          reasonCode: 'CHECKPOINT_WRITE',
+          summary: `SQL checkpoint write fell back to local JSON ${failures} consecutive times (${safeErr}).`,
+        });
+      }
     }
   }
   if (params.writeLocal !== false) {

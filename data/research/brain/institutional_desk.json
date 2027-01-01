@@ -1,37 +1,37 @@
 {
   "department": "institutionalDesk",
-  "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2026-12-31T13:59:54.481Z",
-  "sessionsProcessed": 9,
-  "footprintAsOfDate": "2026-12-31",
-  "footprintTotalAnalyzed": 705,
-  "earlyAccumulationCount": 5,
+  "lastProcessedSessionDate": "2027-01-01",
+  "lastUpdatedUtc": "2027-01-01T12:35:31.204Z",
+  "sessionsProcessed": 10,
+  "footprintAsOfDate": "2027-01-01",
+  "footprintTotalAnalyzed": 699,
+  "earlyAccumulationCount": 9,
   "confirmedSwingCount": 0,
-  "distributionTrapCount": 488,
-  "selectedFinalCount": 1,
+  "distributionTrapCount": 505,
+  "selectedFinalCount": 0,
   "officialFundamentalsCount": 173,
   "secondaryFundamentalsCount": 920,
-  "unverifiedFundamentalsCount": 1549,
-  "bulkDealProvenance": "30D Bulk/Block: 3856 fetched; 3837 verified; 19 unverified; latest verified date 2026-12-30",
-  "bulkDealCount30d": 3856,
-  "bulkDealVerifiedCount30d": 3837,
+  "unverifiedFundamentalsCount": 1569,
+  "bulkDealProvenance": "30D Bulk/Block: 3864 fetched; 3845 verified; 19 unverified; latest verified date 2026-12-31",
+  "bulkDealCount30d": 3864,
+  "bulkDealVerifiedCount30d": 3845,
   "bulkDealUnverifiedCount30d": 19,
-  "bulkDealTotal30d": 3856,
+  "bulkDealTotal30d": 3864,
   "bulkDealIsTruncated": false,
-  "latestBulkDealDate": "2026-12-30",
-  "bulkBuyValueCr": 58948.07,
-  "bulkSellValueCr": 76082.01,
+  "latestBulkDealDate": "2026-12-31",
+  "bulkBuyValueCr": 58077,
+  "bulkSellValueCr": 75202.68,
   "fiiDiiStatus": "DATA NOT AVAILABLE",
-  "fiiDiiFetchedAtUtc": "2026-12-31T08:35:52.656Z",
+  "fiiDiiFetchedAtUtc": "2027-01-01T12:35:28.835Z",
   "fiiNetCr": null,
   "diiNetCr": null,
   "anomalies": [
-    "Elevated distribution traps: 488/705 analyzed stocks flagged."
+    "Elevated distribution traps: 505/699 analyzed stocks flagged."
   ],
   "findings": [
-    "Fundamental provenance: 173 official XBRL/BSE, 920 secondary Screener, 1549 unverified/blocked.",
-    "30D Bulk/Block: 3856 fetched; 3837 verified; 19 unverified; latest verified date 2026-12-30 · 3856 deal(s) (verified 3837, unverified 19) (Buy ₹58948.07 Cr / Sell ₹76082.01 Cr).",
-    "Institutional Footprint (2026-12-31): 5 early accumulation, 0 confirmed swing, 488 distribution traps, 1 final allocated.",
+    "Fundamental provenance: 173 official XBRL/BSE, 920 secondary Screener, 1569 unverified/blocked.",
+    "30D Bulk/Block: 3864 fetched; 3845 verified; 19 unverified; latest verified date 2026-12-31 · 3864 deal(s) (verified 3845, unverified 19) (Buy ₹58077 Cr / Sell ₹75202.68 Cr).",
+    "Institutional Footprint (2027-01-01): 9 early accumulation, 0 confirmed swing, 505 distribution traps, 0 final allocated.",
     "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
   ],
   "rollingHistory": [
@@ -96,6 +96,13 @@
       "distributionTrapCount": 488,
       "confirmedSwingCount": 0,
       "bulkSellValueCr": 76082.01,
+      "fiiDiiStatus": "DATA NOT AVAILABLE"
+    },
+    {
+      "sessionDate": "2027-01-01",
+      "distributionTrapCount": 505,
+      "confirmedSwingCount": 0,
+      "bulkSellValueCr": 75202.68,
       "fiiDiiStatus": "DATA NOT AVAILABLE"
     }
   ]
