@@ -234,3 +234,11 @@ Source call-site review mapped the dependency graph: feed poller consumes eventS
 
 ### AIMI-BRAIN-82 source review update (2027-01-01)
 Coordinator still runs the five desks sequentially without per-desk exception isolation; Strategy Discovery consumes Radar and Volatility snapshots. Finding remains OPEN; no catch-and-continue fallback has been introduced.
+
+### AIMI-BRAIN-87 — MEDIUM — Strategy Discovery legacy snapshot validator compatibility
+- **Affected code:** `server/brainDepartments.ts` `isStrategyDiscoveryDeskSnapshot` / `readDeskJson`; `server/brainDepartments.recovery.test.ts`.
+- **Root cause:** `StrategyDiscoveryDeskSnapshot.rulesVersion` is optional, and the runner is designed to rebuild a same-session snapshot when the version is absent. The strict validator nevertheless rejected snapshots with `rulesVersion` omitted, treating valid legacy state as corrupt and potentially raising `RECOVERY_REQUIRED` when the backup was also legacy.
+- **Impact:** Existing pre-versioned Strategy Discovery state could not be loaded/upgraded after strict validation was introduced.
+- **Required fix:** Accept an omitted legacy version while validating any supplied version as a positive integer. Keep the runner's existing rules-version refresh behavior.
+- **Regression test:** Load a valid legacy Strategy Discovery snapshot without `rulesVersion`; assert it loads with the version still absent so the runner can apply its existing upgrade path.
+- **Status:** Source and regression test added in commits `47af9c8` and `b31dc1d`; tests/typecheck/lint/build/exact-head CI not run.
