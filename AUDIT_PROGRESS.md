@@ -6013,5 +6013,5 @@ This section supersedes older status statements where they conflict with the cur
 - Graceful AI Brain shutdown remediation (AIMI-BRAIN-72):
   - Updated all five worker scheduler contracts so stop() clears future ticks and awaits the currently running cycle.
   - Updated server.ts to stop all schedulers together, drain them concurrently under one 10-second shared deadline, set a non-zero process exit status on timeout, and only then close Vite/HTTP.
-  - Added a regression test proving feed scheduler shutdown remains pending until the active poll cycle completes.
+  - Added regression tests proving feed scheduler shutdown and all four remaining worker schedulers stay pending until their active cycle completes, and reject new ticks after stop.
   - Source and test changes are committed to the audit branch. Tests, typecheck, lint, build, signal-level shutdown behavior and exact-head CI have NOT been run; AIMI-BRAIN-72 remains unverified.
