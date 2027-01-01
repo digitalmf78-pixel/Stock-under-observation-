@@ -380,9 +380,9 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
         skippedMissingTimestamp: batch?.skippedMissingTimestamp ?? 0,
         attemptedSymbols,
       });
-      const announcementFailed = errors.some((e) => e.startsWith('Market announcements'));
-      const macroFailed = errors.some((e) => e.startsWith('Macro news'));
-      const stockFailed = errors.some((e) => e.startsWith('Stock news'));
+      const announcementFailed = errors.some((e) => e.startsWith('Market announcements')) || Boolean(marketAnnouncements?.rejected || marketAnnouncements?.skippedMissingTimestamp);
+      const macroFailed = errors.some((e) => e.startsWith('Macro news')) || Boolean(macroNews?.rejected || macroNews?.skippedMissingTimestamp);
+      const stockFailed = errors.some((e) => e.startsWith('Stock news')) || Boolean(stockNews.rejected || stockNews.skippedMissingTimestamp);
       await withFileLock(statePath, async () => {
         const current = readState();
         await writeStateSqlFirst({
