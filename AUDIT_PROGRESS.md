@@ -6091,3 +6091,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-94 recorded (2027-01-01):** In Event Consumer's per-event catch path, `eventStore.fail()` is awaited without its own error boundary. If retry-state persistence throws, the entire cycle aborts and later events already claimed in the batch are left PROCESSING until lease expiry. Register commit: `95ddf60`. No tests or CI run.
+
+
+**AIMI-BRAIN-95 recorded (2027-01-01):** SQL event claim transaction commits before `agentEventStore.claimPending()` writes the claimed rows to the local JSON mirror. If the mirror write throws, the API rejects even though SQL has already assigned the lease; the consumer receives no event IDs to process/acknowledge, so the lease waits for expiry. Required remediation must preserve SQL ownership and reconcile/alert mirror failure safely. Register commit: `3647692`. No tests or CI run.
