@@ -5976,3 +5976,9 @@ This section supersedes older status statements where they conflict with the cur
   - `fa3ecaa`: Ops Alert success throttle begins only after confirmed Telegram success; failed/unconfigured sends use a bounded 30-second retry backoff.
 - Regression tests added/updated for each source change. Tests, typecheck, lint, build and exact-head CI have NOT yet been run; none of these findings is marked verified/fixed.
 - No PR opened yet; no merge, AI Studio sync, deployment, live-data mutation or publish.
+
+
+- Follow-on remediation:
+  - `33d5342` / `77d4883`: EOD schedule now explicitly requests Risk Watch refresh; test asserts EOD refresh intent. Morning behavior remains refresh-enabled.
+  - `4eafc6a`: Casebook SQL/local merge now retains the newest 250 evidence records in chronological display order and records `evidenceTruncated` when the merged source exceeded the cap. Existing first/last event coverage timestamps remain based on the merged case boundaries.
+- Still pending tests and verification. Casebook overflow behavior needs a dedicated >250 SQL/local merge regression fixture before marking the finding fixed.
