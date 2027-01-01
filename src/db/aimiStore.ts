@@ -279,7 +279,9 @@ export async function claimAgentEventRecords(params: {
       const candidates = await tx
         .select({ id: aimiEvents.id, recordJson: aimiEvents.recordJson })
         .from(aimiEvents)
-        .where(or(
+        .where(and(
+          isNotNull(aimiEvents.recordJson),
+          or(
           and(
             eq(aimiEvents.status, 'PENDING'),
             or(isNull(aimiEvents.nextAttemptAtUtc), lte(aimiEvents.nextAttemptAtUtc, params.nowUtc)),
@@ -287,6 +289,7 @@ export async function claimAgentEventRecords(params: {
           and(
             eq(aimiEvents.status, 'PROCESSING'),
             lte(aimiEvents.leaseExpiresAtUtc, params.nowUtc),
+          ),
           ),
         ))
         .orderBy(asc(aimiEvents.ingestedAtUtc), asc(aimiEvents.id))
