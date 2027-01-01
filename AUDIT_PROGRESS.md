@@ -6015,3 +6015,9 @@ This section supersedes older status statements where they conflict with the cur
   - Updated server.ts to stop all schedulers together, drain them concurrently under one 10-second shared deadline, set a non-zero process exit status on timeout, and only then close Vite/HTTP.
   - Added regression tests proving feed scheduler shutdown and all four remaining worker schedulers stay pending until their active cycle completes, and reject new ticks after stop.
   - Source and test changes are committed to the audit branch. Tests, typecheck, lint, build, signal-level shutdown behavior and exact-head CI have NOT been run; AIMI-BRAIN-72 remains unverified.
+
+- GitHub runtime boundary remediation (AIMI-BRAIN-74):
+  - Removed `.github/workflows/brain-watch.yml` from the audit branch. That workflow executed Brain runtime cycles and pushed generated `data/research/brain/*.json` state to the repository, conflicting with the user's Google AI Studio runtime / GitHub source-and-CI-only boundary.
+  - Replaced the old cron-presence test with a regression assertion that the runtime workflow is absent.
+  - This intentionally removes GitHub Actions as a Brain runtime path; it does NOT solve durable 08:00 / EOD scheduling inside AI Studio. That remains an explicit operational blocker pending reliable hosting/runtime lifecycle and multi-instance coordination. No replacement provider or infrastructure has been selected.
+  - Test and exact-head CI verification remain pending.
