@@ -1,93 +1,91 @@
 {
   "department": "sectorWatchDesk",
+  "rankingVersion": 2,
   "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2027-01-01T05:40:55.788Z",
+  "lastUpdatedUtc": "2027-01-01T10:07:11.868Z",
   "sessionsProcessed": 9,
-  "feedSource": "LIVE_DAMPED",
-  "feedAsOf": "2027-01-01T05:40:44.981Z",
-  "heavyweightDampedCount": 2,
-  "dampedSectors": [
-    "Healthcare Service Provider",
-    "Auto Components & Equipments"
-  ],
+  "feedSource": "EOD_FALLBACK",
+  "feedAsOf": "2026-12-31",
+  "heavyweightDampedCount": 0,
+  "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Passenger Cars & Utility Vehicles",
-      "primaryChangePct": 0.25,
-      "indexChangePct": 0.25,
-      "universeAvgChangePct": null,
+      "sector": "Castings & Forgings",
+      "primaryChangePct": 5.55,
+      "indexChangePct": null,
+      "universeAvgChangePct": 5.55,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 75,
-      "avgDeliveryPct": 39,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 33.3,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Tyres & Rubber Products",
-      "primaryChangePct": 0.25,
-      "indexChangePct": 0.25,
-      "universeAvgChangePct": null,
+      "sector": "Cables - Electricals",
+      "primaryChangePct": 4.09,
+      "indexChangePct": null,
+      "universeAvgChangePct": 4.09,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 75,
-      "avgDeliveryPct": 47,
+      "breadthPct": 80,
+      "avgDeliveryPct": 28.7,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Automobile and Auto Components",
-      "primaryChangePct": 0.25,
-      "indexChangePct": 0.25,
-      "universeAvgChangePct": null,
+      "sector": "Sugar",
+      "primaryChangePct": 3.04,
+      "indexChangePct": null,
+      "universeAvgChangePct": 3.04,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 75.3,
-      "rotationStatus": "IMPROVING"
+      "breadthPct": 100,
+      "avgDeliveryPct": 41.3,
+      "rotationStatus": "LAGGING"
     },
     {
-      "sector": "2/3 Wheelers",
-      "primaryChangePct": 0.25,
-      "indexChangePct": 0.25,
-      "universeAvgChangePct": -0.58,
+      "sector": "Other Textile Products",
+      "primaryChangePct": 2.76,
+      "indexChangePct": null,
+      "universeAvgChangePct": 2.76,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 60,
-      "avgDeliveryPct": 45.3,
+      "breadthPct": 75,
+      "avgDeliveryPct": 44.8,
       "rotationStatus": "IMPROVING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Other Electrical Equipment",
-      "primaryChangePct": null,
+      "sector": "Personal Care",
+      "primaryChangePct": -9.95,
       "indexChangePct": null,
-      "universeAvgChangePct": null,
+      "universeAvgChangePct": -9.95,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 42.9,
-      "avgDeliveryPct": 45.4,
+      "breadthPct": 66.7,
+      "avgDeliveryPct": 65.2,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Services",
-      "primaryChangePct": null,
+      "sector": "Metals & Mining",
+      "primaryChangePct": -1.49,
       "indexChangePct": null,
-      "universeAvgChangePct": null,
+      "universeAvgChangePct": -1.49,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 44.4,
-      "avgDeliveryPct": 65,
+      "breadthPct": 16.7,
+      "avgDeliveryPct": 69.9,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Holding Company",
-      "primaryChangePct": null,
+      "sector": "Software Products",
+      "primaryChangePct": -1.42,
       "indexChangePct": null,
-      "universeAvgChangePct": null,
+      "universeAvgChangePct": -1.42,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 33.3,
-      "avgDeliveryPct": 57.7,
-      "rotationStatus": "IMPROVING"
+      "avgDeliveryPct": 43.8,
+      "rotationStatus": "LAGGING"
     },
     {
       "sector": "Textiles",
-      "primaryChangePct": null,
+      "primaryChangePct": -0.82,
       "indexChangePct": null,
-      "universeAvgChangePct": null,
+      "universeAvgChangePct": -0.82,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 43.8,
       "avgDeliveryPct": 72.3,
@@ -140,8 +138,8 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: LIVE_DAMPED (as of 2027-01-01T05:40:44.981Z), covering 82 sector(s).",
-    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Healthcare Service Provider, Auto Components & Equipments.",
+    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-31), covering 82 sector(s).",
+    "No heavyweight index divergence damping triggered in the active sector snapshot.",
     "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
@@ -203,10 +201,11 @@
     },
     {
       "sessionDate": "2026-12-31",
-      "feedSource": "LIVE_DAMPED",
-      "heavyweightDampedCount": 2,
+      "feedSource": "EOD_FALLBACK",
+      "feedAsOf": "2026-12-31",
+      "heavyweightDampedCount": 0,
       "announcementRiskCount": 10,
-      "topSector": "Passenger Cars & Utility Vehicles"
+      "topSector": "Castings & Forgings"
     }
   ]
 }
