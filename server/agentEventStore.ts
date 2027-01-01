@@ -239,19 +239,6 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
   }
 
   let hydratedOnce = sqlStore === null;
-  // A missing Cloud SQL socket should not cause every event operation to retry
-  // a known-broken connection. Local JSON remains authoritative during cooldown.
-  const SQL_RETRY_COOLDOWN_MS = 60_000;
-  let sqlUnavailableUntilMs = 0;
-
-  function sqlIsCoolingDown(): boolean {
-    return now().getTime() < sqlUnavailableUntilMs;
-  }
-
-  function markSqlUnavailable(error: unknown): void {
-    sqlUnavailableUntilMs = now().getTime() + SQL_RETRY_COOLDOWN_MS;
-    console.warn(`[agentEventStore] SQL unavailable; using durable local JSON fallback for up to ${SQL_RETRY_COOLDOWN_MS / 1000}s: ${safeSqlErrorMessage(error)}`);
-  }
 
   function readStore(): AgentEventStoreDocument {
     const fallback = createEmptyStore(now().toISOString());
@@ -262,15 +249,15 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
   }
 
   async function tryWriteSql(records: ReadonlyArray<AgentEventRecord>): Promise<void> {
-    if (!sqlStore || records.length === 0 || sqlIsCoolingDown()) return;
+    if (!sqlStore || records.length === 0) return;
     try {
       await sqlStore.upsertEvents(records);
     } catch (error) {
-      markSqlUnavailable(error);
+      console.warn(`[agentEventStore] SQL upsert unavailable; using local JSON fallback: ${safeSqlErrorMessage(error)}`);
     }
   }
 
-  async function hydrateLocked(forceSqlRetry = false): Promise<AgentEventHydrationResult> {
+  async function hydrateLocked(): Promise<AgentEventHydrationResult> {
     let localStore: AgentEventStoreDocument | null = null;
     let localReadErr: unknown = null;
     try {
@@ -290,18 +277,6 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       };
     }
 
-    if (!forceSqlRetry && sqlIsCoolingDown()) {
-      hydratedOnce = false;
-      if (localReadErr) throw localReadErr;
-      return {
-        status: 'FALLBACK_LOCAL',
-        totalEvents: localStore?.events.length ?? 0,
-        sqlWritten: 0,
-        localUpdated: false,
-        error: 'SQL_CONNECTION_COOLDOWN',
-      };
-    }
-
     let sqlEvents: AgentEventRecord[] = [];
     let corruptSqlCount = 0;
     try {
@@ -310,7 +285,6 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
       corruptSqlCount = rawSqlEvents.length - sqlEvents.length;
     } catch (error) {
       hydratedOnce = false;
-      markSqlUnavailable(error);
       if (localReadErr) throw localReadErr;
       return {
         status: 'FALLBACK_LOCAL',
@@ -392,7 +366,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
         }
       } catch (error) {
         backfillError = safeSqlErrorMessage(error);
-        markSqlUnavailable(error);
+        console.warn(`[agentEventStore] SQL backfill failed; retaining local state: ${backfillError}`);
       }
     }
 
@@ -447,7 +421,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
 
   return {
     async hydrateFromSql(): Promise<AgentEventHydrationResult> {
-      return withFileLock(storePath, () => hydrateLocked(true));
+      return withFileLock(storePath, () => hydrateLocked());
     },
 
     async ingest(input: AgentEventInput): Promise<AgentEventIngestResult> {

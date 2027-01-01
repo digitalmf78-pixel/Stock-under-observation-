@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNotNull, lte, sql, type SQL } from 'drizzle-orm';
 import { canonicalJsonHash } from './canonicalJson.ts';
-import { db } from './index.ts';
+import { db, isTransientDbError, withTransientDbRetry } from './index.ts';
 import {
   aimiEvents,
   brainBriefs,
@@ -14,25 +14,6 @@ import type { AgentEventCaseRecord } from '../../server/agentEventCasebook.ts';
 import type { AgentForecastLedgerEvent } from '../../server/agentForecastLedger.ts';
 
 const DB_ERROR_MESSAGE = 'Database query failed. Please try again later.';
-
-export function isDatabaseConnectivityError(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    if (typeof current === 'object') {
-      const candidate = current as { code?: unknown; message?: unknown; cause?: unknown };
-      const code = typeof candidate.code === 'string' ? candidate.code.toUpperCase() : '';
-      const message = typeof candidate.message === 'string' ? candidate.message.toLowerCase() : '';
-      if (['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', '57P01', '57P02', '57P03'].includes(code)) return true;
-      if (/cloud sql socket|connect enoent|connection terminated|connection timeout|socket hang up|could not connect|connection refused/.test(message)) return true;
-      current = candidate.cause;
-    } else {
-      break;
-    }
-  }
-  return false;
-}
 
 function safeErrorSummary(error: unknown): string {
   if (error instanceof Error) {
@@ -75,14 +56,16 @@ function parseOptionalTimestamp(utcIso: string | null | undefined): Date | null 
 
 export async function getOrCreateUser(uid: string, email: string) {
   try {
-    const result = await db
-      .insert(users)
-      .values({ uid, email, updatedAt: new Date() })
-      .onConflictDoUpdate({
-        target: users.uid,
-        set: { email, updatedAt: new Date() },
-      })
-      .returning();
+    const result = await withTransientDbRetry(() =>
+      db
+        .insert(users)
+        .values({ uid, email, updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: users.uid,
+          set: { email, updatedAt: new Date() },
+        })
+        .returning(),
+    );
     return result[0];
   } catch (error) {
     console.error('Database user upsert failed:', safeErrorSummary(error));
@@ -161,8 +144,9 @@ export async function upsertAgentEventRecords(
     let written = 0;
 
     const upsertBatch = async (batch: AgentEventRecord[]) => {
-      await db
-        .insert(aimiEvents)
+      await withTransientDbRetry(() =>
+        db
+          .insert(aimiEvents)
         .values(
           batch.map((record) => ({
             eventKey: record.dedupeKey,
@@ -236,7 +220,8 @@ export async function upsertAgentEventRecords(
               )
             )
           )`,
-        });
+        }),
+      );
     };
 
     for (let i = 0; i < items.length; i += CHUNK_SIZE) {
@@ -245,9 +230,7 @@ export async function upsertAgentEventRecords(
         await upsertBatch(chunk);
         written += chunk.length;
       } catch (chunkError) {
-        // A connectivity failure is systemic; retrying each row individually
-        // only amplifies logs and load while the database remains unreachable.
-        if (isDatabaseConnectivityError(chunkError) || chunk.length === 1) {
+        if (chunk.length === 1 || isTransientDbError(chunkError)) {
           throw chunkError;
         }
         let chunkItemSuccess = 0;
@@ -276,11 +259,13 @@ export async function upsertAgentEventRecords(
 
 export async function listAgentEventRecords(): Promise<AgentEventRecord[]> {
   try {
-    const rows = await db
-      .select({ recordJson: aimiEvents.recordJson })
-      .from(aimiEvents)
-      .where(isNotNull(aimiEvents.recordJson))
-      .orderBy(asc(aimiEvents.ingestedAtUtc), asc(aimiEvents.eventId), asc(aimiEvents.id));
+    const rows = await withTransientDbRetry(() =>
+      db
+        .select({ recordJson: aimiEvents.recordJson })
+        .from(aimiEvents)
+        .where(isNotNull(aimiEvents.recordJson))
+        .orderBy(asc(aimiEvents.ingestedAtUtc), asc(aimiEvents.eventId), asc(aimiEvents.id)),
+    );
     return rows
       .map((row) => row.recordJson)
       .filter((record): record is Record<string, unknown> => Boolean(record))
@@ -396,8 +381,9 @@ export async function upsertAgentCaseRecords(
     let written = 0;
 
     const upsertBatch = async (batch: AgentEventCaseRecord[]) => {
-      await db
-        .insert(casebookEntries)
+      await withTransientDbRetry(() =>
+        db
+          .insert(casebookEntries)
         .values(
           batch.map((record) => ({
             caseKey: record.caseId,
@@ -459,7 +445,8 @@ export async function upsertAgentCaseRecords(
               AND COALESCE(excluded.source_updated_at_utc, '') >= COALESCE(${casebookEntries.sourceUpdatedAtUtc}, '')
             )
           )`,
-        });
+        }),
+      );
     };
 
     for (let i = 0; i < items.length; i += CHUNK_SIZE) {
@@ -468,7 +455,7 @@ export async function upsertAgentCaseRecords(
         await upsertBatch(chunk);
         written += chunk.length;
       } catch (chunkError) {
-        if (chunk.length === 1) {
+        if (chunk.length === 1 || isTransientDbError(chunkError)) {
           throw chunkError;
         }
         let chunkItemSuccess = 0;
@@ -497,15 +484,17 @@ export async function upsertAgentCaseRecords(
 
 export async function listAgentCaseRecords(): Promise<AgentEventCaseRecord[]> {
   try {
-    const rows = await db
-      .select({ recordJson: casebookEntries.recordJson })
-      .from(casebookEntries)
-      .where(and(isNotNull(casebookEntries.recordJson), isNotNull(casebookEntries.scopeType)))
-      .orderBy(
-        asc(casebookEntries.firstEventTimeUtc),
-        asc(casebookEntries.caseId),
-        asc(casebookEntries.id),
-      );
+    const rows = await withTransientDbRetry(() =>
+      db
+        .select({ recordJson: casebookEntries.recordJson })
+        .from(casebookEntries)
+        .where(and(isNotNull(casebookEntries.recordJson), isNotNull(casebookEntries.scopeType)))
+        .orderBy(
+          asc(casebookEntries.firstEventTimeUtc),
+          asc(casebookEntries.caseId),
+          asc(casebookEntries.id),
+        ),
+    );
     return rows
       .map((row) => row.recordJson)
       .filter((record): record is Record<string, unknown> => Boolean(record))
@@ -647,7 +636,8 @@ export async function upsertAgentForecastLedgerEvents(
     const forecastIds = Array.from(byForecast.keys()).sort();
     const now = new Date();
 
-    return await db.transaction(async (tx) => {
+    return await withTransientDbRetry(() =>
+      db.transaction(async (tx) => {
       const existingRows =
         forecastIds.length > 0
           ? await tx
@@ -756,7 +746,8 @@ export async function upsertAgentForecastLedgerEvents(
         written += chunk.length;
       }
       return written + unchangedCount;
-    });
+    }),
+    );
   } catch (error) {
     if (
       error instanceof Error &&
@@ -800,10 +791,12 @@ export function dedupeForecastLedgerEventRows(
 
 export async function listAgentForecastLedgerEvents(): Promise<AgentForecastLedgerEvent[]> {
   try {
-    const rows = await db
-      .select({ eventsJson: forecastLedger.eventsJson })
-      .from(forecastLedger)
-      .where(sql`jsonb_array_length(${forecastLedger.eventsJson}) > 0`);
+    const rows = await withTransientDbRetry(() =>
+      db
+        .select({ eventsJson: forecastLedger.eventsJson })
+        .from(forecastLedger)
+        .where(sql`jsonb_array_length(${forecastLedger.eventsJson}) > 0`),
+    );
 
     return dedupeForecastLedgerEventRows(rows);
   } catch (error) {
@@ -828,23 +821,11 @@ export async function upsertWorkerCheckpoint(input: {
 }) {
   try {
     const now = new Date();
-    const rows = await db
-      .insert(workerCheckpoints)
-      .values({
-        workerName: input.workerName,
-        stateVersion: input.stateVersion ?? 1,
-        lastRunId: input.lastRunId ?? null,
-        lastSessionDate: input.lastSessionDate ?? null,
-        lastStatus: input.lastStatus,
-        cursorJson: input.cursorJson ?? {},
-        lastError: input.lastError ?? null,
-        lastStartedAt: input.lastStartedAt ?? null,
-        lastCompletedAt: input.lastCompletedAt ?? null,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: workerCheckpoints.workerName,
-        set: {
+    const rows = await withTransientDbRetry(() =>
+      db
+        .insert(workerCheckpoints)
+        .values({
+          workerName: input.workerName,
           stateVersion: input.stateVersion ?? 1,
           lastRunId: input.lastRunId ?? null,
           lastSessionDate: input.lastSessionDate ?? null,
@@ -854,8 +835,21 @@ export async function upsertWorkerCheckpoint(input: {
           lastStartedAt: input.lastStartedAt ?? null,
           lastCompletedAt: input.lastCompletedAt ?? null,
           updatedAt: now,
-        },
-        setWhere: sql`(
+        })
+        .onConflictDoUpdate({
+          target: workerCheckpoints.workerName,
+          set: {
+            stateVersion: input.stateVersion ?? 1,
+            lastRunId: input.lastRunId ?? null,
+            lastSessionDate: input.lastSessionDate ?? null,
+            lastStatus: input.lastStatus,
+            cursorJson: input.cursorJson ?? {},
+            lastError: input.lastError ?? null,
+            lastStartedAt: input.lastStartedAt ?? null,
+            lastCompletedAt: input.lastCompletedAt ?? null,
+            updatedAt: now,
+          },
+          setWhere: sql`(
           excluded.state_version > ${workerCheckpoints.stateVersion}
           OR (
             excluded.state_version = ${workerCheckpoints.stateVersion}
@@ -868,8 +862,9 @@ export async function upsertWorkerCheckpoint(input: {
             )
           )
         )`,
-      })
-      .returning();
+        })
+        .returning(),
+    );
     return rows[0];
   } catch (error) {
     console.error('Database worker_checkpoints upsert failed:', safeErrorSummary(error));
@@ -881,11 +876,13 @@ export async function readWorkerCheckpointState<T extends Record<string, unknown
   workerName: string,
 ): Promise<T | null> {
   try {
-    const rows = await db
-      .select({ cursorJson: workerCheckpoints.cursorJson })
-      .from(workerCheckpoints)
-      .where(eq(workerCheckpoints.workerName, workerName))
-      .limit(1);
+    const rows = await withTransientDbRetry(() =>
+      db
+        .select({ cursorJson: workerCheckpoints.cursorJson })
+        .from(workerCheckpoints)
+        .where(eq(workerCheckpoints.workerName, workerName))
+        .limit(1),
+    );
     const cursor = rows[0]?.cursorJson;
     if (!cursor || typeof cursor !== 'object' || Object.keys(cursor).length === 0) {
       return null;
@@ -899,10 +896,12 @@ export async function readWorkerCheckpointState<T extends Record<string, unknown
 
 export async function listWorkerCheckpoints() {
   try {
-    return await db
-      .select()
-      .from(workerCheckpoints)
-      .orderBy(workerCheckpoints.workerName);
+    return await withTransientDbRetry(() =>
+      db
+        .select()
+        .from(workerCheckpoints)
+        .orderBy(workerCheckpoints.workerName),
+    );
   } catch (error) {
     console.error('Database worker_checkpoints query failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
@@ -922,21 +921,11 @@ export async function upsertBrainBriefRecord(
 ): Promise<void> {
   try {
     const now = new Date();
-    await db
-      .insert(brainBriefs)
-      .values({
-        briefKey,
-        schemaVersion: brief.schemaVersion ?? 1,
-        lastProcessedSessionDate: brief.lastProcessedSessionDate,
-        lastUpdatedUtc: brief.lastUpdatedUtc,
-        marketRegime: brief.marketRegime,
-        synthesisMode: brief.synthesisMode,
-        payloadJson: brief.payload,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: brainBriefs.briefKey,
-        set: {
+    await withTransientDbRetry(() =>
+      db
+        .insert(brainBriefs)
+        .values({
+          briefKey,
           schemaVersion: brief.schemaVersion ?? 1,
           lastProcessedSessionDate: brief.lastProcessedSessionDate,
           lastUpdatedUtc: brief.lastUpdatedUtc,
@@ -944,8 +933,19 @@ export async function upsertBrainBriefRecord(
           synthesisMode: brief.synthesisMode,
           payloadJson: brief.payload,
           updatedAt: now,
-        },
-        setWhere: sql`(
+        })
+        .onConflictDoUpdate({
+          target: brainBriefs.briefKey,
+          set: {
+            schemaVersion: brief.schemaVersion ?? 1,
+            lastProcessedSessionDate: brief.lastProcessedSessionDate,
+            lastUpdatedUtc: brief.lastUpdatedUtc,
+            marketRegime: brief.marketRegime,
+            synthesisMode: brief.synthesisMode,
+            payloadJson: brief.payload,
+            updatedAt: now,
+          },
+          setWhere: sql`(
           (
             excluded.last_processed_session_date IS NOT NULL
             AND (
@@ -958,7 +958,8 @@ export async function upsertBrainBriefRecord(
             AND excluded.last_updated_utc >= ${brainBriefs.lastUpdatedUtc}
           )
         )`,
-      });
+        }),
+    );
   } catch (error) {
     console.error('Database brain_briefs upsert failed:', safeErrorSummary(error));
     throw new Error(DB_ERROR_MESSAGE, { cause: error });
@@ -969,11 +970,13 @@ export async function readBrainBriefRecord(
   briefKey = 'latest',
 ): Promise<Record<string, unknown> | null> {
   try {
-    const rows = await db
-      .select({ payloadJson: brainBriefs.payloadJson })
-      .from(brainBriefs)
-      .where(eq(brainBriefs.briefKey, briefKey))
-      .limit(1);
+    const rows = await withTransientDbRetry(() =>
+      db
+        .select({ payloadJson: brainBriefs.payloadJson })
+        .from(brainBriefs)
+        .where(eq(brainBriefs.briefKey, briefKey))
+        .limit(1),
+    );
     const payload = rows[0]?.payloadJson;
     if (!payload || typeof payload !== 'object' || Object.keys(payload).length === 0) {
       return null;
