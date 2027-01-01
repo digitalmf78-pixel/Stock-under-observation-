@@ -208,10 +208,11 @@ describe('Zero-Kachra 21-Session T1/T2 & Swing Radar Logbook', () => {
       [SESSION_DATES[49]]: { open: 106, high: 109, low: 105.5, close: 108.5 },
     });
 
+    const snapshotsByDate = {
+      [detectDate]: [makeSnapshot('PULLBACK', 'TIER_2_ACCUMULATION', 104, 100)],
+    };
     const res = buildRadarLogbook({
-      snapshotsByDate: {
-        [detectDate]: [makeSnapshot('PULLBACK', 'TIER_2_ACCUMULATION', 104, 100)],
-      },
+      snapshotsByDate,
       swingRadarItems: [],
       historyBySymbol: new Map([['PULLBACK', bars]]),
       screenerBySymbol: new Map(),
@@ -220,6 +221,20 @@ describe('Zero-Kachra 21-Session T1/T2 & Swing Radar Logbook', () => {
       latestDate: SESSION_DATES[49],
       maxWaitSessions: 5,
     });
+    const withFutureBars = buildRadarLogbook({
+      snapshotsByDate,
+      swingRadarItems: [],
+      historyBySymbol: new Map([['PULLBACK', [
+        ...bars,
+        makeBar('2026-12-21', 'PULLBACK', 108, 220, 40, 200, 108),
+      ]]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+    });
+    assert.deepEqual(withFutureBars.rows, res.rows, 'bars after latestDate must not change historical outcomes');
 
     assert.equal(res.rows.length, 1);
     const row = res.rows[0];
