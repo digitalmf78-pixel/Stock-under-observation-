@@ -656,6 +656,14 @@ export function createAgentForecastLedger(options: AgentForecastLedgerOptions = 
         if (lifecyclePayloadHash(prior) !== lifecyclePayloadHash(event)) throw new Error('FORECAST_LEDGER_EVENT_CONFLICT');
         return { event: prior, duplicate: true };
       }
+      // Terminal state must be rechecked under the same append lock. The
+      // caller's earlier read is only advisory and can race another terminal writer.
+      if (event.eventType !== 'ISSUED') {
+        const terminal = latestLifecycle(doc.events, event.forecastId);
+        if (terminal && terminal.eventType !== 'ISSUED') {
+          throw new Error('FORECAST_ALREADY_TERMINAL');
+        }
+      }
       if (event.eventType === 'ISSUED' && event.issue) {
         const sameSessionIssue = doc.events.find((existing) =>
           existing.eventType === 'ISSUED' && existing.issue &&
