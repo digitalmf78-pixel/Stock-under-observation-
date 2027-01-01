@@ -6097,3 +6097,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-96 recorded (2027-01-01):** Event-store SQL hydration evicts terminal records first, but if active PENDING/PROCESSING rows alone exceed `maxEvents`, it falls back to keeping only the newest `maxEvents` via `slice()`. This contradicts normal ingestion's explicit rule not to discard pending events. The SQL table may still hold them, but the durable local fallback snapshot loses older active events and cannot recover them during a SQL outage. Register commit: `9662cdd`. No tests or CI run.
+
+
+**AIMI-BRAIN-97 recorded (2027-01-01):** Feed Poller can advance `lastSuccessAtUtc` and label a feed SUCCESS even when it was never fetched. This occurs when Scanner symbols are unavailable/empty or symbol loading fails before announcement/macro requests; null batch results are not treated as unattempted. Required fix: explicit per-feed attempted state and no freshness advancement for skipped feeds. Register commit: `2c8e94eb8468809338238e9ad63b52b7ccbb5375`. No tests or CI run.
