@@ -860,6 +860,7 @@ const BSE_OFFICIAL_RSS_URL = 'https://www.bseindia.com/data/xml/announcements.xm
 const BSE_RSS_TIMEOUT_MS = 15_000;
 const BSE_RSS_MAX_ATTEMPTS = 3;
 const BSE_RSS_CACHE_TTL_MS = 45_000;
+const BSE_JSON_TIMEOUT_MS = 7_000;
 const BSE_RSS_RETRYABLE_STATUSES = new Set([403, 429, 502, 503, 504]);
 const BSE_JSON_COOLDOWN_MS = 15 * 60 * 1000;
 let bseJsonCooldownUntilMs = 0;
@@ -916,6 +917,31 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  return new Promise<T | null>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function fetchBseOfficialAnnouncementsRss(): Promise<Record<string, unknown>[]> {
   const activeFetch = globalThis.fetch;
   const nowMs = Date.now();
@@ -943,8 +969,6 @@ async function fetchBseOfficialAnnouncementsRss(): Promise<Record<string, unknow
             'Accept-Encoding': 'gzip, deflate, br',
             'Accept-Language': 'en-US,en;q=0.9',
             Referer: 'https://www.bseindia.com/',
-            'Cache-Control': 'no-cache',
-            Pragma: 'no-cache',
           },
           signal: AbortSignal.timeout(BSE_RSS_TIMEOUT_MS),
         });
@@ -995,6 +1019,7 @@ export async function fetchBseMarketAnnouncements(
   deps?: {
     fetchRss?: () => Promise<Record<string, unknown>[]>;
     fetchJsonPage?: (pageNo: number) => Promise<unknown>;
+    jsonTimeoutMs?: number;
     breaker?: AnnouncementCircuitBreaker;
     nowMs?: number;
   }
@@ -1027,17 +1052,15 @@ export async function fetchBseMarketAnnouncements(
 
   let jsonError: string | null = null;
   const attemptNowMs = deps?.nowMs ?? Date.now();
+  const jsonTimeoutMs = deps?.jsonTimeoutMs ?? BSE_JSON_TIMEOUT_MS;
   if (deps?.fetchJsonPage || attemptNowMs >= bseJsonCooldownUntilMs) {
     try {
       const callPage =
         deps?.fetchJsonPage ??
         ((pageNo: number) => getBseClient().announcements({ pageNo, fromDate, toDate, segment: 'equity' }));
-      const p1 = await Promise.race([
-        callPage(1),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
-      ]);
+      const p1 = await raceWithTimeout(callPage(1), jsonTimeoutMs);
       if (!p1) {
-        jsonError = 'BSE announcements JSON timed out after 3500ms';
+        jsonError = `BSE announcements JSON timed out after ${jsonTimeoutMs}ms`;
         if (!deps?.fetchJsonPage) bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
       } else {
         const parsed1 = extractBseAnnouncementsPayload(p1);
@@ -1054,10 +1077,7 @@ export async function fetchBseMarketAnnouncements(
             ? Math.min(50, Math.ceil(parsed1.totalCount / pageSize))
             : 1;
           for (let pageNo = 2; pageNo <= pageCount && items.length < parsed1.totalCount; pageNo += 1) {
-            const pagePayload = await Promise.race([
-              callPage(pageNo),
-              new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
-            ]);
+            const pagePayload = await raceWithTimeout(callPage(pageNo), jsonTimeoutMs);
             const parsedPage = extractBseAnnouncementsPayload(pagePayload);
             if (!parsedPage || parsedPage.emptyObject || parsedPage.items.length === 0) break;
             items.push(...parsedPage.items);

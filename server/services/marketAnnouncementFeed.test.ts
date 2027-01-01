@@ -308,7 +308,12 @@ test('fetchBseMarketAnnouncements tries official BSE RSS first and skips JSON wh
 test('fetchBseMarketAnnouncements retries official BSE RSS once on transient abort with browser headers', async () => {
   const originalFetch = globalThis.fetch;
   let rssCalls = 0;
-  const seenHeaders: Array<{ referer: string; acceptLanguage: string }> = [];
+  const seenHeaders: Array<{
+    referer: string;
+    acceptLanguage: string;
+    cacheControl: string | null;
+    pragma: string | null;
+  }> = [];
 
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -318,6 +323,8 @@ test('fetchBseMarketAnnouncements retries official BSE RSS once on transient abo
       seenHeaders.push({
         referer: h.get('referer') ?? '',
         acceptLanguage: h.get('accept-language') ?? '',
+        cacheControl: h.get('cache-control'),
+        pragma: h.get('pragma'),
       });
       if (rssCalls === 1) {
         const err = new Error('The operation was aborted due to timeout');
@@ -348,6 +355,8 @@ test('fetchBseMarketAnnouncements retries official BSE RSS once on transient abo
     assert.equal(res.rawItems.length, 1);
     assert.equal(seenHeaders[0].referer, 'https://www.bseindia.com/');
     assert.ok(seenHeaders[0].acceptLanguage.includes('en-US'));
+    assert.equal(seenHeaders[0].cacheControl, null);
+    assert.equal(seenHeaders[0].pragma, null);
   } finally {
     resetBseAnnouncementCacheForTest();
     globalThis.fetch = originalFetch;
@@ -422,6 +431,32 @@ test('fetchBseMarketAnnouncements falls back to JSON if RSS fails and reports co
   assert.equal(res.status, 'UNAVAILABLE');
   assert.match(res.error ?? '', /BSE RSS failed:.*timeout/i);
   assert.match(res.error ?? '', /JSON fallback failed:.*empty payload/i);
+});
+
+test('fetchBseMarketAnnouncements times out JSON fallback cleanly and swallows late rejection', async () => {
+  const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+  const res = await fetchBseMarketAnnouncements(
+    new Date('2026-12-21T00:00:00Z'),
+    new Date('2026-12-24T00:00:00Z'),
+    {
+      breaker,
+      jsonTimeoutMs: 30,
+      fetchRss: async () => {
+        throw new Error('The operation was aborted due to timeout');
+      },
+      fetchJsonPage: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        throw new Error('late JSON failure after timeout');
+      },
+    }
+  );
+  // Wait for the late rejection to fire and verify no unhandledRejection occurs
+  await new Promise((resolve) => setTimeout(resolve, 90));
+  assert.equal(res.status, 'UNAVAILABLE');
+  assert.equal(
+    res.error,
+    'BSE RSS failed: The operation was aborted due to timeout; JSON fallback failed: BSE announcements JSON timed out after 30ms'
+  );
 });
 
 
