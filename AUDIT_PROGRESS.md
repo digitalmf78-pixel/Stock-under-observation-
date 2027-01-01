@@ -6048,3 +6048,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 - Additional consolidated audit findings (2027-01-01): AIMI-BRAIN-82 records missing per-desk failure isolation in the coordinator; AIMI-BRAIN-83 records startup/admin-only schedule catch-up plus process-local overlap protection (durable external scheduling remains approval-gated); AIMI-BRAIN-84 records sequential eight-store SQL hydration and the need to establish dependencies before safe parallelization. These are confirmed source findings, not remediated. No tests or CI have been run.
+
+
+- AIMI-BRAIN-85 added: Radar Logbook currently exposes available session count but no explicit expected-vs-validated NSE market-session coverage, so missing Bhavcopy sessions can silently distort Brain session metrics. Remediation is not yet implemented; preserve Scanner decisions and do not infer missing bars. No tests/CI executed.
