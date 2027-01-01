@@ -495,3 +495,69 @@ test('casebook upsertEvent does not mutate updatedAtUtc on unchanged sibling cas
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('SQL/local casebook merge keeps newest bounded evidence and marks truncation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-casebook-merge-cap-'));
+  const casebookPath = path.join(dir, 'cases.json');
+  const makeEvidence = (index: number) => {
+    const eventId = String(index).padStart(64, '0');
+    const eventTimeUtc = new Date(Date.parse('2026-01-01T00:00:00.000Z') + index * 60_000).toISOString();
+    return {
+      eventId,
+      eventType: 'NEWS_ITEM' as const,
+      source: 'GNEWS',
+      eventTimeUtc,
+      observedAtUtc: new Date(Date.parse(eventTimeUtc) + 1_000).toISOString(),
+      ingestedAtUtc: new Date(Date.parse(eventTimeUtc) + 2_000).toISOString(),
+      casebookLinkedAtUtc: new Date(Date.parse(eventTimeUtc) + 3_000).toISOString(),
+      sourceUrl: `https://example.com/${index}`,
+      headline: `Evidence ${index}`,
+    };
+  };
+  const makeCase = (start: number, end: number) => {
+    const evidence = Array.from({ length: end - start }, (_, offset) => makeEvidence(start + offset));
+    return {
+      schemaVersion: 1 as const,
+      caseId: 'c'.repeat(64),
+      scopeType: 'SYMBOL' as const,
+      scopeKey: 'ABC',
+      symbols: ['ABC'],
+      sectors: ['Industrials'],
+      anchorEventId: makeEvidence(0).eventId,
+      evidence,
+      firstEventTimeUtc: makeEvidence(0).eventTimeUtc,
+      lastEventTimeUtc: makeEvidence(299).eventTimeUtc,
+      lastObservedAtUtc: evidence[evidence.length - 1]!.observedAtUtc,
+      updatedAtUtc: '2026-01-02T00:00:00.000Z',
+      assessmentStatus: 'EVIDENCE_LINKED' as const,
+      causalStatus: 'NOT_ESTABLISHED' as const,
+    };
+  };
+  const localCase = makeCase(0, 150);
+  const sqlCase = makeCase(150, 300);
+  fs.writeFileSync(casebookPath, JSON.stringify({
+    schemaVersion: 1,
+    revision: 1,
+    updatedAtUtc: '2026-01-02T00:00:00.000Z',
+    cases: [localCase],
+  }));
+  const casebook = createAgentEventCasebook({
+    casebookPath,
+    now: () => new Date('2026-01-02T00:00:00.000Z'),
+    sqlStore: {
+      async listCases() { return [sqlCase]; },
+      async upsertCases(records) { return records.length; },
+    },
+  });
+  try {
+    await casebook.hydrateFromSql();
+    const [merged] = await casebook.listCases();
+    assert.equal(merged?.evidence.length, 250);
+    assert.equal(merged?.evidenceTruncated, true);
+    assert.equal(merged?.evidence[0]?.eventId, makeEvidence(50).eventId);
+    assert.equal(merged?.evidence.at(-1)?.eventId, makeEvidence(299).eventId);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
