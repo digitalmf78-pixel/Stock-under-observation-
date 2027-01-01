@@ -30,3 +30,48 @@ test('desk snapshot loader fails closed when primary and backup are both corrupt
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('desk loader rejects malformed nested fields and recovers a validated backup', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-desk-schema-'));
+  const filePath = path.join(dir, 'radar_logbook_desk.json');
+  const valid = {
+    department: 'radarLogbookDesk',
+    lastProcessedSessionDate: '2026-12-30',
+    lastUpdatedUtc: '2026-12-30T12:00:00.000Z',
+    sessionsProcessed: 12,
+    windowStartDate: '2026-12-01',
+    windowEndDate: '2026-12-30',
+    totalObservations21d: 8,
+    observingCount: 3,
+    triggeredCount: 2,
+    newTransitionsTodayCount: 1,
+    newTransitionSymbols: ['ABC'],
+    t1HitCount: 1,
+    t2HitCount: 0,
+    slHitCount: 0,
+    missedExpiredCount: 1,
+    invalidatedCount: 0,
+    triggeredWinRatePct: 50,
+    avgTriggeredReturnPct: 2.5,
+    findings: ['Validated historical snapshot'],
+    rollingHistory: [{
+      sessionDate: '2026-12-30',
+      observingCount: 3,
+      triggeredCount: 2,
+      newTransitionsTodayCount: 1,
+      t1HitCount: 1,
+      t2HitCount: 0,
+      slHitCount: 0,
+      missedExpiredCount: 1,
+    }],
+  };
+  try {
+    fs.writeFileSync(filePath, JSON.stringify({ ...valid, rollingHistory: [{ sessionDate: '2026-12-30', triggeredCount: 'not-a-number' }] }), 'utf8');
+    fs.writeFileSync(filePath + '.bak', JSON.stringify(valid), 'utf8');
+    const recovered = loadRadarLogbookDesk(dir);
+    assert.equal(recovered?.lastProcessedSessionDate, '2026-12-30');
+    assert.equal(recovered?.rollingHistory[0]?.triggeredCount, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
