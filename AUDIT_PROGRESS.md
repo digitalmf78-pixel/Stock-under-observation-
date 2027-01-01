@@ -6112,3 +6112,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-88 Price Context Refresh path confirmed (2027-01-01):** `server/agentPriceContext.ts` defaults `agentPriceContextProvider` to `nsePipeline`; its `evaluateEventSymbol()` calls `getLatestSessionRefIso()` and `getHistoryForSymbol()`. The scheduled `server/agentPriceContextRefresh.ts` worker uses that provider by default, so every evidence evaluation can initialize Scanner through ensure-loading getters. Added provider and worker to the complete AIMI-BRAIN-88 affected-path and regression matrix. Register commit: `1fb858096d54242e2544953b52fba7bfa4bfcc32`. Source inspection only; tests/CI not run.
+
+
+**AIMI-BRAIN-88 Casebook write-path guard confirmed (2027-01-01):** `server/agentEventCasebook.ts` `attachPriceContext()` calls `nsePipeline.getLatestSessionRefIso()` when a prior price context has an as-of session date and the incoming context omits that date or is older. The Price Context Refresh worker reaches this method after evaluating evidence. Therefore making `agentPriceContextProvider` read-only alone is insufficient: the Casebook attachment chronology guard can still initialize Scanner. Added this exact call-site and a no-ensure-load regression case to AIMI-BRAIN-88. No code fix or tests executed.
