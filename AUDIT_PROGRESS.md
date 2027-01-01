@@ -6042,3 +6042,6 @@ This section supersedes older status statements where they conflict with the cur
   - Added per-desk runtime validation for Radar, Institutional, Volatility, Sector Watch and Strategy Discovery snapshots, including nested rolling rows and strategy identifiers.
   - All five loaders now validate primary and backup data; malformed nested data cannot pass a duplicate-session read as a valid snapshot.
   - Added a malformed nested Radar snapshot + valid backup recovery fixture. Equivalent malformed fixtures for the other four desks and all test execution remain pending.
+
+
+- Strict desk-validator call-site correction (AIMI-BRAIN-69 follow-up, 2027-01-01): final source review found five desk update paths still called `readDeskJson` without the newly required validator argument. Updated all five paths (Radar, Institutional, Volatility, Sector Watch, Strategy Discovery) to pass their matching validator. This closes a source-level compile defect introduced by the validator remediation. No tests, typecheck, lint, build or CI have been run; the branch remains unverified.
