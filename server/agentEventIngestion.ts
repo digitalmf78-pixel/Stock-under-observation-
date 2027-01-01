@@ -117,16 +117,20 @@ function resolveStockNewsFreshness(
   item: StockLiveNewsResponse['items'][number],
   eventTimeUtc: string,
   observedAtUtc: string
-): { isFresh: boolean; ageDays: number | null; stale: boolean; freshnessStatus: 'FRESH' | 'STALE' } {
+): { isFresh: boolean; ageDays: number | null; stale: boolean; freshnessStatus: 'FRESH' | 'STALE' | 'FUTURE' } {
   const rawAge = typeof item.ageDays === 'number' && Number.isFinite(item.ageDays) ? item.ageDays : null;
   const computedAgeMs = Date.parse(observedAtUtc) - Date.parse(eventTimeUtc);
   const computedAgeDays = Number.isFinite(computedAgeMs)
-    ? Math.max(-36500, Math.round(computedAgeMs / 86_400_000))
+    ? Math.round(computedAgeMs / 86_400_000)
     : null;
-  const ageDays = rawAge ?? computedAgeDays;
+  const futureDated = Number.isFinite(computedAgeMs) && computedAgeMs < 0;
+  // Provider freshness flags/ages never override event-time chronology.
+  const ageDays = futureDated ? computedAgeDays : (rawAge ?? computedAgeDays);
 
   let isFresh: boolean;
-  if (typeof item.isFresh === 'boolean') {
+  if (futureDated) {
+    isFresh = false;
+  } else if (typeof item.isFresh === 'boolean') {
     isFresh = item.isFresh;
   } else if (rawAge !== null) {
     isFresh = rawAge >= 0 && rawAge <= STOCK_NEWS_FRESHNESS_WINDOW_DAYS;
@@ -140,7 +144,7 @@ function resolveStockNewsFreshness(
     isFresh: stale ? false : isFresh,
     ageDays,
     stale,
-    freshnessStatus: stale ? 'STALE' : 'FRESH',
+    freshnessStatus: futureDated ? 'FUTURE' : (stale ? 'STALE' : 'FRESH'),
   };
 }
 
