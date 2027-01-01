@@ -6027,3 +6027,8 @@ This section supersedes older status statements where they conflict with the cur
   - Updated the event store to use the atomic SQL claim path whenever SQL is configured. If the atomic claim API is missing or SQL is unavailable, it refuses the claim instead of silently reverting to unsafe per-process local claiming. Local-only mode remains process-local.
   - Added a two-independent-store-client shared-SQL-port race regression and a fail-closed regression. These are source-level fixtures only; real PostgreSQL concurrency/integration tests and exact-head CI have not run.
 - Feed telemetry follow-up: corrected per-feed `lastAttemptAtUtc` to use cycle start, added bounded sanitized `lastError`, and added an assertion for persisted isolated-feed failure detail. Consolidated duplicate finding AIMI-BRAIN-80 into AIMI-BRAIN-61; no separate duplicate finding remains.
+
+- Brain desk chronology remediation (AIMI-BRAIN-66):
+  - All five desk runners now validate ISO session dates, reject empty/invalid dates before writes, and skip older non-forced sessions.
+  - Rolling history is validated, sorted chronologically and deduplicated; explicit older replay does not move the latest processed-session cursor backwards.
+  - Added Radar Desk regression for out-of-order replay, chronological history and invalid-date rejection. Equivalent tests for the other four desks and exact-head CI remain pending; no tests have been executed.
