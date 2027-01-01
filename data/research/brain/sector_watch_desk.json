@@ -1,99 +1,115 @@
 {
   "department": "sectorWatchDesk",
   "rankingVersion": 2,
-  "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2027-01-01T18:22:40.857Z",
-  "sessionsProcessed": 9,
-  "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-31",
-  "heavyweightDampedCount": 0,
-  "dampedSectors": [],
+  "lastProcessedSessionDate": "2027-01-01",
+  "lastUpdatedUtc": "2027-01-01T23:19:46.442Z",
+  "sessionsProcessed": 10,
+  "feedSource": "CLOSING_SNAPSHOT",
+  "feedAsOf": "2027-01-01",
+  "heavyweightDampedCount": 8,
+  "dampedSectors": [
+    "Construction Vehicles",
+    "Dairy Products",
+    "Stockbroking & Allied",
+    "Speciality Retail",
+    "Hotels & Resorts",
+    "Non Banking Financial Company (NBFC)",
+    "IT Enabled Services",
+    "E-Retail/ E-Commerce"
+  ],
   "topSectors": [
     {
-      "sector": "Castings & Forgings",
-      "primaryChangePct": 5.55,
+      "sector": "Other Textile Products",
+      "primaryChangePct": 5.65,
       "indexChangePct": null,
-      "universeAvgChangePct": 5.55,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 33.3,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Cables - Electricals",
-      "primaryChangePct": 4.09,
-      "indexChangePct": null,
-      "universeAvgChangePct": 4.09,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 80,
-      "avgDeliveryPct": 28.7,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Sugar",
-      "primaryChangePct": 3.04,
-      "indexChangePct": null,
-      "universeAvgChangePct": 3.04,
+      "universeAvgChangePct": 5.65,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 100,
-      "avgDeliveryPct": 41.3,
-      "rotationStatus": "LAGGING"
+      "avgDeliveryPct": 39.4,
+      "rotationStatus": "WEAKENING"
     },
     {
-      "sector": "Other Textile Products",
-      "primaryChangePct": 2.76,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.76,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 75,
-      "avgDeliveryPct": 44.8,
+      "sector": "Construction Vehicles",
+      "primaryChangePct": 3.77,
+      "indexChangePct": 0.21,
+      "universeAvgChangePct": 6.15,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 46.7,
+      "rotationStatus": "LEADING"
+    },
+    {
+      "sector": "Dairy Products",
+      "primaryChangePct": 1.12,
+      "indexChangePct": 0.4,
+      "universeAvgChangePct": 1.6,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 100,
+      "avgDeliveryPct": 39.6,
+      "rotationStatus": "LEADING"
+    },
+    {
+      "sector": "Stockbroking & Allied",
+      "primaryChangePct": 0.79,
+      "indexChangePct": -0.17,
+      "universeAvgChangePct": 1.43,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 80,
+      "avgDeliveryPct": 38.9,
       "rotationStatus": "IMPROVING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Personal Care",
-      "primaryChangePct": -9.95,
-      "indexChangePct": null,
-      "universeAvgChangePct": -9.95,
+      "sector": "E-Retail/ E-Commerce",
+      "primaryChangePct": -2,
+      "indexChangePct": -0.01,
+      "universeAvgChangePct": -3.32,
+      "heavyweightDivergenceDamped": true,
+      "breadthPct": 80,
+      "avgDeliveryPct": 29.7,
+      "rotationStatus": "WEAKENING"
+    },
+    {
+      "sector": "Realty",
+      "primaryChangePct": -0.97,
+      "indexChangePct": -0.97,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 65.2,
+      "breadthPct": 50,
+      "avgDeliveryPct": 64.8,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Metals & Mining",
-      "primaryChangePct": -1.49,
-      "indexChangePct": null,
-      "universeAvgChangePct": -1.49,
+      "sector": "Residential, Commercial Projects",
+      "primaryChangePct": -0.97,
+      "indexChangePct": -0.97,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 16.7,
-      "avgDeliveryPct": 69.9,
+      "breadthPct": 35.3,
+      "avgDeliveryPct": 45.2,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Software Products",
-      "primaryChangePct": -1.42,
-      "indexChangePct": null,
-      "universeAvgChangePct": -1.42,
+      "sector": "Real Estate",
+      "primaryChangePct": -0.97,
+      "indexChangePct": -0.97,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 43.8,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Textiles",
-      "primaryChangePct": -0.82,
-      "indexChangePct": null,
-      "universeAvgChangePct": -0.82,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 43.8,
-      "avgDeliveryPct": 72.3,
+      "breadthPct": 72.4,
+      "avgDeliveryPct": 57.7,
       "rotationStatus": "LAGGING"
     }
   ],
   "announcementRiskCount": 12,
   "announcementRedFlags": [
+    {
+      "symbol": "DIVISLAB",
+      "headline": "BLOCK SELL: MORGAN STANLEY ASIA SINGAPORE PTE ₹81.7 Cr",
+      "publishedAtUtc": "2026-12-31T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
     {
       "symbol": "KLBRENG-B",
       "headline": "BULK SELL: KHIVRAJ MOTORS PRIVATE LIMITED ₹22.5 Cr",
@@ -109,37 +125,30 @@
       "verified": true
     },
     {
+      "symbol": "DIVISLAB",
+      "headline": "BLOCK SELL: MORGAN STANLEY ASIA SINGAPORE PTE ₹94.9 Cr",
+      "publishedAtUtc": "2026-12-30T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
+    {
+      "symbol": "DIVISLAB",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹87.7 Cr",
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
+    {
       "symbol": "ZOTA",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
       "publishedAtUtc": "2026-12-24T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
-    },
-    {
-      "symbol": "TITAN",
-      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹52.3 Cr",
-      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ZIMLAB",
-      "headline": "BULK SELL: J4S FINANCIAL SOLUTIONS LLP ₹4.7 Cr",
-      "publishedAtUtc": "2026-12-23T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "AAREYDRUGS",
-      "headline": "BULK SELL: SHAH SANJAY JAYKANT ₹1.7 Cr",
-      "publishedAtUtc": "2026-12-23T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-31), covering 82 sector(s).",
-    "No heavyweight index divergence damping triggered in the active sector snapshot.",
+    "Sector rotation feed: CLOSING_SNAPSHOT (as of 2027-01-01), covering 64 sector(s).",
+    "Heavyweight distortion damped (heavyweightDivergenceDamped) on: Construction Vehicles, Dairy Products, Stockbroking & Allied, Speciality Retail, Hotels & Resorts, Non Banking Financial Company (NBFC), IT Enabled Services, E-Retail/ E-Commerce.",
     "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
@@ -206,6 +215,14 @@
       "heavyweightDampedCount": 0,
       "announcementRiskCount": 12,
       "topSector": "Castings & Forgings"
+    },
+    {
+      "sessionDate": "2027-01-01",
+      "feedSource": "CLOSING_SNAPSHOT",
+      "feedAsOf": "2027-01-01",
+      "heavyweightDampedCount": 8,
+      "announcementRiskCount": 12,
+      "topSector": "Other Textile Products"
     }
   ]
 }

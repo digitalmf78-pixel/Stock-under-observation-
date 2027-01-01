@@ -1,32 +1,32 @@
 {
   "department": "volatilityBreakoutDesk",
-  "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2027-01-01T14:37:46.520Z",
-  "sessionsProcessed": 11,
-  "overallHoldRatePct": 22.2,
-  "overallFailureRatePct": 77.8,
-  "openMtmLossCount": 7,
+  "lastProcessedSessionDate": "2027-01-01",
+  "lastUpdatedUtc": "2027-01-01T23:19:46.438Z",
+  "sessionsProcessed": 12,
+  "overallHoldRatePct": 26.1,
+  "overallFailureRatePct": 73.9,
+  "openMtmLossCount": 9,
   "breakoutFailureSpike": true,
   "setupPatterns": {
     "RETEST_ENTRY": {
       "setupType": "RETEST_ENTRY",
-      "totalObserved": 39,
-      "triggeredCount": 33,
+      "totalObserved": 32,
+      "triggeredCount": 29,
       "holdingCount": 4,
       "t1OrT2HitCount": 4,
-      "slHitCount": 13,
+      "slHitCount": 9,
       "invalidatedCount": 0,
-      "openMtmLossCount": 5,
-      "missedExpiredCount": 3,
-      "holdRatePct": 23.5,
-      "failureRatePct": 76.5,
-      "avgReturnPct": 0.05,
+      "openMtmLossCount": 6,
+      "missedExpiredCount": 0,
+      "holdRatePct": 30.8,
+      "failureRatePct": 69.2,
+      "avgReturnPct": 1.2,
       "failureSpike": true
     },
     "CONSOLIDATION_BREAKOUT": {
       "setupType": "CONSOLIDATION_BREAKOUT",
-      "totalObserved": 6,
-      "triggeredCount": 3,
+      "totalObserved": 4,
+      "triggeredCount": 1,
       "holdingCount": 0,
       "t1OrT2HitCount": 0,
       "slHitCount": 1,
@@ -35,32 +35,32 @@
       "missedExpiredCount": 3,
       "holdRatePct": 0,
       "failureRatePct": 100,
-      "avgReturnPct": -0.44,
+      "avgReturnPct": -4.13,
       "failureSpike": false
     },
     "PULLBACK_ENTRY": {
       "setupType": "PULLBACK_ENTRY",
-      "totalObserved": 22,
+      "totalObserved": 21,
       "triggeredCount": 16,
       "holdingCount": 2,
       "t1OrT2HitCount": 2,
       "slHitCount": 6,
       "invalidatedCount": 1,
-      "openMtmLossCount": 2,
-      "missedExpiredCount": 4,
+      "openMtmLossCount": 3,
+      "missedExpiredCount": 3,
       "holdRatePct": 22.2,
       "failureRatePct": 77.8,
-      "avgReturnPct": -0.03,
+      "avgReturnPct": 0.06,
       "failureSpike": true
     }
   },
   "failureWatch": [
-    "RETEST_ENTRY: elevated failure rate 76.5% (13/17 SL or invalidated).",
+    "RETEST_ENTRY: elevated failure rate 69.2% (9/13 SL or invalidated).",
     "PULLBACK_ENTRY: elevated failure rate 77.8% (7/9 SL or invalidated)."
   ],
   "findings": [
-    "Breakout/entry stability across 27 hard-resolved setups: Hold rate 22.2%, Failure rate 77.8% (open MTM loss: 7).",
-    "RETEST_ENTRY: elevated failure rate 76.5% (13/17 SL or invalidated).",
+    "Breakout/entry stability across 23 hard-resolved setups: Hold rate 26.1%, Failure rate 73.9% (open MTM loss: 9).",
+    "RETEST_ENTRY: elevated failure rate 69.2% (9/13 SL or invalidated).",
     "PULLBACK_ENTRY: elevated failure rate 77.8% (7/9 SL or invalidated)."
   ],
   "rollingHistory": [
@@ -113,15 +113,15 @@
       "breakoutFailureSpike": true
     },
     {
-      "sessionDate": "2027-01-01",
-      "overallHoldRatePct": 26.1,
-      "overallFailureRatePct": 73.9,
-      "breakoutFailureSpike": true
-    },
-    {
       "sessionDate": "2026-12-31",
       "overallHoldRatePct": 22.2,
       "overallFailureRatePct": 77.8,
+      "breakoutFailureSpike": true
+    },
+    {
+      "sessionDate": "2027-01-01",
+      "overallHoldRatePct": 26.1,
+      "overallFailureRatePct": 73.9,
       "breakoutFailureSpike": true
     }
   ]

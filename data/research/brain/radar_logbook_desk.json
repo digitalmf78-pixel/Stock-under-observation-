@@ -1,28 +1,26 @@
 {
   "department": "radarLogbookDesk",
-  "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2027-01-01T14:37:46.504Z",
-  "sessionsProcessed": 11,
-  "windowStartDate": "2026-12-10",
-  "windowEndDate": "2026-12-31",
-  "totalObservations21d": 67,
+  "lastProcessedSessionDate": "2027-01-01",
+  "lastUpdatedUtc": "2027-01-01T23:19:46.429Z",
+  "sessionsProcessed": 12,
+  "windowStartDate": "2026-12-11",
+  "windowEndDate": "2027-01-01",
+  "totalObservations21d": 57,
   "observingCount": 4,
-  "triggeredCount": 52,
-  "newTransitionsTodayCount": 1,
-  "newTransitionSymbols": [
-    "ZOTA"
-  ],
+  "triggeredCount": 46,
+  "newTransitionsTodayCount": 0,
+  "newTransitionSymbols": [],
   "t1HitCount": 6,
   "t2HitCount": 2,
-  "slHitCount": 20,
-  "missedExpiredCount": 10,
+  "slHitCount": 16,
+  "missedExpiredCount": 6,
   "invalidatedCount": 1,
-  "triggeredWinRatePct": 42.31,
-  "avgTriggeredReturnPct": -0.01,
+  "triggeredWinRatePct": 43.48,
+  "avgTriggeredReturnPct": 0.69,
   "findings": [
-    "21-session logbook tracks 67 observation(s): 4 observing, 52 triggered, 10 missed/expired, 1 invalidated.",
-    "Outcomes: T1 hit 6, T2 hit 2, SL hit 20. Triggered win rate: 42.31%.",
-    "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-31: ZOTA."
+    "21-session logbook tracks 57 observation(s): 4 observing, 46 triggered, 6 missed/expired, 1 invalidated.",
+    "Outcomes: T1 hit 6, T2 hit 2, SL hit 16. Triggered win rate: 43.48%.",
+    "No new OBSERVING -> ENTRY_TRIGGERED transitions recorded on 2027-01-01."
   ],
   "rollingHistory": [
     {
@@ -106,16 +104,6 @@
       "missedExpiredCount": 10
     },
     {
-      "sessionDate": "2027-01-01",
-      "observingCount": 4,
-      "triggeredCount": 46,
-      "newTransitionsTodayCount": 0,
-      "t1HitCount": 6,
-      "t2HitCount": 2,
-      "slHitCount": 16,
-      "missedExpiredCount": 6
-    },
-    {
       "sessionDate": "2026-12-31",
       "observingCount": 4,
       "triggeredCount": 52,
@@ -124,6 +112,16 @@
       "t2HitCount": 2,
       "slHitCount": 20,
       "missedExpiredCount": 10
+    },
+    {
+      "sessionDate": "2027-01-01",
+      "observingCount": 4,
+      "triggeredCount": 46,
+      "newTransitionsTodayCount": 0,
+      "t1HitCount": 6,
+      "t2HitCount": 2,
+      "slHitCount": 16,
+      "missedExpiredCount": 6
     }
   ]
 }
