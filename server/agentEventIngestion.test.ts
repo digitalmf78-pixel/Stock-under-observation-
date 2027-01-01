@@ -286,6 +286,12 @@ test('stock news ingestion preserves isFresh, ageDays, stale and freshnessStatus
           url: 'https://example.com/missing-flags', kind: 'NEWS', isRiskAlert: false,
           dateStatus: 'VERIFIED', verificationStatus: 'SECONDARY_MEDIA',
         },
+        {
+          id: 'future-provider-fresh', headline: 'ABC future-dated provider item', source: 'Media',
+          publishedAt: '2026-12-29T10:00:00.000Z', dateIso: '2026-12-29',
+          url: 'https://example.com/future', kind: 'NEWS', isRiskAlert: false,
+          dateStatus: 'VERIFIED', ageDays: 0, isFresh: true, verificationStatus: 'SECONDARY_MEDIA',
+        },
       ],
     } as unknown as StockLiveNewsResponse;
     await ingestStockNewsResponse(response, store);
@@ -293,6 +299,7 @@ test('stock news ingestion preserves isFresh, ageDays, stale and freshnessStatus
     const fresh = events.find((e) => e.sourceEventId.endsWith(':fresh-item'));
     const stale = events.find((e) => e.sourceEventId.endsWith(':stale-item'));
     const missingOld = events.find((e) => e.sourceEventId.endsWith(':missing-flags-old'));
+    const future = events.find((e) => e.sourceEventId.endsWith(':future-provider-fresh'));
 
     assert.equal(fresh?.payload.isFresh, true);
     assert.equal(fresh?.payload.ageDays, 1);
@@ -308,6 +315,11 @@ test('stock news ingestion preserves isFresh, ageDays, stale and freshnessStatus
     assert.equal(missingOld?.payload.ageDays, 27);
     assert.equal(missingOld?.payload.stale, true);
     assert.equal(missingOld?.payload.freshnessStatus, 'STALE');
+
+    assert.equal(future?.payload.isFresh, false);
+    assert.equal(future?.payload.stale, true);
+    assert.equal(future?.payload.ageDays, -1);
+    assert.equal(future?.payload.freshnessStatus, 'FUTURE');
   });
 });
 
