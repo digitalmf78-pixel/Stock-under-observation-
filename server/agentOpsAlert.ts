@@ -16,7 +16,7 @@ export interface AgentOpsAlertPayload {
 export interface AgentOpsAlertResult {
   sent: boolean;
   throttled: boolean;
-  skippedReason?: 'THROTTLED' | 'IN_FLIGHT' | 'UNCONFIGURED' | 'SEND_FAILED';
+  skippedReason?: 'THROTTLED' | 'RETRY_BACKOFF' | 'IN_FLIGHT' | 'UNCONFIGURED' | 'SEND_FAILED';
 }
 
 export interface AgentOpsAlertSenderInput {
@@ -28,6 +28,7 @@ export interface AgentOpsAlertSenderInput {
 
 export interface AgentOpsAlertDeps {
   throttleMs?: number;
+  retryBackoffMs?: number;
   unavailableThreshold?: number;
   timeoutMs?: number;
   getEnv?: () => { token?: string; chatId?: string };
@@ -37,6 +38,7 @@ export interface AgentOpsAlertDeps {
 }
 
 export const DEFAULT_OPS_ALERT_THROTTLE_MS = 60 * 60_000;
+export const DEFAULT_OPS_ALERT_RETRY_BACKOFF_MS = 30_000;
 export const DEFAULT_UNAVAILABLE_ALERT_THRESHOLD = 2;
 const DEFAULT_SEND_TIMEOUT_MS = 8_000;
 const TELEGRAM_RETRY_DELAY_MS = 500;
@@ -111,6 +113,10 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
     typeof deps.throttleMs === 'number' && Number.isFinite(deps.throttleMs) && deps.throttleMs >= 0
       ? deps.throttleMs
       : DEFAULT_OPS_ALERT_THROTTLE_MS;
+  const retryBackoffMs =
+    typeof deps.retryBackoffMs === 'number' && Number.isFinite(deps.retryBackoffMs) && deps.retryBackoffMs >= 0
+      ? deps.retryBackoffMs
+      : DEFAULT_OPS_ALERT_RETRY_BACKOFF_MS;
   const unavailableThreshold =
     typeof deps.unavailableThreshold === 'number' &&
     Number.isInteger(deps.unavailableThreshold) &&
@@ -132,6 +138,7 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
   const logger = deps.logger ?? console;
 
   const lastAlertAtMsByKey = new Map<string, number>();
+  const lastFailedAttemptAtMsByKey = new Map<string, number>();
   const inFlightKeys = new Set<string>();
   const consecutiveUnavailableByWorker = new Map<string, number>();
 
@@ -150,6 +157,10 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
     if (lastSentMs !== undefined && nowMs - lastSentMs < throttleMs) {
       return { sent: false, throttled: true, skippedReason: 'THROTTLED' };
     }
+    const lastFailedMs = lastFailedAttemptAtMsByKey.get(key);
+    if (lastFailedMs !== undefined && nowMs - lastFailedMs < retryBackoffMs) {
+      return { sent: false, throttled: true, skippedReason: 'RETRY_BACKOFF' };
+    }
     if (inFlightKeys.has(key)) {
       return { sent: false, throttled: true, skippedReason: 'IN_FLIGHT' };
     }
@@ -158,7 +169,7 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
     const cleanToken = token?.trim() ?? '';
     const cleanChatId = chatId?.trim() ?? '';
     if (!cleanToken || !cleanChatId) {
-      lastAlertAtMsByKey.set(key, nowMs);
+      lastFailedAttemptAtMsByKey.set(key, nowMs);
       logger.warn(
         `[AIMI ops alert skipped: unconfigured] worker=${worker} kind=${payload.kind} reason=${reasonCode}`,
       );
@@ -175,20 +186,23 @@ export function createAgentOpsAlertEmitter(deps: AgentOpsAlertDeps = {}) {
     ].join('\n');
 
     inFlightKeys.add(key);
-    lastAlertAtMsByKey.set(key, nowMs);
     try {
       const outcome: InternalSendOutcome = customSender
         ? { ok: await customSender({ token: cleanToken, chatId: cleanChatId, text, timeoutMs }) }
         : await defaultTelegramOpsSenderWithDetail({ token: cleanToken, chatId: cleanChatId, text, timeoutMs });
       if (!outcome.ok) {
+        lastFailedAttemptAtMsByKey.set(key, now());
         const detailSuffix = outcome.detail ? ` detail=${outcome.detail}` : '';
         logger.warn(
           `[AIMI ops alert send failed] worker=${worker} kind=${payload.kind} reason=${reasonCode}${detailSuffix}`,
         );
         return { sent: false, throttled: false, skippedReason: 'SEND_FAILED' };
       }
+      lastAlertAtMsByKey.set(key, now());
+      lastFailedAttemptAtMsByKey.delete(key);
       return { sent: true, throttled: false };
     } catch {
+      lastFailedAttemptAtMsByKey.set(key, now());
       logger.warn(
         `[AIMI ops alert send failed] worker=${worker} kind=${payload.kind} reason=${reasonCode} detail=sender_exception`,
       );
