@@ -6003,3 +6003,9 @@ This section supersedes older status statements where they conflict with the cur
   - `057d5f1` and `10cdde8`: persisted backward-compatible per-feed telemetry (announcements, macro news, stock news): attempts, last attempt/success/failure, status, ingestion counters and stock-symbol attempt count. Existing schemaVersion 1 checkpoints without telemetry remain valid.
   - `4d30a02`: regression assertions cover successful feed counters and isolated feed failure status/timestamps.
   - Registered as AIMI-BRAIN-80. Tests are added but have NOT been executed; hydration/restart coverage and typecheck remain to be verified.
+
+
+- Episodic Memory recovery remediation:
+  - `7046210`: `loadAgentMemory` now uses shared validated JSON primary/backup recovery. Missing files still return defaults; unrecoverable existing state throws `RECOVERY_REQUIRED` rather than silently erasing memory.
+  - `4e5c328`: regression tests added for backup recovery, unrecoverable dual corruption and first-run absence.
+  - Registered as AIMI-BRAIN-81. Not yet executed; test/typecheck verification remains pending.
