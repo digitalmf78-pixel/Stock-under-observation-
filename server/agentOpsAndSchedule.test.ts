@@ -520,3 +520,24 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     assert.equal(sendCount, 2);
     assert.equal((await emitter.emitAlert(payload)).skippedReason, 'THROTTLED');
   });
+
+
+it('requests a fresh Risk Watch snapshot for the EOD cycle', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-eod-risk-refresh-'));
+  let received: { window: string; refreshRiskWatch: boolean } | null = null;
+  const catchup = createAgentScheduleCatchup({
+    statePath: path.join(tmpDir, 'state.json'),
+    sqlStore: null,
+    now: () => new Date('2026-12-30T10:35:00.000Z'), // 16:05 IST
+    runWindow: async ({ window, refreshRiskWatch }) => {
+      received = { window, refreshRiskWatch };
+    },
+  });
+  try {
+    const result = await catchup.runCatchup({ window: 'EOD', trigger: 'AUTO' });
+    assert.equal(result.outcomes[0]?.status, 'RAN');
+    assert.deepEqual(received, { window: 'EOD', refreshRiskWatch: true });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
