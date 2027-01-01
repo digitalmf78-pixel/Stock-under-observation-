@@ -6106,3 +6106,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-88 API call-site confirmed (2027-01-01):** The admin POST `/api/brain/run` handler in `server.ts` unconditionally awaits `nsePipeline.ensureLoadedAsync()` before calling `runSilentBrainCoordinator()`. This directly initializes Scanner from a Brain-only manual action and would bypass a read-only coordinator fix. Added the route to AIMI-BRAIN-88 affected paths and regression matrix. Register commit: `741f82a181535eeaa2b5c9f6cadcab100d76c4ef`. Confirmed by source inspection; no tests or CI run.
+
+
+**AIMI-BRAIN-88 Brain API route audit expanded (2027-01-01):** Beyond POST `/api/brain/run`, `/api/brain/sl-post-mortem` and `/api/brain/analyze-broker-report` conditionally warm Scanner unless `skipPipelineWarmup` is enabled, and `/api/brain/pattern-memory/ingest` warms Scanner when it is not loaded. Added these routes to the AIMI-BRAIN-88 affected-path and regression matrix so the final isolation fix covers all Brain-facing API entry points. Register commit: `e5e595e719cf7611058e1f0533061f358410d2ce`. Source audit only; no tests or CI run.
