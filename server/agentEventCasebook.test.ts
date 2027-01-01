@@ -582,6 +582,7 @@ test('point-in-time symbol evidence reports when the 50-reference limit truncate
     assert.equal(result.items.length, 50);
     assert.equal(result.totalEligible, 51);
     assert.equal(result.truncated, true);
+    assert.equal(result.sourceRetentionTruncated, false);
     assert.equal(new Set(result.items.map((item) => item.eventId)).size, 50);
   } finally {
     fs.rmSync(ctx.dir, { recursive: true, force: true });
