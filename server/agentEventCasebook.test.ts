@@ -561,3 +561,29 @@ test('SQL/local casebook merge keeps newest bounded evidence and marks truncatio
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('point-in-time symbol evidence reports when the 50-reference limit truncates results', async () => {
+  const ctx = setup();
+  try {
+    for (let i = 0; i < 51; i += 1) {
+      await ctx.casebook.upsertEvent(event('coverage-' + i, {
+        eventTimeUtc: '2026-12-28T09:00:00.000Z',
+        observedAtUtc: '2026-12-28T09:01:00.000Z',
+        ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+        payload: { headline: 'Distinct event ' + i },
+      }));
+    }
+    const result = await ctx.casebook.listSymbolEvidenceWithCoverage('ABC', {
+      eventCutoffUtc: '2026-12-28T10:00:00.000Z',
+      observedCutoffUtc: '2026-12-28T10:00:00.000Z',
+      sinceEventUtc: '2026-12-21T10:00:00.000Z',
+      limit: 50,
+    });
+    assert.equal(result.items.length, 50);
+    assert.equal(result.totalEligible, 51);
+    assert.equal(result.truncated, true);
+    assert.equal(new Set(result.items.map((item) => item.eventId)).size, 50);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
