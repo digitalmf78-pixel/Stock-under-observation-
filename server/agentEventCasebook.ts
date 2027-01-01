@@ -56,6 +56,7 @@ export interface AgentSymbolEvidenceQueryResult {
   items: AgentCaseEvidenceRef[];
   totalEligible: number;
   truncated: boolean;
+  sourceRetentionTruncated: boolean;
 }
 
 export interface AgentEventCasebookStats {
@@ -707,8 +708,10 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         await ensureHydratedLocked();
         const document = readDocument();
         const unique = new Map<string, AgentCaseEvidenceRef>();
+        let sourceRetentionTruncated = false;
         for (const item of document.cases) {
           if (item.scopeType !== 'SYMBOL' || item.scopeKey !== symbol) continue;
+          if (item.evidenceTruncated === true) sourceRetentionTruncated = true;
           for (const evidence of item.evidence) {
             if (!evidence.ingestedAtUtc || !evidence.casebookLinkedAtUtc ||
                 Date.parse(evidence.eventTimeUtc) > Date.parse(eventCutoffUtc) ||
@@ -722,7 +725,7 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         }
         const all = [...unique.values()]
           .sort((a, b) => b.eventTimeUtc.localeCompare(a.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
-        return { items: all.slice(0, limit), totalEligible: all.length, truncated: all.length > limit };
+        return { items: all.slice(0, limit), totalEligible: all.length, truncated: all.length > limit, sourceRetentionTruncated };
       });
     },
 
