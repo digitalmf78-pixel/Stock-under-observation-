@@ -6103,3 +6103,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-88 call-site audit expanded again (2027-01-01):** The scheduled `server/agentForecastLifecycleWorker.ts` defaults its `priceSource` to `nsePipeline` and invokes `getLatestSessionRefIso()` plus `getHistoryForSymbol()` for pending forecasts. Both methods call `ensureLoaded()` in `server/nsePipeline.ts`. Therefore the recurring Forecast Lifecycle worker can independently initialize/rebuild Scanner even if the Coordinator and Feed Poller are corrected. Added this worker to AIMI-BRAIN-88's complete call-site and regression matrix. Register commit: `c60ff94139d068975a964d51fb397d3f92f2e943`. Confirmed by source inspection; no tests or CI run.
+
+
+**AIMI-BRAIN-88 API call-site confirmed (2027-01-01):** The admin POST `/api/brain/run` handler in `server.ts` unconditionally awaits `nsePipeline.ensureLoadedAsync()` before calling `runSilentBrainCoordinator()`. This directly initializes Scanner from a Brain-only manual action and would bypass a read-only coordinator fix. Added the route to AIMI-BRAIN-88 affected paths and regression matrix. Register commit: `741f82a181535eeaa2b5c9f6cadcab100d76c4ef`. Confirmed by source inspection; no tests or CI run.
