@@ -602,7 +602,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
           atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
         }
         return claimed;
-      });;
+      });
     },
 
     async acknowledge(eventId: string, workerId: string): Promise<boolean> {
