@@ -129,6 +129,7 @@ test('poller isolates feed failures and reports partial coverage', async () => {
     assert.equal(state.lastCycleStatus, 'PARTIAL');
     assert.equal(state.feedTelemetry?.announcements?.lastStatus, 'FAILED');
     assert.equal(state.feedTelemetry?.announcements?.lastFailureAtUtc, state.lastCycleCompletedAtUtc);
+    assert.match(state.feedTelemetry?.announcements?.lastError ?? '', /announcements offline/);
     assert.equal(state.feedTelemetry?.macroNews?.lastStatus, 'SUCCESS');
     assert.equal(state.feedTelemetry?.stockNews?.lastStatus, 'FAILED');
   } finally {
