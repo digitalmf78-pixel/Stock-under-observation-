@@ -6085,3 +6085,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-92 recorded (2027-01-01):** `createAgentScheduleCatchup().runCatchup()` returns the current `inFlight` promise to every overlapping caller, without comparing request options or preserving a different window/force request. A concurrent EOD or ADMIN forced run can therefore be silently dropped while receiving the first run's result. The existing schedule tests cover sequential AUTO/MORNING/EOD and force behavior, but no distinct overlapping request scenario. Register commit: `db2a8df`. Required fix must retain no-overlap/idempotency while queueing or explicitly reporting pending intent. No tests or CI run.
+
+
+**AIMI-BRAIN-93 recorded (2027-01-01):** Event consumer claims up to 20 events with one 60-second lease and processes them sequentially; there is no lease-renewal API or heartbeat. Under slow Casebook/Cloud SQL persistence, later events can expire before processing and be reclaimed, causing duplicate attempts and lost-lease churn (event-ID upsert remains idempotent). Register commit: `3b028e2`. No tests or CI run.
