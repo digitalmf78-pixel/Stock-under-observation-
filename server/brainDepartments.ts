@@ -443,13 +443,13 @@ function isStrategyDiscoveryDeskSnapshot(value: unknown): value is StrategyDisco
     typeof (item as Record<string, unknown>).rationale === 'string');
 }
 
-function readDeskJson<T>(filePath: string): T | null {
+function readDeskJson<T>(filePath: string, validate: (parsed: unknown) => parsed is T): T | null {
   // A missing snapshot is a normal first-run condition. Corruption is not:
   // readJsonSafe must be allowed to surface RECOVERY_REQUIRED when neither
   // the primary nor its backup can be trusted, so callers cannot recompute
   // and overwrite historical desk state as if it had never existed.
   return readJsonSafe<T | null>(filePath, null, {
-    validate: (parsed: unknown): parsed is T => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+    validate,
     throwOnCorruptWithoutBackup: true,
     onBackupRecovered: (primaryPath) => console.warn(`[brainDepartments] Recovered ${path.basename(primaryPath)} from backup`),
   });
@@ -463,7 +463,7 @@ export function loadRadarLogbookDesk(
   brainDir: string = DEFAULT_BRAIN_DIR
 ): RadarLogbookDeskSnapshot | null {
   return readDeskJson<RadarLogbookDeskSnapshot>(
-    getBrainDeskFilePath('radar_logbook_desk.json', brainDir)
+    getBrainDeskFilePath('radar_logbook_desk.json', brainDir), isRadarDeskSnapshot
   );
 }
 
@@ -471,7 +471,7 @@ export function loadInstitutionalDesk(
   brainDir: string = DEFAULT_BRAIN_DIR
 ): InstitutionalDeskSnapshot | null {
   return readDeskJson<InstitutionalDeskSnapshot>(
-    getBrainDeskFilePath('institutional_desk.json', brainDir)
+    getBrainDeskFilePath('institutional_desk.json', brainDir), isInstitutionalDeskSnapshot
   );
 }
 
@@ -479,7 +479,7 @@ export function loadVolatilityBreakoutDesk(
   brainDir: string = DEFAULT_BRAIN_DIR
 ): VolatilityBreakoutDeskSnapshot | null {
   return readDeskJson<VolatilityBreakoutDeskSnapshot>(
-    getBrainDeskFilePath('volatility_breakout_desk.json', brainDir)
+    getBrainDeskFilePath('volatility_breakout_desk.json', brainDir), isVolatilityDeskSnapshot
   );
 }
 
@@ -487,7 +487,7 @@ export function loadSectorWatchDesk(
   brainDir: string = DEFAULT_BRAIN_DIR
 ): SectorWatchDeskSnapshot | null {
   return readDeskJson<SectorWatchDeskSnapshot>(
-    getBrainDeskFilePath('sector_watch_desk.json', brainDir)
+    getBrainDeskFilePath('sector_watch_desk.json', brainDir), isSectorWatchDeskSnapshot
   );
 }
 
@@ -495,7 +495,7 @@ export function loadStrategyDiscoveryDesk(
   brainDir: string = DEFAULT_BRAIN_DIR
 ): StrategyDiscoveryDeskSnapshot | null {
   return readDeskJson<StrategyDiscoveryDeskSnapshot>(
-    getBrainDeskFilePath('strategy_discovery_desk.json', brainDir)
+    getBrainDeskFilePath('strategy_discovery_desk.json', brainDir), isStrategyDiscoveryDeskSnapshot
   );
 }
 
