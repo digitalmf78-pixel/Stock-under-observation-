@@ -203,3 +203,8 @@ The following IDs are newly assigned after checking the existing register. They 
 - AIMI-BRAIN-22/-23/-24 remain approval-gated proposals; no macro/geopolitical, expanded Casebook narrative, or broad Catalyst projection scope is added without explicit approval.
 - AIMI-BRAIN-28/-29/-35/-38/-39/-40 and AIMI-BRAIN-73 remain operational/delivery-policy blockers where user choice or deployment/runtime facts are required. No scheduler provider, multi-host lock, or Telegram delivery semantics are silently selected.
 - AIMI-BRAIN-57 and AIMI-BRAIN-74 must be fixed without changing normal Scanner initialization or moving runtime execution to GitHub.
+
+
+### AIMI-BRAIN-69 remediation follow-up — 2027-01-01
+- Final call-site review found five desk update paths still invoking `readDeskJson` without its required validator argument. Updated all five to pass the matching desk-specific validator. This is a source-level compile correction within AIMI-BRAIN-69, not a new product-scope change.
+- Validation remains pending: no test, typecheck, lint, build or exact-head CI has been executed.
