@@ -5996,19 +5996,19 @@ This section supersedes older status statements where they conflict with the cur
 - Desk snapshot recovery remediation:
   - `739fa68`: `readDeskJson` no longer swallows `RECOVERY_REQUIRED`; missing snapshots still return null and valid backups still recover.
   - `83e87f6`: added regression tests for normal first-run absence and corrupt primary + corrupt backup; test asserts both corrupt files remain unchanged.
-  - Registered as AIMI-BRAIN-79. This source/test change is not yet executed or verified.
+  - Consolidated into the original AIMI-BRAIN-65 row (duplicate AIMI-BRAIN-79 removed). This source/test change is not yet executed or verified.
 
 
 - Feed Poller coverage telemetry remediation:
   - `057d5f1` and `10cdde8`: persisted backward-compatible per-feed telemetry (announcements, macro news, stock news): attempts, last attempt/success/failure, status, ingestion counters and stock-symbol attempt count. Existing schemaVersion 1 checkpoints without telemetry remain valid.
   - `4d30a02`: regression assertions cover successful feed counters and isolated feed failure status/timestamps.
-  - Registered as AIMI-BRAIN-80. Tests are added but have NOT been executed; hydration/restart coverage and typecheck remain to be verified.
+  - Consolidated into the original AIMI-BRAIN-61 row (duplicate AIMI-BRAIN-80 removed). Tests are added but have NOT been executed; hydration/restart coverage and typecheck remain to be verified.
 
 
 - Episodic Memory recovery remediation:
   - `7046210`: `loadAgentMemory` now uses shared validated JSON primary/backup recovery. Missing files still return defaults; unrecoverable existing state throws `RECOVERY_REQUIRED` rather than silently erasing memory.
   - `4e5c328`: regression tests added for backup recovery, unrecoverable dual corruption and first-run absence.
-  - Registered as AIMI-BRAIN-81. Not yet executed; test/typecheck verification remains pending.
+  - Consolidated into the original AIMI-BRAIN-62 row (duplicate AIMI-BRAIN-81 removed). Not yet executed; test/typecheck verification remains pending.
 
 - Graceful AI Brain shutdown remediation (AIMI-BRAIN-72):
   - Updated all five worker scheduler contracts so stop() clears future ticks and awaits the currently running cycle.
@@ -6026,3 +6026,4 @@ This section supersedes older status statements where they conflict with the cur
   - Added PostgreSQL transaction-based event claims using row locks and SKIP LOCKED, assigning lease owner/expiry and attempt count atomically across independent processes. Expired leases are reclaimed once; leases at max attempts are moved to FAILED.
   - Updated the event store to use the atomic SQL claim path whenever SQL is configured. If the atomic claim API is missing or SQL is unavailable, it refuses the claim instead of silently reverting to unsafe per-process local claiming. Local-only mode remains process-local.
   - Added a two-independent-store-client shared-SQL-port race regression and a fail-closed regression. These are source-level fixtures only; real PostgreSQL concurrency/integration tests and exact-head CI have not run.
+- Feed telemetry follow-up: corrected per-feed `lastAttemptAtUtc` to use cycle start, added bounded sanitized `lastError`, and added an assertion for persisted isolated-feed failure detail. Consolidated duplicate finding AIMI-BRAIN-80 into AIMI-BRAIN-61; no separate duplicate finding remains.
