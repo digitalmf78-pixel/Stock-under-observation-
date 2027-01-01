@@ -5,7 +5,7 @@ import type {
   RadarLogbookEntry,
   RadarLogbookResponse,
 } from '../src/types/trading.ts';
-import { atomicWriteJsonSync } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
 export const DEFAULT_AGENT_MEMORY_PATH = path.join(
@@ -292,24 +292,19 @@ function buildCompactLessons(params: {
 }
 
 export function loadAgentMemory(memoryPath = DEFAULT_AGENT_MEMORY_PATH): AgentEpisodicMemory {
-  try {
-    if (fs.existsSync(memoryPath)) {
-      const raw = fs.readFileSync(memoryPath, 'utf-8');
-      const parsed: unknown = JSON.parse(raw);
-      if (isValidAgentMemory(parsed)) {
-        return {
-          ...createDefaultAgentMemory(),
-          ...parsed,
-          newsRedFlags: parsed.newsRedFlags.slice(0, 12),
-          keyLessons: parsed.keyLessons.slice(0, 10),
-          recentFailurePatterns: parsed.recentFailurePatterns.slice(0, 10),
-        };
-      }
-    }
-  } catch {
-    // Fall back safely to empty default memory without throwing
-  }
-  return createDefaultAgentMemory();
+  const parsed = readJsonSafe<AgentEpisodicMemory | null>(memoryPath, null, {
+    validate: (value: unknown): value is AgentEpisodicMemory => isValidAgentMemory(value),
+    throwOnCorruptWithoutBackup: true,
+    onBackupRecovered: (primaryPath) => console.warn(`[agentMemoryStore] Recovered ${path.basename(primaryPath)} from backup`),
+  });
+  if (!parsed) return createDefaultAgentMemory();
+  return {
+    ...createDefaultAgentMemory(),
+    ...parsed,
+    newsRedFlags: parsed.newsRedFlags.slice(0, 12),
+    keyLessons: parsed.keyLessons.slice(0, 10),
+    recentFailurePatterns: parsed.recentFailurePatterns.slice(0, 10),
+  };
 }
 
 export function saveAgentMemory(
