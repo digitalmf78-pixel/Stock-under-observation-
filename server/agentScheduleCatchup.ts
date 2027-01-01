@@ -68,6 +68,7 @@ export interface AgentScheduleCatchupDeps {
     sessionDateIst: string;
     force: boolean;
     trigger: ScheduleCatchupTrigger;
+    refreshRiskWatch: boolean;
   }) => Promise<unknown>;
   alertEmitter?: Pick<typeof agentOpsAlert, 'emitAlert'>;
 }
@@ -222,11 +223,11 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
   const alertEmitter = deps.alertEmitter ?? agentOpsAlert;
   const runWindow =
     deps.runWindow ??
-    (({ window, force }) =>
+    (({ window, force, refreshRiskWatch }) =>
       runSilentBrainCoordinator({
         force: Boolean(force),
         sendTelegram: window === 'EOD' || Boolean(force),
-        refreshRiskWatch: window === 'MORNING',
+        refreshRiskWatch,
       }));
 
   const getSqlStore = (): WorkerCheckpointSqlPort<AgentScheduleCatchupState> | null =>
@@ -310,6 +311,9 @@ export function createAgentScheduleCatchup(deps: AgentScheduleCatchupDeps = {}) 
             sessionDateIst: parts.dateIso,
             force,
             trigger,
+            // Both scheduled cycles need a fresh risk snapshot; EOD must not
+            // silently reuse the MORNING sector/announcement snapshot.
+            refreshRiskWatch: true,
           });
           const completedAtUtc = now().toISOString();
           ranCount += 1;
