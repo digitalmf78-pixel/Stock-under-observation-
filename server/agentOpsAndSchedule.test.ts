@@ -469,14 +469,9 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     assert.equal(sanitizeOpsAlertText('postgresql://u:p@host/db').includes('p@host'), false);
   });
 
-  it('schedules morning brain-watch workflow cron at 08:00 IST (02:30 UTC)', () => {
-    const workflow = fs.readFileSync(
-      path.join(process.cwd(), '.github', 'workflows', 'brain-watch.yml'),
-      'utf8',
-    );
-    assert.equal(workflow.includes("cron: '30 2 * * 1-5'"), true);
-    assert.equal(workflow.includes("cron: '20 3 * * 1-5'"), false);
-    assert.equal(workflow.includes('08:00 IST = 02:30 UTC'), true);
+  it('does not run or persist AI Brain runtime state from GitHub Actions', () => {
+    const runtimeWorkflow = path.join(process.cwd(), '.github', 'workflows', 'brain-watch.yml');
+    assert.equal(fs.existsSync(runtimeWorkflow), false);
   });
 });
 
