@@ -76,6 +76,8 @@ export interface AgentEventCaseRecord {
   sectors: string[];
   anchorEventId: string;
   evidence: AgentCaseEvidenceRef[];
+  /** True when SQL/local reconciliation exceeded the evidence retention bound. */
+  evidenceTruncated?: boolean;
   firstEventTimeUtc: string;
   lastEventTimeUtc: string;
   lastObservedAtUtc: string;
@@ -175,6 +177,7 @@ function isCaseRecord(value: unknown): value is AgentEventCaseRecord {
     typeof value.anchorEventId === 'string' &&
     Array.isArray(value.evidence) && value.evidence.length > 0 &&
     value.evidence.length <= AGENT_EVENT_CASE_MAX_EVIDENCE && value.evidence.every(isEvidenceRef) &&
+    (value.evidenceTruncated === undefined || typeof value.evidenceTruncated === 'boolean') &&
     isIsoUtc(value.firstEventTimeUtc) && isIsoUtc(value.lastEventTimeUtc) &&
     isIsoUtc(value.lastObservedAtUtc) && isIsoUtc(value.updatedAtUtc) &&
     value.assessmentStatus === 'EVIDENCE_LINKED' &&
@@ -311,9 +314,12 @@ function mergeCaseRecords(localCase: AgentEventCaseRecord, sqlCase: AgentEventCa
     }
     evidenceById.set(ref.eventId, mergedRef);
   }
-  const mergedEvidence = Array.from(evidenceById.values())
-    .sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId))
-    .slice(0, AGENT_EVENT_CASE_MAX_EVIDENCE);
+  const allEvidence = Array.from(evidenceById.values());
+  // Retain the newest bounded evidence, then restore chronological presentation order.
+  const mergedEvidence = allEvidence
+    .sort((a, b) => b.eventTimeUtc.localeCompare(a.eventTimeUtc) || b.eventId.localeCompare(a.eventId))
+    .slice(0, AGENT_EVENT_CASE_MAX_EVIDENCE)
+    .sort((a, b) => a.eventTimeUtc.localeCompare(b.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
   const times = mergedEvidence.map((ref) => Date.parse(ref.eventTimeUtc));
   const anchorSource = localCase.firstEventTimeUtc <= sqlCase.firstEventTimeUtc ? localCase : sqlCase;
   const mergedSymbols = Array.from(new Set([...sqlCase.symbols, ...localCase.symbols]));
@@ -324,8 +330,9 @@ function mergeCaseRecords(localCase: AgentEventCaseRecord, sqlCase: AgentEventCa
     symbols: mergedSymbols,
     sectors: mergedSectors,
     evidence: mergedEvidence,
-    firstEventTimeUtc: new Date(Math.min(...times)).toISOString(),
-    lastEventTimeUtc: new Date(Math.max(...times)).toISOString(),
+    evidenceTruncated: Boolean(localCase.evidenceTruncated || sqlCase.evidenceTruncated || allEvidence.length > AGENT_EVENT_CASE_MAX_EVIDENCE),
+    firstEventTimeUtc: new Date(Math.min(Date.parse(localCase.firstEventTimeUtc), Date.parse(sqlCase.firstEventTimeUtc))).toISOString(),
+    lastEventTimeUtc: new Date(Math.max(Date.parse(localCase.lastEventTimeUtc), Date.parse(sqlCase.lastEventTimeUtc))).toISOString(),
     lastObservedAtUtc: mergedEvidence.reduce(
       (latest, ref) => (ref.observedAtUtc > latest ? ref.observedAtUtc : latest),
       mergedEvidence[0]?.observedAtUtc ?? localCase.lastObservedAtUtc,
