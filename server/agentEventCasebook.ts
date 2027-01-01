@@ -52,6 +52,12 @@ export interface AgentCaseEvidenceRef {
   priceContext?: AgentEventPriceContext;
 }
 
+export interface AgentSymbolEvidenceQueryResult {
+  items: AgentCaseEvidenceRef[];
+  totalEligible: number;
+  truncated: boolean;
+}
+
 export interface AgentEventCasebookStats {
   revision: number;
   totalCases: number;
@@ -681,6 +687,42 @@ export function createAgentEventCasebook(options: AgentEventCasebookOptions = {}
         return [...unique.values()]
           .sort((a, b) => b.eventTimeUtc.localeCompare(a.eventTimeUtc) || a.eventId.localeCompare(b.eventId))
           .slice(0, limit);
+      });
+    },
+
+    async listSymbolEvidenceWithCoverage(
+      symbolInput: string,
+      options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
+    ): Promise<AgentSymbolEvidenceQueryResult> {
+      const symbol = symbolInput.trim().toUpperCase();
+      const { eventCutoffUtc, observedCutoffUtc, sinceEventUtc } = options;
+      const limit = options.limit ?? 50;
+      if (!/^[A-Z0-9&.-]{1,30}$/.test(symbol) ||
+          !isIsoUtc(eventCutoffUtc) || !isIsoUtc(observedCutoffUtc) || !isIsoUtc(sinceEventUtc) ||
+          Date.parse(sinceEventUtc) > Date.parse(eventCutoffUtc) ||
+          !Number.isInteger(limit) || limit < 1 || limit > 50) {
+        throw new Error('Invalid point-in-time symbol evidence query');
+      }
+      return withFileLock(casebookPath, async () => {
+        await ensureHydratedLocked();
+        const document = readDocument();
+        const unique = new Map<string, AgentCaseEvidenceRef>();
+        for (const item of document.cases) {
+          if (item.scopeType !== 'SYMBOL' || item.scopeKey !== symbol) continue;
+          for (const evidence of item.evidence) {
+            if (!evidence.ingestedAtUtc || !evidence.casebookLinkedAtUtc ||
+                Date.parse(evidence.eventTimeUtc) > Date.parse(eventCutoffUtc) ||
+                Date.parse(evidence.eventTimeUtc) < Date.parse(sinceEventUtc) ||
+                Date.parse(evidence.observedAtUtc) > Date.parse(observedCutoffUtc) ||
+                Date.parse(evidence.ingestedAtUtc) > Date.parse(observedCutoffUtc) ||
+                Date.parse(evidence.casebookLinkedAtUtc) > Date.parse(observedCutoffUtc)) continue;
+            const prior = unique.get(evidence.eventId);
+            if (!prior || evidence.observedAtUtc > prior.observedAtUtc) unique.set(evidence.eventId, structuredClone(evidence));
+          }
+        }
+        const all = [...unique.values()]
+          .sort((a, b) => b.eventTimeUtc.localeCompare(a.eventTimeUtc) || a.eventId.localeCompare(b.eventId));
+        return { items: all.slice(0, limit), totalEligible: all.length, truncated: all.length > limit };
       });
     },
 
