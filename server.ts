@@ -5074,28 +5074,56 @@ export async function startServer() {
   });
 
   const shutdown = () => {
+    if (shuttingDown) return;
     shuttingDown = true;
     while (schedulerStartTimers.length > 0) {
       const timer = schedulerStartTimers.pop();
       if (timer) clearTimeout(timer);
     }
-    agentFeedScheduler?.stop();
+
+    // Stop scheduling first, then allow every already-started Brain worker cycle
+    // to finish its persistence path. The shared deadline bounds process shutdown.
+    const drains = [
+      agentFeedScheduler?.stop(),
+      agentEventConsumerScheduler?.stop(),
+      agentForecastLifecycleScheduler?.stop(),
+      agentForecastGenerationScheduler?.stop(),
+      agentPriceContextRefreshScheduler?.stop(),
+    ].filter((value): value is Promise<void> => Boolean(value));
     agentFeedScheduler = null;
-    agentEventConsumerScheduler?.stop();
     agentEventConsumerScheduler = null;
-    agentForecastLifecycleScheduler?.stop();
     agentForecastLifecycleScheduler = null;
-    agentForecastGenerationScheduler?.stop();
     agentForecastGenerationScheduler = null;
-    agentPriceContextRefreshScheduler?.stop();
     agentPriceContextRefreshScheduler = null;
-    const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
-    void Promise.resolve(vite ? vite.close() : undefined)
-      .catch(() => undefined)
-      .finally(() => {
-        httpServer.close(() => process.exit(0));
-        setTimeout(() => process.exit(0), 1500).unref();
-      });
+
+    void (async () => {
+      let drainTimedOut = false;
+      let deadlineTimer: ReturnType<typeof setTimeout> | null = null;
+      await Promise.race([
+        Promise.allSettled(drains),
+        new Promise<void>((resolve) => {
+          deadlineTimer = setTimeout(() => {
+            drainTimedOut = true;
+            resolve();
+          }, 10_000);
+          deadlineTimer.unref?.();
+        }),
+      ]);
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (drainTimedOut) {
+        process.exitCode = 1;
+        console.error('[AIMI shutdown] worker drain exceeded 10s; exiting with incomplete-work status.');
+      }
+
+      const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
+      try {
+        if (vite) await vite.close();
+      } catch {
+        process.exitCode = 1;
+      }
+      httpServer.close(() => process.exit(process.exitCode ?? 0));
+      setTimeout(() => process.exit(1), 10_000).unref();
+    })();
   };
   process.once('SIGTERM', shutdown);
   process.once('SIGINT', shutdown);
