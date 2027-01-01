@@ -6100,3 +6100,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-97 recorded (2027-01-01):** Feed Poller can advance `lastSuccessAtUtc` and label a feed SUCCESS even when it was never fetched. This occurs when Scanner symbols are unavailable/empty or symbol loading fails before announcement/macro requests; null batch results are not treated as unattempted. Required fix: explicit per-feed attempted state and no freshness advancement for skipped feeds. Register commit: `2c8e94eb8468809338238e9ad63b52b7ccbb5375`. No tests or CI run.
+
+
+**AIMI-BRAIN-88 call-site audit expanded again (2027-01-01):** The scheduled `server/agentForecastLifecycleWorker.ts` defaults its `priceSource` to `nsePipeline` and invokes `getLatestSessionRefIso()` plus `getHistoryForSymbol()` for pending forecasts. Both methods call `ensureLoaded()` in `server/nsePipeline.ts`. Therefore the recurring Forecast Lifecycle worker can independently initialize/rebuild Scanner even if the Coordinator and Feed Poller are corrected. Added this worker to AIMI-BRAIN-88's complete call-site and regression matrix. Register commit: `c60ff94139d068975a964d51fb397d3f92f2e943`. Confirmed by source inspection; no tests or CI run.
