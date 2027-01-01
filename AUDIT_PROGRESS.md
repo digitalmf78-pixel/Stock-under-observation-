@@ -6032,3 +6032,13 @@ This section supersedes older status statements where they conflict with the cur
   - All five desk runners now validate ISO session dates, reject empty/invalid dates before writes, and skip older non-forced sessions.
   - Rolling history is validated, sorted chronologically and deduplicated; explicit older replay does not move the latest processed-session cursor backwards.
   - Added Radar Desk regression for out-of-order replay, chronological history and invalid-date rejection. Equivalent tests for the other four desks and exact-head CI remain pending; no tests have been executed.
+
+- Casebook evidence coverage remediation (AIMI-BRAIN-68):
+  - Added a coverage-aware PIT evidence query returning retained items, total currently eligible references, query truncation and upstream case-retention truncation separately; the existing array-returning API remains intact.
+  - Historical Analogue forecasts now attach a PARTIAL-coverage limitation when either the 50-reference query cap or an earlier 250-reference case retention cap may have omitted evidence.
+  - Added a 51-event fixture asserting 50 returned, total 51 and query truncation. Forecast persistence test remains pending.
+
+- Strict Brain desk schema validation (AIMI-BRAIN-69):
+  - Added per-desk runtime validation for Radar, Institutional, Volatility, Sector Watch and Strategy Discovery snapshots, including nested rolling rows and strategy identifiers.
+  - All five loaders now validate primary and backup data; malformed nested data cannot pass a duplicate-session read as a valid snapshot.
+  - Added a malformed nested Radar snapshot + valid backup recovery fixture. Equivalent malformed fixtures for the other four desks and all test execution remain pending.
