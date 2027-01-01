@@ -263,7 +263,7 @@ export async function claimAgentEventRecords(params: {
   leaseMs: number;
   limit: number;
   maxAttempts: number;
-}): Promise<AgentEventRecord[]> {
+}): Promise<{ claimed: AgentEventRecord[]; updated: AgentEventRecord[] }> {
   if (!/^[A-Za-z0-9._-]{2,80}$/.test(params.workerId)) throw new Error('Invalid worker id');
   const nowMs = Date.parse(params.nowUtc);
   if (!Number.isFinite(nowMs) || !Number.isInteger(params.leaseMs) || params.leaseMs < 1_000 ||
@@ -294,6 +294,7 @@ export async function claimAgentEventRecords(params: {
         .for('update', { skipLocked: true });
 
       const claimed: AgentEventRecord[] = [];
+      const updated: AgentEventRecord[] = [];
       for (const row of candidates) {
         const raw = row.recordJson;
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -319,6 +320,7 @@ export async function claimAgentEventRecords(params: {
             recordJson: failed as unknown as Record<string, unknown>,
             updatedAt: new Date(nowMs),
           }).where(eq(aimiEvents.id, row.id));
+          updated.push(failed);
           continue;
         }
         if (current.status !== 'PENDING' &&
@@ -345,8 +347,9 @@ export async function claimAgentEventRecords(params: {
           updatedAt: new Date(nowMs),
         }).where(eq(aimiEvents.id, row.id));
         claimed.push(next);
+        updated.push(next);
       }
-      return claimed;
+      return { claimed, updated };
     });
   } catch (error) {
     console.error('Database atomic agent event claim failed:', safeErrorSummary(error));
