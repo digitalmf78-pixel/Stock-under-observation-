@@ -2525,3 +2525,30 @@ test('Wave 4 evidence lineage: Gemini prompt preserves multiple counterEvidence,
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Brain desk history stays chronological and rejects invalid session dates', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-desk-chronology-'));
+  try {
+    const first = runRadarLogbookDesk({
+      sessionDate: '2026-12-18', logbook: makeLogbook([], '2026-12-18'), brainDir: tmpDir,
+    }).snapshot;
+    const latest = runRadarLogbookDesk({
+      sessionDate: '2026-12-22', logbook: makeLogbook([], '2026-12-22'), brainDir: tmpDir,
+    }).snapshot;
+    const replay = runRadarLogbookDesk({
+      sessionDate: '2026-12-19', logbook: makeLogbook([], '2026-12-19'), force: true, brainDir: tmpDir,
+    }).snapshot;
+    assert.equal(first.lastProcessedSessionDate, '2026-12-18');
+    assert.equal(latest.lastProcessedSessionDate, '2026-12-22');
+    assert.equal(replay.lastProcessedSessionDate, '2026-12-22');
+    assert.deepEqual(
+      replay.rollingHistory.map((item) => item.sessionDate),
+      ['2026-12-18', '2026-12-19', '2026-12-22'],
+    );
+    assert.throws(() => runRadarLogbookDesk({
+      sessionDate: '', logbook: makeLogbook([], ''), force: true, brainDir: tmpDir,
+    }), /INVALID_BRAIN_DESK_SESSION_DATE/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
