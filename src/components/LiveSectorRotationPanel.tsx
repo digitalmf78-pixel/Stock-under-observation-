@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertCircle, Clock, RefreshCw } from 'lucide-react';
+import { sectorSnapshotLabel } from '../utils/sectorSnapshot';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import type { LiveSectorRotationResponse, RrgQuadrant } from '../types/trading';
@@ -7,7 +8,7 @@ import type { LiveSectorRotationResponse, RrgQuadrant } from '../types/trading';
 interface LiveSectorRotationPanelProps {
   onSelectSector: (sector: string) => void;
   onSelectSymbol: (symbol: string) => void;
-  onDataLoaded?: (data: LiveSectorRotationResponse) => void;
+  onDataLoaded?: (data: LiveSectorRotationResponse | null) => void;
 }
 
 function formatIstTimeHhMm(utcIso: string | null | undefined): string | null {
@@ -44,7 +45,10 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
   const [autoPoll, setAutoPoll] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const latestRequest = useRef(0);
+
   const loadLiveRotation = useCallback(async (forceRefresh = false) => {
+    const request = ++latestRequest.current;
     if (forceRefresh) {
       setRefreshing(true);
     } else {
@@ -58,18 +62,25 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
       );
       const res = useAdminAuth ? await authFetch(url) : await fetch(url);
       const json = await parseJsonResponseSafe<LiveSectorRotationResponse>(res);
+      if (request !== latestRequest.current) return;
       setData(json);
       onDataLoaded?.(json);
     } catch (err) {
+      if (request !== latestRequest.current) return;
+      setData(null);
+      onDataLoaded?.(null);
       setError((err as Error).message || 'Unable to load live sectoral feed');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (request === latestRequest.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [data, onDataLoaded]);
 
   useEffect(() => {
     void loadLiveRotation(false);
+    return () => { latestRequest.current++; };
     // Initial mount load only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -121,33 +132,33 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
                 )}
               </>
             ) : (
-              <span>Fetching official NSE &amp; Yahoo sectoral index benchmarks...</span>
+              <span>{error ? 'Sector feed unavailable' : 'Fetching NSE and Yahoo sector indices…'}</span>
             )}
           </div>
           {data && Array.isArray(data.items) && data.items.length > 0 && (() => {
-            const withChange = data.items.filter((x) => typeof x.changePct === 'number' && Number.isFinite(x.changePct));
+            const withChange = data.items.filter((x) => x.available && typeof x.changePct === 'number' && Number.isFinite(x.changePct));
             const sortedByChg = [...withChange].sort((a, b) => (b.changePct ?? -999) - (a.changePct ?? -999));
-            const topInflow = sortedByChg[0];
-            const topOutflow = sortedByChg[sortedByChg.length - 1];
-            const isLiveFeed = Boolean(data.isMarketLive && data.status === 'OK');
+            const gainer = sortedByChg.find(item => item.changePct! > 0);
+            const decliner = sortedByChg.reverse().find(item => item.changePct! < 0);
+            const isLiveFeed = Boolean(data.available && data.isMarketLive);
             const hhmmIst = formatIstTimeHhMm(data.fetchedAtUtc);
             return (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums">
                 <span className="inline-flex items-center gap-1 font-sans font-semibold text-slate-700">
-                  Top Flow:
+                  Index moves
                 </span>
-                {topInflow && (
+                {gainer && (
                   <span className="text-emerald-700 font-bold">
-                    ▲ {topInflow.sector} ({topInflow.changePct !== null ? `${topInflow.changePct >= 0 ? '+' : ''}${topInflow.changePct.toFixed(2)}%` : 'N/A'})
+                    ▲ {gainer.sector} ({gainer.changePct !== null ? `${gainer.changePct >= 0 ? '+' : ''}${gainer.changePct.toFixed(2)}%` : 'N/A'})
                   </span>
                 )}
-                {topOutflow && topOutflow.sector !== topInflow?.sector && (
+                {decliner && (
                   <span className="text-rose-700 font-bold">
-                    ▼ {topOutflow.sector} ({topOutflow.changePct !== null ? `${topOutflow.changePct >= 0 ? '+' : ''}${topOutflow.changePct.toFixed(2)}%` : 'N/A'})
+                    ▼ {decliner.sector} ({decliner.changePct !== null ? `${decliner.changePct >= 0 ? '+' : ''}${decliner.changePct.toFixed(2)}%` : 'N/A'})
                   </span>
                 )}
                 <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${isLiveFeed ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
-                  {isLiveFeed ? `[LIVE${hhmmIst ? ` · ${hhmmIst} IST` : ''}]` : '[EOD FALLBACK]'}
+                  {sectorSnapshotLabel(data)}{isLiveFeed && hhmmIst ? ` · fetched ${hhmmIst} IST` : ''}
                 </span>
               </div>
             );
