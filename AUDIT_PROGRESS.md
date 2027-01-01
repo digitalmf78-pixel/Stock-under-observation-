@@ -6088,3 +6088,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-93 recorded (2027-01-01):** Event consumer claims up to 20 events with one 60-second lease and processes them sequentially; there is no lease-renewal API or heartbeat. Under slow Casebook/Cloud SQL persistence, later events can expire before processing and be reclaimed, causing duplicate attempts and lost-lease churn (event-ID upsert remains idempotent). Register commit: `3b028e2`. No tests or CI run.
+
+
+**AIMI-BRAIN-94 recorded (2027-01-01):** In Event Consumer's per-event catch path, `eventStore.fail()` is awaited without its own error boundary. If retry-state persistence throws, the entire cycle aborts and later events already claimed in the batch are left PROCESSING until lease expiry. Register commit: `95ddf60`. No tests or CI run.
