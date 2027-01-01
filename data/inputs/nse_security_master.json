@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-31T21:00:14.247Z",
+  "fetchedAtUtc": "2027-01-01T21:26:03.582Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2670,
+    "equity": 2669,
     "etf": 373,
     "reit": 3,
     "invit": 5
@@ -3337,13 +3337,6 @@
       "companyName": "California Software Company Limited",
       "series": "EQ",
       "isin": "INE526B01014",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "CAMLIN-RE1",
-      "companyName": "Camlin Fine Sciences Limited-RE",
-      "series": "BE",
-      "isin": "INE052I20024",
       "instrumentType": "EQUITY"
     },
     {
@@ -7773,7 +7766,7 @@
     {
       "symbol": "HEADSUP",
       "companyName": "Heads UP Ventures Limited",
-      "series": "EQ",
+      "series": "BZ",
       "isin": "INE759V01019",
       "instrumentType": "EQUITY"
     },
@@ -20527,7 +20520,7 @@
     {
       "symbol": "VHLTD",
       "companyName": "Viceroy Hotels Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE048C01025",
       "instrumentType": "EQUITY"
     },
