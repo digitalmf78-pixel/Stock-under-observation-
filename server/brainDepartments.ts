@@ -324,6 +324,125 @@ export function getBrainDeskFilePath(
   return path.join(brainDir, fileName);
 }
 
+function isFiniteNumberValue(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+function isNullableFiniteNumber(value: unknown): boolean {
+  return value === null || isFiniteNumberValue(value);
+}
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+function isValidDeskBase(value: Record<string, unknown>, department: string): boolean {
+  return value.department === department &&
+    (value.lastProcessedSessionDate === null || isValidIsoCalendarDateFast(value.lastProcessedSessionDate)) &&
+    typeof value.lastUpdatedUtc === 'string' && Number.isFinite(Date.parse(value.lastUpdatedUtc)) &&
+    Number.isInteger(value.sessionsProcessed) && Number(value.sessionsProcessed) >= 0;
+}
+function isValidRollingRows(value: unknown, validateRow: (row: Record<string, unknown>) => boolean): boolean {
+  return Array.isArray(value) && value.length <= MAX_ROLLING_HISTORY &&
+    value.every((row) => Boolean(row) && typeof row === 'object' && !Array.isArray(row) && validateRow(row as Record<string, unknown>));
+}
+function isRadarDeskSnapshot(value: unknown): value is RadarLogbookDeskSnapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  return isValidDeskBase(v, 'radarLogbookDesk') &&
+    ['totalObservations21d','observingCount','triggeredCount','newTransitionsTodayCount','t1HitCount','t2HitCount','slHitCount','missedExpiredCount','invalidatedCount'].every((k) => Number.isInteger(v[k]) && Number(v[k]) >= 0) &&
+    (v.windowStartDate === null || isValidIsoCalendarDateFast(v.windowStartDate)) &&
+    (v.windowEndDate === null || isValidIsoCalendarDateFast(v.windowEndDate)) &&
+    isStringArray(v.newTransitionSymbols) && isStringArray(v.findings) &&
+    isNullableFiniteNumber(v.triggeredWinRatePct) && isNullableFiniteNumber(v.avgTriggeredReturnPct) &&
+    isValidRollingRows(v.rollingHistory, (r) => isValidIsoCalendarDateFast(r.sessionDate) &&
+      ['observingCount','triggeredCount','newTransitionsTodayCount','t1HitCount','t2HitCount','slHitCount','missedExpiredCount'].every((k) => Number.isInteger(r[k]) && Number(r[k]) >= 0));
+}
+function isInstitutionalDeskSnapshot(value: unknown): value is InstitutionalDeskSnapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const nonNegative = ['officialFundamentalsCount','secondaryFundamentalsCount','unverifiedFundamentalsCount','bulkDealCount30d'];
+  return isValidDeskBase(v, 'institutionalDesk') &&
+    (v.footprintAsOfDate === null || isValidIsoCalendarDateFast(v.footprintAsOfDate)) &&
+    ['footprintTotalAnalyzed','earlyAccumulationCount','confirmedSwingCount','distributionTrapCount','selectedFinalCount','bulkBuyValueCr','bulkSellValueCr','fiiNetCr','diiNetCr'].every((k) => isNullableFiniteNumber(v[k])) &&
+    nonNegative.every((k) => Number.isInteger(v[k]) && Number(v[k]) >= 0) &&
+    ['bulkDealProvenance','fiiDiiStatus'].every((k) => typeof v[k] === 'string') &&
+    (v.fiiDiiFetchedAtUtc === undefined || v.fiiDiiFetchedAtUtc === null || (typeof v.fiiDiiFetchedAtUtc === 'string' && Number.isFinite(Date.parse(v.fiiDiiFetchedAtUtc)))) &&
+    (v.latestBulkDealDate === null || isValidIsoCalendarDateFast(v.latestBulkDealDate)) &&
+    isStringArray(v.anomalies) && isStringArray(v.findings) &&
+    isValidRollingRows(v.rollingHistory, (r) => isValidIsoCalendarDateFast(r.sessionDate) &&
+      isNullableFiniteNumber(r.distributionTrapCount) && isNullableFiniteNumber(r.confirmedSwingCount) &&
+      isNullableFiniteNumber(r.bulkSellValueCr) && typeof r.fiiDiiStatus === 'string');
+}
+function isVolatilityDeskSnapshot(value: unknown): value is VolatilityBreakoutDeskSnapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  if (!isValidDeskBase(v, 'volatilityBreakoutDesk') ||
+      !isNullableFiniteNumber(v.overallHoldRatePct) || !isNullableFiniteNumber(v.overallFailureRatePct) ||
+      !Number.isInteger(v.openMtmLossCount ?? 0) || typeof v.breakoutFailureSpike !== 'boolean' ||
+      !isStringArray(v.failureWatch) || !isStringArray(v.findings) || !v.setupPatterns ||
+      typeof v.setupPatterns !== 'object' || Array.isArray(v.setupPatterns)) return false;
+  for (const pattern of Object.values(v.setupPatterns as Record<string, unknown>)) {
+    if (!pattern || typeof pattern !== 'object' || Array.isArray(pattern)) return false;
+    const p = pattern as Record<string, unknown>;
+    if (typeof p.setupType !== 'string' ||
+        !['totalObserved','triggeredCount','holdingCount','t1OrT2HitCount','slHitCount','invalidatedCount','missedExpiredCount'].every((k) => Number.isInteger(p[k]) && Number(p[k]) >= 0) ||
+        !isNullableFiniteNumber(p.holdRatePct) || !isNullableFiniteNumber(p.failureRatePct) ||
+        !isNullableFiniteNumber(p.avgReturnPct) || typeof p.failureSpike !== 'boolean') return false;
+  }
+  return isValidRollingRows(v.rollingHistory, (r) => isValidIsoCalendarDateFast(r.sessionDate) &&
+    isNullableFiniteNumber(r.overallHoldRatePct) && isNullableFiniteNumber(r.overallFailureRatePct) &&
+    typeof r.breakoutFailureSpike === 'boolean');
+}
+function isSectorWatchDeskSnapshot(value: unknown): value is SectorWatchDeskSnapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const isSector = (row: unknown): boolean => Boolean(row) && typeof row === 'object' && !Array.isArray(row) &&
+    typeof (row as Record<string, unknown>).sector === 'string' &&
+    ['primaryChangePct','indexChangePct','universeAvgChangePct','breadthPct','avgDeliveryPct'].every((k) => isNullableFiniteNumber((row as Record<string, unknown>)[k])) &&
+    typeof (row as Record<string, unknown>).heavyweightDivergenceDamped === 'boolean' &&
+    typeof (row as Record<string, unknown>).rotationStatus === 'string';
+  if (!isValidDeskBase(v, 'sectorWatchDesk') ||
+      !['LIVE_DAMPED','CLOSING_SNAPSHOT','EOD_FALLBACK','UNAVAILABLE'].includes(String(v.feedSource)) ||
+      (v.feedAsOf !== null && typeof v.feedAsOf !== 'string') ||
+      !Number.isInteger(v.heavyweightDampedCount) || Number(v.heavyweightDampedCount) < 0 ||
+      !isStringArray(v.dampedSectors) || !Array.isArray(v.topSectors) || !v.topSectors.every(isSector) ||
+      !Array.isArray(v.laggingSectors) || !v.laggingSectors.every(isSector) ||
+      !Number.isInteger(v.announcementRiskCount) || Number(v.announcementRiskCount) < 0 ||
+      !Array.isArray(v.announcementRedFlags) || !isStringArray(v.findings)) return false;
+  if (!(v.announcementRedFlags as unknown[]).every((row) => Boolean(row) && typeof row === 'object' && !Array.isArray(row) &&
+      typeof (row as Record<string, unknown>).symbol === 'string' &&
+      typeof (row as Record<string, unknown>).headline === 'string' &&
+      ((row as Record<string, unknown>).publishedAtUtc === null || typeof (row as Record<string, unknown>).publishedAtUtc === 'string') &&
+      typeof (row as Record<string, unknown>).source === 'string' &&
+      typeof (row as Record<string, unknown>).verified === 'boolean')) return false;
+  return isValidRollingRows(v.rollingHistory, (r) => isValidIsoCalendarDateFast(r.sessionDate) &&
+    ['LIVE_DAMPED','CLOSING_SNAPSHOT','EOD_FALLBACK','UNAVAILABLE'].includes(String(r.feedSource)) &&
+    (r.feedAsOf === undefined || r.feedAsOf === null || typeof r.feedAsOf === 'string') &&
+    Number.isInteger(r.heavyweightDampedCount) && Number(r.heavyweightDampedCount) >= 0 &&
+    Number.isInteger(r.announcementRiskCount) && Number(r.announcementRiskCount) >= 0 &&
+    (r.topSector === null || typeof r.topSector === 'string'));
+}
+function isStrategyDiscoveryDeskSnapshot(value: unknown): value is StrategyDiscoveryDeskSnapshot {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  if (!isValidDeskBase(v, 'strategyDiscoveryDesk') ||
+      !Number.isInteger(v.rulesVersion) || !Number.isInteger(v.primarySetupSignalCount) ||
+      Number(v.primarySetupSignalCount) < 0 || typeof v.activated !== 'boolean' ||
+      !isStringArray(v.activationReasons) || typeof v.marketRegime !== 'string' ||
+      !isNullableFiniteNumber(v.primaryFailureRatePct) || !isStringArray(v.findings) ||
+      !Array.isArray(v.proposedStrategies) || !isValidRollingRows(v.rollingHistory, (r) =>
+        isValidIsoCalendarDateFast(r.sessionDate) && typeof r.activated === 'boolean' &&
+        ['candidateReadyCount','shadowTestingCount','insufficientDataCount'].every((k) => Number.isInteger(r[k]) && Number(r[k]) >= 0))) return false;
+  return v.proposedStrategies.every((item) => Boolean(item) && typeof item === 'object' && !Array.isArray(item) &&
+    typeof (item as Record<string, unknown>).id === 'string' &&
+    EXPECTED_STRATEGY_DISCOVERY_IDS.includes((item as Record<string, unknown>).id as typeof EXPECTED_STRATEGY_DISCOVERY_IDS[number]) &&
+    typeof (item as Record<string, unknown>).name === 'string' &&
+    typeof (item as Record<string, unknown>).ruleSummary === 'string' &&
+    ['sampleSize','resolvedSampleSize'].every((k) => Number.isInteger((item as Record<string, unknown>)[k]) && Number((item as Record<string, unknown>)[k]) >= 0) &&
+    isNullableFiniteNumber((item as Record<string, unknown>).winRatePct) &&
+    ['SHADOW_TESTING','INSUFFICIENT_DATA','CANDIDATE_READY'].includes(String((item as Record<string, unknown>).status)) &&
+    isStringArray((item as Record<string, unknown>).matchingSymbols) &&
+    typeof (item as Record<string, unknown>).rationale === 'string');
+}
+
 function readDeskJson<T>(filePath: string): T | null {
   // A missing snapshot is a normal first-run condition. Corruption is not:
   // readJsonSafe must be allowed to surface RECOVERY_REQUIRED when neither
