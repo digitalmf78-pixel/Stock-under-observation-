@@ -22,6 +22,10 @@ type ForecastLedgerPort = {
 };
 
 export interface AgentForecastEvidenceSource {
+  listSymbolEvidenceWithCoverage?(
+    symbol: string,
+    options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
+  ): Promise<{ items: AgentCaseEvidenceRef[]; totalEligible: number; truncated: boolean }>;
   listSymbolEvidence(
     symbol: string,
     options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
@@ -111,14 +115,19 @@ export function createAgentHistoricalAnalogueService(
       const evidenceSinceUtc = new Date(Date.parse(pointInTimeEventCutoffUtc) - 7 * 24 * 60 * 60 * 1000).toISOString();
       let evidenceRefs: AgentForecastIssue['evidenceRefs'] = [];
       let evidenceCaptureWarning: string | null = null;
+      let evidenceCoverageWarning: string | null = null;
       try {
-        const captured = await casebook.listSymbolEvidence(symbol, {
+        const query = {
           eventCutoffUtc: pointInTimeEventCutoffUtc,
           observedCutoffUtc: issuedAtUtc,
           sinceEventUtc: evidenceSinceUtc,
           limit: 50,
-        });
-        evidenceRefs = captured.map((item) => ({
+        };
+        const coverage = casebook.listSymbolEvidenceWithCoverage
+          ? await casebook.listSymbolEvidenceWithCoverage(symbol, query)
+          : { items: await casebook.listSymbolEvidence(symbol, query), totalEligible: 0, truncated: false };
+        if (coverage.truncated) evidenceCoverageWarning = `Point-in-time event evidence truncated: retained ${coverage.items.length} of ${coverage.totalEligible} eligible references.`;
+        evidenceRefs = coverage.items.map((item) => ({
           refType: 'AGENT_EVENT' as const,
           refId: item.eventId,
           source: item.source,
@@ -167,6 +176,7 @@ export function createAgentHistoricalAnalogueService(
         limitations: [
           ...forecast.limitations,
           ...(evidenceCaptureWarning ? ['Point-in-time event evidence could not be read at issue time; no event links were attached.'] : []),
+          ...(evidenceCoverageWarning ? [evidenceCoverageWarning] : []),
           ...(!evidenceCaptureWarning && evidenceRefs.length === 0 ? ['No qualifying same-symbol event evidence was available within the seven-day pre-close window.'] : []),
         ],
         counterEvidence: forecast.counterEvidence,
