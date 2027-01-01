@@ -6082,3 +6082,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-91 recorded (2027-01-01):** A further strict-schema review found that Institutional Desk, Sector Watch, and Strategy Discovery validators skip validation of several optional fields when those fields are present: optional bulk-deal counts/flag, Sector Watch `rankingVersion`, and proposed-strategy optional metrics plus nested `ohlcVcpComparison`. This is separate from AIMI-BRAIN-90's Volatility loss-count validation gap. The register now requires legacy omission compatibility plus validation of all supplied optional fields. Commit: `278ecb0`. No tests or CI run.
+
+
+**AIMI-BRAIN-92 recorded (2027-01-01):** `createAgentScheduleCatchup().runCatchup()` returns the current `inFlight` promise to every overlapping caller, without comparing request options or preserving a different window/force request. A concurrent EOD or ADMIN forced run can therefore be silently dropped while receiving the first run's result. The existing schedule tests cover sequential AUTO/MORNING/EOD and force behavior, but no distinct overlapping request scenario. Register commit: `db2a8df`. Required fix must retain no-overlap/idempotency while queueing or explicitly reporting pending intent. No tests or CI run.
