@@ -1187,6 +1187,9 @@ test('advisor sector context uses observed session, constituent changes and date
   assert.equal(closed.asOf, '2026-12-24');
   assert.equal(closed.sectors[0].primaryChangePct, 0);
   assert.equal(closed.sectors[0].indexChangePct, 'UNAVAILABLE');
+  const undated = resolveAdvisorSectorRotation({ ...snapshot, lastMarketDateIst: null }, overview);
+  assert.equal(undated.source, 'EOD_FALLBACK');
+  assert.equal(undated.asOf, overview.latestSessionDate);
   const empty = { ...snapshot, items: [{ ...quote, available: false }] };
   assert.equal(resolveAdvisorSectorRotation(empty, overview).source, 'EOD_FALLBACK');
   assert.equal(resolveAdvisorSectorRotation(empty, { ...overview, sectorSentiment: [] }).source, 'UNAVAILABLE');

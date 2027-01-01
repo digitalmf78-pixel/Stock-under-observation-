@@ -1114,9 +1114,9 @@ export function resolveAdvisorSectorRotation(
   const eodBySector = new Map(
     (overview.sectorSentiment ?? []).map((s) => [s.sector, s] as const)
   );
-  const available = live?.available && live.lastMarketDateIst && live.status !== 'DATA NOT AVAILABLE'
+  const available = live?.available && live.status !== 'DATA NOT AVAILABLE'
     ? live.items.filter(item => sectorChange(item) !== null) : [];
-  if (live && available.length) {
+  if (live?.lastMarketDateIst && available.length) {
     const sectors: AdvisorSectorOverviewItem[] = available.slice(0, 12).map((sec) => {
       const eod = eodBySector.get(sec.sector);
       const effectiveLabel = eod?.regimeGuardrailFlag
