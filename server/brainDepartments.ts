@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { sectorChange } from '../src/utils/sectorSnapshot.ts';
 import path from 'node:path';
 import type {
   FundamentalProfile,
@@ -144,12 +145,15 @@ export interface SectorWatchEntry {
   rotationStatus: string;
 }
 
+export const SECTOR_WATCH_RANKING_VERSION = 2;
+
 export interface SectorWatchDeskSnapshot {
+  rankingVersion?: number;
   department: 'sectorWatchDesk';
   lastProcessedSessionDate: string | null;
   lastUpdatedUtc: string;
   sessionsProcessed: number;
-  feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
+  feedSource: 'LIVE_DAMPED' | 'CLOSING_SNAPSHOT' | 'EOD_FALLBACK' | 'UNAVAILABLE';
   feedAsOf: string | null;
   heavyweightDampedCount: number;
   dampedSectors: string[];
@@ -166,7 +170,8 @@ export interface SectorWatchDeskSnapshot {
   findings: string[];
   rollingHistory: Array<{
     sessionDate: string;
-    feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
+    feedSource: SectorWatchDeskSnapshot['feedSource'];
+    feedAsOf?: string | null;
     heavyweightDampedCount: number;
     announcementRiskCount: number;
     topSector: string | null;
@@ -833,6 +838,7 @@ export function runSectorWatchDesk(params: {
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
   announcementAsOfDate?: string;
+  marketAsOfDate?: string;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: SectorWatchDeskSnapshot; skippedAsDuplicate: boolean } {
@@ -845,6 +851,8 @@ export function runSectorWatchDesk(params: {
     !params.force &&
     existing &&
     sessionDate &&
+    existing.rankingVersion === SECTOR_WATCH_RANKING_VERSION &&
+    (!existing.feedAsOf || existing.feedAsOf === sessionDate) &&
     existing.lastProcessedSessionDate === sessionDate
   ) {
     return { snapshot: existing, skippedAsDuplicate: true };
@@ -855,26 +863,34 @@ export function runSectorWatchDesk(params: {
   let feedAsOf: string | null = null;
   let entries: SectorWatchEntry[] = [];
 
-  if (params.liveSectorSnapshot?.available && params.liveSectorSnapshot.items.length > 0) {
-    feedSource = 'LIVE_DAMPED';
-    feedAsOf = params.liveSectorSnapshot.fetchedAtUtc || null;
-    entries = params.liveSectorSnapshot.items.map((item) => {
+  const live = params.liveSectorSnapshot;
+  const marketAsOf = params.marketAsOfDate ?? sessionDate;
+  const date = live?.lastMarketDateIst;
+  if (live?.available && live.status !== 'DATA NOT AVAILABLE' && isValidIsoCalendarDateFast(date) &&
+      isValidIsoCalendarDateFast(sessionDate) && isValidIsoCalendarDateFast(marketAsOf) &&
+      date >= sessionDate && date <= marketAsOf) {
+    for (const item of live.items) {
+      const change = sectorChange(item);
+      if (change === null) continue;
       const eod = eodBySector.get(item.sector);
-      return {
+      entries.push({
         sector: item.sector,
-        primaryChangePct: finiteOrNull(item.effectiveBlendedChangePct ?? item.changePct),
+        primaryChangePct: change,
         indexChangePct: finiteOrNull(item.changePct),
         universeAvgChangePct: finiteOrNull(item.universeLiveAvgChangePct),
         heavyweightDivergenceDamped: Boolean(item.heavyweightDivergenceDamped),
         breadthPct: finiteOrNull(eod?.breadthPct),
         avgDeliveryPct: finiteOrNull(eod?.avgDeliveryPct),
         rotationStatus: item.rrgQuadrant || eod?.regime || 'UNAVAILABLE',
-      };
-    });
-  } else if (params.eodSectorSentiment.length > 0) {
-    feedSource = 'EOD_FALLBACK';
-    feedAsOf = sessionDate || null;
-    entries = params.eodSectorSentiment.map((sec) => ({
+      });
+    }
+    if (entries.length) {
+      feedSource = live.isMarketLive ? 'LIVE_DAMPED' : 'CLOSING_SNAPSHOT';
+      feedAsOf = date;
+    }
+  }
+  if (!entries.length && isValidIsoCalendarDateFast(sessionDate)) {
+    entries = params.eodSectorSentiment.filter(sec => Number.isFinite(sec.avgChangePct)).map((sec) => ({
       sector: sec.sector,
       primaryChangePct: finiteOrNull(sec.avgChangePct),
       indexChangePct: null,
@@ -884,6 +900,10 @@ export function runSectorWatchDesk(params: {
       avgDeliveryPct: finiteOrNull(sec.avgDeliveryPct),
       rotationStatus: sec.regime || 'UNAVAILABLE',
     }));
+    if (entries.length) {
+      feedSource = 'EOD_FALLBACK';
+      feedAsOf = sessionDate;
+    }
   }
 
   const sorted = entries
@@ -933,6 +953,7 @@ export function runSectorWatchDesk(params: {
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
   const nextSnapshot: SectorWatchDeskSnapshot = {
     department: 'sectorWatchDesk',
+    rankingVersion: SECTOR_WATCH_RANKING_VERSION,
     lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
@@ -949,6 +970,7 @@ export function runSectorWatchDesk(params: {
       ? appendRolling(existing?.rollingHistory ?? [], {
           sessionDate,
           feedSource,
+          feedAsOf,
           heavyweightDampedCount: dampedSectors.length,
           announcementRiskCount,
           topSector: topSectors[0]?.sector ?? null,
