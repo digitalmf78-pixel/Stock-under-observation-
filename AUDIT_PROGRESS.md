@@ -6054,3 +6054,5 @@ This section supersedes older status statements where they conflict with the cur
 
 
 - AIMI-BRAIN-86 evidence: main advanced with commit `0bfa1b8f7f545a650b383af3e5843b2d7376cb9e` (“Update Silent AI Brain watch snapshot”), whose diff modifies tracked `data/research/brain/*` runtime JSON. Audit branch is now 87 ahead / 1 behind. This is recorded as a source-control/runtime-boundary violation; do not rebase/merge the runtime-data commit into the audit branch without explicit reconciliation. No live data was modified by this audit action.
+
+- Shutdown-drain coverage follow-up: `server/agentSchedulerShutdown.test.ts` previously covered only 4 of the 5 schedulers drained by `server.ts`; added the missing feed-poller scheduler to the same in-flight drain / post-stop rejection regression matrix (commit `d579d5e748df743896724ed6ae96bb8edac95dbf`). This is a test change only; not executed yet.
