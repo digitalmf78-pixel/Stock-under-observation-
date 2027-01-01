@@ -71,6 +71,10 @@ test('poller ingests macro, market announcements, and a bounded rotating stock-n
     const state = await poller.getStatus();
     assert.equal(state.nextSymbolIndex, 2);
     assert.equal(state.totalCycles, 1);
+    assert.equal(state.feedTelemetry?.announcements?.lastStatus, 'SUCCESS');
+    assert.equal(state.feedTelemetry?.macroNews?.accepted, 1);
+    assert.equal(state.feedTelemetry?.stockNews?.attemptedSymbols, 2);
+    assert.equal(state.feedTelemetry?.stockNews?.lastSuccessAtUtc, '2026-12-28T10:05:00.000Z');
 
     calls.length = 0;
     const second = await poller.runCycle();
@@ -121,7 +125,12 @@ test('poller isolates feed failures and reports partial coverage', async () => {
     const result = await poller.runCycle();
     assert.equal(result.status, 'PARTIAL');
     assert.equal(result.errors.length, 2);
-    assert.equal((await poller.getStatus()).lastCycleStatus, 'PARTIAL');
+    const state = await poller.getStatus();
+    assert.equal(state.lastCycleStatus, 'PARTIAL');
+    assert.equal(state.feedTelemetry?.announcements?.lastStatus, 'FAILED');
+    assert.equal(state.feedTelemetry?.announcements?.lastFailureAtUtc, state.lastCycleCompletedAtUtc);
+    assert.equal(state.feedTelemetry?.macroNews?.lastStatus, 'SUCCESS');
+    assert.equal(state.feedTelemetry?.stockNews?.lastStatus, 'FAILED');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
