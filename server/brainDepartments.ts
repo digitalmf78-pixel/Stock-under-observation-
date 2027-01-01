@@ -384,9 +384,15 @@ function appendRolling<T extends { sessionDate: string }>(
   prev: ReadonlyArray<T>,
   nextItem: T
 ): T[] {
-  const filtered = prev.filter((item) => item.sessionDate !== nextItem.sessionDate);
+  if (!isValidIsoCalendarDateFast(nextItem.sessionDate)) return [...prev]
+    .filter((item) => isValidIsoCalendarDateFast(item.sessionDate))
+    .sort((a, b) => a.sessionDate.localeCompare(b.sessionDate))
+    .slice(-MAX_ROLLING_HISTORY);
+  const filtered = prev.filter((item) =>
+    isValidIsoCalendarDateFast(item.sessionDate) && item.sessionDate !== nextItem.sessionDate
+  );
   filtered.push(nextItem);
-  return filtered.slice(-MAX_ROLLING_HISTORY);
+  return filtered.sort((a, b) => a.sessionDate.localeCompare(b.sessionDate)).slice(-MAX_ROLLING_HISTORY);
 }
 
 export function runRadarLogbookDesk(params: {
@@ -399,6 +405,10 @@ export function runRadarLogbookDesk(params: {
   const filePath = getBrainDeskFilePath('radar_logbook_desk.json', brainDir);
   const existing = readDeskJson<RadarLogbookDeskSnapshot>(filePath);
   const sessionDate = (params.sessionDate || params.logbook.summary?.windowEndDate || '').trim();
+  if (!isValidIsoCalendarDateFast(sessionDate)) throw new Error('INVALID_BRAIN_DESK_SESSION_DATE');
+  if (existing?.lastProcessedSessionDate && sessionDate < existing.lastProcessedSessionDate && !params.force) {
+    return { snapshot: existing, skippedAsDuplicate: true };
+  }
 
   if (
     !params.force &&
@@ -431,10 +441,12 @@ export function runRadarLogbookDesk(params: {
     findings.push(`No new OBSERVING -> ENTRY_TRIGGERED transitions recorded on ${sessionDate || 'UNAVAILABLE'}.`);
   }
 
-  const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
+  const isNewSession = !existing?.rollingHistory.some((item) => item.sessionDate === sessionDate);
   const nextSnapshot: RadarLogbookDeskSnapshot = {
     department: 'radarLogbookDesk',
-    lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
+    lastProcessedSessionDate: existing?.lastProcessedSessionDate && existing.lastProcessedSessionDate > sessionDate
+      ? existing.lastProcessedSessionDate
+      : sessionDate,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
     windowStartDate: s.windowStartDate || null,
@@ -485,6 +497,10 @@ export function runInstitutionalDesk(params: {
   const filePath = getBrainDeskFilePath('institutional_desk.json', brainDir);
   const existing = readDeskJson<InstitutionalDeskSnapshot>(filePath);
   const sessionDate = (params.sessionDate || params.footprint?.asOfDate || '').trim();
+  if (!isValidIsoCalendarDateFast(sessionDate)) throw new Error('INVALID_BRAIN_DESK_SESSION_DATE');
+  if (existing?.lastProcessedSessionDate && sessionDate < existing.lastProcessedSessionDate && !params.force) {
+    return { snapshot: existing, skippedAsDuplicate: true };
+  }
 
   if (
     !params.force &&
@@ -648,6 +664,10 @@ export function runVolatilityBreakoutDesk(params: {
   const filePath = getBrainDeskFilePath('volatility_breakout_desk.json', brainDir);
   const existing = readDeskJson<VolatilityBreakoutDeskSnapshot>(filePath);
   const sessionDate = (params.sessionDate || params.logbook.summary?.windowEndDate || '').trim();
+  if (!isValidIsoCalendarDateFast(sessionDate)) throw new Error('INVALID_BRAIN_DESK_SESSION_DATE');
+  if (existing?.lastProcessedSessionDate && sessionDate < existing.lastProcessedSessionDate && !params.force) {
+    return { snapshot: existing, skippedAsDuplicate: true };
+  }
 
   if (
     !params.force &&
@@ -845,6 +865,10 @@ export function runSectorWatchDesk(params: {
   const filePath = getBrainDeskFilePath('sector_watch_desk.json', brainDir);
   const existing = readDeskJson<SectorWatchDeskSnapshot>(filePath);
   const sessionDate = (params.sessionDate || '').trim();
+  if (!isValidIsoCalendarDateFast(sessionDate)) throw new Error('INVALID_BRAIN_DESK_SESSION_DATE');
+  if (existing?.lastProcessedSessionDate && sessionDate < existing.lastProcessedSessionDate && !params.force) {
+    return { snapshot: existing, skippedAsDuplicate: true };
+  }
 
   if (
     !params.force &&
@@ -1083,6 +1107,10 @@ export function runStrategyDiscoveryDesk(params: {
   const filePath = getBrainDeskFilePath('strategy_discovery_desk.json', brainDir);
   const existing = readDeskJson<StrategyDiscoveryDeskSnapshot>(filePath);
   const sessionDate = (params.sessionDate || params.logbook.summary?.windowEndDate || '').trim();
+  if (!isValidIsoCalendarDateFast(sessionDate)) throw new Error('INVALID_BRAIN_DESK_SESSION_DATE');
+  if (existing?.lastProcessedSessionDate && sessionDate < existing.lastProcessedSessionDate && !params.force) {
+    return { snapshot: existing, skippedAsDuplicate: true };
+  }
 
   if (
     !params.force &&
