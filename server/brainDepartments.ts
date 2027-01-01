@@ -424,7 +424,7 @@ function isStrategyDiscoveryDeskSnapshot(value: unknown): value is StrategyDisco
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   if (!isValidDeskBase(v, 'strategyDiscoveryDesk') ||
-      !Number.isInteger(v.rulesVersion) || !Number.isInteger(v.primarySetupSignalCount) ||
+      (v.rulesVersion !== undefined && (!Number.isInteger(v.rulesVersion) || Number(v.rulesVersion) < 1)) || !Number.isInteger(v.primarySetupSignalCount) ||
       Number(v.primarySetupSignalCount) < 0 || typeof v.activated !== 'boolean' ||
       !isStringArray(v.activationReasons) || typeof v.marketRegime !== 'string' ||
       !isNullableFiniteNumber(v.primaryFailureRatePct) || !isStringArray(v.findings) ||
