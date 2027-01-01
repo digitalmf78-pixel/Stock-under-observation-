@@ -2,98 +2,112 @@
   "department": "sectorWatchDesk",
   "rankingVersion": 2,
   "lastProcessedSessionDate": "2026-12-31",
-  "lastUpdatedUtc": "2027-01-01T10:07:11.868Z",
+  "lastUpdatedUtc": "2027-01-01T14:37:46.524Z",
   "sessionsProcessed": 9,
-  "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-31",
+  "feedSource": "CLOSING_SNAPSHOT",
+  "feedAsOf": "2027-01-01",
   "heavyweightDampedCount": 0,
   "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Castings & Forgings",
-      "primaryChangePct": 5.55,
-      "indexChangePct": null,
-      "universeAvgChangePct": 5.55,
+      "sector": "2/3 Wheelers",
+      "primaryChangePct": 0.51,
+      "indexChangePct": 0.51,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 33.3,
-      "rotationStatus": "LAGGING"
+      "breadthPct": 60,
+      "avgDeliveryPct": 45.3,
+      "rotationStatus": "IMPROVING"
     },
     {
-      "sector": "Cables - Electricals",
-      "primaryChangePct": 4.09,
-      "indexChangePct": null,
-      "universeAvgChangePct": 4.09,
+      "sector": "Auto Components & Equipments",
+      "primaryChangePct": 0.51,
+      "indexChangePct": 0.51,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 80,
-      "avgDeliveryPct": 28.7,
-      "rotationStatus": "LAGGING"
+      "breadthPct": 72.2,
+      "avgDeliveryPct": 42.9,
+      "rotationStatus": "WEAKENING"
     },
     {
-      "sector": "Sugar",
-      "primaryChangePct": 3.04,
-      "indexChangePct": null,
-      "universeAvgChangePct": 3.04,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 41.3,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Other Textile Products",
-      "primaryChangePct": 2.76,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.76,
+      "sector": "Passenger Cars & Utility Vehicles",
+      "primaryChangePct": 0.51,
+      "indexChangePct": 0.51,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 75,
-      "avgDeliveryPct": 44.8,
-      "rotationStatus": "IMPROVING"
+      "avgDeliveryPct": 39,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Tyres & Rubber Products",
+      "primaryChangePct": 0.51,
+      "indexChangePct": 0.51,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 75,
+      "avgDeliveryPct": 47,
+      "rotationStatus": "LAGGING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Personal Care",
-      "primaryChangePct": -9.95,
-      "indexChangePct": null,
-      "universeAvgChangePct": -9.95,
+      "sector": "Hotels & Resorts",
+      "primaryChangePct": -1.03,
+      "indexChangePct": -1.03,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 65.2,
+      "breadthPct": 100,
+      "avgDeliveryPct": 55.1,
+      "rotationStatus": "WEAKENING"
+    },
+    {
+      "sector": "Real Estate",
+      "primaryChangePct": -0.97,
+      "indexChangePct": -0.97,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 69,
+      "avgDeliveryPct": 63.9,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Metals & Mining",
-      "primaryChangePct": -1.49,
-      "indexChangePct": null,
-      "universeAvgChangePct": -1.49,
+      "sector": "Realty",
+      "primaryChangePct": -0.97,
+      "indexChangePct": -0.97,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 16.7,
-      "avgDeliveryPct": 69.9,
+      "breadthPct": 60,
+      "avgDeliveryPct": 75.3,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Software Products",
-      "primaryChangePct": -1.42,
-      "indexChangePct": null,
-      "universeAvgChangePct": -1.42,
+      "sector": "Residential, Commercial Projects",
+      "primaryChangePct": -0.97,
+      "indexChangePct": -0.97,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 43.8,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Textiles",
-      "primaryChangePct": -0.82,
-      "indexChangePct": null,
-      "universeAvgChangePct": -0.82,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 43.8,
-      "avgDeliveryPct": 72.3,
+      "breadthPct": 82.4,
+      "avgDeliveryPct": 51.4,
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 10,
+  "announcementRiskCount": 12,
   "announcementRedFlags": [
+    {
+      "symbol": "KLBRENG-B",
+      "headline": "BULK SELL: KHIVRAJ MOTORS PRIVATE LIMITED ₹22.5 Cr",
+      "publishedAtUtc": "2026-12-31T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
+    {
+      "symbol": "KLBRENG-B",
+      "headline": "BULK SELL: EVERDELIVER LOGISTICS PRIVATE LIMITED ₹10.5 Cr",
+      "publishedAtUtc": "2026-12-31T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
     {
       "symbol": "ZOTA",
       "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹67.1 Cr",
@@ -121,26 +135,12 @@
       "publishedAtUtc": "2026-12-23T10:00:00.000Z",
       "source": "BULK_BLOCK_CACHE",
       "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK_CACHE",
-      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-31), covering 82 sector(s).",
+    "Sector rotation feed: CLOSING_SNAPSHOT (as of 2027-01-01), covering 63 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement/news risk watch: 10 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
+    "Announcement/news risk watch: 12 item(s) tracked (0 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -201,11 +201,11 @@
     },
     {
       "sessionDate": "2026-12-31",
-      "feedSource": "EOD_FALLBACK",
-      "feedAsOf": "2026-12-31",
+      "feedSource": "CLOSING_SNAPSHOT",
+      "feedAsOf": "2027-01-01",
       "heavyweightDampedCount": 0,
-      "announcementRiskCount": 10,
-      "topSector": "Castings & Forgings"
+      "announcementRiskCount": 12,
+      "topSector": "2/3 Wheelers"
     }
   ]
 }
