@@ -27,8 +27,27 @@ const DEFAULT_BATCH_SIZE = 10;
 const DEFAULT_CONCURRENCY = 2;
 const DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
 
+export interface AgentFeedPollFeedTelemetry {
+  lastAttemptAtUtc: string;
+  lastSuccessAtUtc: string | null;
+  lastFailureAtUtc: string | null;
+  lastStatus: 'SUCCESS' | 'PARTIAL' | 'FAILED';
+  attempts: number;
+  received: number;
+  accepted: number;
+  duplicates: number;
+  rejected: number;
+  skippedMissingTimestamp: number;
+  attemptedSymbols: number;
+}
+
 export interface AgentFeedPollState {
   schemaVersion: 1;
+  feedTelemetry?: {
+    announcements?: AgentFeedPollFeedTelemetry;
+    macroNews?: AgentFeedPollFeedTelemetry;
+    stockNews?: AgentFeedPollFeedTelemetry;
+  };
   nextSymbolIndex: number;
   lastCycleStartedAtUtc: string | null;
   lastCycleCompletedAtUtc: string | null;
@@ -79,7 +98,24 @@ function isIsoUtc(value: unknown): value is string {
 function isPollState(value: unknown): value is AgentFeedPollState {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return v.schemaVersion === 1 &&
+  const validTelemetry = (entry: unknown): boolean => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const t = entry as Record<string, unknown>;
+    return isIsoUtc(t.lastAttemptAtUtc) &&
+      (t.lastSuccessAtUtc === null || isIsoUtc(t.lastSuccessAtUtc)) &&
+      (t.lastFailureAtUtc === null || isIsoUtc(t.lastFailureAtUtc)) &&
+      ['SUCCESS', 'PARTIAL', 'FAILED'].includes(String(t.lastStatus)) &&
+      ['attempts', 'received', 'accepted', 'duplicates', 'rejected', 'skippedMissingTimestamp', 'attemptedSymbols']
+        .every((key) => Number.isInteger(t[key]) && Number(t[key]) >= 0);
+  };
+  const telemetry = v.feedTelemetry;
+  return (telemetry === undefined || (
+    Boolean(telemetry) && typeof telemetry === 'object' && !Array.isArray(telemetry) &&
+    Object.entries(telemetry as Record<string, unknown>).every(([key, entry]) =>
+      ['announcements', 'macroNews', 'stockNews'].includes(key) && validTelemetry(entry)
+    )
+  )) &&
+    v.schemaVersion === 1 &&
     Number.isInteger(v.nextSymbolIndex) && Number(v.nextSymbolIndex) >= 0 &&
     (v.lastCycleStartedAtUtc === null || isIsoUtc(v.lastCycleStartedAtUtc)) &&
     (v.lastCycleCompletedAtUtc === null || isIsoUtc(v.lastCycleCompletedAtUtc)) &&
@@ -331,10 +367,31 @@ export function createAgentFeedPoller(deps: AgentFeedPollerDependencies) {
       const status: AgentFeedPollCycleResult['status'] = scannerSymbols === 0
         ? 'UNAVAILABLE'
         : hasAnyFailure ? 'PARTIAL' : 'SUCCESS';
+      const feedTelemetry = (previous: AgentFeedPollFeedTelemetry | undefined, batch: AgentEventBatchResult | null, failed: boolean, attemptedSymbols = 0): AgentFeedPollFeedTelemetry => ({
+        lastAttemptAtUtc: completedAtUtc,
+        lastSuccessAtUtc: failed ? previous?.lastSuccessAtUtc ?? null : completedAtUtc,
+        lastFailureAtUtc: failed ? completedAtUtc : previous?.lastFailureAtUtc ?? null,
+        lastStatus: failed ? (batch ? 'PARTIAL' : 'FAILED') : 'SUCCESS',
+        attempts: (previous?.attempts ?? 0) + 1,
+        received: batch?.received ?? 0,
+        accepted: batch?.accepted ?? 0,
+        duplicates: batch?.duplicates ?? 0,
+        rejected: batch?.rejected ?? 0,
+        skippedMissingTimestamp: batch?.skippedMissingTimestamp ?? 0,
+        attemptedSymbols,
+      });
+      const announcementFailed = errors.some((e) => e.startsWith('Market announcements'));
+      const macroFailed = errors.some((e) => e.startsWith('Macro news'));
+      const stockFailed = errors.some((e) => e.startsWith('Stock news'));
       await withFileLock(statePath, async () => {
         const current = readState();
         await writeStateSqlFirst({
           ...current,
+          feedTelemetry: {
+            announcements: feedTelemetry(current.feedTelemetry?.announcements, marketAnnouncements, announcementFailed),
+            macroNews: feedTelemetry(current.feedTelemetry?.macroNews, macroNews, macroFailed),
+            stockNews: feedTelemetry(current.feedTelemetry?.stockNews, stockNews, stockFailed, stockSymbolsAttempted),
+          },
           nextSymbolIndex: state.nextSymbolIndex,
           lastCycleCompletedAtUtc: completedAtUtc,
           lastCycleStatus: status,
