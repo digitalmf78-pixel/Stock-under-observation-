@@ -62,10 +62,13 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
       // If the latest EOD has no verified candidates, surface the last saved
       // session instead of leaving the report on an empty Today tab.
       setTab((current) => {
-        if (json.counts.todayTotal === 0 && json.counts.yesterdayTotal > 0) {
+        if (json.counts.dailyRepeatCount === null) {
+          return json.counts.todayTotal === null ? 'COMPARISON_ALL' : 'TODAY_ALL';
+        }
+        if (json.counts.todayTotal === 0 && (json.counts.yesterdayTotal ?? 0) > 0) {
           return current === 'TODAY_ALL' ? 'YESTERDAY_ONLY' : current;
         }
-        if (json.counts.todayTotal > 0 && current === 'YESTERDAY_ONLY') {
+        if ((json.counts.todayTotal ?? 0) > 0 && current === 'YESTERDAY_ONLY') {
           return 'TODAY_ALL';
         }
         return current;
@@ -102,7 +105,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
     if (!report) return [];
     let list = report.items;
     if (tab === 'TODAY_ALL') {
-      list = list.filter((i) => i.todayTier !== 'NONE');
+      list = list.filter((i) => i.todayTier === 'TIER_1_READY' || i.todayTier === 'TIER_2_ACCUMULATION');
     } else if (tab === 'DAILY_REPEAT') {
       list = list.filter((i) => i.presenceStatus === 'DAILY_REPEAT');
     } else if (tab === 'NEW_TODAY') {
@@ -187,7 +190,15 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
         {/* Summary KPI Strip */}
         {report?.recentHistoryComplete === false && (
           <div role="status" className="p-3 text-sm text-amber-800 bg-amber-50">
-            WAIT_FOR_DATA · Current T1/T2 counts are unconfirmed. The report below uses the saved EOD session {report.todayDate}.
+            WAIT_FOR_DATA · Bhavcopy history is incomplete. Available counts come from saved EOD sessions.
+          </div>
+        )}
+        {report && report.counts.dailyRepeatCount === null && (
+          <div role="status" className="p-3 text-sm text-amber-800 bg-amber-50">
+            WAIT_FOR_DATA · Missing T1/T2 snapshot for {[
+              report.counts.todayTotal === null && report.todayDate,
+              report.counts.yesterdayTotal === null && report.yesterdayDate,
+            ].filter(Boolean).join(' and ')}. Repeat, new and dropped counts are unavailable.
           </div>
         )}
         {report && (
@@ -195,10 +206,10 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
             <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
               <div className="text-[11px] text-slate-500">{report.recentHistoryComplete === false ? 'Saved EOD' : 'Today'} ({report.todayDate})</div>
               <div className="font-mono font-bold text-slate-900 text-sm mt-0.5">
-                {report.counts.todayTotal} Stocks
+                {report.counts.todayTotal ?? '—'} Stocks
               </div>
               <div className="font-mono text-[11px] text-slate-600">
-                T1: {report.counts.todayT1} · T2: {report.counts.todayT2} · IPO: {report.counts.todayIpoCount}
+                T1: {report.counts.todayT1 ?? '—'} · T2: {report.counts.todayT2 ?? '—'} · IPO: {report.counts.todayIpoCount ?? '—'}
               </div>
             </div>
 
@@ -208,7 +219,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                 Daily Repeaters (Kal + Aaj)
               </div>
               <div className="font-mono font-bold text-emerald-900 text-sm mt-0.5">
-                {report.counts.dailyRepeatCount} Repeat
+                {report.counts.dailyRepeatCount ?? '—'} Repeat
               </div>
               <div className="font-mono text-[11px] text-emerald-700">
                 Present in T1/T2 both days
@@ -221,7 +232,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                 New Today (Aaj Naye)
               </div>
               <div className="font-mono font-bold text-blue-900 text-sm mt-0.5">
-                +{report.counts.newTodayCount} New
+                {report.counts.newTodayCount === null ? '—' : '+' + report.counts.newTodayCount} New
               </div>
               <div className="font-mono text-[11px] text-blue-700">
                 Fresh entry in {report.todayDate}
@@ -233,10 +244,10 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                 Yesterday Only ({report.yesterdayDate || 'N/A'})
               </div>
               <div className="font-mono font-bold text-amber-900 text-sm mt-0.5">
-                {report.counts.yesterdayOnlyCount} Dropped
+                {report.counts.yesterdayOnlyCount ?? '—'} Dropped
               </div>
               <div className="font-mono text-[11px] text-amber-700">
-                Were T1/T2 yesterday ({report.counts.yesterdayTotal} total)
+                Were T1/T2 yesterday ({report.counts.yesterdayTotal ?? '—'} total)
               </div>
             </div>
 
@@ -253,7 +264,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
         )}
 
         {/* Explicitly identify the last verified session when today's snapshot is empty. */}
-        {report && report.counts.todayTotal === 0 && report.counts.yesterdayTotal > 0 && (
+        {report && report.counts.todayTotal === 0 && (report.counts.yesterdayTotal ?? 0) > 0 && (
           <div
             role="status"
             aria-live="polite"
@@ -271,10 +282,10 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'TODAY_ALL', label: `Today T1+T2 (${report.counts.todayTotal})` },
-                  { id: 'DAILY_REPEAT', label: `Daily Repeaters (${report.counts.dailyRepeatCount})` },
-                  { id: 'NEW_TODAY', label: `New Today (${report.counts.newTodayCount})` },
-                  { id: 'YESTERDAY_ONLY', label: `Kal Only (${report.counts.yesterdayOnlyCount})` },
+                  { id: 'TODAY_ALL', label: `Today T1+T2 (${report.counts.todayTotal ?? '—'})` },
+                  { id: 'DAILY_REPEAT', label: `Daily Repeaters (${report.counts.dailyRepeatCount ?? '—'})` },
+                  { id: 'NEW_TODAY', label: `New Today (${report.counts.newTodayCount ?? '—'})` },
+                  { id: 'YESTERDAY_ONLY', label: `Kal Only (${report.counts.yesterdayOnlyCount ?? '—'})` },
                   {
                     id: 'IPO_ONLY',
                     label: `IPO Sector (${report.items.filter((i) => i.isIpo).length})`,
@@ -385,7 +396,9 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                       </td>
 
                       <td className="py-2 px-3 font-mono">
-                        {item.presenceStatus === 'DAILY_REPEAT' ? (
+                        {item.presenceStatus === 'WAIT_FOR_DATA' ? (
+                          <span className="text-amber-800">Comparison unavailable</span>
+                        ) : item.presenceStatus === 'DAILY_REPEAT' ? (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
                             <Repeat className="w-3 h-3" />
                             DAILY REPEAT ({item.consecutiveDays}d)
@@ -499,7 +512,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                         className="py-2 px-4 text-right font-mono text-slate-600"
                         title={`Dates in T1/T2: ${item.datesAppeared.join(', ')}`}
                       >
-                        {item.consecutiveDays}d streak · {item.daysSeenInHistory}d total
+                        {item.consecutiveDays}d confirmed streak · {item.daysSeenInHistory}d total
                       </td>
                     </tr>
                   );
