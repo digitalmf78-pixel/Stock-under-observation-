@@ -6051,3 +6051,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 - AIMI-BRAIN-85 added: Radar Logbook currently exposes available session count but no explicit expected-vs-validated NSE market-session coverage, so missing Bhavcopy sessions can silently distort Brain session metrics. Remediation is not yet implemented; preserve Scanner decisions and do not infer missing bars. No tests/CI executed.
+
+
+- AIMI-BRAIN-86 evidence: main advanced with commit `0bfa1b8f7f545a650b383af3e5843b2d7376cb9e` (“Update Silent AI Brain watch snapshot”), whose diff modifies tracked `data/research/brain/*` runtime JSON. Audit branch is now 87 ahead / 1 behind. This is recorded as a source-control/runtime-boundary violation; do not rebase/merge the runtime-data commit into the audit branch without explicit reconciliation. No live data was modified by this audit action.
