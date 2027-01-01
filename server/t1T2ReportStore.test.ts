@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { nsePipeline } from './nsePipeline.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
-import { reviewSnapshotQuarantines, shouldEvaluateT1T2Snapshot } from './t1T2ReportStore.ts';
+import { reviewSnapshotQuarantines, shouldEvaluateT1T2Snapshot, syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 
 describe('T1/T2 snapshot persistence safety', () => {
   it('removes only entries with as-of discontinuity evidence and preserves entries when history is missing', () => {
@@ -99,4 +103,41 @@ describe('T1/T2 snapshot persistence safety', () => {
       false
     );
   });
+});
+
+it('recovers a structurally damaged T1/T2 history without replacing a good backup during sync', t => {
+  const cwd = process.cwd();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 't1t2-archive-'));
+  try {
+    process.chdir(root);
+    const dir = path.join(root, 'data', 'research');
+    fs.mkdirSync(dir, { recursive: true });
+    const primary = path.join(dir, 't1_t2_daily_snapshots.json');
+    const good = JSON.stringify({ snapshotsByDate: { '2026-12-30': [] }, quarantineReviewed: true });
+    const date = '2026-12-31';
+    t.mock.method(nsePipeline, 'getScreenerSessionMeta', () => ({ latestDate: date, sessionDates: [date], rows: [] }));
+    t.mock.method(nsePipeline, 'isRecentHistoryComplete', () => true);
+    t.mock.method(nsePipeline, 'getT1T2SnapshotForDate', () => []);
+    for (const invalid of [{}, { snapshotsByDate: [] }, { snapshotsByDate: { [date]: {} } },
+      { snapshotsByDate: { [date]: [{ symbol: 'MISSING_PRICE', swingTier: 'TIER_1_READY' }] } }]) {
+      fs.writeFileSync(primary, JSON.stringify(invalid));
+      fs.writeFileSync(primary + '.bak', good);
+      const store = syncT1T2DailySnapshots();
+      assert.deepEqual(Object.keys(store.snapshotsByDate).sort(), ['2026-12-30', date]);
+      assert.equal(fs.readFileSync(primary + '.bak', 'utf8'), good);
+    }
+    fs.writeFileSync(primary, '{}');
+    t.mock.method(nsePipeline, 'isRecentHistoryComplete', () => false);
+    assert.deepEqual(Object.keys(syncT1T2DailySnapshots().snapshotsByDate), ['2026-12-30']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(primary, 'utf8')).snapshotsByDate, { '2026-12-30': [] });
+    assert.equal(fs.readFileSync(primary + '.bak', 'utf8'), good);
+
+    fs.writeFileSync(primary, '{}');
+    fs.unlinkSync(primary + '.bak');
+    assert.throws(() => syncT1T2DailySnapshots(), /RECOVERY_REQUIRED/);
+    assert.equal(fs.readFileSync(primary, 'utf8'), '{}');
+  } finally {
+    process.chdir(cwd);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
