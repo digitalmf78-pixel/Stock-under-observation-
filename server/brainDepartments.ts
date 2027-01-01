@@ -325,16 +325,15 @@ export function getBrainDeskFilePath(
 }
 
 function readDeskJson<T>(filePath: string): T | null {
-  try {
-    return readJsonSafe<T | null>(filePath, null, {
-      validate: (parsed: unknown): parsed is T => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
-      throwOnCorruptWithoutBackup: true,
-      onBackupRecovered: (primaryPath) => console.warn(`[brainDepartments] Recovered ${path.basename(primaryPath)} from backup`),
-    });
-  } catch (err) {
-    console.warn(`[brainDepartments] Failed to read ${path.basename(filePath)}: ${(err as Error)?.message ?? err}`);
-    return null;
-  }
+  // A missing snapshot is a normal first-run condition. Corruption is not:
+  // readJsonSafe must be allowed to surface RECOVERY_REQUIRED when neither
+  // the primary nor its backup can be trusted, so callers cannot recompute
+  // and overwrite historical desk state as if it had never existed.
+  return readJsonSafe<T | null>(filePath, null, {
+    validate: (parsed: unknown): parsed is T => Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed)),
+    throwOnCorruptWithoutBackup: true,
+    onBackupRecovered: (primaryPath) => console.warn(`[brainDepartments] Recovered ${path.basename(primaryPath)} from backup`),
+  });
 }
 
 function writeDeskJson<T>(filePath: string, data: T): void {
