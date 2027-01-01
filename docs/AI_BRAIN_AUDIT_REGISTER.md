@@ -197,6 +197,8 @@ The following IDs are newly assigned after checking the existing register. They 
 
 | AIMI-BRAIN-80 | MEDIUM / FEED COVERAGE OBSERVABILITY | `server/agentFeedPoller.ts` `AgentFeedPollState` | Durable poller state recorded only cycle-level status/cursor. After restart, operators could not identify per-feed last success/failure, ingestion counts or stock symbols attempted; a healthy cycle could hide a persistently failing individual feed. | Persist backward-compatible per-feed attempt/success/failure timestamps, status, ingestion counters and stock-symbol attempt count in the existing checkpoint state; preserve existing round-robin cursor and old schemaVersion 1 states. | Restart hydration retains feed telemetry; isolated feed failures are visible independently; partial ingestion is not marked successful; existing v1 state without telemetry remains valid.
 
+| AIMI-BRAIN-81 | HIGH / EPISODIC MEMORY RECOVERY | `server/agentMemoryStore.ts` `loadAgentMemory` | Loader parsed the primary JSON directly and swallowed parse/validation errors, returning empty defaults without attempting `.bak`; a later save could replace valid historical memory with an empty snapshot. | Use the shared validated primary/backup recovery path; return defaults only when no persisted state exists and fail closed when existing primary+backup cannot be recovered. | Valid backup restores historical counters/lessons; corrupt primary+backup throws `RECOVERY_REQUIRED` without altering either file; missing file returns defaults.
+
 ### Scope exclusions retained during reconciliation
 
 - AIMI-BRAIN-51 (Fundamental freshness) remains deferred with the user's Fundamentals module.
