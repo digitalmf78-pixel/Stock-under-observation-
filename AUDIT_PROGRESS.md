@@ -6021,3 +6021,8 @@ This section supersedes older status statements where they conflict with the cur
   - Replaced the old cron-presence test with a regression assertion that the runtime workflow is absent.
   - This intentionally removes GitHub Actions as a Brain runtime path; it does NOT solve durable 08:00 / EOD scheduling inside AI Studio. That remains an explicit operational blocker pending reliable hosting/runtime lifecycle and multi-instance coordination. No replacement provider or infrastructure has been selected.
   - Test and exact-head CI verification remain pending.
+
+- Multi-instance event queue claim remediation (AIMI-BRAIN-58):
+  - Added PostgreSQL transaction-based event claims using row locks and SKIP LOCKED, assigning lease owner/expiry and attempt count atomically across independent processes. Expired leases are reclaimed once; leases at max attempts are moved to FAILED.
+  - Updated the event store to use the atomic SQL claim path whenever SQL is configured. If the atomic claim API is missing or SQL is unavailable, it refuses the claim instead of silently reverting to unsafe per-process local claiming. Local-only mode remains process-local.
+  - Added a two-independent-store-client shared-SQL-port race regression and a fail-closed regression. These are source-level fixtures only; real PostgreSQL concurrency/integration tests and exact-head CI have not run.
