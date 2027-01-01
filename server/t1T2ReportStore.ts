@@ -6,6 +6,7 @@ import type {
   T1T2DailyReportResponse,
 } from '../src/types/trading.ts';
 import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { toIstDateIso } from './liveFetcher.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import { fetchLiveYahooQuote } from './paperTradeStore.ts';
@@ -57,7 +58,12 @@ function snapshotsFilePath(): string {
 }
 
 function isT1T2SnapshotsFile(val: unknown): val is Partial<T1T2SnapshotsFile> {
-  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
+  const byDate = (val as Partial<T1T2SnapshotsFile>).snapshotsByDate;
+  if (!byDate || typeof byDate !== 'object' || Array.isArray(byDate)) return false;
+  return Object.entries(byDate).every(([date, rows]) =>
+    isValidIsoCalendarDateFast(date) && Array.isArray(rows) && rows.every(isValidStoredSnapshotEntry)
+  );
 }
 
 function isValidStoredSnapshotEntry(val: unknown): val is StoredSnapshotEntry {
@@ -91,7 +97,7 @@ function sanitizeSnapshotsByDate(
   return out;
 }
 
-function loadSnapshotsFile(throwOnCorruptWithoutBackup = false): T1T2SnapshotsFile {
+function loadSnapshotsFile(throwOnCorruptWithoutBackup = false, onBackupRecovered?: () => void): T1T2SnapshotsFile {
   const file = snapshotsFilePath();
   const parsed = readJsonSafe<Partial<T1T2SnapshotsFile>>(
     file,
@@ -99,6 +105,7 @@ function loadSnapshotsFile(throwOnCorruptWithoutBackup = false): T1T2SnapshotsFi
     {
       validate: isT1T2SnapshotsFile,
       throwOnCorruptWithoutBackup,
+      onBackupRecovered,
     }
   );
   const rawByDate =
@@ -166,7 +173,8 @@ export function shouldEvaluateT1T2Snapshot(params: {
 
 export function syncT1T2DailySnapshots(): T1T2SnapshotsFile {
   const { latestDate, sessionDates } = nsePipeline.getScreenerSessionMeta();
-  const store = loadSnapshotsFile(true);
+  let recoveredBackup = false;
+  const store = loadSnapshotsFile(true, () => { recoveredBackup = true; });
   const recentComplete = nsePipeline.isRecentHistoryComplete();
   let dirty = recentComplete && reviewSnapshotQuarantines(store, (symbol) => nsePipeline.getHistoryForSymbol(symbol));
 
@@ -194,9 +202,9 @@ export function syncT1T2DailySnapshots(): T1T2SnapshotsFile {
     }
   }
 
-  if (dirty) {
+  if (dirty || recoveredBackup) {
     store.updatedAtUtc = new Date().toISOString();
-    atomicWriteJsonSync(snapshotsFilePath(), store, { pretty: true, preserveBackup: true });
+    atomicWriteJsonSync(snapshotsFilePath(), store, { pretty: true, preserveBackup: true, validate: isT1T2SnapshotsFile });
   }
 
   return store;
