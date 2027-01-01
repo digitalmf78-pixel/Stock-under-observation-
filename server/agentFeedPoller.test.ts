@@ -262,3 +262,40 @@ test('scheduler rejects intervals outside the supported range', async () => {
   const { startAgentFeedScheduler } = await import('./agentFeedPoller.ts');
   assert.throws(() => startAgentFeedScheduler({ intervalMs: 1_000 }), /between 1 minute and 1 hour/);
 });
+
+test('scheduler stop waits for an active poll cycle to finish before resolving', async () => {
+  const result = {
+    status: 'SUCCESS' as const,
+    scannerSymbols: 1,
+    stockSymbolsAttempted: 1,
+    marketAnnouncements: null,
+    macroNews: null,
+    stockNews: { received: 0, accepted: 0, duplicates: 0, skippedMissingTimestamp: 0, rejected: 0, errors: [] },
+    errors: [],
+    completedAtUtc: '2026-12-28T10:05:00.000Z',
+  };
+  let finish!: (value: typeof result) => void;
+  const pending = new Promise<typeof result>((resolve) => { finish = resolve; });
+  const poller = {
+    runCycle: () => pending,
+    async getStatus() {
+      return {
+        schemaVersion: 1 as const, nextSymbolIndex: 0, lastCycleStartedAtUtc: null,
+        lastCycleCompletedAtUtc: null, lastCycleStatus: 'NEVER_RUN' as const, totalCycles: 0,
+      };
+    },
+  };
+  const { startAgentFeedScheduler } = await import('./agentFeedPoller.ts');
+  const scheduler = startAgentFeedScheduler({
+    poller: poller as unknown as ReturnType<typeof import('./agentFeedPoller.ts').createDefaultAgentFeedPoller>,
+    intervalMs: 60_000,
+  });
+  let drained = false;
+  const stopping = scheduler.stop().then(() => { drained = true; });
+  await Promise.resolve();
+  assert.equal(drained, false);
+  finish(result);
+  await stopping;
+  assert.equal(drained, true);
+  assert.equal(await scheduler.runNow(), null);
+});
