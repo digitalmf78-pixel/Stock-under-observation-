@@ -5962,3 +5962,17 @@ This section supersedes older status statements where they conflict with the cur
 - Commit SHA: `PENDING (NO_GIT_REPO)`. Draft PR / GitHub Actions CI: `PENDING (NO_GIT_REPO)`.
 - Remaining external verification: isolated real-PostgreSQL integration tests (`jsonb` round-trip key reordering, transactional `.for('update')` conflict/terminal rejection, duplicate `recordId` conflict, `drizzle-kit` migration replay on fresh PostgreSQL), full CI `npm test` + Module 12 frozen replay, and explicit operator-approved live SQL reconciliation/hydration window.
 
+
+
+### AI Brain — reconciled remediation batch started (2027-01-01)
+
+- Created fresh branch `audit/ai-brain-reconciled-remediation` from current `main`; stale/diverged PR #236 and `audit/ai-brain-brief-remediation` were not merged.
+- Added `docs/AI_BRAIN_AUDIT_REGISTER.md` to this branch, reconciled the historical duplicate finding rows (second AIMI-BRAIN-42 renumbered AIMI-BRAIN-55; second AIMI-BRAIN-53 renumbered AIMI-BRAIN-56), and added newly confirmed findings AIMI-BRAIN-57 through AIMI-BRAIN-78.
+- Scope exclusions retained: AIMI-BRAIN-51 Fundamentals deferred; AIMI-BRAIN-52 belongs to the separate Scanner audit; AIMI-BRAIN-22/-23/-24 remain approval-gated. Runtime scheduler, distributed locking and Telegram digest delivery policy remain operational blockers; no hosting provider or delivery semantics selected.
+- First source remediation commits:
+  - `680fc1b` / `7f41200`: added an already-loaded-only Scanner snapshot API and changed the Brain adapter to return `SCANNER_NOT_LOADED` instead of initializing/rebuilding Scanner. Scanner's normal startup pipeline is unchanged.
+  - `ba2a532`: future-dated Stock News cannot be marked FRESH by provider flags; it is labeled FUTURE and not fresh.
+  - `d91daf6`: local Forecast Ledger rechecks terminal lifecycle state inside the append lock.
+  - `fa3ecaa`: Ops Alert success throttle begins only after confirmed Telegram success; failed/unconfigured sends use a bounded 30-second retry backoff.
+- Regression tests added/updated for each source change. Tests, typecheck, lint, build and exact-head CI have NOT yet been run; none of these findings is marked verified/fixed.
+- No PR opened yet; no merge, AI Studio sync, deployment, live-data mutation or publish.
