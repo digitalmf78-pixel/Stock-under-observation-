@@ -258,3 +258,12 @@ Coordinator still runs the five desks sequentially without per-desk exception is
 - **Required fix:** Brain must consume an immutable/read-only snapshot-store reader and already-persisted T1/T2 snapshots only. Move snapshot synchronization/recalculation out of all Brain call paths; do not change T1/T2 selection logic or perform Brain-triggered writes to Scanner-owned files.
 - **Regression test:** Seed an existing T1/T2 snapshot file and spy on `getT1T2SnapshotForDate`, quarantine review and `atomicWriteJsonSync`; invoke both Brain input loading and forecast-symbol refresh and assert no recalculation or write occurs and file bytes remain identical. Separately assert existing snapshots can still be read.
 - **Status:** Confirmed by source inspection on 2027-01-01. Not yet remediated; no tests/typecheck/lint/build/exact-head CI run.
+
+
+### AIMI-BRAIN-90 — MEDIUM — Volatility desk validator accepts invalid optional loss counts
+- **Affected code:** `server/brainDepartments.ts` `isVolatilityDeskSnapshot`; `VolatilityBreakoutDeskSnapshot.openMtmLossCount`; `SetupBreakoutPattern.openMtmLossCount`.
+- **Root cause:** The top-level optional `openMtmLossCount` is checked with `Number.isInteger(value ?? 0)` but not checked to be non-negative. The nested optional pattern-level `openMtmLossCount` is not validated at all when present.
+- **Impact:** A persisted Volatility desk snapshot with a negative loss count can pass strict validation and be consumed as trusted state, weakening the AIMI-BRAIN-69 nested schema guard.
+- **Required fix:** If either optional field is present, require a non-negative integer. Continue accepting legacy snapshots where either optional field is absent.
+- **Regression test:** Reject negative top-level and nested counts; accept zero and positive integers; accept legacy omission.
+- **Status:** Confirmed by source inspection on 2027-01-01. Not remediated; no tests/typecheck/lint/build/exact-head CI run.
