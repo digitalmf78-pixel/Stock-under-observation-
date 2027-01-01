@@ -49,13 +49,11 @@ export type AgentScannerSnapshot =
       freshnessStatus: 'NOT_EVALUATED';
       rowCount: 0;
       rows: ReadonlyArray<AgentScannerRow>;
-      unavailableReason: 'NO_VALIDATED_SESSION' | 'NO_SCANNER_ROWS' | 'SCANNER_LOAD_FAILED';
+      unavailableReason: 'SCANNER_NOT_LOADED' | 'NO_VALIDATED_SESSION' | 'NO_SCANNER_ROWS' | 'SCANNER_LOAD_FAILED';
     }>;
 
 export interface AgentScannerSource {
-  ensureLoadedAsync(): Promise<void>;
-  getLatestSessionRefIso(): string;
-  getAllScreenerRows(): ScreenerRow[];
+  getLoadedScreenerSnapshot(): { latestSessionDate: string; rows: ReadonlyArray<ScreenerRow> } | null;
 }
 
 function validIsoDate(value: string): boolean {
@@ -104,8 +102,22 @@ export function createAgentScannerAdapter(
     async readSnapshot(): Promise<AgentScannerSnapshot> {
       const capturedAtUtc = now().toISOString();
       try {
-        await source.ensureLoadedAsync();
-        const latestSessionDate = source.getLatestSessionRefIso();
+        const loadedSnapshot = source.getLoadedScreenerSnapshot();
+        if (!loadedSnapshot) {
+          return Object.freeze({
+            schemaVersion: 1,
+            status: 'UNAVAILABLE',
+            source: 'EXISTING_NSE_SCANNER',
+            readOnly: true,
+            latestSessionDate: null,
+            capturedAtUtc,
+            freshnessStatus: 'NOT_EVALUATED',
+            rowCount: 0,
+            rows: Object.freeze([]),
+            unavailableReason: 'SCANNER_NOT_LOADED',
+          });
+        }
+        const latestSessionDate = loadedSnapshot.latestSessionDate;
         if (!validIsoDate(latestSessionDate)) {
           return Object.freeze({
             schemaVersion: 1,
@@ -121,7 +133,7 @@ export function createAgentScannerAdapter(
           });
         }
 
-        const rows = source.getAllScreenerRows()
+        const rows = loadedSnapshot.rows
           .filter((row) => row.latestDate === latestSessionDate && row.symbol.trim().length > 0)
           .map(toAgentRow);
         if (rows.length === 0) {
