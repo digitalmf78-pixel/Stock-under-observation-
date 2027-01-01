@@ -126,7 +126,7 @@ export function createAgentEventConsumer(deps: AgentEventConsumerDependencies = 
 }
 
 export interface AgentEventConsumerScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentEventConsumerCycleResult | null>;
 }
 
@@ -165,10 +165,12 @@ export function startAgentEventConsumerScheduler(options: {
   timer.unref?.();
 
   return {
-    stop() {
+    async stop() {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      // Prevent new ticks, then drain the currently executing cycle before shutdown.
+      await tickInFlight?.catch(() => undefined);
     },
     runNow: tick,
   };
