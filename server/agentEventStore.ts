@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import { isSqlDatabaseConfigured } from '../src/db/index.ts';
-import { listAgentEventRecords, upsertAgentEventRecords } from '../src/db/aimiStore.ts';
+import { claimAgentEventRecords, listAgentEventRecords, upsertAgentEventRecords } from '../src/db/aimiStore.ts';
 
 export const AGENT_EVENT_STORE_PATH = path.join(
   process.cwd(),
@@ -77,6 +77,7 @@ export type AgentEventIngestResult =
 export interface AgentEventSqlPort {
   listEvents(): Promise<AgentEventRecord[]>;
   upsertEvents(records: ReadonlyArray<AgentEventRecord>): Promise<number>;
+  claimEvents?(params: { workerId: string; nowUtc: string; leaseMs: number; limit: number; maxAttempts: number }): Promise<{ claimed: AgentEventRecord[]; updated: AgentEventRecord[] }>;
 }
 
 export interface AgentEventHydrationResult {
@@ -226,6 +227,7 @@ function resolveDefaultSqlPort(storePath: string, provided?: AgentEventSqlPort |
   return {
     listEvents: () => listAgentEventRecords(),
     upsertEvents: (records) => upsertAgentEventRecords(records),
+    claimEvents: (params) => claimAgentEventRecords(params),
   };
 }
 
@@ -527,9 +529,42 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
 
       return withFileLock(storePath, async () => {
         await ensureHydratedLocked();
-        const store = readStore();
         const claimedAt = now();
         const claimedAtUtc = claimedAt.toISOString();
+
+        if (sqlStore) {
+          if (sqlIsCoolingDown() || !sqlStore.claimEvents) {
+            throw new Error('Atomic SQL event claim unavailable; refusing unsafe multi-instance local claim');
+          }
+          let sqlResult: { claimed: AgentEventRecord[]; updated: AgentEventRecord[] };
+          try {
+            sqlResult = await sqlStore.claimEvents({
+              workerId,
+              nowUtc: claimedAtUtc,
+              leaseMs,
+              limit,
+              maxAttempts,
+            });
+          } catch (error) {
+            markSqlUnavailable(error);
+            throw new Error('Atomic SQL event claim failed; refusing unsafe local claim', { cause: error });
+          }
+
+          if (sqlResult.updated.length > 0) {
+            const store = readStore();
+            const byId = new Map(store.events.map((event) => [event.eventId, event]));
+            for (const updated of sqlResult.updated) byId.set(updated.eventId, structuredClone(updated));
+            store.events = Array.from(byId.values());
+            store.revision += 1;
+            store.updatedAtUtc = claimedAtUtc;
+            atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
+          }
+          return sqlResult.claimed.map((event) => structuredClone(event));
+        }
+
+        // Local-only deployments retain process-local serialization. When SQL is
+        // configured, a failed atomic claim never falls back to an unsafe local lease.
+        const store = readStore();
         const changedRecords: AgentEventRecord[] = [];
         let changed = false;
 
@@ -567,7 +602,7 @@ export function createAgentEventStore(options: AgentEventStoreOptions = {}) {
           atomicWriteJsonSync(storePath, store, { pretty: true, preserveBackup: true, validate: isStoreDocument });
         }
         return claimed;
-      });
+      });;
     },
 
     async acknowledge(eventId: string, workerId: string): Promise<boolean> {
