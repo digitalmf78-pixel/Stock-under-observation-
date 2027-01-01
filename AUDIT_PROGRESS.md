@@ -6109,3 +6109,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-88 Brain API route audit expanded (2027-01-01):** Beyond POST `/api/brain/run`, `/api/brain/sl-post-mortem` and `/api/brain/analyze-broker-report` conditionally warm Scanner unless `skipPipelineWarmup` is enabled, and `/api/brain/pattern-memory/ingest` warms Scanner when it is not loaded. Added these routes to the AIMI-BRAIN-88 affected-path and regression matrix so the final isolation fix covers all Brain-facing API entry points. Register commit: `e5e595e719cf7611058e1f0533061f358410d2ce`. Source audit only; no tests or CI run.
+
+
+**AIMI-BRAIN-88 Price Context Refresh path confirmed (2027-01-01):** `server/agentPriceContext.ts` defaults `agentPriceContextProvider` to `nsePipeline`; its `evaluateEventSymbol()` calls `getLatestSessionRefIso()` and `getHistoryForSymbol()`. The scheduled `server/agentPriceContextRefresh.ts` worker uses that provider by default, so every evidence evaluation can initialize Scanner through ensure-loading getters. Added provider and worker to the complete AIMI-BRAIN-88 affected-path and regression matrix. Register commit: `1fb858096d54242e2544953b52fba7bfa4bfcc32`. Source inspection only; tests/CI not run.
