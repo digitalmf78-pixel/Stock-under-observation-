@@ -35,9 +35,7 @@ function scannerRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
 
 function source(rows: ScreenerRow[], session = '2026-12-28'): AgentScannerSource {
   return {
-    async ensureLoadedAsync() {},
-    getLatestSessionRefIso: () => session,
-    getAllScreenerRows: () => rows,
+    getLoadedScreenerSnapshot: () => ({ latestSessionDate: session, rows }),
   };
 }
 
@@ -91,13 +89,21 @@ test('adapter fails closed when the latest session has no rows', async () => {
 
 test('adapter reports Scanner load failures without fabricating data', async () => {
   const failing: AgentScannerSource = {
-    async ensureLoadedAsync() { throw new Error('upstream failure'); },
-    getLatestSessionRefIso: () => '2026-12-28',
-    getAllScreenerRows: () => [scannerRow()],
+    getLoadedScreenerSnapshot() { throw new Error('upstream failure'); },
   };
   const snapshot = await createAgentScannerAdapter(failing).readSnapshot();
   assert.equal(snapshot.status, 'UNAVAILABLE');
   if (snapshot.status !== 'UNAVAILABLE') return;
   assert.equal(snapshot.unavailableReason, 'SCANNER_LOAD_FAILED');
+  assert.deepEqual(snapshot.rows, []);
+});
+
+test('adapter does not initialize or rebuild an unloaded Scanner', async () => {
+  const snapshot = await createAgentScannerAdapter({
+    getLoadedScreenerSnapshot: () => null,
+  }).readSnapshot();
+  assert.equal(snapshot.status, 'UNAVAILABLE');
+  if (snapshot.status !== 'UNAVAILABLE') return;
+  assert.equal(snapshot.unavailableReason, 'SCANNER_NOT_LOADED');
   assert.deepEqual(snapshot.rows, []);
 });
