@@ -6094,3 +6094,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-95 recorded (2027-01-01):** SQL event claim transaction commits before `agentEventStore.claimPending()` writes the claimed rows to the local JSON mirror. If the mirror write throws, the API rejects even though SQL has already assigned the lease; the consumer receives no event IDs to process/acknowledge, so the lease waits for expiry. Required remediation must preserve SQL ownership and reconcile/alert mirror failure safely. Register commit: `3647692`. No tests or CI run.
+
+
+**AIMI-BRAIN-96 recorded (2027-01-01):** Event-store SQL hydration evicts terminal records first, but if active PENDING/PROCESSING rows alone exceed `maxEvents`, it falls back to keeping only the newest `maxEvents` via `slice()`. This contradicts normal ingestion's explicit rule not to discard pending events. The SQL table may still hold them, but the durable local fallback snapshot loses older active events and cannot recover them during a SQL outage. Register commit: `9662cdd`. No tests or CI run.
