@@ -5991,3 +5991,9 @@ This section supersedes older status statements where they conflict with the cur
   - `76f2955` bounds each campaign's price history to `windowEndDate` before lifecycle, P&L and shadow-exit calculations.
   - `e0d0e61` adds a regression test proving extreme future bars do not change the historical Logbook row.
 - This is source/test coverage only; no local test runner or CI result has been observed yet.
+
+
+- Desk snapshot recovery remediation:
+  - `739fa68`: `readDeskJson` no longer swallows `RECOVERY_REQUIRED`; missing snapshots still return null and valid backups still recover.
+  - `83e87f6`: added regression tests for normal first-run absence and corrupt primary + corrupt backup; test asserts both corrupt files remain unchanged.
+  - Registered as AIMI-BRAIN-79. This source/test change is not yet executed or verified.
