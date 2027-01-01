@@ -609,10 +609,12 @@ export function runInstitutionalDesk(params: {
     `FII/DII flow status: ${fiiDiiStatus} (FII ${fiiNetCr === null ? 'UNAVAILABLE' : `₹${fiiNetCr} Cr`} | DII ${diiNetCr === null ? 'UNAVAILABLE' : `₹${diiNetCr} Cr`}).`,
   ];
 
-  const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
+  const isNewSession = !existing?.rollingHistory.some((item) => item.sessionDate === sessionDate);
   const nextSnapshot: InstitutionalDeskSnapshot = {
     department: 'institutionalDesk',
-    lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
+    lastProcessedSessionDate: existing?.lastProcessedSessionDate && existing.lastProcessedSessionDate > sessionDate
+      ? existing.lastProcessedSessionDate
+      : sessionDate,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
     footprintAsOfDate: fp?.asOfDate || null,
@@ -824,10 +826,12 @@ export function runVolatilityBreakoutDesk(params: {
     findings.push('No setup currently exceeds the 45% breakout-failure spike threshold (n >= 3).');
   }
 
-  const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
+  const isNewSession = !existing?.rollingHistory.some((item) => item.sessionDate === sessionDate);
   const nextSnapshot: VolatilityBreakoutDeskSnapshot = {
     department: 'volatilityBreakoutDesk',
-    lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
+    lastProcessedSessionDate: existing?.lastProcessedSessionDate && existing.lastProcessedSessionDate > sessionDate
+      ? existing.lastProcessedSessionDate
+      : sessionDate,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
     overallHoldRatePct,
@@ -973,11 +977,13 @@ export function runSectorWatchDesk(params: {
     `Announcement/news risk watch: ${announcementRiskCount} item(s) tracked (${verifiedExchangeFilingCount} verified exchange filings, ${rssNewsRiskCount} unverified RSS/news items).`,
   ];
 
-  const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
+  const isNewSession = !existing?.rollingHistory.some((item) => item.sessionDate === sessionDate);
   const nextSnapshot: SectorWatchDeskSnapshot = {
     department: 'sectorWatchDesk',
     rankingVersion: SECTOR_WATCH_RANKING_VERSION,
-    lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
+    lastProcessedSessionDate: existing?.lastProcessedSessionDate && existing.lastProcessedSessionDate > sessionDate
+      ? existing.lastProcessedSessionDate
+      : sessionDate,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
     feedSource,
@@ -1559,11 +1565,13 @@ export function runStrategyDiscoveryDesk(params: {
     `Evaluated ${proposedStrategies.length} deterministic hypotheses: ${candidateReadyCount} CANDIDATE_READY, ${shadowTestingCount} SHADOW_TESTING, ${insufficientDataCount} INSUFFICIENT_DATA.`,
   ];
 
-  const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
+  const isNewSession = !existing?.rollingHistory.some((item) => item.sessionDate === sessionDate);
   const nextSnapshot: StrategyDiscoveryDeskSnapshot = {
     department: 'strategyDiscoveryDesk',
     rulesVersion: STRATEGY_DISCOVERY_RULES_VERSION,
-    lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
+    lastProcessedSessionDate: existing?.lastProcessedSessionDate && existing.lastProcessedSessionDate > sessionDate
+      ? existing.lastProcessedSessionDate
+      : sessionDate,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
     activated,
