@@ -25,7 +25,7 @@ export interface AgentForecastEvidenceSource {
   listSymbolEvidenceWithCoverage?(
     symbol: string,
     options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
-  ): Promise<{ items: AgentCaseEvidenceRef[]; totalEligible: number; truncated: boolean }>;
+  ): Promise<{ items: AgentCaseEvidenceRef[]; totalEligible: number; truncated: boolean; sourceRetentionTruncated: boolean }>;
   listSymbolEvidence(
     symbol: string,
     options: { eventCutoffUtc: string; observedCutoffUtc: string; sinceEventUtc: string; limit?: number }
@@ -125,8 +125,10 @@ export function createAgentHistoricalAnalogueService(
         };
         const coverage = casebook.listSymbolEvidenceWithCoverage
           ? await casebook.listSymbolEvidenceWithCoverage(symbol, query)
-          : { items: await casebook.listSymbolEvidence(symbol, query), totalEligible: 0, truncated: false };
-        if (coverage.truncated) evidenceCoverageWarning = `Point-in-time event evidence truncated: retained ${coverage.items.length} of ${coverage.totalEligible} eligible references.`;
+          : { items: await casebook.listSymbolEvidence(symbol, query), totalEligible: 0, truncated: false, sourceRetentionTruncated: false };
+        if (coverage.truncated || coverage.sourceRetentionTruncated) evidenceCoverageWarning = coverage.sourceRetentionTruncated
+          ? `Point-in-time event evidence is PARTIAL: the Casebook retention cap has already discarded older eligible evidence; ${coverage.items.length} of ${coverage.totalEligible} currently retained references were attached${coverage.truncated ? ' (query cap also applied)' : ''}.`
+          : `Point-in-time event evidence is PARTIAL: retained ${coverage.items.length} of ${coverage.totalEligible} eligible references due to the query cap.`;
         evidenceRefs = coverage.items.map((item) => ({
           refType: 'AGENT_EVENT' as const,
           refId: item.eventId,
