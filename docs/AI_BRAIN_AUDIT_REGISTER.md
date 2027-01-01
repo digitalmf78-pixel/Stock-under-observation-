@@ -227,3 +227,10 @@ The following IDs are newly assigned after checking the existing register. They 
 
 ### AIMI-BRAIN-25 verification update (2027-01-01)
 The shutdown-drain regression matrix now includes the fifth scheduler, `AgentFeedScheduler`, alongside event consumer, price-context refresh, forecast lifecycle, and forecast generation. Test added in `server/agentSchedulerShutdown.test.ts` (commit `d579d5e748df743896724ed6ae96bb8edac95dbf`). Test execution/typecheck/CI remain pending.
+
+
+### AIMI-BRAIN-84 dependency-map update (2027-01-01)
+Source call-site review mapped the dependency graph: feed poller consumes eventStore; event consumer consumes eventStore + casebook; forecast generation and lifecycle workers use forecastLedger; price-context refresh uses casebook. Server awaits all eight hydrations before deferred scheduler starts. The existing serial order preserves these prerequisites but can accumulate per-store SQL timeout delays. No concurrency change made pending DB pool/connection-capacity verification. AIMI-BRAIN-84 remains OPEN.
+
+### AIMI-BRAIN-82 source review update (2027-01-01)
+Coordinator still runs the five desks sequentially without per-desk exception isolation; Strategy Discovery consumes Radar and Volatility snapshots. Finding remains OPEN; no catch-and-continue fallback has been introduced.
