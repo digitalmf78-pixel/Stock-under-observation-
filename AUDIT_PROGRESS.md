@@ -5982,3 +5982,6 @@ This section supersedes older status statements where they conflict with the cur
   - `33d5342` / `77d4883`: EOD schedule now explicitly requests Risk Watch refresh; test asserts EOD refresh intent. Morning behavior remains refresh-enabled.
   - `4eafc6a`: Casebook SQL/local merge now retains the newest 250 evidence records in chronological display order and records `evidenceTruncated` when the merged source exceeded the cap. Existing first/last event coverage timestamps remain based on the merged case boundaries.
 - Still pending tests and verification. Casebook overflow behavior needs a dedicated >250 SQL/local merge regression fixture before marking the finding fixed.
+
+
+- Casebook merge overflow regression added in `a59fde1`: 300 unique local+SQL refs assert the newest 250 survive in chronological order and `evidenceTruncated=true`. This test is added but has not yet been executed.
