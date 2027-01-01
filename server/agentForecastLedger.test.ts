@@ -443,3 +443,29 @@ test('overlapping same-symbol forecast outcome windows do not inflate independen
     fs.rmSync(tmp.dir, { recursive: true, force: true });
   }
 });
+
+
+test('concurrent local terminal transitions persist exactly one terminal lifecycle event', async () => {
+  const tmp = makeTmpLedger();
+  try {
+    const ledger = createAgentForecastLedger({
+      ledgerPath: tmp.file,
+      sqlStore: null,
+      now: () => new Date('2026-01-12T12:00:00.000Z'),
+    });
+    const issue = makeIssue(1);
+    await ledger.issue(issue);
+    const history = [makeBar('2026-01-05', 100), makeBar('2026-01-06', 101)];
+    const results = await Promise.allSettled([
+      ledger.resolveFromBars(issue.forecastId, history, '2026-01-12'),
+      ledger.invalidate(issue.forecastId, 'CORPORATE_ACTION_DISCONTINUITY'),
+    ]);
+    const terminalEvents = ledger.read().events.filter((event) =>
+      event.forecastId === issue.forecastId && event.eventType !== 'ISSUED',
+    );
+    assert.equal(terminalEvents.length, 1);
+    assert.equal(results.filter((result) => result.status === 'fulfilled').length >= 1, true);
+  } finally {
+    fs.rmSync(tmp.dir, { recursive: true, force: true });
+  }
+});
