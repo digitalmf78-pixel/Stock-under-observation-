@@ -784,7 +784,11 @@ function evaluateCampaign(params: {
   maxWaitSessions: number;
   symbolSnapshotsByDate?: ReadonlyMap<string, StoredT1T2SnapshotEntry>;
 }): EvaluatedCampaign | null {
-  const { spec, bars, screenerRow, fund, gate, windowEndDate, maxWaitSessions } = params;
+  const { spec, screenerRow, fund, gate, windowEndDate, maxWaitSessions } = params;
+  // Enforce the requested as-of boundary before any lifecycle, P&L or shadow-exit
+  // calculation. Future bars must not influence a historical Logbook snapshot.
+  const bars = params.bars.filter((bar) => !windowEndDate || bar.date <= windowEndDate);
+  if (bars.length === 0) return null;
   const sym = spec.symbol;
   const latestBar = bars[bars.length - 1];
   const radarDetectedDate = spec.datesSeen[0];
