@@ -79,6 +79,7 @@ import {
   DEFAULT_BRAIN_DIR,
   getBrainDeskFilePath,
   hasCurrentStrategyDiscoveryRules,
+  SECTOR_WATCH_RANKING_VERSION,
   loadInstitutionalDesk,
   loadRadarLogbookDesk,
   loadSectorWatchDesk,
@@ -470,6 +471,9 @@ function doesRawBriefMatchDesks(
       rawDepts.volatilityBreakoutDesk.lastProcessedSessionDate === desks.volatilityBreakoutDesk.lastProcessedSessionDate &&
       rawDepts.volatilityBreakoutDesk.lastUpdatedUtc === desks.volatilityBreakoutDesk.lastUpdatedUtc &&
       rawDepts.sectorWatchDesk &&
+      rawDepts.sectorWatchDesk.rankingVersion === SECTOR_WATCH_RANKING_VERSION &&
+      desks.sectorWatchDesk.rankingVersion === SECTOR_WATCH_RANKING_VERSION &&
+      (!desks.sectorWatchDesk.feedAsOf || desks.sectorWatchDesk.feedAsOf === sessionDate) &&
       rawDepts.sectorWatchDesk.lastProcessedSessionDate === desks.sectorWatchDesk.lastProcessedSessionDate &&
       rawDepts.sectorWatchDesk.lastUpdatedUtc === desks.sectorWatchDesk.lastUpdatedUtc &&
       rawDepts.strategyDiscoveryDesk &&
@@ -1175,6 +1179,7 @@ async function runSilentBrainCoordinatorUnlocked(
     eodSectorSentiment: inputs.eodSectorSentiment,
     announcementsSnapshot: inputs.announcementsSnapshot,
     announcementAsOfDate: inputs.riskWatchAsOfDate,
+    marketAsOfDate: inputs.riskWatchAsOfDate,
     force: force || refreshRiskWatch,
     brainDir,
   });

@@ -25,3 +25,11 @@ Regression fixtures cover positive-only returns, zero, mixed benchmark coverage,
 ## Integration check · 1 January 2027
 
 The updated main branch included SQL operation retries but had lost the event-store cooldown. The existing socket-outage test observed two SQL writes where one was expected. The store now retains local events, suppresses repeated SQL access for 60 seconds after a failure and reconciles pending events on the next operation after cooldown. A regression assertion verifies both locally retained events and the first new event reach the recovered SQL port.
+
+## Sector Watch Desk · 1 January 2027
+
+The archived 31 December desk snapshot on main at bcc6ea5 listed Other Electrical Equipment, Services, Holding Company and Textiles as its four laggards. All four primary returns were null. Reversing a null-last sort had put missing observations first in the bottom list.
+
+Both top and bottom lists now require a measured change. A measured zero remains eligible. The same sector-return calculation used by the Advisor accepts a constituent average when index change is unavailable. The desk labels the last close and stores the exchange observation date. If a live snapshot has no usable observations for the requested session, the desk uses measured EOD returns for the scanner session, or reports unavailable.
+
+A normal sync rebuilds legacy rankings once, preserving session counts. An explicit risk-watch refresh can use a newer observation through its requested date and records the market date in history. Regression cases cover migration, same-session duplicates, closing snapshots fetched on a weekend, explicit refresh, missing data and future observations. The previously archived snapshot remains evidence of the original issue.

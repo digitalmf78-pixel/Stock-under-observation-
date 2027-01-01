@@ -1318,7 +1318,7 @@ test('runSilentBrainCoordinator heals stale 3-strategy rulesVersion and skips lo
   }
 });
 
-test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent normalization and null-last sorting', () => {
+test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent normalization and measured-only ranking', () => {
   assert.equal(
     computeSignedBulkDealValueCr({
       exchange: 'NSE',
@@ -1375,7 +1375,7 @@ test('computeSignedBulkDealValueCr and runSectorWatchDesk enforce consistent nor
     assert.equal(res.snapshot.feedSource, 'EOD_FALLBACK');
     assert.deepEqual(
       res.snapshot.topSectors.map((s) => s.sector),
-      ['UpSec', 'DownSec', 'NullSec']
+      ['UpSec', 'DownSec']
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

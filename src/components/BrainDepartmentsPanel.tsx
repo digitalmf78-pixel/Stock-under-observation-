@@ -112,7 +112,7 @@ interface SectorWatchDeskSnapshot {
   lastProcessedSessionDate: string | null;
   lastUpdatedUtc: string;
   sessionsProcessed: number;
-  feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
+  feedSource: 'LIVE_DAMPED' | 'CLOSING_SNAPSHOT' | 'EOD_FALLBACK' | 'UNAVAILABLE';
   feedAsOf: string | null;
   heavyweightDampedCount: number;
   dampedSectors: string[];
