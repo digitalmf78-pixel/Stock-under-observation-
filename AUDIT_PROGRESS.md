@@ -6009,3 +6009,9 @@ This section supersedes older status statements where they conflict with the cur
   - `7046210`: `loadAgentMemory` now uses shared validated JSON primary/backup recovery. Missing files still return defaults; unrecoverable existing state throws `RECOVERY_REQUIRED` rather than silently erasing memory.
   - `4e5c328`: regression tests added for backup recovery, unrecoverable dual corruption and first-run absence.
   - Registered as AIMI-BRAIN-81. Not yet executed; test/typecheck verification remains pending.
+
+- Graceful AI Brain shutdown remediation (AIMI-BRAIN-72):
+  - Updated all five worker scheduler contracts so stop() clears future ticks and awaits the currently running cycle.
+  - Updated server.ts to stop all schedulers together, drain them concurrently under one 10-second shared deadline, set a non-zero process exit status on timeout, and only then close Vite/HTTP.
+  - Added a regression test proving feed scheduler shutdown remains pending until the active poll cycle completes.
+  - Source and test changes are committed to the audit branch. Tests, typecheck, lint, build, signal-level shutdown behavior and exact-head CI have NOT been run; AIMI-BRAIN-72 remains unverified.
