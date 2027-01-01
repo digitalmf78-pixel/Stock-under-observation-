@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { startAgentFeedScheduler } from './agentFeedPoller.ts';
 import { startAgentEventConsumerScheduler } from './agentEventConsumer.ts';
 import { startAgentPriceContextRefreshScheduler } from './agentPriceContextRefresh.ts';
 import { startAgentForecastLifecycleScheduler } from './agentForecastLifecycleWorker.ts';
@@ -7,6 +8,10 @@ import { startAgentForecastGenerationScheduler } from './agentForecastGeneration
 
 test('all AI Brain schedulers drain their active cycle when stopped', async () => {
   const cases = [
+    {
+      name: 'feed poller',
+      start: (worker: never) => startAgentFeedScheduler({ poller: worker, intervalMs: 60_000 }),
+    },
     {
       name: 'event consumer',
       start: (worker: never) => startAgentEventConsumerScheduler({ consumer: worker, intervalMs: 1_000 }),
