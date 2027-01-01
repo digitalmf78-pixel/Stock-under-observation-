@@ -195,6 +195,8 @@ The following IDs are newly assigned after checking the existing register. They 
 
 | AIMI-BRAIN-79 | HIGH / DESK SNAPSHOT RECOVERY | `server/brainDepartments.ts` `readDeskJson` | When both primary and backup desk snapshots are corrupt, the loader catches `RECOVERY_REQUIRED` and returns null; desk runners can then recompute and overwrite historical state as if no snapshot existed. | Propagate unrecoverable corruption to the caller; retain normal null behavior for genuinely missing first-run snapshots and automatic recovery from a valid backup. | Missing snapshot returns null; valid backup is recovered; corrupt primary + corrupt backup throws `RECOVERY_REQUIRED` and both files remain unchanged.
 
+| AIMI-BRAIN-80 | MEDIUM / FEED COVERAGE OBSERVABILITY | `server/agentFeedPoller.ts` `AgentFeedPollState` | Durable poller state recorded only cycle-level status/cursor. After restart, operators could not identify per-feed last success/failure, ingestion counts or stock symbols attempted; a healthy cycle could hide a persistently failing individual feed. | Persist backward-compatible per-feed attempt/success/failure timestamps, status, ingestion counters and stock-symbol attempt count in the existing checkpoint state; preserve existing round-robin cursor and old schemaVersion 1 states. | Restart hydration retains feed telemetry; isolated feed failures are visible independently; partial ingestion is not marked successful; existing v1 state without telemetry remains valid.
+
 ### Scope exclusions retained during reconciliation
 
 - AIMI-BRAIN-51 (Fundamental freshness) remains deferred with the user's Fundamentals module.
