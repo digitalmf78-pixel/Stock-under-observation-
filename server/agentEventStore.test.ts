@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createAgentEventStore, type AgentEventInput } from './agentEventStore.ts';
+import { createAgentEventStore, type AgentEventInput, type AgentEventRecord } from './agentEventStore.ts';
 
 function event(overrides: Partial<AgentEventInput> = {}): AgentEventInput {
   return {
@@ -211,11 +211,11 @@ test('event store recovers expired worker leases after restart', async () => {
 
 test('independent event-store clients rely on one atomic SQL lease claimant', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-multi-client-'));
-  let sqlEvents: ReturnType<typeof event>[] = [];
+  let sqlEvents: AgentEventRecord[] = [];
   let claimTail = Promise.resolve();
   const sqlPort = {
     async listEvents() { return structuredClone(sqlEvents); },
-    async upsertEvents(records: ReadonlyArray<ReturnType<typeof event>>) {
+    async upsertEvents(records: ReadonlyArray<AgentEventRecord>) {
       const byId = new Map(sqlEvents.map((item) => [item.eventId, item]));
       for (const record of records) byId.set(record.eventId, structuredClone(record));
       sqlEvents = Array.from(byId.values());
@@ -228,8 +228,8 @@ test('independent event-store clients rely on one atomic SQL lease claimant', as
       await previous;
       try {
         const nowMs = Date.parse(params.nowUtc);
-        const claimed: ReturnType<typeof event>[] = [];
-        const updated: ReturnType<typeof event>[] = [];
+        const claimed: AgentEventRecord[] = [];
+        const updated: AgentEventRecord[] = [];
         for (const current of sqlEvents) {
           const pending = current.status === 'PENDING' &&
             (!current.nextAttemptAtUtc || Date.parse(current.nextAttemptAtUtc) <= nowMs);
