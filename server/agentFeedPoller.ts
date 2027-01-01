@@ -456,7 +456,7 @@ export async function getDefaultAgentFeedPollerStatus(): Promise<AgentFeedPoller
 }
 
 export interface AgentFeedScheduler {
-  stop(): void;
+  stop(): Promise<void>;
   runNow(): Promise<AgentFeedPollCycleResult | null>;
 }
 
@@ -495,10 +495,12 @@ export function startAgentFeedScheduler(options: {
   timer.unref?.();
 
   return {
-    stop() {
+    async stop() {
       stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      // Prevent new ticks, then drain the currently executing cycle before shutdown.
+      await tickInFlight?.catch(() => undefined);
     },
     runNow: tick,
   };
