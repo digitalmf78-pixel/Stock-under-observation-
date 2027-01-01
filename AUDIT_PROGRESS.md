@@ -5985,3 +5985,9 @@ This section supersedes older status statements where they conflict with the cur
 
 
 - Casebook merge overflow regression added in `a59fde1`: 300 unique local+SQL refs assert the newest 250 survive in chronological order and `evidenceTruncated=true`. This test is added but has not yet been executed.
+
+
+- Radar Logbook as-of remediation:
+  - `76f2955` bounds each campaign's price history to `windowEndDate` before lifecycle, P&L and shadow-exit calculations.
+  - `e0d0e61` adds a regression test proving extreme future bars do not change the historical Logbook row.
+- This is source/test coverage only; no local test runner or CI result has been observed yet.
