@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadRadarLogbookDesk } from './brainDepartments.ts';
+import { loadRadarLogbookDesk, loadStrategyDiscoveryDesk } from './brainDepartments.ts';
 
 test('desk snapshot loader treats a missing snapshot as a normal first-run state', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-desk-missing-'));
@@ -71,6 +71,34 @@ test('desk loader rejects malformed nested fields and recovers a validated backu
     const recovered = loadRadarLogbookDesk(dir);
     assert.equal(recovered?.lastProcessedSessionDate, '2026-12-30');
     assert.equal(recovered?.rollingHistory[0]?.triggeredCount, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('strategy desk loader accepts legacy snapshots without optional rulesVersion', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-strategy-legacy-'));
+  const filePath = path.join(dir, 'strategy_discovery_desk.json');
+  const legacy = {
+    department: 'strategyDiscoveryDesk',
+    lastProcessedSessionDate: '2026-12-30',
+    lastUpdatedUtc: '2026-12-30T12:00:00.000Z',
+    sessionsProcessed: 12,
+    activated: false,
+    activationReasons: [],
+    marketRegime: 'NEUTRAL',
+    primarySetupSignalCount: 4,
+    primaryFailureRatePct: null,
+    proposedStrategies: [],
+    findings: ['Legacy snapshot without rulesVersion'],
+    rollingHistory: [],
+  };
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(legacy), 'utf8');
+    const loaded = loadStrategyDiscoveryDesk(dir);
+    assert.equal(loaded?.lastProcessedSessionDate, '2026-12-30');
+    assert.equal(loaded?.rulesVersion, undefined);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
