@@ -208,3 +208,79 @@ test('event store recovers expired worker leases after restart', async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('independent event-store clients rely on one atomic SQL lease claimant', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-multi-client-'));
+  let sqlEvents: ReturnType<typeof event>[] = [];
+  let claimTail = Promise.resolve();
+  const sqlPort = {
+    async listEvents() { return structuredClone(sqlEvents); },
+    async upsertEvents(records: ReadonlyArray<ReturnType<typeof event>>) {
+      const byId = new Map(sqlEvents.map((item) => [item.eventId, item]));
+      for (const record of records) byId.set(record.eventId, structuredClone(record));
+      sqlEvents = Array.from(byId.values());
+      return records.length;
+    },
+    async claimEvents(params: { workerId: string; nowUtc: string; leaseMs: number; limit: number; maxAttempts: number }) {
+      let release!: () => void;
+      const previous = claimTail;
+      claimTail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
+        const nowMs = Date.parse(params.nowUtc);
+        const claimed: ReturnType<typeof event>[] = [];
+        const updated: ReturnType<typeof event>[] = [];
+        for (const current of sqlEvents) {
+          const pending = current.status === 'PENDING' &&
+            (!current.nextAttemptAtUtc || Date.parse(current.nextAttemptAtUtc) <= nowMs);
+          const expired = current.status === 'PROCESSING' && Boolean(current.leaseExpiresAtUtc) &&
+            Date.parse(current.leaseExpiresAtUtc as string) <= nowMs;
+          if ((!pending && !expired) || claimed.length >= params.limit) continue;
+          const next = {
+            ...current, status: 'PROCESSING' as const, attemptCount: current.attemptCount + 1,
+            leaseOwner: params.workerId, leaseExpiresAtUtc: new Date(nowMs + params.leaseMs).toISOString(),
+            nextAttemptAtUtc: null,
+          };
+          sqlEvents = sqlEvents.map((item) => item.eventId === current.eventId ? next : item);
+          claimed.push(structuredClone(next));
+          updated.push(structuredClone(next));
+        }
+        return { claimed, updated };
+      } finally {
+        release();
+      }
+    },
+  };
+  try {
+    const first = createAgentEventStore({ storePath: path.join(dir, 'worker-one.json'), sqlStore: sqlPort });
+    const second = createAgentEventStore({ storePath: path.join(dir, 'worker-two.json'), sqlStore: sqlPort });
+    await first.ingest(event());
+    const [a, b] = await Promise.all([
+      first.claimPending('worker-one'),
+      second.claimPending('worker-two'),
+    ]);
+    assert.equal(a.length + b.length, 1);
+    assert.equal(sqlEvents[0]?.status, 'PROCESSING');
+    assert.equal(sqlEvents[0]?.leaseOwner, a[0]?.leaseOwner ?? b[0]?.leaseOwner);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SQL-backed event store refuses local lease claims without atomic claim support', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-event-no-atomic-claim-'));
+  try {
+    const sqlPort = {
+      async listEvents() { return []; },
+      async upsertEvents() { return 0; },
+    };
+    const store = createAgentEventStore({ storePath: path.join(dir, 'events.json'), sqlStore: sqlPort });
+    await store.ingest(event());
+    await assert.rejects(
+      store.claimPending('worker-one'),
+      /Atomic SQL event claim unavailable/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
