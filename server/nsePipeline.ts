@@ -7948,6 +7948,18 @@ export class NsePipelineEngine {
     return { latestDate: this.latestSessionDate, total: rows.length, rows };
   }
 
+  /**
+   * Returns an already-loaded Scanner snapshot without invoking ensureLoaded().
+   * AI Brain must never initialize or rebuild Scanner as a side effect of reading it.
+   */
+  public getLoadedScreenerSnapshot(): { latestSessionDate: string; rows: ReadonlyArray<ScreenerRow> } | null {
+    if (!this.initialized) return null;
+    return {
+      latestSessionDate: this.latestSessionDate,
+      rows: this.screenerRows,
+    };
+  }
+
   public getAllSymbols(): string[] {
     this.ensureLoaded();
     return this.screenerRows.map((r) => r.symbol);
