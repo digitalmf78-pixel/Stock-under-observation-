@@ -6045,3 +6045,6 @@ This section supersedes older status statements where they conflict with the cur
 
 
 - Strict desk-validator call-site correction (AIMI-BRAIN-69 follow-up, 2027-01-01): final source review found five desk update paths still called `readDeskJson` without the newly required validator argument. Updated all five paths (Radar, Institutional, Volatility, Sector Watch, Strategy Discovery) to pass their matching validator. This closes a source-level compile defect introduced by the validator remediation. No tests, typecheck, lint, build or CI have been run; the branch remains unverified.
+
+
+- Additional consolidated audit findings (2027-01-01): AIMI-BRAIN-82 records missing per-desk failure isolation in the coordinator; AIMI-BRAIN-83 records startup/admin-only schedule catch-up plus process-local overlap protection (durable external scheduling remains approval-gated); AIMI-BRAIN-84 records sequential eight-store SQL hydration and the need to establish dependencies before safe parallelization. These are confirmed source findings, not remediated. No tests or CI have been run.
