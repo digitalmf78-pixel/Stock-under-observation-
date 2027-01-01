@@ -479,3 +479,44 @@ describe('Step 3: Operational Health, Missed-Run Catch-Up & Throttled Ops Alerts
     assert.equal(workflow.includes('08:00 IST = 02:30 UTC'), true);
   });
 });
+
+
+  it('retries failed and unconfigured ops alerts after bounded backoff without starting success throttle', async () => {
+    let clockMs = 2_000_000;
+    let configured = false;
+    let sendCount = 0;
+    const emitter = createAgentOpsAlertEmitter({
+      throttleMs: 60 * 60_000,
+      retryBackoffMs: 30_000,
+      now: () => clockMs,
+      getEnv: () => configured ? ({ token: 'token', chatId: 'chat' }) : ({ token: '', chatId: '' }),
+      sender: async () => {
+        sendCount += 1;
+        return sendCount > 1;
+      },
+      logger: { warn: () => undefined },
+    });
+    const payload = {
+      worker: 'feedPoller',
+      kind: 'WORKER_UNAVAILABLE' as const,
+      reasonCode: 'CYCLE_UNAVAILABLE',
+      summary: 'feed unavailable',
+    };
+
+    const unconfigured = await emitter.emitAlert(payload);
+    assert.equal(unconfigured.skippedReason, 'UNCONFIGURED');
+    assert.equal((await emitter.emitAlert(payload)).skippedReason, 'RETRY_BACKOFF');
+    configured = true;
+    clockMs += 30_001;
+
+    const failed = await emitter.emitAlert(payload);
+    assert.equal(failed.skippedReason, 'SEND_FAILED');
+    assert.equal(sendCount, 1);
+    assert.equal((await emitter.emitAlert(payload)).skippedReason, 'RETRY_BACKOFF');
+
+    clockMs += 30_001;
+    const retried = await emitter.emitAlert(payload);
+    assert.equal(retried.sent, true);
+    assert.equal(sendCount, 2);
+    assert.equal((await emitter.emitAlert(payload)).skippedReason, 'THROTTLED');
+  });
