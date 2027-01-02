@@ -26,6 +26,8 @@ import {
   type HistoryBarWithIndicators,
 } from '../utils/bhavcopyChartData';
 
+import { captureChartViewport, restoreChartViewport, chartGestureOptions } from '../utils/chartViewport';
+
 export type { CandlestickPriceLevels } from '../utils/bhavcopyChartData';
 
 interface ChartZoneBandProp {
@@ -82,6 +84,13 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   const [wheelZoomEnabled, setWheelZoomEnabled] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [hoveredMeta, setHoveredMeta] = useState<ChartSessionMeta | null>(null);
+
+  const viewport = useRef<ReturnType<typeof captureChartViewport>>(null);
+  const gestures = useRef(chartGestureOptions(false));
+  useEffect(() => {
+    gestures.current = chartGestureOptions(wheelZoomEnabled);
+    chartRef.current?.applyOptions(gestures.current);
+  }, [wheelZoomEnabled]);
 
   const dataset = useMemo(() => buildBhavcopyCandlestickDataset(history), [history]);
   const normalizedLevels = useMemo(() => normalizeCandlestickLevels(levels), [levels]);
@@ -162,17 +171,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         rightOffset: 6,
         barSpacing: dataset.candles.length <= 45 ? 12 : 8,
       },
-      handleScroll: {
-        mouseWheel: true,
-        pressedMouseMove: true,
-        horzTouchDrag: true,
-        vertTouchDrag: true,
-      },
-      handleScale: {
-        axisPressedMouseMove: true,
-        mouseWheel: true,
-        pinch: true,
-      },
+      ...gestures.current,
     });
 
     chartRef.current = chart;
@@ -450,7 +449,9 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       }
     }
 
-    chart.timeScale().fitContent();
+    const range = restoreChartViewport(viewport.current, symbol, dataset.candles);
+    if (range) chart.timeScale().setVisibleLogicalRange(range);
+    else chart.timeScale().fitContent();
 
     const handleCrosshairMove = (param: MouseEventParams<Time>) => {
       if (disposed) return;
@@ -487,6 +488,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
     window.addEventListener('resize', resizeChart);
 
     return () => {
+      viewport.current = captureChartViewport(symbol, dataset.candles, chart.timeScale().getVisibleLogicalRange());
       disposed = true;
       window.removeEventListener('resize', resizeChart);
       observer?.disconnect();
@@ -496,7 +498,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       chartRef.current = null;
       chart.remove();
     };
-  }, [dataset, height, isExpanded, showLevels, showEmas, showVolume, normalizedLevels, support, resistance, supportZone, resistanceZone]);
+  }, [symbol, dataset, height, isExpanded, showLevels, showEmas, showVolume, normalizedLevels, support, resistance, supportZone, resistanceZone]);
 
   useEffect(() => {
     if (!containerRef.current || !chartRef.current) return;
@@ -509,28 +511,10 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
           width: Math.max(280, nextWidth),
           ...(nextHeight > 0 ? { height: Math.max(320, nextHeight) } : {}),
         });
-        chartRef.current.timeScale().fitContent();
       }
     }, 60);
     return () => clearTimeout(timer);
   }, [isExpanded]);
-
-  useEffect(() => {
-    if (!chartRef.current) return;
-    chartRef.current.applyOptions({
-      handleScroll: {
-        mouseWheel: wheelZoomEnabled,
-        pressedMouseMove: true,
-        horzTouchDrag: true,
-        vertTouchDrag: false,
-      },
-      handleScale: {
-        axisPressedMouseMove: true,
-        mouseWheel: wheelZoomEnabled,
-        pinch: wheelZoomEnabled,
-      },
-    });
-  }, [wheelZoomEnabled]);
 
   const zoomTimeScale = (factor: number) => {
     const ts = chartRef.current?.timeScale();

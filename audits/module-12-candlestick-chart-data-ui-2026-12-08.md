@@ -49,3 +49,11 @@ The chart readout derived daily change from the preceding plotted candle. Its fi
 A current live quote could also extend EMA21, EMA44 and other averages from an older EOD bar across a missing NSE session. The provisional candle now uses the quote's previous close when supplied. Only the immediately preceding NSE session can supply a fallback close or seed live moving averages. Fresh quoted OHLC remains visible across a gap.
 
 Two regression cases failed on the original code. After correction the chart, quote-freshness and provisional-candle suites passed all 49 tests, including the Friday-to-Monday case. Published Google AI Studio verification is pending.
+
+## 2 January 2027 — chart range and gesture controls
+
+Changing overlays, expanding the chart or refreshing the candle data recreated the chart and fitted all sessions. The delayed expand handler fitted the chart a second time. A rebuilt chart also hard-coded wheel and pinch on even when the control showed Off. Both Stock Detail and the institutional inline chart use this component.
+
+The component now saves the visible logical range with its symbol and a dated anchor before disposal. The same stock restores its range across a rebuild. A view at the latest candle follows appended data, while a panned view keeps its historical anchor across backfill. A different symbol, a missing anchor or a full-history view fits the available data. New chart instances inherit the current gesture settings.
+
+The viewport, chart data and provisional candle suites passed 44 tests on the branch. The 160-bar fixture exercises a 22-session preset, a new bar, historical backfill, a symbol change and unavailable history. Deployed Google AI Studio interaction remains unverified.
