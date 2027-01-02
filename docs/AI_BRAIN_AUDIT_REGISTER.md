@@ -327,3 +327,51 @@ Coordinator still runs the five desks sequentially without per-desk exception is
 - **Required fix:** Track each feed's actual attempted state independently from its batch result. Do not advance success timestamps or mark SUCCESS/PARTIAL unless the feed was actually fetched and ingestion completed; represent NOT_ATTEMPTED/UNAVAILABLE explicitly or retain the previous attempt status without fabricating a new attempt. Distinguish Scanner-not-loaded from a genuinely empty eligible symbol universe. Preserve backward compatibility for persisted schemaVersion 1 telemetry.
 - **Regression test:** Cover (1) Scanner adapter unavailable/empty symbols, (2) `loadScannerSymbols()` rejection, (3) announcement fetch succeeds while macro fetch is never attempted due to precondition failure, and (4) stock-news batch size zero attempted. Assert no false lastSuccessAtUtc and no SUCCESS status for unattempted feeds; verify successful feeds still update independently.
 - **Status:** Confirmed by source inspection on 2027-01-01. Not yet remediated; no tests/typecheck/lint/build/exact-head CI run.
+
+### AIMI-BRAIN-98 — HIGH — Brain Brief SQL hydration can leave desk sidecars partially restored
+- **Affected code:** `server/brainCoordinator.ts` `restoreBrainBriefToDisk()` and `hydrateBrainBriefFromSql()`.
+- **Root cause:** `restoreBrainBriefToDisk()` writes `brain_brief.json` first, then writes the five department sidecars sequentially. If a sidecar write fails after the brief file succeeds, a later hydration compares only the brief's freshness. Because the local brief now matches SQL, the retry can return `IN_SYNC` without checking or repairing the incomplete sidecar set.
+- **Impact:** SQL hydration can appear complete while one or more department files remain missing or stale. Later strict desk readers may fail with `RECOVERY_REQUIRED` or the UI may omit department data despite a valid SQL brief.
+- **Required fix:** Make department-sidecar restoration retryable and completeness-aware. A matching brief must not short-circuit hydration while any expected non-null sidecar is missing, stale, or invalid. Preserve existing backups and do not mark hydration complete until the full set is reconciled.
+- **Regression test:** Inject a write failure after the brief file and at least one desk file have been written; retry hydration and assert all five SQL department snapshots are restored. Also assert a matching local brief with a missing sidecar does not return `IN_SYNC`.
+- **Status:** Confirmed by source inspection on 2027-01-02. Not remediated; no tests or CI run.
+
+### AIMI-BRAIN-99 — MEDIUM — Explicit SQL null desk snapshots can be replaced by stale local sidecars
+- **Affected code:** `server/brainCoordinator.ts` `restoreBrainBriefToDisk()` and `loadCachedBrainBrief()`.
+- **Root cause:** SQL restoration writes a sidecar only when the department value is non-null; it does not clear or invalidate an existing local sidecar when SQL explicitly stores that department as `null`. The cache loader then falls back to the local sidecar whenever the embedded department snapshot is null or invalid.
+- **Impact:** A stale department snapshot from an earlier run can be resurrected into a newer SQL-backed Brain Brief even though SQL explicitly says that department has no snapshot.
+- **Required fix:** Treat an explicit null department in a validated SQL brief as authoritative. Clear/quarantine the stale sidecar or prevent fallback when the department key is explicitly present with null. Keep any intended fallback for genuinely absent legacy fields separate.
+- **Regression test:** Seed a valid stale sidecar, hydrate a SQL brief with that department explicitly null, then assert `loadCachedBrainBrief()` returns null for that department. Also test legacy briefs where the department key is absent.
+- **Status:** Confirmed by source inspection on 2027-01-02. Not remediated; no tests or CI run.
+
+### AIMI-BRAIN-100 — HIGH — Brain Brief cache/SQL validation is weaker than the strict desk snapshot validators
+- **Affected code:** `server/brainCoordinator.ts` `isValidCachedDeskSnapshot()`, `isValidBrainBriefSqlPayload()`, `loadCachedBrainBrief()`, and `restoreBrainBriefToDisk()`; compare `server/brainDepartments.ts` strict per-desk validators.
+- **Root cause:** The coordinator has a separate shallow desk validator that checks only selected top-level fields. It does not enforce the full nested rolling-history and optional-field contracts implemented by the strict Radar, Institutional, Volatility, Sector Watch, and Strategy Discovery validators. SQL Brain Brief validation and restore use this weaker validator.
+- **Impact:** Malformed nested desk state can be accepted as valid inside a Brain Brief or SQL payload and written back to a sidecar, only to be rejected later by the strict desk loader. Some malformed cached values can also be returned to UI consumers.
+- **Required fix:** Use one canonical schema-validation contract for embedded Brain Brief desks, SQL payloads, and standalone desk files. Preserve compatibility for valid legacy snapshots where optional fields are absent; validate every supplied nested field.
+- **Regression test:** Exercise malformed rolling-history rows and optional nested metrics for all five desks through both local Brain Brief loading and SQL hydration. Assert malformed values are rejected/recovered from a valid backup and valid legacy omissions remain accepted.
+- **Status:** Confirmed by source inspection on 2027-01-02. Not remediated; no tests or CI run.
+
+### AIMI-BRAIN-101 — MEDIUM — Pattern Memory ingest silently treats a corrupt required T1/T2 source as an empty dataset
+- **Affected code:** `server/patternMemoryShadow.ts` `buildResolvedPatternMemoryFromDiskReadOnly()`; `server.ts` POST `/api/brain/pattern-memory/ingest`.
+- **Root cause:** The required `t1_t2_daily_snapshots.json` source is read with `readJsonSafe()` using an empty-object fallback, without schema validation or `throwOnCorruptWithoutBackup`. If the file exists but is corrupt/unrecoverable, the builder sees no snapshots and returns zero candidates; the route still responds with `ok: true` and an ordinary zero-ingest result.
+- **Impact:** Historical Pattern Memory coverage can silently disappear from an ingest run and be reported as a successful empty result. Operators cannot distinguish a genuinely empty first-run source from corrupted persisted Scanner evidence.
+- **Required fix:** Validate the required snapshot schema and distinguish a missing first-run file from corrupt/unrecoverable existing state. Return an explicit unavailable/error or partial-coverage result for corruption. Optional enrichment caches may remain optional, but their unavailable coverage must not be represented as verified absence.
+- **Regression test:** Test missing source, valid backup recovery, malformed primary with valid backup, and corrupt primary plus corrupt backup. The last case must not return a successful empty ingest.
+- **Status:** Confirmed by source inspection on 2027-01-02. Not remediated; no tests or CI run.
+
+### AIMI-BRAIN-102 — HIGH — AI Advisor can overwrite historical Spike Casebook evidence after corruption
+- **Affected code:** `server/spikeCasebook.ts` `loadPersistedSpikeCasebook()` and `loadOrBuildSpikeCasebook()`; caller in `server/aiAdvisorAgent.ts` `gatherScannerContextPayload()`.
+- **Root cause:** The persisted casebook reader uses an empty-store fallback without `throwOnCorruptWithoutBackup`. When an existing primary/backup pair is unrecoverable or the store fails schema validation, the builder treats the history as empty, rebuilds only the current shortlist, and writes the new store with `preserveBackup: false`.
+- **Impact:** Historical spike analogs for symbols outside the current shortlist can be lost after a corruption event. AI Advisor then receives a reduced historical analogue set without any recovery warning.
+- **Required fix:** Treat truly missing state as first-run, but fail closed when an existing casebook cannot be recovered from a valid backup. Preserve the last known-good backup and never replace unrecoverable historical state with a shortlist-only rebuild.
+- **Regression test:** Verify valid backup recovery; verify corrupt or schema-invalid primary plus backup causes a recovery-required error and leaves both files unchanged; verify a genuinely missing file still supports first-run initialization.
+- **Status:** Confirmed by source inspection on 2027-01-02. Not remediated; no tests or CI run.
+
+### AIMI-BRAIN-103 — MEDIUM — AI Advisor drops episodic-memory persistence failure status
+- **Affected code:** `server/agentMemoryStore.ts` `updateMemoryFromLogbook()`; `server/aiAdvisorAgent.ts` `gatherScannerContextPayload()` and `buildZeroFabricationContext()`.
+- **Root cause:** `updateMemoryFromLogbook()` correctly returns `persistenceStatus: 'NOT_PERSISTED'` and a sanitized error when saving fails, but the AI Advisor passes the returned memory into its context without checking that status. `buildZeroFabricationContext()` omits persistence status/error from its returned context.
+- **Impact:** The current response can present newly computed episodic memory as if it were durably saved. After restart, the lessons/statistics may be absent, with no visible indication that persistence failed.
+- **Required fix:** Preserve the computed in-memory context but propagate a clear persistence-degraded status through the Advisor result/diagnostics (with sanitized error text), or otherwise fail the persistence-dependent operation explicitly. Do not claim the memory was saved when it was not.
+- **Regression test:** Inject a memory write failure through the Advisor context path and assert the returned result exposes `NOT_PERSISTED` and a sanitized error; assert successful writes expose `PERSISTED`.
+- **Status:** Confirmed by source inspection on 2027-01-02. Not remediated; no tests or CI run.
