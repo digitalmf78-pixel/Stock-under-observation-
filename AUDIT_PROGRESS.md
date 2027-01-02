@@ -6115,3 +6115,18 @@ This section supersedes older status statements where they conflict with the cur
 
 
 **AIMI-BRAIN-88 Casebook write-path guard confirmed (2027-01-01):** `server/agentEventCasebook.ts` `attachPriceContext()` calls `nsePipeline.getLatestSessionRefIso()` when a prior price context has an as-of session date and the incoming context omits that date or is older. The Price Context Refresh worker reaches this method after evaluating evidence. Therefore making `agentPriceContextProvider` read-only alone is insufficient: the Casebook attachment chronology guard can still initialize Scanner. Added this exact call-site and a no-ensure-load regression case to AIMI-BRAIN-88. No code fix or tests executed.
+
+## AI Brain audit continuation — 2027-01-02 (stores/cache/recovery and branch reconciliation)
+
+- Completed a source-level pass over episodic memory, Brain Brief cache/hydration, five desk snapshot validators, Pattern Memory disk ingestion, Spike Casebook persistence, event/casebook/forecast stores, worker checkpoint hydration, and the AI Advisor call-sites.
+- Newly confirmed and recorded in `docs/AI_BRAIN_AUDIT_REGISTER.md`:
+  - **AIMI-BRAIN-98:** Brain Brief SQL hydration can write the brief but leave department sidecars partially restored; a retry may incorrectly return IN_SYNC without repairing missing sidecars.
+  - **AIMI-BRAIN-99:** Explicit SQL null department snapshots do not clear stale local sidecars; cache fallback can resurrect old desk data.
+  - **AIMI-BRAIN-100:** Brain Brief local/SQL validation uses a weaker embedded-desk validator than the strict standalone desk validators, allowing malformed nested desk state through.
+  - **AIMI-BRAIN-101:** Pattern Memory ingest treats an unrecoverable required T1/T2 snapshot file as an empty dataset and can return `ok: true` with zero candidates.
+  - **AIMI-BRAIN-102:** AI Advisor Spike Casebook loading can treat unrecoverable historical state as empty and overwrite it with a current-shortlist-only rebuild.
+  - **AIMI-BRAIN-103:** AI Advisor does not propagate episodic-memory `NOT_PERSISTED` status even though the store helper detects and returns it.
+- No source-code remediation was performed in this pass. No tests, typecheck, lint, build, or exact-head CI were run. All six findings remain OPEN.
+- Current audit branch head before this documentation update was `cbf920691e0d2342c1b5b212cba78d5eb0b83f1b`; documentation-only register commit: `96be7f87c4a8207076916ca5bcd105982609e861`.
+- **Branch divergence rechecked on 2027-01-02:** audit branch was 137 commits ahead and 15 behind `main` (main head `b0d721120dfad0830cc70db7b3df5d44c19cab7f)); merge base `58000e065f53a093f83853ee512e288895616f52`. Do not rebase/merge blindly. Main-only changes include live/runtime data snapshots and source differences in `server/agentForecastLifecycleWorker.ts`, `server/agentOpsAlert.ts`, `server/workerCheckpointSql.ts`, and `server/t1T2ReportStore.ts`. Preserve the audit branch's graceful scheduler drain and failed-send retry-backoff work while explicitly reviewing the main-only checkpoint-alert and T1/T2 validation changes before any reconciliation.
+- The AI Brain audit is not complete. Continue the final cross-module call-site/dependency reconciliation, then reconcile the master register and only after the full audit present one consolidated remediation plan. Scanner scoring, thresholds, selection rules, and T1/T2 classification must remain unchanged; no feature additions.
