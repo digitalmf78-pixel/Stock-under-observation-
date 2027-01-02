@@ -1,7 +1,7 @@
 import type { RadarSizingContext } from '../utils/riskCalculatorPrefill';
 import { defaultPaperShares } from '../utils/paperSizing';
 import { deliveryWindowText } from '../utils/screenerDisplay';
-import { radarBatches } from '../utils/radarBatches';
+import { readRadarQuoteBatches } from '../utils/radarBatches';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -102,7 +102,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   const [riskPct, setRiskPct] = useState<number>(1.0);
 
   // Live Quotes & Expandable News state
-  const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveStockQuote>>({});
+  const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveStockQuote | undefined>>({});
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveCheckedAt, setLiveCheckedAt] = useState<string | null>(null);
   const [, refreshQuoteClock] = React.useReducer(value => value + 1, 0);
@@ -187,35 +187,36 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
 
   const handleCheckLiveQuotes = async () => {
     const request = generation.current;
-    const batches = radarBatches(filteredItems.map(item => item.symbol));
-    if (!batches.length) return;
+    const signal = radarRead.current?.signal;
+    if (!signal || signal.aborted || !filteredItems.length) return;
     setLiveLoading(true);
     setLiveCheckedAt(null);
     setLiveQuotes({});
     try {
-      for (const symbols of batches) {
+      const failure = await readRadarQuoteBatches(filteredItems.map(item => item.symbol), async symbols => {
         const res = await authFetch('/api/stocks/live-quotes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ symbols, refresh: false }),
+          signal,
         });
-        const { quotes } = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);
-        if (request !== generation.current) return;
-        if (!quotes || symbols.some(symbol => !quotes[symbol])) throw new Error('Incomplete quote response');
+        return (await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res)).quotes;
+      }, quotes => {
         setLiveQuotes(prev => ({ ...prev, ...quotes }));
         const livePriceSnap: Record<string, number> = {};
         const checkedAt = new Date();
         const marketOpen = getIndianMarketSessionInfo(checkedAt).isOpen;
-        for (const qSym of symbols) {
-          const qObj = quotes[qSym];
-          if (marketOpen && radarQuoteTime(qObj, qSym, checkedAt) &&
+        for (const [qSym, qObj] of Object.entries(quotes)) {
+          if (qObj && marketOpen && radarQuoteTime(qObj, qSym, checkedAt) &&
               typeof qObj.livePrice === 'number' && Number.isFinite(qObj.livePrice) && qObj.livePrice > 0) {
             livePriceSnap[qSym] = qObj.livePrice;
           }
         }
         evaluatePriceAlerts(livePriceSnap);
-      }
+      }, signal);
+      if (signal.aborted || request !== generation.current) return;
       setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' }));
+      if (failure) throw new Error(failure);
     } catch (err) {
       if (request !== generation.current) return;
       setActionNotice({ text: (err as Error).message || 'Live quote check failed', isError: true });
@@ -978,7 +979,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               {liveCheckedAt && (
                 <>
                   <span>·</span>
-                  <span className="text-emerald-700 font-medium">
+                  <span className="text-slate-600 font-medium">
                     {ui.liveUpdatedLabel} {liveCheckedAt} IST
                   </span>
                 </>
@@ -1420,7 +1421,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           ? `${item.changePct >= 0 ? '+' : ''}${item.changePct.toFixed(2)}%`
                           : 'N/A'}
                       </div>
-                      {received && !quoteTime && (
+                      {Object.hasOwn(liveQuotes, item.symbol) && (!quoteTime || (session.isOpen && livePrice === null)) && (
                         <div className="text-[11px] text-slate-500">Current quote unavailable · EOD shown</div>
                       )}
                       {livePrice !== null && (
