@@ -6140,3 +6140,13 @@ This section supersedes older status statements where they conflict with the cur
 
 - **AIMI-BRAIN-104 added (2027-01-02):** Worker checkpoint hydration compares only freshness counters/timestamps. If SQL and local state have equal freshness but different nested content (feed telemetry, retry queues, unresolved symbols, error/result metadata or cursor data), it returns local state as `IN_SYNC` without comparing content. Required remediation: canonical state comparison or explicit conflict/degraded status. Regression matrix must cover all four worker checkpoint types. No tests/CI run.
 - Documentation-only audit register commit: `84669b9abc3ab58b0a2d27d92cddb88c0b5e91cc`. AI Brain audit remains OPEN; no source fixes or test runs.
+
+## Final cross-module reconciliation checkpoint — 2027-01-02
+
+- Reconciled the new Brain Brief/cache, Pattern Memory, Spike Casebook, episodic-memory, and worker-checkpoint findings against the existing register and relevant callers. New IDs are AIMI-BRAIN-98 through AIMI-BRAIN-104; no duplicate ID was found.
+- Cross-call-site review confirms the Pattern Memory ingest route, AI Advisor Casebook/memory path, Brain Brief SQL hydration path, and all four SQL-backed worker checkpoint comparators are included in the audit scope.
+- Reviewed main-only source differences without merging: preserve the audit branch's graceful lifecycle-worker shutdown drain and alert retry-backoff; retain/reconcile main's SQL error-cause sanitization and consecutive-failure alert threshold; preserve main's strict T1/T2 snapshot/date validation without allowing Brain to recalculate or write Scanner-owned T1/T2 evidence.
+- Confirmed `.github/workflows/brain-watch.yml` is absent on the audit branch but still active on main. Do not restore or merge it: its scheduled job commits runtime Brain JSON to the default branch, which conflicts with the user's source-only GitHub workflow. Runtime Brain JSON updates on main are data, not source changes; do not blindly replay them into the audit branch.
+- Exact-head CI/status check for the then-current documentation head `81b9d6433ae84f19af5d2852b67834936ef0f396` returned no workflow runs or status checks. No tests/typecheck/lint/build were executed in this audit-only pass.
+- Branch comparison at this checkpoint: 141 commits ahead / 15 behind main; merge base remains `58000e065f53a093f83853ee512e288895616f52`. No rebase, merge, PR merge, deploy, AI Studio sync, or publish performed.
+- **Audit status:** Source inspection and cross-module reconciliation are recorded, but the findings remain OPEN pending consolidated remediation and exact-head regression/CI verification. Do not mark any finding fixed based solely on source presence or an unrun test.
