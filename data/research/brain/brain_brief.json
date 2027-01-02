@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "lastProcessedSessionDate": "2027-01-01",
-  "lastUpdatedUtc": "2027-01-02T05:06:08.110Z",
+  "lastUpdatedUtc": "2027-01-02T13:10:07.332Z",
   "marketRegime": "CAUTION_50_PCT",
   "previousMarketRegime": "CAUTION_50_PCT",
   "regimeShifted": false,
@@ -912,9 +912,9 @@
     "affectsSlFloor": false,
     "asOfDate": "2027-01-01",
     "sentimentSummary": {
-      "rawCount": 32,
+      "rawCount": 40,
       "dedupedCount": 31,
-      "excludedPitCount": 1,
+      "excludedPitCount": 9,
       "noiseCount": 0,
       "materialCount": 31,
       "warningsCount": 0
@@ -2879,7 +2879,7 @@
     "autoPromoteBlocked": true,
     "confidenceCapPct": 50,
     "asOfDate": "2027-01-01",
-    "evaluatedAtUtc": "2027-01-02T05:06:08.109Z",
+    "evaluatedAtUtc": "2027-01-02T13:10:07.332Z",
     "thresholds": {
       "minClosedTrades": 30,
       "minDistinctSessions": 15,
@@ -3108,7 +3108,7 @@
     "autoPromoteBlocked": true,
     "confidenceCapPct": 50,
     "asOfDate": "2027-01-01",
-    "evaluatedAtUtc": "2027-01-02T05:06:08.109Z",
+    "evaluatedAtUtc": "2027-01-02T13:10:07.332Z",
     "thresholds": {
       "minClosedTrades": 30,
       "minDistinctSessions": 15,
@@ -3331,8 +3331,8 @@
   "forecastContext": {
     "schemaVersion": 1,
     "status": "AVAILABLE",
-    "generatedAtUtc": "2027-01-02T05:06:07.410Z",
-    "asOfCutoffUtc": "2027-01-02T05:06:07.409Z",
+    "generatedAtUtc": "2027-01-02T13:10:06.681Z",
+    "asOfCutoffUtc": "2027-01-02T13:10:06.681Z",
     "requestedSymbols": [
       "ZOTA",
       "APOLLOTYRE",
@@ -5853,7 +5853,7 @@
       "department": "sectorWatchDesk",
       "rankingVersion": 2,
       "lastProcessedSessionDate": "2027-01-01",
-      "lastUpdatedUtc": "2027-01-02T05:06:07.705Z",
+      "lastUpdatedUtc": "2027-01-02T13:10:06.997Z",
       "sessionsProcessed": 10,
       "feedSource": "CLOSING_SNAPSHOT",
       "feedAsOf": "2027-01-01",
