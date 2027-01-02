@@ -39,3 +39,9 @@ The Live EMA tracker and its panel had independent EOD fallbacks. Missing quote 
 The tracker now uses measured share volume for the same series over the 20 market sessions immediately before the quote date. A session already archived for the quote date is excluded. Open-session pacing uses the observation time. A closing snapshot needs a timestamp at or after the regular close for full-session volume confirmation. Missing evidence leaves the volume check at WAIT_VOLUME. A reported zero remains measurable.
 
 Regression coverage includes missing, invalid and zero volume, missing baseline, an expired tick, an incomplete closing snapshot, and the prior-session window. The local dependency set lacked drizzle-orm, so the exact-head GitHub CI is the verification source. Published Studio behaviour remains unverified.
+
+## 2 January 2027 — partial live quote responses
+
+One missing symbol in a quote response previously discarded its entire batch and stopped requests for the remaining Radar rows. The view now retains each matching symbol, marks missing or mismatched quotes as unavailable, and continues to later batches after a request failure. Each affected row shows its EOD fallback. The last-check time identifies the request time. Changing filters or refreshing the Radar cancels outstanding quote work.
+
+The regression fixture requested 101 symbols across three batches, injected a partial response and a failed middle request, and retained both valid quotes, including the last symbol. A second fixture cancelled the first request and verified that no obsolete rows or later requests were published.
