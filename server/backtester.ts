@@ -422,21 +422,13 @@ function computeBasisMetrics(
   const avgRiskRewardRatio =
     avgWinR !== null && avgLossR !== null && avgLossR < 0
       ? Number((avgWinR / Math.abs(avgLossR)).toFixed(2))
-      : avgWinR !== null && lossTrades.length === 0 && closed.length > 0
-        ? Number(avgWinR.toFixed(2))
-        : null;
+      : null;
 
   const expectancyR = avg(closed.map((t) => t.realizedR));
   const grossWinR = winTrades.reduce((s, t) => s + t.realizedR, 0);
   const grossLossR = Math.abs(lossTrades.reduce((s, t) => s + t.realizedR, 0));
   const profitFactor =
-    closed.length === 0
-      ? null
-      : grossLossR > 0
-        ? Number((grossWinR / grossLossR).toFixed(2))
-        : grossWinR > 0
-          ? 9.99
-          : 0;
+    grossLossR > 0 ? Number((grossWinR / grossLossR).toFixed(2)) : null;
 
   return {
     signalBasis,
