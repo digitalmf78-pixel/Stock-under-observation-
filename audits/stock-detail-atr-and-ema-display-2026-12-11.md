@@ -15,3 +15,11 @@ No stock-selection rules, scanner formulas, BUY criteria, thresholds, score weig
 
 ## Verification
 Pending exact-head CI on PR. Google AI Studio runtime verification is pending user sync and visual confirmation.
+
+## 2 January 2027 — stock changes while detail and quote requests are pending
+
+Stock Detail kept the previous summary while loading a new symbol. The quote could complete before the detail, so price presentation, action-plan inputs and the price-alert effect could pair the new price with the previous symbol. The view now matches each response to the selected symbol before combining them. A late callback associated with an earlier visit cannot start a detail reload for that visit. A response with the wrong detail symbol produces an error.
+
+Bot and Gemini reports also validate the response symbol and ignore superseded completions. Stock Detail treats an external refresh as a change in the refresh counter for the current stock. Opening the next stock after a past reload no longer launches both the normal and forced quartet of detail, quote, news and catalyst requests.
+
+A BEL-to-KIMS fixture exercises both response orders. A KIMS quote arriving before KIMS detail produces no price for BEL. KIMS detail arriving first uses its EOD close until its own quote arrives. The quote presentation, latest request and manual refresh suites passed 12 tests. The fixture uses synthetic prices. Deployed Studio navigation remains unverified.

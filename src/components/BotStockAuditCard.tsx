@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -17,6 +17,8 @@ import {
 import type { BotStockAnalysis, CheckGateStatus } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
+import { matchesStockSymbol } from '../utils/stockDetailSelection';
+import { createLatestSymbolLoader } from '../utils/latestSymbolLoader';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface BotStockAuditCardProps {
@@ -55,41 +57,37 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
   externalRefreshSeq = 0,
   onAnalysisLoaded,
 }) => {
-  const [data, setData] = useState<BotStockAnalysis | null>(null);
+  const [response, setData] = useState<BotStockAnalysis | null>(null);
+  const data = matchesStockSymbol(symbol, response?.symbol) ? response : null;
+  const request = useRef(createLatestSymbolLoader<BotStockAnalysis>());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showPiotroski, setShowPiotroski] = useState(false);
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(true);
 
   const loadAnalysis = useCallback(async (sym: string, forceRefresh = false) => {
-    setLoading(true);
-    setError(null);
-    try {
+    await request.current.load(sym, async () => {
       const { url, useAdminAuth } = buildAdminRefreshRequest(
         `/api/bot/stock/${encodeURIComponent(sym)}`,
         forceRefresh
       );
       const fetcher = useAdminAuth ? authFetch : fetch;
-      const res = await fetcher(url);
-      const json = await parseJsonResponseSafe<BotStockAnalysis>(res);
-      setData(json);
-      onAnalysisLoaded?.(json);
-    } catch (err) {
-      setError((err as Error).message || 'Failed to compute v3 Bot analysis');
-      onAnalysisLoaded?.(null);
-    } finally {
-      setLoading(false);
-    }
+      return parseJsonResponseSafe<BotStockAnalysis>(await fetcher(url));
+    }, {
+      onStart: () => { setLoading(true); setError(null); },
+      onSuccess: (value) => { setData(value); onAnalysisLoaded?.(value); },
+      onError: (err) => {
+        setData(null);
+        setError((err instanceof Error && err.message) || 'Failed to compute v3 Bot analysis');
+        onAnalysisLoaded?.(null);
+      },
+      onFinish: () => setLoading(false),
+    });
   }, [onAnalysisLoaded]);
 
   useEffect(() => {
-    void loadAnalysis(symbol, false);
-  }, [symbol, loadAnalysis]);
-
-  useEffect(() => {
-    if (externalRefreshSeq > 0) {
-      void loadAnalysis(symbol, true);
-    }
+    void loadAnalysis(symbol, externalRefreshSeq > 0);
+    return () => request.current.invalidate();
   }, [externalRefreshSeq, symbol, loadAnalysis]);
 
   const verdictTone = (v: BotStockAnalysis['scoring']['verdict']) => {

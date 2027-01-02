@@ -1,3 +1,4 @@
+import { selectStockDetailInputs } from '../src/utils/stockDetailSelection.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { LiveStockQuote } from '../src/types/trading.ts';
@@ -113,4 +114,29 @@ describe('resolveStockQuotePresentation', () => {
     assert.equal(unavailablePayload.displayPrice, 304);
     assert.equal(unavailablePayload.livePriceForActionPlan, null);
   });
+});
+
+
+it('keeps the selected detail and quote paired during either response order', () => {
+  const bel = { summary: { symbol: 'BEL', closePrice: 304 } };
+  const kims = { summary: { symbol: 'KIMS', closePrice: 800 } };
+  const belQuote = makeQuote();
+  const kimsQuote = makeQuote({ symbol: 'KIMS', livePrice: 815 });
+  const now = new Date('2026-12-07T06:00:00Z');
+
+  function priceForSelection(detail: typeof bel, quote: LiveStockQuote) {
+    const current = selectStockDetailInputs(' kims ', detail, quote);
+    if (!current.data) return null;
+    const price = resolveStockQuotePresentation({
+      eodClose: current.data.summary.closePrice, eodDate: '2026-12-04', eodChangePct: null,
+      liveQuote: current.liveQuote, now,
+    });
+    return [current.data.summary.symbol, price.displayPrice, price.livePriceForActionPlan];
+  }
+
+  assert.equal(priceForSelection(bel, belQuote), null);
+  assert.equal(priceForSelection(bel, kimsQuote), null);
+  assert.deepEqual(priceForSelection(kims, belQuote), ['KIMS', 800, null]);
+  assert.deepEqual(priceForSelection(kims, kimsQuote), ['KIMS', 815, 815]);
+  assert.equal(selectStockDetailInputs('', bel, belQuote).data, null);
 });

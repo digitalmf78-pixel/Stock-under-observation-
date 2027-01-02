@@ -1,3 +1,5 @@
+import { matchesStockSymbol } from './stockDetailSelection.ts';
+
 interface SymbolLoadHandlers<T> {
   onStart: () => void;
   onSuccess: (value: T) => void;
@@ -16,8 +18,7 @@ export function createLatestSymbolLoader<T extends { symbol: string }>() {
       try {
         const value = await fetchValue();
         if (request !== sequence) return;
-        if (!value || typeof value.symbol !== 'string' ||
-            !symbol.trim() || value.symbol.trim().toUpperCase() !== symbol.trim().toUpperCase()) {
+        if (!matchesStockSymbol(symbol, value?.symbol)) {
           throw new Error('Response missing or symbol mismatch');
         }
         handlers.onSuccess(value);

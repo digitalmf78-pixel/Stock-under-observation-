@@ -1,6 +1,6 @@
 import { deliveryWindowText } from '../utils/screenerDisplay';
 import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -34,6 +34,7 @@ import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marke
 import { resolveStockQuotePresentation } from '../utils/liveQuoteDisplay';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { matchesStockSymbol, selectStockDetailInputs } from '../utils/stockDetailSelection';
 import { createLatestSymbolLoader } from '../utils/latestSymbolLoader';
 import { computeIntrinsicValuationSnapshot } from '../utils/intrinsicValuation';
 import { StockBacktestCard } from './StockBacktestCard';
@@ -108,7 +109,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   externalRefreshSeq = 0,
 }) => {
   const [searchInput, setSearchInput] = useState(symbol);
-  const [data, setData] = useState<StockDetailData | null>(null);
+  const [detailResponse, setData] = useState<StockDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -119,7 +120,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [useSearchGrounding, setUseSearchGrounding] = useState(true);
   const [geminiLoading, setGeminiLoading] = useState(false);
   const [geminiError, setGeminiError] = useState<string | null>(null);
-  const [geminiReport, setGeminiReport] = useState<GeminiResearchResult | null>(null);
+  const [researchResponse, setGeminiReport] = useState<GeminiResearchResult | null>(null);
+
+  const geminiReport = matchesStockSymbol(symbol, researchResponse?.symbol) ? researchResponse : null;
 
   const [catalystResponse, setCatalystData] = useState<StockCatalystProfile | null>(null);
   const catalystData = catalystResponse?.symbol.trim().toUpperCase() === symbol.trim().toUpperCase() ? catalystResponse : null;
@@ -131,14 +134,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [stockNewsLoading, setStockNewsLoading] = useState(false);
   const [stockNewsError, setStockNewsError] = useState<string | null>(null);
 
-  const [liveQuote, setLiveQuote] = useState<LiveStockQuote | null>(null);
+  const [quoteResponse, setLiveQuote] = useState<LiveStockQuote | null>(null);
+  const { data, liveQuote } = selectStockDetailInputs(symbol, detailResponse, quoteResponse);
   const [liveQuoteLoading, setLiveQuoteLoading] = useState(false);
   const [liveQuoteError, setLiveQuoteError] = useState<string | null>(null);
   const [liveQuoteCheckedAtIso, setLiveQuoteCheckedAtIso] = useState<string | null>(null);
   const [paperSeq, setPaperSeq] = useState(0);
   const [paperBuying, setPaperBuying] = useState(false);
   const [paperNotice, setPaperNotice] = useState<string | null>(null);
-  const [botAnalysis, setBotAnalysis] = useState<BotStockAnalysis | null>(null);
+  const [botResponse, setBotAnalysis] = useState<BotStockAnalysis | null>(null);
+  const botAnalysis = matchesStockSymbol(symbol, botResponse?.symbol) ? botResponse : null;
   const [showBurstTooltip, setShowBurstTooltip] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [alertPanelOpen, setAlertPanelOpen] = useState(false);
@@ -381,6 +386,17 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     evaluatePriceAlerts({ [data.summary.symbol]: activeReferencePrice });
   }, [data, activeReferencePrice]);
 
+  const selection = useMemo(() => ({ symbol, initialRefreshSeq: externalRefreshSeq }), [symbol]);
+  const activeSelection = useRef<typeof selection | null>(null);
+  const researchRequest = useRef(createLatestSymbolLoader<GeminiResearchResult>());
+  useLayoutEffect(() => {
+    activeSelection.current = selection;
+    return () => {
+      activeSelection.current = null;
+      researchRequest.current.invalidate();
+    };
+  }, [selection]);
+
   const quoteRequest = useRef(0);
   const stockRequest = useRef(0);
   const catalystRequest = useRef(createLatestSymbolLoader<StockCatalystProfile>());
@@ -405,7 +421,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       }
       const json = await parseOptionalJsonSafe<LiveStockQuote>(res);
       if (request !== quoteRequest.current) return;
-      if (!json || json.symbol?.toUpperCase() !== sym.toUpperCase()) {
+      if (!json || !matchesStockSymbol(sym, json.symbol)) {
         setLiveQuote(null);
         setLiveQuoteError('Quote missing or symbol mismatch');
         return;
@@ -465,28 +481,31 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   }, []);
 
   const loadStock = useCallback(async (sym: string, signal?: AbortSignal) => {
+    if (activeSelection.current !== selection || !matchesStockSymbol(selection.symbol, sym)) return;
     const request = ++stockRequest.current;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`, { signal });
       const json = await parseJsonResponseSafe<StockDetailData>(res);
-      if (signal?.aborted || request !== stockRequest.current) return;
+      if (signal?.aborted || activeSelection.current !== selection || request !== stockRequest.current) return;
+      if (!matchesStockSymbol(sym, json?.summary?.symbol)) throw new Error('Stock detail response missing or symbol mismatch');
       setData(json);
       setHoverIdx(null);
     } catch (err) {
-      if (request === stockRequest.current && (err as Error).name !== 'AbortError') {
+      if (activeSelection.current === selection && request === stockRequest.current && (err as Error).name !== 'AbortError') {
         setError((err as Error).message);
         setData(null);
       }
     } finally {
-      if (request === stockRequest.current) setLoading(false);
+      if (activeSelection.current === selection && request === stockRequest.current) setLoading(false);
     }
-  }, []);
+  }, [selection]);
 
   useEffect(() => {
     setSearchInput(symbol);
     setGeminiReport(null);
+    setGeminiLoading(false);
     setGeminiError(null);
     setFundNotice(null);
     setCatalystData(null);
@@ -523,8 +542,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     return () => window.removeEventListener('paper-portfolio-updated', refreshHeld);
   }, []);
 
+  const lastRefresh = useRef({ symbol, seq: externalRefreshSeq });
   useEffect(() => {
-    if (externalRefreshSeq > 0) {
+    const previous = lastRefresh.current;
+    lastRefresh.current = { symbol, seq: externalRefreshSeq };
+    if (previous.symbol === symbol && externalRefreshSeq > 0 && externalRefreshSeq !== previous.seq) {
       void loadStock(symbol);
       void loadCatalysts(symbol, true);
       void loadStockNews(symbol, true);
@@ -570,11 +592,13 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         notes: `1-Click Paper BUY (${strategyTag})`,
         preferLive: true,
       });
+      if (activeSelection.current !== selection) return;
       setPaperSeq((n) => n + 1);
       setPaperNotice(
         `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
       );
     } catch (err) {
+      if (activeSelection.current !== selection) return;
       setPaperNotice(`Paper BUY error: ${(err as Error).message}`);
     } finally {
       setPaperBuying(false);
@@ -699,7 +723,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         totalSavedCount?: number;
         error?: string;
       }>(res);
+      if (activeSelection.current !== selection) return;
       await loadStock(data.summary.symbol);
+      if (activeSelection.current !== selection) return;
       if (json.saved) {
         setFundNotice(
           `Verified & saved fundamentals from Screener.in (Secondary) + BSE Official Filing + NSE XBRL (${json.totalSavedCount} cached).`
@@ -709,33 +735,32 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         setFundNotice(`Verification incomplete: ${failMsg}`);
       }
     } catch (err) {
+      if (activeSelection.current !== selection) return;
       setFundNotice(`Verification failed: ${(err as Error).message}`);
     } finally {
       setFundFetching(false);
     }
   };
 
-  // Untouched ECMS Gemini Research handler
   const handleRunGeminiResearch = async () => {
     if (!data) return;
-    setGeminiLoading(true);
-    setGeminiError(null);
-    try {
+    const requestedSymbol = data.summary.symbol;
+    await researchRequest.current.load(requestedSymbol, async () => {
       const res = await authFetch('/api/ecms/gemini-research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: data.summary.symbol,
-          useSearchGrounding,
-        }),
+        body: JSON.stringify({ symbol: requestedSymbol, useSearchGrounding }),
       });
-      const json = await parseJsonResponseSafe<GeminiResearchResult>(res);
-      setGeminiReport(json);
-    } catch (err) {
-      setGeminiError((err as Error).message || 'Gemini research failed.');
-    } finally {
-      setGeminiLoading(false);
-    }
+      return parseJsonResponseSafe<GeminiResearchResult>(res);
+    }, {
+      onStart: () => { setGeminiLoading(true); setGeminiError(null); },
+      onSuccess: setGeminiReport,
+      onError: (err) => {
+        setGeminiReport(null);
+        setGeminiError((err instanceof Error && err.message) || 'Gemini research failed.');
+      },
+      onFinish: () => setGeminiLoading(false),
+    });
   };
 
   const chartModel = useMemo(() => {
@@ -3891,7 +3916,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               <div id="v3-bot-audit" className="scroll-mt-28">
                 <BotStockAuditCard
                   symbol={data.summary.symbol}
-                  externalRefreshSeq={externalRefreshSeq}
+                  externalRefreshSeq={externalRefreshSeq - selection.initialRefreshSeq}
                   onAnalysisLoaded={setBotAnalysis}
                 />
               </div>
