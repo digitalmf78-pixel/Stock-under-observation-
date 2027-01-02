@@ -559,6 +559,13 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.equal(all6mResult.metricsByBasis.OHLCV_6M_PROXY.losses, 1);
     assert.equal(all6mResult.metricsByBasis.OHLCV_6M_PROXY.winRatePct, 0);
 
+    assert.equal(delivOnlyResult.metrics.profitFactor, null, 'A winning trade without gross losses has no finite profit factor');
+    assert.equal(delivOnlyResult.metrics.avgRiskRewardRatio, null);
+    assert.equal(all6mResult.metricsByBasis.VERIFIED_DELIV_AB.profitFactor, null);
+    assert.equal(all6mResult.metricsByBasis.OHLCV_6M_PROXY.profitFactor, 0);
+    const expectedFactor = verifiedTrades[0].realizedR / Math.abs(proxyTrades[0].realizedR);
+    assert.equal(all6mResult.metrics.profitFactor, Number(expectedFactor.toFixed(2)));
+
     // 5) VERIFIED_DELIV_AB metrics must be 100% invariant between ALL_6M and DELIV_AB_ONLY
     assert.deepEqual(
       all6mResult.metricsByBasis.VERIFIED_DELIV_AB,

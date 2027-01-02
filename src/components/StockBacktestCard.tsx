@@ -5,7 +5,7 @@ import type {
   BacktestSignalScope,
   BacktestStopMode,
 } from '../types/trading';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { fetchStockBacktest, formatBacktestProfitFactor } from '../utils/stockBacktestClient';
 
 interface StockBacktestCardProps {
   symbol: string;
@@ -17,44 +17,33 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
   const [stopMode, setStopMode] = useState<BacktestStopMode>('ATR_1_5');
   const [signalScope, setSignalScope] = useState<BacktestSignalScope>('ALL_6M');
 
-  const [result, setResult] = useState<BacktestResult | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const request = useMemo(() => ({ symbol, params: { holdDays, targetR, stopMode, signalScope } }),
+    [symbol, holdDays, targetR, stopMode, signalScope]);
+  const [settled, setSettled] = useState<{
+    request: typeof request;
+    result: BacktestResult | null;
+    error: string | null;
+  } | null>(null);
+  const current = settled?.request === request ? settled : null;
+  const loading = current === null;
+  const result = current?.result ?? null;
+  const error = current?.error ?? null;
 
   useEffect(() => {
     const controller = new AbortController();
     const run = async () => {
-      setLoading(true);
-      setError(null);
       try {
-        const qs = new URLSearchParams({
-          holdDays: String(holdDays),
-          targetR: String(targetR),
-          stopMode,
-          signalScope,
-        });
-        const res = await fetch(
-          `/api/stock/${encodeURIComponent(symbol)}/backtest?${qs.toString()}`,
-          { signal: controller.signal }
-        );
-        const json = await parseJsonResponseSafe<BacktestResult>(res);
-        if (!controller.signal.aborted) {
-          setResult(json);
-        }
+        const result = await fetchStockBacktest(request.symbol, request.params, controller.signal);
+        if (!controller.signal.aborted) setSettled({ request, result, error: null });
       } catch (err) {
-        if ((err as Error).name !== 'AbortError' && !controller.signal.aborted) {
-          setError((err as Error).message || 'Backtest request failed.');
-          setResult(null);
-        }
-      } finally {
         if (!controller.signal.aborted) {
-          setLoading(false);
+          setSettled({ request, result: null, error: (err as Error).message || 'Backtest request failed.' });
         }
       }
     };
-    run();
+    void run();
     return () => controller.abort();
-  }, [symbol, holdDays, targetR, stopMode, signalScope]);
+  }, [request]);
 
   const equityCurve = useMemo(() => {
     if (!result) return null;
@@ -94,7 +83,7 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
           <p className="text-xs text-slate-500 mt-0.5">
             {result
               ? `${result.coverage.sourceLabel} · Window ${result.coverage.fromDate} to ${result.coverage.toDate} · Lookahead-free Next-Open Entry`
-              : 'Evaluating 6-month historical breakout win rate and realized Risk:Reward ratio...'}
+              : loading ? 'Evaluating 6-month historical breakout win rate and realized Risk:Reward ratio...' : null}
           </p>
         </div>
 
@@ -212,7 +201,7 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
                         : 'text-rose-700'
                 }`}
               >
-                {result.metrics.profitFactor !== null ? result.metrics.profitFactor.toFixed(2) : '—'}
+                {formatBacktestProfitFactor(result.metrics)}
               </div>
               <div className="text-[11px] font-mono text-slate-500">
                 Win {result.metrics.avgWinPct !== null ? `+${result.metrics.avgWinPct}%` : '—'} · Loss{' '}
@@ -306,7 +295,7 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
                       </strong>
                     </span>
                     <span>
-                      PF: <strong>{m.profitFactor !== null ? m.profitFactor.toFixed(2) : '—'}</strong>
+                      PF: <strong>{formatBacktestProfitFactor(m)}</strong>
                     </span>
                     <span>
                       Ret:{' '}
