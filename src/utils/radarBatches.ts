@@ -11,14 +11,14 @@ export function radarBatches(symbols: string[]): string[][] {
 // A missing entry records an attempted symbol whose own quote did not arrive.
 export async function readRadarQuoteBatches(
   symbols: string[],
-  read: (batch: string[]) => Promise<Record<string, LiveStockQuote> | undefined>,
+  read: (batch: string[]) => Promise<Partial<Record<string, LiveStockQuote>> | undefined>,
   publish: (batch: Record<string, LiveStockQuote | undefined>) => void,
   signal: AbortSignal,
 ): Promise<string | undefined> {
   let firstError: string | undefined;
   for (const batch of radarBatches(symbols)) {
     if (signal.aborted) break;
-    let quotes: Record<string, LiveStockQuote> | undefined;
+    let quotes: Partial<Record<string, LiveStockQuote>> | undefined;
     try {
       quotes = await read(batch);
     } catch (error) {
