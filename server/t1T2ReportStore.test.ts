@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { nsePipeline } from './nsePipeline.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
-import { reviewSnapshotQuarantines, shouldEvaluateT1T2Snapshot, syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
+import { buildT1T2DailyReport, formatT1T2ReportCsv, reviewSnapshotQuarantines, shouldEvaluateT1T2Snapshot, syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 
 describe('T1/T2 snapshot persistence safety', () => {
   it('removes only entries with as-of discontinuity evidence and preserves entries when history is missing', () => {
@@ -136,6 +136,59 @@ it('recovers a structurally damaged T1/T2 history without replacing a good backu
     fs.unlinkSync(primary + '.bak');
     assert.throws(() => syncT1T2DailySnapshots(), /RECOVERY_REQUIRED/);
     assert.equal(fs.readFileSync(primary, 'utf8'), '{}');
+  } finally {
+    process.chdir(cwd);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('compares adjacent NSE sessions, stops streaks at gaps and excludes future appearances', async t => {
+  const cwd = process.cwd();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 't1t2-session-pair-'));
+  const date = '2026-12-29';
+  const previous = '2026-12-28';
+  const row = { symbol: 'TEST', swingTier: 'TIER_1_READY', closePrice: 100, changePct: 0, rvol: 1,
+    delivPer: 65, delivQtyRatio: 1, rsi14: 55, ema21: 98, avgTurnover20DCr: 7 };
+  try {
+    process.chdir(root);
+    fs.mkdirSync('data/research', { recursive: true });
+    const save = (snapshotsByDate: Record<string, typeof row[]>) =>
+      fs.writeFileSync('data/research/t1_t2_daily_snapshots.json', JSON.stringify({ snapshotsByDate }));
+    t.mock.method(nsePipeline, 'getScreenerSessionMeta', () => ({ latestDate: date, sessionDates: [], rows: [] }));
+    t.mock.method(nsePipeline, 'isRecentHistoryComplete', () => false);
+    const history = { '2026-12-24': [row], [date]: [row], '2026-12-30': [row] };
+    save(history);
+    const missingPrior = await buildT1T2DailyReport();
+    assert.equal(missingPrior.yesterdayDate, previous);
+    assert.equal(missingPrior.counts.todayTotal, 1);
+    assert.equal(missingPrior.counts.dailyRepeatCount, null);
+    assert.equal(missingPrior.counts.newTodayCount, null);
+    assert.equal(missingPrior.items[0].presenceStatus, 'WAIT_FOR_DATA');
+    assert.equal(missingPrior.items[0].consecutiveDays, 1);
+    assert.deepEqual(missingPrior.items[0].datesAppeared, [date, '2026-12-24']);
+    assert.deepEqual(missingPrior.memorizedDates, ['2026-12-24', date]);
+    assert.match(formatT1T2ReportCsv(missingPrior), /WAIT_FOR_DATA,WAIT_FOR_DATA,1,2,/);
+
+    save({ ...history, [previous]: [row] });
+    const holiday = await buildT1T2DailyReport();
+    assert.equal(holiday.counts.dailyRepeatCount, 1);
+    assert.equal(holiday.items[0].consecutiveDays, 3);
+
+    save({ ...history, [previous]: [] });
+    const emptyPrior = await buildT1T2DailyReport();
+    assert.equal(emptyPrior.counts.yesterdayTotal, 0);
+    assert.equal(emptyPrior.counts.newTodayCount, 1);
+
+    save({ [previous]: [row] });
+    const missingToday = await buildT1T2DailyReport();
+    assert.equal(missingToday.counts.todayTotal, null);
+    assert.equal(missingToday.counts.yesterdayOnlyCount, null);
+    assert.equal(missingToday.items[0].presenceStatus, 'WAIT_FOR_DATA');
+
+    save({ [previous]: [row], [date]: [] });
+    const emptyToday = await buildT1T2DailyReport();
+    assert.equal(emptyToday.counts.todayTotal, 0);
+    assert.equal(emptyToday.counts.yesterdayOnlyCount, 1);
   } finally {
     process.chdir(cwd);
     fs.rmSync(root, { recursive: true, force: true });

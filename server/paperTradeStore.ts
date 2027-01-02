@@ -148,7 +148,7 @@ function formatIstTimestamp(unixSec: number | undefined): string {
   return d.toISOString().replace('T', ' ').slice(0, 19) + ' IST';
 }
 
-function getNseCalendarSets(): { holidays: string[]; specialSessions: string[] } {
+export function getNseCalendarSets(): { holidays: string[]; specialSessions: string[] } {
   const cal = loadNseTradingCalendar();
   if (cal.holidaysByYear.size === 0 && cal.specialSessions.size === 0) {
     return {

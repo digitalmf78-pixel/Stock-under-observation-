@@ -2745,7 +2745,7 @@ export interface RecommendedStocksResponse {
   picks: RecommendedStockPick[];
 }
 
-export type T1T2DailyPresenceStatus = 'DAILY_REPEAT' | 'NEW_TODAY' | 'YESTERDAY_ONLY';
+export type T1T2DailyPresenceStatus = 'DAILY_REPEAT' | 'NEW_TODAY' | 'YESTERDAY_ONLY' | 'WAIT_FOR_DATA';
 
 export interface T1T2DailyReportItem {
   symbol: string;
@@ -2754,8 +2754,8 @@ export interface T1T2DailyReportItem {
   isIpo: boolean;
   listingDate: string;
   sessionsCount: number;
-  todayTier: 'TIER_1_READY' | 'TIER_2_ACCUMULATION' | 'NONE';
-  yesterdayTier: 'TIER_1_READY' | 'TIER_2_ACCUMULATION' | 'NONE';
+  todayTier: 'TIER_1_READY' | 'TIER_2_ACCUMULATION' | 'NONE' | 'WAIT_FOR_DATA';
+  yesterdayTier: 'TIER_1_READY' | 'TIER_2_ACCUMULATION' | 'NONE' | 'WAIT_FOR_DATA';
   presenceStatus: T1T2DailyPresenceStatus;
   consecutiveDays: number;
   daysSeenInHistory: number;
@@ -2801,14 +2801,14 @@ export interface T1T2DailyReportResponse {
   yesterdayDate: string | null;
   memorizedDates: string[];
   counts: {
-    todayTotal: number;
-    todayT1: number;
-    todayT2: number;
-    todayIpoCount: number;
-    yesterdayTotal: number;
-    dailyRepeatCount: number;
-    newTodayCount: number;
-    yesterdayOnlyCount: number;
+    todayTotal: number | null;
+    todayT1: number | null;
+    todayT2: number | null;
+    todayIpoCount: number | null;
+    yesterdayTotal: number | null;
+    dailyRepeatCount: number | null;
+    newTodayCount: number | null;
+    yesterdayOnlyCount: number | null;
   };
   items: T1T2DailyReportItem[];
 }

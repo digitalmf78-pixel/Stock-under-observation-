@@ -9,7 +9,8 @@ import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { toIstDateIso } from './liveFetcher.ts';
 import { nsePipeline } from './nsePipeline.ts';
-import { fetchLiveYahooQuote } from './paperTradeStore.ts';
+import { getLastNseTradingSessionDate, isNseTradingSessionDate } from '../src/utils/quoteFreshness.ts';
+import { fetchLiveYahooQuote, getNseCalendarSets } from './paperTradeStore.ts';
 import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import type { InstShareholdingDelta } from './pitAuditHelpers.ts';
@@ -217,20 +218,21 @@ export async function buildT1T2DailyReport(options?: {
   const store = syncT1T2DailySnapshots();
   const { latestDate, rows: allScreenerRows } = nsePipeline.getScreenerSessionMeta();
 
-  const memorizedDates = Object.keys(store.snapshotsByDate).sort();
-  const todayDate =
-    latestDate || memorizedDates[memorizedDates.length - 1] || toIstDateIso();
-  const priorDates = memorizedDates.filter((d) => d < todayDate);
-  const yesterdayDate = priorDates.length > 0 ? priorDates[priorDates.length - 1] : null;
-
-  const todayEntries = store.snapshotsByDate[todayDate] || [];
-  const yesterdayEntries = yesterdayDate ? store.snapshotsByDate[yesterdayDate] || [] : [];
+  const calendar = getNseCalendarSets();
+  const cutoff = latestDate || toIstDateIso();
+  const memorizedDates = Object.keys(store.snapshotsByDate)
+    .filter(date => date <= cutoff && isNseTradingSessionDate(date, calendar)).sort();
+  const todayDate = latestDate || memorizedDates.at(-1) || cutoff;
+  const yesterdayDate = getLastNseTradingSessionDate(todayDate, calendar);
+  const todayEntries = store.snapshotsByDate[todayDate];
+  const yesterdayEntries = store.snapshotsByDate[yesterdayDate];
+  const comparable = todayEntries !== undefined && yesterdayEntries !== undefined;
 
   const todayMap = new Map<string, StoredSnapshotEntry>();
-  for (const e of todayEntries) todayMap.set(e.symbol, e);
+  for (const e of todayEntries ?? []) todayMap.set(e.symbol, e);
 
   const yesterdayMap = new Map<string, StoredSnapshotEntry>();
-  for (const e of yesterdayEntries) yesterdayMap.set(e.symbol, e);
+  for (const e of yesterdayEntries ?? []) yesterdayMap.set(e.symbol, e);
 
   const screenerBySym = new Map(allScreenerRows.map((r) => [r.symbol, r]));
 
@@ -267,7 +269,7 @@ export async function buildT1T2DailyReport(options?: {
     }
   }
 
-  const datesDesc = [...memorizedDates].sort((a, b) => b.localeCompare(a));
+  const previousSession = new Map(memorizedDates.map(date => [date, getLastNseTradingSessionDate(date, calendar)]));
 
   const items: T1T2DailyReportItem[] = allReportSymbols.map((sym) => {
     const tEntry = todayMap.get(sym);
@@ -275,26 +277,23 @@ export async function buildT1T2DailyReport(options?: {
     const cur = screenerBySym.get(sym);
     const base = tEntry || yEntry!;
 
-    const todayTier = tEntry ? tEntry.swingTier : 'NONE';
-    const yesterdayTier = yEntry ? yEntry.swingTier : 'NONE';
+    const todayTier = tEntry?.swingTier ?? (todayEntries ? 'NONE' : 'WAIT_FOR_DATA');
+    const yesterdayTier = yEntry?.swingTier ?? (yesterdayEntries ? 'NONE' : 'WAIT_FOR_DATA');
 
-    let presenceStatus: T1T2DailyPresenceStatus = 'NEW_TODAY';
-    if (tEntry && yEntry) presenceStatus = 'DAILY_REPEAT';
-    else if (tEntry && !yEntry) presenceStatus = 'NEW_TODAY';
-    else presenceStatus = 'YESTERDAY_ONLY';
+    let presenceStatus: T1T2DailyPresenceStatus = 'WAIT_FOR_DATA';
+    if (comparable) {
+      if (tEntry && yEntry) presenceStatus = 'DAILY_REPEAT';
+      else presenceStatus = tEntry ? 'NEW_TODAY' : 'YESTERDAY_ONLY';
+    }
 
     const seenSet = dateSetsBySymbol.get(sym) || new Set<string>();
     const datesAppeared = Array.from(seenSet).sort((a, b) => b.localeCompare(a));
 
-    // Compute consecutive trading days in memorizedDates ending at todayDate (or yesterdayDate if YESTERDAY_ONLY)
-    const startDate = tEntry ? todayDate : yesterdayDate || todayDate;
     let consecutiveDays = 0;
-    let started = false;
-    for (const dt of datesDesc) {
-      if (dt > startDate) continue;
-      started = true;
-      if (seenSet.has(dt)) consecutiveDays++;
-      else if (started) break;
+    let cursor: string | undefined = tEntry ? todayDate : yesterdayDate;
+    while (cursor && seenSet.has(cursor)) {
+      consecutiveDays++;
+      cursor = previousSession.get(cursor);
     }
 
     const scannerEodClose = cur?.closePrice ?? base.closePrice;
@@ -369,8 +368,9 @@ export async function buildT1T2DailyReport(options?: {
     DAILY_REPEAT: 0,
     NEW_TODAY: 1,
     YESTERDAY_ONLY: 2,
+    WAIT_FOR_DATA: 3,
   };
-  const tierRank = { TIER_1_READY: 0, TIER_2_ACCUMULATION: 1, NONE: 2 };
+  const tierRank = { TIER_1_READY: 0, TIER_2_ACCUMULATION: 1, NONE: 2, WAIT_FOR_DATA: 3 };
 
   items.sort((a, b) => {
     const pDiff = presenceRank[a.presenceStatus] - presenceRank[b.presenceStatus];
@@ -382,7 +382,7 @@ export async function buildT1T2DailyReport(options?: {
     return (b.rvol ?? -1) - (a.rvol ?? -1);
   });
 
-  const todayItems = items.filter((i) => i.todayTier !== 'NONE');
+  const todayItems = items.filter((i) => todayMap.has(i.symbol));
   const todayT1 = todayItems.filter((i) => i.todayTier === 'TIER_1_READY').length;
   const todayT2 = todayItems.filter((i) => i.todayTier === 'TIER_2_ACCUMULATION').length;
   const todayIpoCount = todayItems.filter((i) => i.isIpo).length;
@@ -392,14 +392,14 @@ export async function buildT1T2DailyReport(options?: {
     yesterdayDate,
     memorizedDates,
     counts: {
-      todayTotal: todayItems.length,
-      todayT1,
-      todayT2,
-      todayIpoCount,
-      yesterdayTotal: items.filter((i) => i.yesterdayTier !== 'NONE').length,
-      dailyRepeatCount: items.filter((i) => i.presenceStatus === 'DAILY_REPEAT').length,
-      newTodayCount: items.filter((i) => i.presenceStatus === 'NEW_TODAY').length,
-      yesterdayOnlyCount: items.filter((i) => i.presenceStatus === 'YESTERDAY_ONLY').length,
+      todayTotal: todayEntries ? todayItems.length : null,
+      todayT1: todayEntries ? todayT1 : null,
+      todayT2: todayEntries ? todayT2 : null,
+      todayIpoCount: todayEntries ? todayIpoCount : null,
+      yesterdayTotal: yesterdayEntries ? yesterdayMap.size : null,
+      dailyRepeatCount: comparable ? items.filter((i) => i.presenceStatus === 'DAILY_REPEAT').length : null,
+      newTodayCount: comparable ? items.filter((i) => i.presenceStatus === 'NEW_TODAY').length : null,
+      yesterdayOnlyCount: comparable ? items.filter((i) => i.presenceStatus === 'YESTERDAY_ONLY').length : null,
     },
     items,
   };
@@ -462,7 +462,7 @@ export function formatT1T2ReportCsv(report: T1T2DailyReportResponse): string {
         csvCell(report.todayDate),
         csvCell(report.yesterdayDate || ''),
         csvCell(row.presenceStatus),
-        csvCell(row.presenceStatus === 'DAILY_REPEAT' ? 'YES_DAILY_REPEAT' : 'NO'),
+        csvCell(row.presenceStatus === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : row.presenceStatus === 'DAILY_REPEAT' ? 'YES_DAILY_REPEAT' : 'NO'),
         csvCell(row.consecutiveDays),
         csvCell(row.daysSeenInHistory),
         csvCell(row.datesAppeared.join(' | ')),
